@@ -200,7 +200,7 @@ export default function VipWalletPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="min-h-[44px] bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] font-cairo font-bold text-xs px-5 py-2.5 rounded-xl cursor-pointer transition shrink-0"
+                className="min-h-[46px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black text-sm px-6 py-2.5 rounded-control cursor-pointer transition shrink-0 shadow-subtle"
               >
                 {loading ? 'جاري التحقق...' : 'فتح المحفظة'}
               </button>

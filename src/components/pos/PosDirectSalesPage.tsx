@@ -295,7 +295,7 @@ export default function PosDirectSalesPage({
       {/* =================================================================== */}
       {/* COMPACT QUICK-CATALOG BAR: SEARCH -> CATEGORIES -> WEIGHTS -> GRID  */}
       {/* =================================================================== */}
-      <div className="bg-white rounded-2xl p-2.5 border border-[#E8E0D5] space-y-2 shadow-2xs">
+      <div className="bg-white rounded-2xl p-2.5 border border-[#E8E0D5] space-y-2 shadow-subtle">
         {/* 1. TOPMOST ROW: Search + Quick Add Product + Thumbnails Toggle + Free Scale */}
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="relative flex-1 min-w-[160px]">
@@ -360,7 +360,7 @@ export default function PosDirectSalesPage({
               type="button"
               onClick={() => openProductScaleModal(weightProducts[0], 'by_amount_egp')}
               title="بيع سريع بمبلغ محدد بالجنيه مع حساب الجرامات تلقائياً وتسجيل وسم الرقابة"
-              className="min-h-[42px] bg-[#D4AF37] hover:bg-[#c5a02d] text-[#231710] border border-[#B89220] px-3 rounded-xl text-xs font-cairo font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 transition shadow-2xs"
+              className="min-h-[42px] bg-[#D4AF37] hover:bg-[#c5a02d] text-[#231710] border border-[#B89220] px-3 rounded-xl text-xs font-cairo font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 transition shadow-subtle"
             >
               <Scale className="w-4 h-4 text-[#231710]" />
               <span>بيع بالمبلغ</span>
@@ -460,7 +460,7 @@ export default function PosDirectSalesPage({
                   onClick={() => setActiveWeightMode(w.id)}
                   className={`flex-1 min-w-[60px] py-1.5 px-2 rounded-lg text-center transition cursor-pointer ${
                     active
-                      ? 'bg-[#231710] text-white shadow-2xs'
+                      ? 'bg-[#231710] text-white shadow-subtle'
                       : 'text-[#231710] hover:bg-white'
                   }`}
                 >
@@ -521,7 +521,7 @@ export default function PosDirectSalesPage({
                     ? 'bg-red-50/30 border-red-200 opacity-70'
                     : isLowStock
                       ? 'bg-amber-50/25 border-amber-200 hover:border-amber-400'
-                      : 'bg-white border-[#E8E0D5] hover:border-[#B9A48C] hover:shadow-2xs'
+                      : 'bg-white border-[#E8E0D5] hover:border-[#B9A48C] hover:shadow-subtle'
                 }`}
               >
                 <div className={`h-1 w-full ${isOutOfStock ? 'bg-red-400' : cardAccent.bar}`} />
@@ -690,7 +690,7 @@ export default function PosDirectSalesPage({
       {/* ON-DEMAND SCALE / ROAST / SELL-BY-AMOUNT MODAL                      */}
       {/* =================================================================== */}
       {scaleModalProduct && scaleCalculation && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-5 border border-[#E8E0D5] shadow-xl space-y-4 max-h-[92vh] overflow-y-auto">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-3">
@@ -816,7 +816,7 @@ export default function PosDirectSalesPage({
                       onClick={() => setScaleTargetEgp(amt)}
                       className={`min-h-[48px] py-2 rounded-xl text-sm font-cairo font-extrabold tabular-nums cursor-pointer border transition ${
                         scaleTargetEgp === amt
-                          ? 'bg-[#D4AF37] text-[#231710] border-[#B89220] shadow-xs'
+                          ? 'bg-[#D4AF37] text-[#231710] border-[#B89220] shadow-sm'
                           : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5] hover:bg-[#F3ECE1]'
                       }`}
                     >

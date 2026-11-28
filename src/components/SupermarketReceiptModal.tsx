@@ -236,7 +236,7 @@ export default function SupermarketReceiptModal({
   const modalContent = (
     <div
       id="supermarket-receipt-portal"
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 overflow-y-auto print:static print:bg-white print:p-0 print:block"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto print:static print:bg-white print:p-0 print:block"
     >
       <style
         dangerouslySetInnerHTML={{

@@ -794,31 +794,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      {/* Calm Floating Toast Notifications */}
+      {/* Calm Floating Toast Notifications (Top-pinned on mobile to never overlap BottomNav or StickyCartBar) */}
       <div
-        className={`fixed right-4 z-[100] flex flex-col items-end gap-2 max-w-xs w-fit pointer-events-none ${
-          cartCount > 0 && !isCartOpen ? 'bottom-24' : 'bottom-5'
-        }`}
+        style={{ top: 'calc(var(--navbar-height, 64px) + 10px)' }}
+        className="fixed inset-x-3 sm:inset-x-auto sm:!top-auto sm:right-5 sm:bottom-24 lg:bottom-24 z-[100] flex flex-col items-center sm:items-end gap-2 sm:max-w-sm pointer-events-none"
       >
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className="pointer-events-auto bg-white text-[#231710] px-3.5 py-2.5 rounded-2xl shadow-lg border border-[#E8E0D5] flex items-center justify-between gap-3 w-fit"
+            className="pointer-events-auto bg-[#FFFDF9] text-[#231710] px-4 py-3 rounded-2xl shadow-elevated border border-[#E6DDD0] flex items-center justify-between gap-3 w-full sm:w-fit"
           >
             <div className="min-w-0">
-              <p className="font-cairo font-bold text-xs text-[#231710] leading-snug">
+              <p className="font-cairo font-extrabold text-[13px] text-[#231710] leading-snug">
                 {stripUiEmojis(toast.title)}
               </p>
               {toast.subtitle && (
-                <p className="text-xs text-[#6E5D4F] mt-0.5 truncate">
+                <p className="text-xs text-[#5C493C] mt-0.5 truncate">
                   {stripUiEmojis(toast.subtitle)}
                 </p>
               )}
             </div>
             {toast.showCartButton && (
               <button
+                type="button"
                 onClick={() => setIsCartOpen(true)}
-                className="text-xs bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] font-cairo font-bold px-3 py-1.5 rounded-xl shrink-0 transition cursor-pointer"
+                className="min-h-[38px] text-xs bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black px-3.5 py-1.5 rounded-control shrink-0 transition cursor-pointer"
               >
                 عرض السلة
               </button>

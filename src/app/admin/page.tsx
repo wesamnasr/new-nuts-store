@@ -2710,7 +2710,7 @@ export default function AdminDashboardPage() {
                     }}
                     className={`min-h-[40px] flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs whitespace-nowrap shrink-0 transition cursor-pointer ${
                       isActive
-                        ? 'bg-[#231710] text-white font-bold shadow-2xs'
+                        ? 'bg-[#231710] text-white font-bold shadow-subtle'
                         : 'bg-white text-[#231710] border border-[#E8E0D5] hover:bg-[#F4EFE6] font-medium'
                     }`}
                   >
@@ -2890,7 +2890,7 @@ export default function AdminDashboardPage() {
           {activeTab === 'overview' && canAccessTab('overview') && (
             <div className="space-y-4">
               {/* Financial & Operational Date Range Filter Bar */}
-              <div className="bg-white p-3.5 rounded-2xl border border-brand-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+              <div className="bg-white p-3.5 rounded-2xl border border-brand-200 shadow-subtle flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-black text-brand-950">
                     <Calendar className="w-4 h-4 text-gold-600" />
@@ -3311,7 +3311,7 @@ export default function AdminDashboardPage() {
               {/* Quick Control Center Grid */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
                 {/* Latest Orders Data Table */}
-                <div className="lg:col-span-2 bg-white p-3.5 rounded-2xl border border-brand-200 shadow-2xs space-y-2.5">
+                <div className="lg:col-span-2 bg-white p-3.5 rounded-2xl border border-brand-200 shadow-subtle space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-black text-brand-950">
                       جدول أحدث الطلبات الواردة
@@ -3422,7 +3422,7 @@ export default function AdminDashboardPage() {
 
                 {/* Stock Alerts & Quick Page Shortcuts */}
                 <div className="space-y-4">
-                  <div className="bg-white p-4 rounded-2xl border border-brand-200 shadow-2xs space-y-2.5">
+                  <div className="bg-white p-4 rounded-2xl border border-brand-200 shadow-subtle space-y-2.5">
                     <h3 className="text-xs sm:text-sm font-black text-brand-950 flex items-center justify-between">
                       <span>حالة توفر المخزون وتنبيهات النواقص</span>
                       <span className="text-[11px] bg-pistachio-100 text-pistachio-700 px-2 py-0.5 rounded-full font-bold">
@@ -5941,7 +5941,7 @@ export default function AdminDashboardPage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {/* Add Governorate & Free Shipping Threshold */}
               <div className="space-y-4">
-                <div className="bg-white p-4 rounded-2xl border border-brand-200 space-y-3 shadow-2xs">
+                <div className="bg-white p-4 rounded-2xl border border-brand-200 space-y-3 shadow-subtle">
                   <h3 className="text-xs sm:text-sm font-black text-brand-950">
                     حد الشحن المجاني التلقائي
                   </h3>
@@ -6020,7 +6020,7 @@ export default function AdminDashboardPage() {
 
                 <form
                   onSubmit={handleAddGovernorate}
-                  className="bg-white p-4 rounded-2xl border border-brand-200 space-y-3 shadow-2xs"
+                  className="bg-white p-4 rounded-2xl border border-brand-200 space-y-3 shadow-subtle"
                 >
                   <h3 className="text-xs sm:text-sm font-black text-brand-950">
                     + إضافة محافظة / منطقة شحن
@@ -6067,7 +6067,7 @@ export default function AdminDashboardPage() {
               </div>
 
               {/* Shipping Rates Filter Bar & Data Table */}
-              <div className="lg:col-span-2 bg-white p-4 sm:p-5 rounded-2xl border border-brand-200 space-y-3 shadow-2xs h-fit">
+              <div className="lg:col-span-2 bg-white p-4 sm:p-5 rounded-2xl border border-brand-200 space-y-3 shadow-subtle h-fit">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <Filter className="w-4 h-4 text-brand-800" />
@@ -6278,7 +6278,7 @@ export default function AdminDashboardPage() {
               {isFullAdmin && (
                 <form
                   onSubmit={handleSaveCoupon}
-                  className="bg-white p-4 sm:p-5 rounded-2xl border border-brand-200 space-y-3 h-fit shadow-2xs"
+                  className="bg-white p-4 sm:p-5 rounded-2xl border border-brand-200 space-y-3 h-fit shadow-subtle"
                 >
                 <div className="flex items-center justify-between">
                   <h3 className="font-black text-sm text-brand-950">
@@ -6475,7 +6475,7 @@ export default function AdminDashboardPage() {
               )}
 
               {/* Coupons Filter Bar & Data Table */}
-              <div className={`${isFullAdmin ? 'lg:col-span-2' : ''} bg-white p-4 sm:p-5 rounded-2xl border border-brand-200 space-y-3 h-fit shadow-2xs`}>
+              <div className={`${isFullAdmin ? 'lg:col-span-2' : ''} bg-white p-4 sm:p-5 rounded-2xl border border-brand-200 space-y-3 h-fit shadow-subtle`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <Filter className="w-4 h-4 text-brand-800" />

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Cairo, Tajawal } from 'next/font/google';
 import './globals.css';
 import { StoreProvider } from '@/context/StoreContext';
 import ThemeController from '@/components/ThemeController';
@@ -10,10 +11,25 @@ import MobileBottomNav from '@/components/MobileBottomNav';
 import MarketingPixels from '@/components/MarketingPixels';
 import Footer from '@/components/Footer';
 
+const cairo = Cairo({
+  subsets: ['arabic', 'latin'],
+  weight: ['500', '600', '700', '800', '900'],
+  variable: '--font-cairo',
+  display: 'swap',
+});
+
+const tajawal = Tajawal({
+  subsets: ['arabic', 'latin'],
+  weight: ['400', '500', '700', '800'],
+  variable: '--font-tajawal',
+  display: 'swap',
+});
+
 export const viewport: Viewport = {
   themeColor: '#231710',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
 };
 
 export const metadata: Metadata = {
@@ -108,6 +124,7 @@ export default function RootLayout({
     <html
       lang="ar"
       dir="rtl"
+      className={`${cairo.variable} ${tajawal.variable}`}
       suppressHydrationWarning
     >
       <head>
@@ -134,24 +151,6 @@ export default function RootLayout({
                   } else {
                     document.documentElement.removeAttribute('data-ops-density');
                   }
-
-                  // Non-render-blocking async font enhancement after initial paint
-                  window.addEventListener('load', function() {
-                    if (navigator.onLine === false) return;
-                    var schedule = window.requestIdleCallback || function(cb) { setTimeout(cb, 150); };
-                    schedule(function() {
-                      try {
-                        if (document.getElementById('mizan-gf-async')) return;
-                        var link = document.createElement('link');
-                        link.id = 'mizan-gf-async';
-                        link.rel = 'stylesheet';
-                        link.media = 'print';
-                        link.href = 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Tajawal:wght@400;500;700;800&display=swap';
-                        link.onload = function() { link.media = 'all'; };
-                        document.head.appendChild(link);
-                      } catch (_) {}
-                    });
-                  });
 
                   // Intercept raw DOM Event rejections and ChunkLoadError timeouts to recover cleanly
                   window.addEventListener('error', function(event) {

@@ -129,10 +129,10 @@ export default function ProductBundleCards({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <label className="text-xs sm:text-sm font-extrabold text-[#261A13]">
+        <label className="text-xs sm:text-sm font-cairo font-extrabold text-[#231710]">
           {unitMode ? '١. اختر الباقة أو العدد المناسب:' : '١. اختر الباقة المناسبة:'}
         </label>
-        <span className="text-[10px] sm:text-[11px] font-bold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] px-2 py-0.5 rounded-full">
+        <span className="text-xs font-bold text-[#2F5D46] bg-[#EEF5F0] border border-[#D4E8DA] px-2.5 py-0.5 rounded-full">
           شحن مجاني فوق {freeShippingThreshold} {currency}
         </span>
       </div>
@@ -188,25 +188,25 @@ export default function ProductBundleCards({
                     </span>
 
                     {unlocksFreeGovShipping ? (
-                      <span className="inline-flex items-center gap-1 bg-[#15803D] text-white text-[9px] sm:text-[10px] font-extrabold px-2 py-0.5 rounded-full">
-                        <Truck className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                      <span className="inline-flex items-center gap-1 bg-[#2F5D46] text-white text-[10px] sm:text-xs font-extrabold px-2.5 py-0.5 rounded-full">
+                        <Truck className="w-3 h-3" />
                         <span>شحن مجاني لكل مصر</span>
                       </span>
                     ) : presentation.badgeText ? (
                       <span
-                        className={`inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                        className={`inline-flex items-center gap-1 text-[10px] sm:text-xs font-extrabold px-2.5 py-0.5 rounded-full ${
                           presentation.badgeTone === 'emerald'
-                            ? 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]'
-                            : 'bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]'
+                            ? 'bg-[#EEF5F0] text-[#2F5D46] border border-[#D4E8DA]'
+                            : 'bg-[#FBF3E4] text-[#8C5828] border border-[#EBD8B8]'
                         }`}
                       >
-                        <Sparkles className="w-2.5 h-2.5" />
+                        <Sparkles className="w-3 h-3" />
                         <span>{presentation.badgeText}</span>
                       </span>
                     ) : null}
                   </div>
 
-                  <p className="text-[10px] sm:text-[11px] text-[#6E5D4F] leading-snug">
+                  <p className="text-xs text-[#5C493C] leading-snug">
                     {presentation.subtitle}
                   </p>
                 </div>
@@ -214,16 +214,16 @@ export default function ProductBundleCards({
 
               {/* Left side: Price + Anchor + Real Savings */}
               <div className="text-left shrink-0 tabular-nums space-y-0.5">
-                <div className="font-cairo text-sm sm:text-lg font-black text-[#261A13] leading-none">
-                  {w.price} <span className="text-[11px] font-bold text-[#9A6836]">{currency}</span>
+                <div className="font-cairo text-base sm:text-lg font-black text-[#231710] leading-none">
+                  {w.price} <span className="text-xs font-bold text-[#9A6836]">{currency}</span>
                 </div>
                 {hasOriginalDiscount && (
-                  <div className="text-[10px] text-[#8A7968] line-through font-bold">
+                  <div className="text-xs text-[#7A6859] line-through font-bold">
                     {w.originalPrice} {currency}
                   </div>
                 )}
                 {displaySavings > 0 && (
-                  <div className="inline-block text-[9px] sm:text-[10px] font-extrabold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] px-1.5 py-0.5 rounded-md">
+                  <div className="inline-block text-[11px] font-extrabold text-[#2F5D46] bg-[#EEF5F0] border border-[#D4E8DA] px-2 py-0.5 rounded-md">
                     وفّر {displaySavings} {currency}
                   </div>
                 )}

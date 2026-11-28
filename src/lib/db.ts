@@ -10,6 +10,8 @@ import {
   getResolvedThemeConfig,
   getResolvedVillageZones,
   getSafeImageUrl,
+  upgradeLegacyCategoryImage,
+  upgradeLegacyProductImage,
 } from '@/lib/defaults';
 import {
   computeSettingsFingerprint,
@@ -522,7 +524,10 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
 
   if (Array.isArray(parsed.products)) {
     for (const prod of parsed.products) {
-      prod.image = getSafeImageUrl(prod.image);
+      prod.image = upgradeLegacyProductImage(prod.id, getSafeImageUrl(prod.image));
+      if (prod.subCategory === 'بيكان ومكاديميا') {
+        prod.subCategory = 'بيكان وماكاديميا';
+      }
       prod.showOnline = prod.showOnline !== false;
       prod.showInPos = prod.showInPos !== false;
       prod.stockKg = typeof prod.stockKg === 'number' ? prod.stockKg : 50;
@@ -585,7 +590,7 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
 
   if (Array.isArray(parsed.categories)) {
     for (const cat of parsed.categories) {
-      cat.image = getSafeImageUrl(cat.image);
+      cat.image = upgradeLegacyCategoryImage(cat.id, getSafeImageUrl(cat.image));
     }
   }
 

@@ -51,47 +51,47 @@ export default function Footer() {
 
   if (isProductLanding) {
     return (
-      <footer className="bg-[#F4EFE6] text-[#261A13] border-t border-[#E6DDD0] mt-8 pb-20 lg:pb-8 print:hidden">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 text-center space-y-2.5">
-          <div className="inline-flex items-center gap-2">
+      <footer className="bg-[#F3ECE1] text-[#231710] border-t border-[#E6DDD0] mt-10 pb-28 lg:pb-10 print:hidden">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 text-center space-y-3">
+          <div className="inline-flex items-center gap-2.5">
             <img
               src="/images/brand/hafsa-sticker-gold.png"
               alt={storeName}
-              width={32}
-              height={32}
-              className="w-8 h-8 rounded-full object-contain ring-1 ring-[#D4AF37]/45 shrink-0"
+              width={36}
+              height={36}
+              className="w-9 h-9 rounded-full object-contain ring-1 ring-[#D4AF37]/50 shrink-0"
             />
-            <span className="font-cairo text-sm sm:text-base font-black text-[#261A13]">
+            <span className="font-cairo text-base font-black text-[#231710]">
               {storeName}
             </span>
           </div>
-          <p className="text-[11px] sm:text-xs text-[#5E4D40]">
+          <p className="text-xs sm:text-sm text-[#5C493C]">
             {settings?.address || 'مركز بني مزار — أمام مسجد الزراعيين مباشرة'} •{' '}
             <a
               href={`tel:${settings?.supportPhone || '01107677672'}`}
-              className="font-bold text-[#261A13] tabular-nums hover:text-[#9A6836]"
+              className="font-bold text-[#231710] tabular-nums hover:text-[#9A6836]"
             >
               {settings?.supportPhone || '01107677672'}
             </a>
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
             <a
               href={whatsappUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-cairo font-extrabold transition"
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-control bg-[#2F5D46] hover:bg-[#274E3A] text-white text-xs sm:text-sm font-cairo font-extrabold transition"
             >
               <MessageCircle className="w-4 h-4" />
               <span>تواصل معنا عبر واتساب</span>
             </a>
             <Link
-              href="/"
-              className="inline-flex items-center px-3.5 py-2 rounded-xl bg-white hover:bg-[#FAF7F2] text-[#5E4D40] border border-[#E8DFD3] text-xs font-bold transition"
+              href="/shop"
+              className="min-h-[44px] inline-flex items-center px-4 py-2 rounded-control bg-[#FFFDF9] hover:bg-[#FAF6F0] text-[#231710] border border-[#E6DDD0] text-xs sm:text-sm font-cairo font-bold transition"
             >
               تصفح باقي منتجات المتجر
             </Link>
           </div>
-          <div className="text-[11px] text-[#6E5D4F] pt-2 border-t border-[#E6DDD0]">
+          <div className="text-xs text-[#5C493C] pt-3 border-t border-[#E6DDD0]">
             © {new Date().getFullYear()} {storeName} — جميع الحقوق محفوظة
           </div>
         </div>
@@ -99,36 +99,39 @@ export default function Footer() {
     );
   }
 
+  const isBrowsingWithCart =
+    cartCount > 0 && (pathname === '/' || pathname === '/shop');
+
   return (
     <footer
-      className={`bg-[#F4EFE6] text-[#261A13] border-t border-[#E6DDD0] mt-8 sm:mt-14 print:hidden ${
-        cartCount > 0 ? 'pb-28 lg:pb-12' : 'pb-18 lg:pb-8'
+      className={`bg-[#F3ECE1] text-[#231710] border-t border-[#E6DDD0] mt-12 sm:mt-16 print:hidden ${
+        isBrowsingWithCart ? 'pb-40 lg:pb-12' : 'pb-28 lg:pb-10'
       }`}
     >
       {/* Main Footer Columns */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-7 sm:py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
         {/* Column 1: Brand & Branch Contact */}
-        <div className="space-y-3.5">
+        <div className="space-y-4">
           <div className="flex items-center gap-3">
             <img
               src="/images/brand/hafsa-sticker-gold.png"
               alt={storeName}
-              width={44}
-              height={44}
-              className="w-11 h-11 rounded-full object-contain shadow-xs ring-1 ring-[#D4AF37]/45 shrink-0"
+              width={48}
+              height={48}
+              className="w-12 h-12 rounded-full object-contain shadow-sm ring-1 ring-[#D4AF37]/50 shrink-0"
             />
             <div>
-              <h3 className="font-cairo text-lg font-black text-[#261A13] leading-tight">
+              <h3 className="font-cairo text-lg font-black text-[#231710] leading-tight">
                 {storeName}
               </h3>
-              <span className="text-[11px] font-bold text-[#9A6836]">
+              <span className="text-xs font-bold text-[#9A6836]">
                 حفصة.. طزاجة تُرى ورائحة لا تُنسى
               </span>
             </div>
           </div>
-          <div className="space-y-2 text-xs text-[#5E4D40]">
+          <div className="space-y-2.5 text-sm text-[#5C493C]">
             <p className="flex items-start gap-2">
-              <MapPin className="w-4 h-4 text-[#9A6836] shrink-0 mt-0.5" />
+              <MapPin className="w-4 h-4 text-[#9A6836] shrink-0 mt-1" />
               <span>
                 {settings?.address || 'مركز بني مزار — أمام مسجد الزراعيين مباشرة'}
               </span>
@@ -155,9 +158,9 @@ export default function Footer() {
               href={whatsappUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#261A13] hover:bg-[#3A281E] text-[#FAF7F2] text-xs font-cairo font-extrabold transition shadow-2xs"
+              className="min-h-[46px] inline-flex items-center gap-2 px-4 py-2.5 rounded-control bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] text-xs sm:text-sm font-cairo font-extrabold transition shadow-subtle"
             >
-              <MessageCircle className="w-4 h-4 text-emerald-400" />
+              <MessageCircle className="w-4 h-4 text-[#D4AF37]" />
               <span>تواصل معنا عبر واتساب</span>
             </a>
           </div>
@@ -165,10 +168,10 @@ export default function Footer() {
 
         {/* Column 2: Primary Storefront Links */}
         <div>
-          <h4 className="font-cairo text-sm font-extrabold text-[#261A13] mb-3">
+          <h4 className="font-cairo text-sm font-black text-[#231710] mb-3.5">
             التسوق والأقسام
           </h4>
-          <ul className="space-y-2 text-xs text-[#5E4D40] font-bold">
+          <ul className="space-y-2.5 text-sm text-[#5C493C] font-bold">
             <li>
               <Link href="/shop" className="hover:text-[#9A6836] transition">
                 المتجر وجميع الأصناف
@@ -228,10 +231,10 @@ export default function Footer() {
 
         {/* Column 3: Secondary Links */}
         <div>
-          <h4 className="font-cairo text-sm font-extrabold text-[#261A13] mb-3">
+          <h4 className="font-cairo text-sm font-black text-[#231710] mb-3.5">
             خدمة العملاء والفرع
           </h4>
-          <ul className="space-y-2 text-xs text-[#5E4D40] font-bold">
+          <ul className="space-y-2.5 text-sm text-[#5C493C] font-bold">
             {featureFlags.enableVipWallet && (
               <li>
                 <Link href="/vip" className="hover:text-[#9A6836] transition">
@@ -257,18 +260,18 @@ export default function Footer() {
 
         {/* Column 4: Payment Methods */}
         <div>
-          <h4 className="font-cairo text-sm font-extrabold text-[#261A13] mb-3">
+          <h4 className="font-cairo text-sm font-black text-[#231710] mb-3.5">
             وسائل الدفع المتاحة
           </h4>
-          <div className="space-y-2 text-xs text-[#5E4D40] font-bold">
-            <div className="bg-white px-3.5 py-2 rounded-xl border border-[#E8DFD3]">
+          <div className="space-y-2.5 text-sm text-[#5C493C] font-bold">
+            <div className="bg-[#FFFDF9] px-4 py-2.5 rounded-control border border-[#E6DDD0]">
               الدفع النقدي عند الاستلام
             </div>
-            <div className="bg-white px-3.5 py-2 rounded-xl border border-[#E8DFD3]">
+            <div className="bg-[#FFFDF9] px-4 py-2.5 rounded-control border border-[#E6DDD0]">
               فودافون كاش وإنستا باي
             </div>
             {featureFlags.enableVipWallet && (
-              <div className="bg-white px-3.5 py-2 rounded-xl border border-[#E8DFD3]">
+              <div className="bg-[#FFFDF9] px-4 py-2.5 rounded-control border border-[#E6DDD0]">
                 استبدال نقاط محفظة VIP
               </div>
             )}
@@ -277,16 +280,16 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-[#E6DDD0] py-4 px-4">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#6E5D4F]">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-[#5C493C]">
           <span>
             © {new Date().getFullYear()} {storeName} — {cityName}
           </span>
           <button
             type="button"
             onClick={scrollToTop}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#E8DFD3] bg-white hover:bg-[#261A13] text-[#261A13] hover:text-[#FAF7F2] font-cairo font-bold transition cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#E6DDD0] bg-[#FFFDF9] hover:bg-[#231710] text-[#231710] hover:text-[#FAF6F0] font-cairo font-bold transition cursor-pointer"
           >
-            <ArrowUp className="w-3.5 h-3.5" />
+            <ArrowUp className="w-4 h-4" />
             <span>العودة للأعلى</span>
           </button>
         </div>

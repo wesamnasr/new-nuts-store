@@ -1147,7 +1147,7 @@ export default function AccountantIsolationPortal({
                             }}
                             className={`min-h-[34px] w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-xs transition cursor-pointer ${
                               isActive
-                                ? 'bg-[#231710] text-white font-bold shadow-2xs'
+                                ? 'bg-[#231710] text-white font-bold shadow-subtle'
                                 : 'text-[#231710] hover:bg-white font-medium'
                             }`}
                           >
@@ -2356,7 +2356,7 @@ export default function AccountantIsolationPortal({
           ) : (
             <>
               {showTables && (
-                <div className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-xs space-y-3">
+                <div className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-sm space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm sm:text-base font-black text-brand-950">
                       جدول التدقيق المالي للفواتير ({filteredOrders.length} فاتورة)
@@ -2473,7 +2473,7 @@ export default function AccountantIsolationPortal({
                       return (
                         <div
                           key={ord.id}
-                          className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-xs hover:shadow-md transition space-y-3"
+                          className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-sm hover:shadow-md transition space-y-3"
                         >
                           <div className="flex items-center justify-between border-b border-brand-100 pb-2.5">
                             <span className="font-mono font-bold text-xs bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710] px-2.5 py-1 rounded-lg">
@@ -2567,7 +2567,7 @@ export default function AccountantIsolationPortal({
             <>
               {/* Full 12-Column Shifts Audit Table */}
               {showTables && (
-                <div className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-xs space-y-3">
+                <div className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-sm space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="font-black text-sm sm:text-base text-brand-950">
@@ -2713,7 +2713,7 @@ export default function AccountantIsolationPortal({
                       return (
                         <div
                           key={shift.id}
-                          className="bg-white rounded-3xl p-5 border border-brand-200 shadow-xs hover:shadow-md transition space-y-3.5"
+                          className="bg-white rounded-3xl p-5 border border-brand-200 shadow-sm hover:shadow-md transition space-y-3.5"
                         >
                           <div className="flex items-center justify-between border-b border-brand-100 pb-3">
                             <div>
@@ -2827,7 +2827,7 @@ export default function AccountantIsolationPortal({
         <div className="space-y-4">
           {/* Supply Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-white rounded-3xl p-4 border border-emerald-200 shadow-xs">
+            <div className="bg-white rounded-3xl p-4 border border-emerald-200 shadow-sm">
               <span className="text-xs font-bold text-emerald-700 block">
                 فواتير مشتريات معتمدة ومضافة للمخزون
               </span>
@@ -2838,7 +2838,7 @@ export default function AccountantIsolationPortal({
                 ({report.supplyFinancials.approvedCount} فاتورة معتمدة)
               </span>
             </div>
-            <div className="bg-white rounded-3xl p-4 border border-amber-200 shadow-xs">
+            <div className="bg-white rounded-3xl p-4 border border-amber-200 shadow-sm">
               <span className="text-xs font-bold text-amber-700 block">
                 فواتير مشتريات قيد المراجعة
               </span>
@@ -2849,7 +2849,7 @@ export default function AccountantIsolationPortal({
                 ({report.supplyFinancials.pendingCount} فاتورة معلقة)
               </span>
             </div>
-            <div className="bg-white rounded-3xl p-4 border border-brand-200 shadow-xs">
+            <div className="bg-white rounded-3xl p-4 border border-brand-200 shadow-sm">
               <span className="text-xs font-bold text-brand-600 block">
                 فواتير توريد مرفوضة
               </span>
@@ -2870,7 +2870,7 @@ export default function AccountantIsolationPortal({
             <>
               {/* Expandable Supply Invoices Accounting Table */}
               {showTables && (
-                <div className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-xs space-y-3">
+                <div className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-sm space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="font-black text-sm sm:text-base text-brand-950">
@@ -3034,7 +3034,7 @@ export default function AccountantIsolationPortal({
                   {filteredSupplyInvoices.map((inv) => (
                     <div
                       key={inv.id}
-                      className="bg-white rounded-3xl p-5 border border-brand-200 shadow-xs hover:shadow-md transition space-y-3"
+                      className="bg-white rounded-3xl p-5 border border-brand-200 shadow-sm hover:shadow-md transition space-y-3"
                     >
                       <div className="flex items-center justify-between border-b border-brand-100 pb-2.5">
                         <span className="font-mono font-bold text-xs bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710] px-2.5 py-1 rounded-lg">
@@ -3107,7 +3107,7 @@ export default function AccountantIsolationPortal({
               {expenseCategoryCards.map((cat) => (
                 <div
                   key={cat.category}
-                  className="bg-white rounded-2xl p-4 border border-rose-200 shadow-xs"
+                  className="bg-white rounded-2xl p-4 border border-rose-200 shadow-sm"
                 >
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-xs font-black text-rose-900">{cat.label}</span>
@@ -3131,7 +3131,7 @@ export default function AccountantIsolationPortal({
             <>
               {/* Operating Expenses Ledger Table */}
               {showTables && (
-                <div className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-xs space-y-3">
+                <div className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-sm space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="font-black text-sm sm:text-base text-brand-950">
@@ -3206,7 +3206,7 @@ export default function AccountantIsolationPortal({
                   {filteredExpenses.map((exp) => (
                     <div
                       key={exp.id}
-                      className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-xs space-y-2.5"
+                      className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-sm space-y-2.5"
                     >
                       <div className="flex items-center justify-between">
                         <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 text-[11px] font-black">
@@ -3238,7 +3238,7 @@ export default function AccountantIsolationPortal({
         <div className="space-y-4">
           {/* 4 Inventory Valuation & Low-Stock Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div className="p-4 bg-white border border-brand-200 rounded-2xl shadow-xs">
+            <div className="p-4 bg-white border border-brand-200 rounded-2xl shadow-sm">
               <span className="text-[11px] font-bold text-brand-600 block">
                 إجمالي رصيد المخزون الفعلي
               </span>
@@ -3250,7 +3250,7 @@ export default function AccountantIsolationPortal({
               </span>
             </div>
 
-            <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-2xl shadow-xs">
+            <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-2xl shadow-sm">
               <span className="text-[11px] font-bold text-amber-800 block">
                 قيمة المخزون بتكلفة الجملة
               </span>
@@ -3262,7 +3262,7 @@ export default function AccountantIsolationPortal({
               </span>
             </div>
 
-            <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-2xl shadow-xs">
+            <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-2xl shadow-sm">
               <span className="text-[11px] font-bold text-emerald-800 block">
                 القيمة البيعية المتوقعة للمخزون
               </span>
@@ -3274,7 +3274,7 @@ export default function AccountantIsolationPortal({
               </span>
             </div>
 
-            <div className="p-4 bg-rose-50/70 border border-rose-200 rounded-2xl shadow-xs">
+            <div className="p-4 bg-rose-50/70 border border-rose-200 rounded-2xl shadow-sm">
               <span className="text-[11px] font-bold text-rose-800 block">
                 تنبيهات نواقص المخزون الحرجة
               </span>
@@ -3334,7 +3334,7 @@ export default function AccountantIsolationPortal({
 
           {/* Full Catalog Margin Audit Table */}
           {showTables && (
-            <div className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-xs">
+            <div className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-sm">
               <DataTableShell
                 totalItems={productMarginAnalytics.length}
                 currentPage={marginsSafePage}
@@ -3416,7 +3416,7 @@ export default function AccountantIsolationPortal({
               {productMarginAnalytics.map((p) => (
                 <div
                   key={p.id}
-                  className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-xs hover:shadow-md transition space-y-3"
+                  className="bg-white rounded-3xl p-4 sm:p-5 border border-brand-200 shadow-sm hover:shadow-md transition space-y-3"
                 >
                   <div className="flex items-center justify-between border-b border-brand-100 pb-2.5">
                     <div className="min-w-0">

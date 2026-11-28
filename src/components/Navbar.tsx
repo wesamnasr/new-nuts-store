@@ -9,9 +9,9 @@ import {
   X,
   Search,
   User,
-  LayoutGrid,
   Wallet,
   ShieldCheck,
+  Store,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import { useIsProductLanding } from '@/lib/ad-mode';
@@ -23,6 +23,7 @@ import {
   stripUiEmojis,
 } from '@/lib/defaults';
 import { formatWhatsAppPhone } from '@/lib/validation';
+import { useBrowserUrlSync } from '@/lib/url-sync';
 
 export default function Navbar() {
   const {
@@ -39,9 +40,15 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
+  const [announcementIdx, setAnnouncementIdx] = useState(0);
   const [searchInput, setSearchInput] = useState('');
+  const [activeCatParam, setActiveCatParam] = useState<string | null>(null);
   const topBarsRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useBrowserUrlSync((params) => {
+    setActiveCatParam(params.get('cat') || params.get('category'));
+  });
 
   const isStaffRoute =
     pathname?.startsWith('/admin') ||
@@ -58,13 +65,29 @@ export default function Navbar() {
   const freeShippingThreshold = settings?.freeShippingThreshold || 300;
   const cleanAnnouncement = stripUiEmojis(
     settings?.announcementText ||
-      'نقوم بالتوصيل السريع والشحن لجميع المحافظات بأعلى جودة تغليف'
+      'تحميص يومي طازج وتوصيل سريع لجميع المحافظات بأعلى جودة تغليف'
   );
   const showAnnouncement = Boolean(
     pageContent.showAnnouncementBar &&
       cleanAnnouncement &&
       !announcementDismissed
   );
+
+  const announcementMessages = [
+    cleanAnnouncement,
+    `توصيل فوري 30 دقيقة داخل بندر بني مزار • شحن مجاني فوق ${freeShippingThreshold} ${currency}`,
+    '5% كاش باك تلقائي في محفظة حفصة VIP لكل الفواتير فوق 150 ج.م',
+    'دورية حفصة اليومية لقرى مركز بني مزار — دورتان يومياً (2 ظهراً و8 مساءً)',
+  ];
+
+  // Calm luxury cross-fade announcement rotation (replaces clipped scrolling marquee)
+  useEffect(() => {
+    if (!showAnnouncement || isStaffRoute || isProductLanding) return;
+    const id = window.setInterval(() => {
+      setAnnouncementIdx((prev) => (prev + 1) % announcementMessages.length);
+    }, 5200);
+    return () => window.clearInterval(id);
+  }, [showAnnouncement, isStaffRoute, isProductLanding, announcementMessages.length]);
 
   useEffect(() => {
     if (isStaffRoute || !topBarsRef.current) return;
@@ -81,7 +104,7 @@ export default function Navbar() {
       ro.observe(el);
       return () => ro.disconnect();
     }
-  }, [isStaffRoute, showAnnouncement, cleanAnnouncement, searchOpen]);
+  }, [isStaffRoute, showAnnouncement, cleanAnnouncement, searchOpen, isProductLanding]);
 
   useEffect(() => {
     if (searchOpen) {
@@ -92,6 +115,11 @@ export default function Navbar() {
     }
   }, [searchOpen]);
 
+  // Close mobile menu on route change
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
   if (isStaffRoute) {
     return null;
   }
@@ -100,30 +128,55 @@ export default function Navbar() {
     settings?.storeName || 'محمصة حفصة للبن والمكسرات'
   );
 
-  // Permanent clean minimal header on all product pages (zero distractions & maximum speed)
+  // Clean focused header on product pages with quick shop return + cart access
   if (isProductLanding) {
     return (
-      <header className="sticky top-0 z-40 print:hidden bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E8DFD3] shadow-[0_4px_18px_-12px_rgba(35,23,16,0.08)]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-[50px] sm:h-[56px] flex items-center justify-between gap-2">
-          <Link href="/" className="inline-flex items-center gap-2 shrink-0 min-w-0">
-            <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full ring-1 ring-[#D4AF37]/50 bg-[#FAF7F2] shadow-2xs overflow-hidden flex items-center justify-center shrink-0">
+      <header className="sticky top-0 z-40 print:hidden bg-[#FAF6F0]/95 backdrop-blur-md border-b border-[#E6DDD0] shadow-subtle">
+        <div
+          ref={topBarsRef}
+          className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-[58px] sm:h-[64px] flex items-center justify-between gap-2"
+        >
+          <Link href="/" className="inline-flex items-center gap-2.5 shrink-0 min-w-0">
+            <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-full ring-1 ring-[#D4AF37]/60 bg-[#FFFDF9] shadow-subtle overflow-hidden flex items-center justify-center shrink-0">
               <img
                 src={getSafeImageUrl('/images/brand/hafsa-sticker-gold.png')}
                 alt={storeName}
-                width={36}
-                height={36}
+                width={40}
+                height={40}
                 className="w-full h-full object-contain"
               />
             </span>
-            <span className="font-cairo text-xs sm:text-base font-black text-[#261A13] truncate">
+            <span className="font-cairo text-sm sm:text-base font-black text-[#231710] truncate">
               {storeName}
             </span>
           </Link>
 
-          <span className="inline-flex items-center gap-1 text-[10px] sm:text-xs font-cairo font-extrabold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] px-2.5 py-1 rounded-full whitespace-nowrap shrink-0">
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-            <span>شحن لكل مصر • دفع عند الاستلام</span>
-          </span>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-cairo font-extrabold text-[#2F5D46] bg-[#EEF5F0] border border-[#D4E8DA] px-3 py-1.5 rounded-full whitespace-nowrap">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>شحن لكل مصر • دفع عند الاستلام</span>
+            </span>
+
+            <Link
+              href="/shop"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-control bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] font-cairo text-xs font-bold transition"
+            >
+              <Store className="w-4 h-4 text-[#9A6836]" />
+              <span className="hidden sm:inline">المتجر</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setIsCartOpen(true)}
+              className="relative min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-control bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] font-cairo text-xs font-extrabold transition cursor-pointer shadow-subtle"
+              aria-label="سلة المشتريات"
+            >
+              <ShoppingBag className="w-4 h-4 shrink-0" />
+              <span className="text-[11px] font-black min-w-[20px] h-[20px] px-1 rounded-full bg-[#D4AF37] text-[#231710] flex items-center justify-center leading-none tabular-nums">
+                {cartCount}
+              </span>
+            </button>
+          </div>
         </div>
       </header>
     );
@@ -146,454 +199,359 @@ export default function Navbar() {
   };
 
   const isDarkNavbar = themeConfig?.navbarStyle === 'dark_royal';
-  // Harmonized from legacy roast accent (#682e28) into calm warm espresso & ivory tokens
-  const navLinks: Array<{
+
+  const desktopNavLinks: Array<{
     href: string;
     label: string;
-    badgeText?: string;
-    badgeBg?: string;
+    catId?: string;
     enabled: boolean;
   }> = [
     { href: '/', label: 'الرئيسية', enabled: true },
+    { href: '/shop', label: 'المتجر', enabled: true },
+    {
+      href: '/shop?cat=cat-coffee-bar',
+      label: 'ركن القهوة',
+      catId: 'cat-coffee-bar',
+      enabled: true,
+    },
+    {
+      href: '/build-box',
+      label: 'صمّم بوكسك',
+      enabled: featureFlags.enableCustomBoxes,
+    },
+    {
+      href: '/coffee-blender',
+      label: 'توليفة البن',
+      enabled: featureFlags.enableCoffeeBlender,
+    },
     {
       href: '/#special-offers',
       label: 'العروض',
-      badgeText: 'خصومات',
-      badgeBg: isDarkNavbar
-        ? 'bg-[#E5B869] text-[#231710]'
-        : 'bg-[#FBF3E4] text-[#9A6836] border border-[#EBD8B8]',
       enabled: true,
     },
-    {
-      href: '/shop?cat=cat-luxury-nuts',
-      label: 'المكسرات',
-      enabled: true,
-    },
-    {
-      href: '/shop?cat=cat-coffee-bar',
-      label: 'ركن القهوة والبار',
-      badgeText: 'طازج',
-      badgeBg: isDarkNavbar
-        ? 'bg-[#3B6E4C] text-white'
-        : 'bg-[#EEF5F0] text-[#3B6E4C] border border-[#D4E8DA]',
-      enabled: true,
-    },
-    {
-      href: '/shop?cat=cat-coffee-espresso',
-      label: 'البن والمحمصة',
-      enabled: true,
-    },
+  ].filter((item) => item.enabled);
+
+  const mobileDrawerLinks: Array<{
+    href: string;
+    label: string;
+    enabled: boolean;
+  }> = [
+    { href: '/', label: 'الرئيسية', enabled: true },
+    { href: '/shop', label: 'المتجر وجميع الأصناف', enabled: true },
+    { href: '/#special-offers', label: 'العروض والخصومات', enabled: true },
+    { href: '/shop?cat=cat-luxury-nuts', label: 'بنك المكسرات الفاخرة', enabled: true },
+    { href: '/shop?cat=cat-coffee-bar', label: 'ركن القهوة والبار', enabled: true },
+    { href: '/shop?cat=cat-coffee-espresso', label: 'صوامع البن والمحمصة', enabled: true },
     {
       href: '/build-box',
       label: featureFlags.boxesModuleLabel || 'صمّم بوكسك',
       enabled: featureFlags.enableCustomBoxes,
     },
     {
-      href: '/shop?cat=cat-quick-cups',
-      label: 'كوبايات التسلية',
-      enabled: true,
+      href: '/coffee-blender',
+      label: featureFlags.blenderModuleLabel || 'معمل توليفة البن',
+      enabled: featureFlags.enableCoffeeBlender,
     },
-    {
-      href: '/shop?cat=cat-honey-spices',
-      label: 'التمور والعسل',
-      enabled: true,
-    },
-    {
-      href: '/track',
-      label: 'تتبع الطلب',
-      enabled: true,
-    },
+    { href: '/shop?cat=cat-honey-spices', label: 'العسل والتمور والعطارة', enabled: true },
+    { href: '/track', label: 'تتبع حالة الطلب', enabled: true },
+    { href: '/about', label: 'عنوان الفرع والتواصل', enabled: true },
   ].filter((item) => item.enabled);
 
-  const marqueeItems = [
-    cleanAnnouncement,
-    `توصيل فوري 30 دقيقة داخل بندر بني مزار • شحن مجاني فوق ${freeShippingThreshold} ${currency}`,
-    'دورية حفصة اليومية لقرى بني مزار (القيس، صندفا، بني علي، شلقام، أبشاق — 2 ظهراً و8 مساءً)',
-    '5% كاش باك تلقائي في محفظة حفصة VIP للفواتير فوق 150 ج.م',
-  ];
+  const checkNavActive = (item: { href: string; catId?: string }) => {
+    if (item.href === '/') return pathname === '/';
+    if (item.href.startsWith('/#')) return false;
+    if (item.catId) {
+      return pathname === '/shop' && activeCatParam === item.catId;
+    }
+    if (item.href === '/shop') {
+      return pathname === '/shop' && (!activeCatParam || activeCatParam === 'all');
+    }
+    return pathname?.startsWith(item.href);
+  };
 
   return (
-    <>
-      <header className="sticky top-0 z-40 print:hidden">
-        <div ref={topBarsRef}>
-          {/* 1. Calm Warm Espresso Announcement Strip (Desktop only so mobile screens stay spacious) */}
-          {showAnnouncement && (
-            <div className="hidden lg:flex bg-[#261A13] text-[#F5EFE6] border-b border-white/10 text-xs h-9 px-3 items-center justify-between gap-2 overflow-hidden">
-              <div className="flex-1 overflow-hidden relative">
-                <div className="zain-marquee-track flex items-center gap-8 whitespace-nowrap font-cairo font-medium text-[11px] sm:text-xs text-[#F5EFE6]/95">
-                  {[...marqueeItems, ...marqueeItems].map((msg, idx) => (
-                    <span
-                      key={idx}
-                      className="inline-flex items-center gap-2 shrink-0"
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#E5B869]" />
-                      <span>{msg}</span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAnnouncementDismissed(true)}
-                className="text-[#F5EFE6]/70 hover:text-white p-1 rounded-lg transition shrink-0 cursor-pointer"
-                aria-label="إغلاق شريط الإعلان"
+    <header className="sticky top-0 z-40 print:hidden">
+      <div ref={topBarsRef}>
+        {/* 1. Calm Luxury Single-Line Announcement Strip (Desktop only — zero edge clipping) */}
+        {showAnnouncement && (
+          <div className="hidden lg:flex bg-[#231710] text-[#FAF6F0] border-b border-white/10 text-xs h-9 px-6 items-center justify-between gap-4">
+            <span className="w-8 shrink-0" aria-hidden="true" />
+            <div className="flex-1 flex items-center justify-center overflow-hidden">
+              <p
+                key={announcementIdx}
+                className="font-cairo font-semibold text-xs text-[#FAF6F0]/95 inline-flex items-center gap-2 truncate transition-opacity duration-300"
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          {/* 2. Harmonious Translucent Ivory / Roasted Espresso Header */}
-          <div
-            className={`transition-colors duration-300 backdrop-blur-md ${
-              isDarkNavbar
-                ? 'bg-[#231710]/95 text-[#FAF7F2] border-b border-white/10 shadow-sm'
-                : 'bg-[#FAF7F2]/95 text-[#261A13] border-b border-[#E8DFD3] shadow-[0_4px_20px_-12px_rgba(35,23,16,0.08)]'
-            }`}
-          >
-            <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-[54px] lg:min-h-[70px] py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-3">
-              {/* Mobile Menu Trigger (Mobile/Tablet Only) */}
-              <div className="flex lg:hidden items-center justify-start min-w-[44px]">
-                <button
-                  type="button"
-                  onClick={() => setMobileMenuOpen((v) => !v)}
-                  className={`min-h-[38px] min-w-[38px] flex items-center justify-center p-1.5 rounded-xl transition cursor-pointer ${
-                    isDarkNavbar
-                      ? 'text-[#FAF7F2] hover:bg-white/10'
-                      : 'text-[#261A13] hover:bg-[#EFE8DD]'
-                  }`}
-                  aria-label="القائمة"
-                  aria-expanded={mobileMenuOpen}
-                >
-                  {mobileMenuOpen ? (
-                    <X className="w-5 h-5" />
-                  ) : (
-                    <Menu className="w-5 h-5" />
-                  )}
-                </button>
-              </div>
-
-              {/* Brand Emblem & Full Store Name (Centered on Mobile, Right-Anchored on Desktop) */}
-              <Link
-                href="/"
-                className="inline-flex items-center gap-2 group py-0.5 shrink-0 min-w-0"
-              >
-                <span
-                  className={`w-9 h-9 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0 overflow-hidden ${
-                    isDarkNavbar
-                      ? 'ring-2 ring-[#E5B869]/55 bg-[#231710]'
-                      : 'ring-1 ring-[#D4AF37]/50 bg-[#FAF7F2] shadow-2xs'
-                  }`}
-                >
-                  <img
-                    src={getSafeImageUrl('/images/brand/hafsa-sticker-gold.png')}
-                    alt={storeName}
-                    width={44}
-                    height={44}
-                    className="w-full h-full object-contain"
-                  />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37] shrink-0" />
+                <span className="truncate">
+                  {announcementMessages[announcementIdx]}
                 </span>
-                <div className="flex flex-col text-right">
-                  <span
-                    className={`font-cairo text-sm sm:text-base lg:text-[18px] font-black tracking-tight whitespace-nowrap ${
-                      isDarkNavbar ? 'text-[#FAF7F2]' : 'text-[#261A13]'
-                    }`}
-                  >
-                    {storeName}
-                  </span>
-                  <span
-                    className={`text-[10px] xl:text-[11px] font-medium hidden sm:block whitespace-nowrap ${
-                      isDarkNavbar ? 'text-[#FAF7F2]/70' : 'text-[#78685A]'
-                    }`}
-                  >
-                    {stripUiEmojis(
-                      pageContent.headerSubtitle ||
-                        'بني مزار — أمام مسجد الزراعيين • تحميص يومي طازج'
-                    )}
-                  </span>
-                </div>
-              </Link>
-
-              {/* Single-Line Desktop Navigation Links */}
-              <nav
-                aria-label="التنقل الرئيسي"
-                className="hidden lg:flex items-center justify-center gap-1 xl:gap-1.5 flex-1 min-w-0"
-              >
-                {navLinks.slice(0, 6).map((item) => {
-                  const isActive =
-                    item.href === '/'
-                      ? pathname === '/'
-                      : pathname?.startsWith(item.href.split('?')[0]);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={`relative px-2.5 xl:px-3 py-1.5 rounded-xl text-xs xl:text-[13px] font-cairo whitespace-nowrap transition-all duration-200 ${
-                        isDarkNavbar
-                          ? isActive
-                            ? 'bg-white/12 text-[#E5B869] font-extrabold'
-                            : 'text-[#FAF7F2]/90 hover:text-[#E5B869] hover:bg-white/5 font-bold'
-                          : isActive
-                            ? 'bg-[#EFE8DD] text-[#261A13] font-extrabold'
-                            : 'text-[#5E4D40] hover:text-[#261A13] hover:bg-[#F3ECE1]/80 font-bold'
-                      }`}
-                    >
-                      {item.badgeText && (
-                        <span
-                          className={`absolute -top-2 left-1.5 text-[9px] font-extrabold px-1.5 py-0.2 rounded-full leading-tight ${item.badgeBg}`}
-                        >
-                          {item.badgeText}
-                        </span>
-                      )}
-                      {item.label}
-                    </Link>
-                  );
-                })}
-              </nav>
-
-              {/* Left Zone: Search + Account/VIP + Cart */}
-              <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 min-w-[84px] lg:min-w-0">
-                <button
-                  type="button"
-                  onClick={() => setSearchOpen((v) => !v)}
-                  className={`min-h-[40px] min-w-[40px] flex items-center justify-center p-2 rounded-xl transition cursor-pointer ${
-                    isDarkNavbar
-                      ? 'text-[#FAF7F2] hover:bg-white/10'
-                      : searchOpen
-                        ? 'bg-[#EFE8DD] text-[#261A13]'
-                        : 'text-[#5E4D40] hover:text-[#261A13] hover:bg-[#EFE8DD]/70'
-                  }`}
-                  aria-label="البحث في المتجر"
-                  title="البحث في المتجر"
-                >
-                  <Search className="w-5 h-5" />
-                </button>
-
-                {featureFlags.enableVipWallet ? (
-                  <Link
-                    href="/vip"
-                    className={`hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold transition tabular-nums ${
-                      isDarkNavbar
-                        ? 'bg-white/10 hover:bg-white/20 text-[#FAF7F2]'
-                        : 'bg-white hover:bg-[#F3ECE1] text-[#261A13] border border-[#E8DFD3]'
-                    }`}
-                    title="حساب ومكافآت VIP"
-                  >
-                    <Wallet className="w-4 h-4 text-[#9A6836]" />
-                    {activeVipMember ? (
-                      <span>
-                        {activeVipMember.pointsBalance} {currency}
-                      </span>
-                    ) : (
-                      <span className="hidden xl:inline">حسابي</span>
-                    )}
-                  </Link>
-                ) : (
-                  <Link
-                    href="/track"
-                    className={`hidden sm:inline-flex items-center justify-center min-h-[40px] min-w-[40px] p-2 rounded-xl transition ${
-                      isDarkNavbar
-                        ? 'text-[#FAF7F2] hover:bg-white/10'
-                        : 'text-[#5E4D40] hover:text-[#261A13] hover:bg-[#EFE8DD]/70'
-                    }`}
-                    title="تتبع الطلب"
-                  >
-                    <User className="w-5 h-5" />
-                  </Link>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setIsCartOpen(true)}
-                  className={`relative inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all duration-200 active:scale-[0.98] cursor-pointer shadow-2xs ${
-                    isDarkNavbar
-                      ? 'bg-[#E5B869] hover:bg-[#DBA954] text-[#231710]'
-                      : 'bg-[#261A13] hover:bg-[#3A281E] text-[#FAF7F2]'
-                  }`}
-                  aria-label="سلة المشتريات"
-                >
-                  <ShoppingBag className="w-4 h-4 shrink-0" />
-                  <span
-                    className={`text-[11px] font-black min-w-[19px] h-[19px] px-1 rounded-full flex items-center justify-center leading-none tabular-nums ${
-                      isDarkNavbar
-                        ? 'bg-[#231710] text-[#FAF7F2]'
-                        : 'bg-[#E5B869] text-[#231710]'
-                    }`}
-                  >
-                    {cartCount}
-                  </span>
-                  <span className="hidden md:inline tabular-nums">
-                    {cartSubtotal > 0 ? `${cartSubtotal} ${currency}` : 'العربة'}
-                  </span>
-                </button>
-              </div>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37] shrink-0" />
+              </p>
             </div>
-
-            {/* Expandable Instant Search Bar */}
-            {searchOpen && (
-              <div
-                className={`storefront-dropdown-enter border-t px-4 py-3 ${
-                  isDarkNavbar
-                    ? 'border-white/10 bg-[#1B120C]'
-                    : 'border-[#E8DFD3] bg-white/95'
-                }`}
-              >
-                <form
-                  onSubmit={handleSearchSubmit}
-                  className="max-w-2xl mx-auto flex items-center gap-2"
-                >
-                  <div className="relative flex-1">
-                    <input
-                      ref={searchInputRef}
-                      type="search"
-                      value={searchInput}
-                      onChange={(e) => setSearchInput(e.target.value)}
-                      placeholder="ابحث عن فستق، كاجو، لوز، تمور، قهوة، بوكسات..."
-                      aria-label="ابحث عن منتج"
-                      className="w-full min-h-[42px] bg-[#FAF7F2] text-[#261A13] placeholder-[#8A7968] border border-[#E8DFD3] focus:border-[#9A6836] focus:bg-white rounded-xl py-2 pr-10 pl-3 text-xs sm:text-sm font-medium focus:outline-none transition"
-                    />
-                    <Search className="w-4 h-4 text-[#9A6836] absolute right-3 top-3 pointer-events-none" />
-                  </div>
-                  <button
-                    type="submit"
-                    className="min-h-[42px] px-5 py-2 rounded-xl bg-[#261A13] hover:bg-[#3A281E] text-[#FAF7F2] font-cairo font-extrabold text-xs transition cursor-pointer shrink-0"
-                  >
-                    بحث
-                  </button>
-                </form>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Mobile Slide-Down Drawer Menu */}
-        {mobileMenuOpen && (
-          <div className="storefront-dropdown-enter lg:hidden border-b border-[#E8DFD3] bg-[#FAF7F2] px-4 pt-3 pb-5 space-y-3 shadow-lg">
-            <form onSubmit={handleSearchSubmit} className="relative">
-              <input
-                type="search"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="ابحث عن منتج أو قسم..."
-                aria-label="ابحث عن منتج أو قسم"
-                className="w-full min-h-[42px] bg-white border border-[#E8DFD3] rounded-xl py-2 pr-9 pl-3 text-xs text-[#261A13] focus:outline-none focus:border-[#9A6836] transition"
-              />
-              <Search className="w-4 h-4 text-[#9A6836] absolute right-3 top-3" />
-            </form>
-
-            <div className="divide-y divide-[#EAE0D3] bg-white rounded-2xl border border-[#E8DFD3] px-3.5">
-              {navLinks.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-between min-h-[44px] py-2 text-sm font-cairo font-bold text-[#261A13] hover:text-[#9A6836] transition"
-                >
-                  <span>{link.label}</span>
-                  {link.badgeText && (
-                    <span
-                      className={`text-[11px] font-extrabold px-2 py-0.5 rounded-full ${link.badgeBg}`}
-                    >
-                      {link.badgeText}
-                    </span>
-                  )}
-                </Link>
-              ))}
-              {featureFlags.enableCoffeeBlender && (
-                <Link
-                  href="/coffee-blender"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center min-h-[44px] py-2 text-sm font-cairo font-bold text-[#261A13] hover:text-[#9A6836] transition"
-                >
-                  {featureFlags.blenderModuleLabel || 'معمل التوليفات'}
-                </Link>
-              )}
-              <Link
-                href="/about"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center min-h-[44px] py-2 text-sm font-medium text-[#5E4D40] hover:text-[#9A6836] transition"
-              >
-                عنوان الفرع والتواصل
-              </Link>
-            </div>
-
-            <div className="pt-1">
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="w-full min-h-[42px] py-2.5 px-3 rounded-xl bg-[#3B6E4C] hover:bg-[#2F5A3D] text-white text-xs font-cairo font-extrabold flex items-center justify-center gap-1.5 transition"
-              >
-                <span>تواصل مباشر عبر واتساب</span>
-              </a>
-            </div>
+            <button
+              type="button"
+              onClick={() => setAnnouncementDismissed(true)}
+              className="w-8 h-8 flex items-center justify-center text-[#FAF6F0]/70 hover:text-white rounded-lg transition shrink-0 cursor-pointer"
+              aria-label="إغلاق شريط الإعلان"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
-      </header>
 
-      {/* 3. Mobile Compact Sticky Bottom 4-Tab Bar (المنتجات | العربة | حسابي | البحث) */}
-      <nav
-        aria-label="شريط التنقل السفلي للموبايل"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-md border-t border-[#E8DFD3] h-[52px] grid grid-cols-4 px-1 shadow-[0_-4px_16px_rgba(35,23,16,0.06)] print:hidden"
-      >
-        <Link
-          href="/shop"
-          className={`flex flex-col items-center justify-center gap-0.5 my-1 rounded-lg text-[10px] font-cairo font-bold transition ${
-            pathname?.startsWith('/shop')
-              ? 'bg-[#EFE8DD] text-[#261A13]'
-              : 'text-[#5E4D40] hover:text-[#261A13]'
+        {/* 2. Harmonious Translucent Ivory / Roasted Espresso Header */}
+        <div
+          className={`transition-colors duration-300 backdrop-blur-md ${
+            isDarkNavbar
+              ? 'bg-[#231710]/95 text-[#FAF6F0] border-b border-white/10 shadow-sm'
+              : 'bg-[#FAF6F0]/95 text-[#231710] border-b border-[#E6DDD0] shadow-subtle'
           }`}
         >
-          <LayoutGrid className="w-4 h-4" />
-          <span>المنتجات</span>
-        </Link>
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-[60px] lg:min-h-[74px] py-2 flex items-center justify-between gap-2 sm:gap-4">
+            {/* Mobile Menu Trigger (44×44px) */}
+            <div className="flex lg:hidden items-center justify-start">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-control transition cursor-pointer ${
+                  isDarkNavbar
+                    ? 'text-[#FAF6F0] hover:bg-white/10'
+                    : 'text-[#231710] hover:bg-[#F3ECE1]'
+                }`}
+                aria-label="القائمة"
+                aria-expanded={mobileMenuOpen}
+              >
+                {mobileMenuOpen ? (
+                  <X className="w-5 h-5" />
+                ) : (
+                  <Menu className="w-5 h-5" />
+                )}
+              </button>
+            </div>
 
-        <button
-          type="button"
-          onClick={() => setIsCartOpen(true)}
-          className="relative flex flex-col items-center justify-center gap-0.5 my-1 rounded-lg text-[10px] font-cairo font-bold text-[#5E4D40] hover:text-[#261A13] transition cursor-pointer"
-        >
-          <div className="relative">
-            <ShoppingBag className="w-4 h-4" />
-            {cartCount > 0 && (
-              <span className="absolute -top-1.5 -right-2.5 bg-[#261A13] text-[#FAF7F2] text-[10px] font-black min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center tabular-nums leading-none">
-                {cartCount}
+            {/* Brand Emblem & Store Name (flex-1 min-w-0 on mobile so Cart NEVER clips; bounded width on desktop so Nav NEVER overlaps) */}
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 sm:gap-2.5 group py-0.5 flex-1 lg:flex-initial min-w-0 lg:max-w-[260px] xl:max-w-[300px] overflow-hidden"
+            >
+              <span
+                className={`w-9 h-9 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-full flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0 overflow-hidden ${
+                  isDarkNavbar
+                    ? 'ring-2 ring-[#D4AF37]/60 bg-[#231710]'
+                    : 'ring-1 ring-[#D4AF37]/60 bg-[#FFFDF9] shadow-subtle'
+                }`}
+              >
+                <img
+                  src={getSafeImageUrl('/images/brand/hafsa-sticker-gold.png')}
+                  alt={storeName}
+                  width={44}
+                  height={44}
+                  className="w-full h-full object-contain"
+                />
               </span>
-            )}
+              <div className="flex flex-col text-right min-w-0 flex-1">
+                <span
+                  className={`font-cairo text-[13px] sm:text-base lg:text-[17px] font-black tracking-tight truncate block ${
+                    isDarkNavbar ? 'text-[#FAF6F0]' : 'text-[#231710]'
+                  }`}
+                >
+                  {storeName}
+                </span>
+                <span
+                  className={`text-[11px] font-medium hidden xl:block truncate ${
+                    isDarkNavbar ? 'text-[#FAF6F0]/70' : 'text-[#5C493C]'
+                  }`}
+                >
+                  {stripUiEmojis(
+                    pageContent.headerSubtitle ||
+                      'بني مزار — أمام مسجد الزراعيين • تحميص يومي طازج'
+                  )}
+                </span>
+              </div>
+            </Link>
+
+            {/* Clean Single-Line Desktop Navigation */}
+            <nav
+              aria-label="التنقل الرئيسي"
+              className="hidden lg:flex items-center justify-center gap-1 xl:gap-1.5 shrink-0"
+            >
+              {desktopNavLinks.map((item) => {
+                const isActive = checkNavActive(item);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`min-h-[40px] inline-flex items-center px-3 xl:px-3.5 py-2 rounded-control text-[13px] xl:text-sm font-cairo whitespace-nowrap transition-all duration-200 ${
+                      isDarkNavbar
+                        ? isActive
+                          ? 'bg-white/15 text-[#D4AF37] font-extrabold'
+                          : 'text-[#FAF6F0]/90 hover:text-[#D4AF37] hover:bg-white/10 font-bold'
+                        : isActive
+                          ? 'bg-[#231710] text-[#FAF6F0] font-extrabold shadow-subtle'
+                          : 'text-[#5C493C] hover:text-[#231710] hover:bg-[#F3ECE1] font-bold'
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+
+            {/* Left Zone: Search + Account/VIP + Cart (All >= 44px on mobile) */}
+            <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSearchOpen((v) => !v)}
+                className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-control transition cursor-pointer ${
+                  isDarkNavbar
+                    ? 'text-[#FAF6F0] hover:bg-white/10'
+                    : searchOpen
+                      ? 'bg-[#F3ECE1] text-[#231710]'
+                      : 'text-[#5C493C] hover:text-[#231710] hover:bg-[#F3ECE1]/80'
+                }`}
+                aria-label="البحث في المتجر"
+                title="البحث في المتجر"
+              >
+                <Search className="w-5 h-5" />
+              </button>
+
+              {featureFlags.enableVipWallet ? (
+                <Link
+                  href="/vip"
+                  className={`hidden sm:inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-control text-xs font-cairo font-bold transition tabular-nums ${
+                    isDarkNavbar
+                      ? 'bg-white/10 hover:bg-white/20 text-[#FAF6F0]'
+                      : 'bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0]'
+                  }`}
+                  title="حساب ومكافآت VIP"
+                >
+                  <Wallet className="w-4 h-4 text-[#9A6836]" />
+                  {activeVipMember ? (
+                    <span>
+                      {activeVipMember.pointsBalance} {currency}
+                    </span>
+                  ) : (
+                    <span className="hidden xl:inline">محفظة VIP</span>
+                  )}
+                </Link>
+              ) : (
+                <Link
+                  href="/track"
+                  className={`hidden sm:inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 rounded-control transition ${
+                    isDarkNavbar
+                      ? 'text-[#FAF6F0] hover:bg-white/10'
+                      : 'text-[#5C493C] hover:text-[#231710] hover:bg-[#F3ECE1]'
+                  }`}
+                  title="تتبع الطلب"
+                >
+                  <User className="w-5 h-5" />
+                </Link>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIsCartOpen(true)}
+                className={`relative inline-flex items-center justify-center gap-2 min-h-[44px] px-3 sm:px-4 py-2 rounded-control font-cairo text-xs sm:text-[13px] font-extrabold transition-all duration-200 active:scale-[0.98] cursor-pointer shadow-subtle ${
+                  isDarkNavbar
+                    ? 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710]'
+                    : 'bg-[#231710] hover:bg-[#362419] text-[#FAF6F0]'
+                }`}
+                aria-label="سلة المشتريات"
+              >
+                <ShoppingBag className="w-4 h-4 shrink-0" />
+                <span
+                  className={`text-[11px] font-black min-w-[20px] h-[20px] px-1 rounded-full flex items-center justify-center leading-none tabular-nums ${
+                    isDarkNavbar
+                      ? 'bg-[#231710] text-[#FAF6F0]'
+                      : 'bg-[#D4AF37] text-[#231710]'
+                  }`}
+                >
+                  {cartCount}
+                </span>
+                <span className="hidden md:inline tabular-nums">
+                  {cartSubtotal > 0 ? `${cartSubtotal} ${currency}` : 'السلة'}
+                </span>
+              </button>
+            </div>
           </div>
-          <span>العربة</span>
-        </button>
 
-        <Link
-          href={featureFlags.enableVipWallet ? '/vip' : '/track'}
-          className={`flex flex-col items-center justify-center gap-0.5 my-1 rounded-lg text-[10px] font-cairo font-bold transition ${
-            pathname?.startsWith('/vip') || pathname?.startsWith('/track')
-              ? 'bg-[#EFE8DD] text-[#261A13]'
-              : 'text-[#5E4D40] hover:text-[#261A13]'
-          }`}
-        >
-          <User className="w-4 h-4" />
-          <span>حسابي</span>
-        </Link>
+          {/* Expandable Instant Search Bar */}
+          {searchOpen && (
+            <div
+              className={`storefront-dropdown-enter border-t px-4 py-3 ${
+                isDarkNavbar
+                  ? 'border-white/10 bg-[#1B120C]'
+                  : 'border-[#E6DDD0] bg-[#FFFDF9]/95'
+              }`}
+            >
+              <form
+                onSubmit={handleSearchSubmit}
+                className="max-w-2xl mx-auto flex items-center gap-2"
+              >
+                <div className="relative flex-1">
+                  <input
+                    ref={searchInputRef}
+                    type="search"
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder="ابحث عن فستق، كاجو، لوز، تمور، قهوة، بوكسات..."
+                    aria-label="ابحث عن منتج"
+                    className="w-full min-h-[46px] bg-[#FAF6F0] text-[#231710] placeholder-[#7A6859] border border-[#E6DDD0] focus:border-[#C88A4B] focus:bg-white rounded-control py-2.5 pr-10 pl-3 text-sm font-medium focus:outline-none transition"
+                  />
+                  <Search className="w-4 h-4 text-[#9A6836] absolute right-3.5 top-3.5 pointer-events-none" />
+                </div>
+                <button
+                  type="submit"
+                  className="min-h-[46px] px-5 py-2.5 rounded-control bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black text-sm transition cursor-pointer shrink-0"
+                >
+                  بحث
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+      </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setSearchOpen((prev) => !prev);
-            if (typeof window !== 'undefined') {
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-          }}
-          className={`flex flex-col items-center justify-center gap-0.5 my-1 rounded-lg text-[10px] font-cairo font-bold transition cursor-pointer ${
-            searchOpen
-              ? 'bg-[#EFE8DD] text-[#261A13]'
-              : 'text-[#5E4D40] hover:text-[#261A13]'
-          }`}
-        >
-          <Search className="w-4 h-4" />
-          <span>البحث</span>
-        </button>
-      </nav>
-    </>
+      {/* Mobile Slide-Down Drawer Menu (z-50 cleanly above bottom nav) */}
+      {mobileMenuOpen && (
+        <div className="storefront-dropdown-enter lg:hidden relative z-50 border-b border-[#E6DDD0] bg-[#FAF6F0] px-4 pt-3 pb-6 space-y-3 shadow-elevated max-h-[80vh] overflow-y-auto">
+          <form onSubmit={handleSearchSubmit} className="relative">
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="ابحث عن منتج أو قسم..."
+              aria-label="ابحث عن منتج أو قسم"
+              className="w-full min-h-[46px] bg-white border border-[#E6DDD0] rounded-control py-2.5 pr-10 pl-3 text-sm text-[#231710] focus:outline-none focus:border-[#C88A4B] transition"
+            />
+            <Search className="w-4 h-4 text-[#9A6836] absolute right-3.5 top-3.5" />
+          </form>
+
+          <div className="divide-y divide-[#EFE7DB] bg-[#FFFDF9] rounded-card border border-[#E6DDD0] px-4">
+            {mobileDrawerLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center justify-between min-h-[48px] py-2 text-sm font-cairo font-bold text-[#231710] hover:text-[#9A6836] transition"
+              >
+                <span>{link.label}</span>
+              </Link>
+            ))}
+          </div>
+
+          <div className="pt-1">
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full min-h-[48px] py-2.5 px-4 rounded-control bg-[#2F5D46] hover:bg-[#274E3A] text-white text-sm font-cairo font-extrabold flex items-center justify-center gap-2 transition"
+            >
+              <span>تواصل مباشر عبر واتساب</span>
+            </a>
+          </div>
+        </div>
+      )}
+    </header>
   );
 }

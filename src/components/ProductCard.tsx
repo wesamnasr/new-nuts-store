@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { ShoppingBag, Check, Zap } from 'lucide-react';
+import { ShoppingBag, Check, ArrowLeft } from 'lucide-react';
 import { Product, RoastOption, WeightVariant } from '@/types/store';
 import { useStore } from '@/context/StoreContext';
 import { getCurrencySymbol, getSafeImageUrl } from '@/lib/defaults';
@@ -11,12 +11,30 @@ import {
   getShortWeightLabel,
   isUnitProduct,
 } from '@/lib/pricing';
+import { DiscountBadge } from '@/components/ui/StorePrimitives';
 
 interface ProductCardProps {
   product: Product;
+  priority?: boolean;
 }
 
-export default function ProductCard({ product }: ProductCardProps) {
+function formatCompactWeightLabel(
+  w: WeightVariant,
+  unitMode: boolean,
+  unitLabel?: string
+): string {
+  if (unitMode) {
+    return w.label || unitLabel || 'قطعة';
+  }
+  const g = w.weightGrams || w.grams || 0;
+  if (g === 125) return 'ثمن 125ج';
+  if (g === 250) return 'ربع 250ج';
+  if (g === 500) return 'نصف 500ج';
+  if (g === 1000) return 'كيلو 1كج';
+  return getShortWeightLabel(w);
+}
+
+export default function ProductCard({ product, priority = false }: ProductCardProps) {
   const { addToCart, storeData } = useStore();
   const currency = getCurrencySymbol(storeData?.settings);
   const unitMode = isUnitProduct(product);
@@ -36,12 +54,17 @@ export default function ProductCard({ product }: ProductCardProps) {
     useState<WeightVariant>(defaultWeight);
   const defaultRoast: RoastOption = product.roastOptions?.[0] || '';
   const [justAdded, setJustAdded] = useState(false);
+  const [imgSrc, setImgSrc] = useState(() => getSafeImageUrl(product.image));
+
+  React.useEffect(() => {
+    setImgSrc(getSafeImageUrl(product.image));
+  }, [product.image]);
 
   const handleAdd = () => {
     if (!product.inStock) return;
     addToCart(product, selectedWeight, defaultRoast, 1);
     setJustAdded(true);
-    setTimeout(() => setJustAdded(false), 1200);
+    setTimeout(() => setJustAdded(false), 1300);
   };
 
   const discountPercent =
@@ -60,72 +83,93 @@ export default function ProductCard({ product }: ProductCardProps) {
     selectedWeight?.id || ''
   )}&roast=${encodeURIComponent(defaultRoast)}`;
 
-  const directOrderHref = `${productDetailHref}#direct-order-box`;
-
   const secondaryGalleryImage =
     product.gallery && product.gallery.length > 0 && product.gallery[0]?.trim()
       ? getSafeImageUrl(product.gallery[0])
       : null;
 
+  const weightGrams = selectedWeight?.weightGrams || selectedWeight?.grams || 0;
+  const pricePer100g =
+    !unitMode && selectedWeight && weightGrams > 0
+      ? Math.round((selectedWeight.price / weightGrams) * 100)
+      : null;
+
   return (
-    <div className="theme-product-card group bg-white rounded-2xl border border-[#E8DFD3] flex flex-col overflow-hidden">
-      {/* Compact Square-on-Mobile / Portrait-on-Desktop Product Frame */}
-      <div className="relative aspect-square sm:aspect-[4/5] w-full overflow-hidden bg-[#F6F1EA]">
+    <article
+      className={`theme-product-card group bg-[#FFFDF9] rounded-card border border-[#E6DDD0] flex flex-col overflow-hidden ${
+        !product.inStock ? 'opacity-75' : ''
+      }`}
+    >
+      {/* Unified 1:1 Editorial Product Frame across Mobile & Desktop */}
+      <div className="relative aspect-square w-full overflow-hidden bg-[#F3ECE1]">
         <Link
           href={productDetailHref}
           className="block w-full h-full overflow-hidden relative"
         >
           <img
-            src={getSafeImageUrl(product.image)}
+            src={imgSrc}
             alt={product.name}
-            loading="lazy"
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : 'auto'}
+            decoding="async"
+            onError={() => {
+              if (imgSrc !== '/images/products/royal-mix.webp') {
+                setImgSrc('/images/products/royal-mix.webp');
+              }
+            }}
             className={`w-full h-full object-cover transition-all duration-500 ease-out cursor-pointer ${
               secondaryGalleryImage
-                ? 'group-hover:opacity-0 group-hover:scale-105'
+                ? 'sm:group-hover:opacity-0 group-hover:scale-105'
                 : 'group-hover:scale-105'
             }`}
           />
-          {secondaryGalleryImage && (
+          {secondaryGalleryImage && secondaryGalleryImage !== imgSrc && (
             <img
               src={secondaryGalleryImage}
               alt={`${product.name} - صورة إضافية`}
               loading="lazy"
-              className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500 ease-out pointer-events-none"
+              decoding="async"
+              className="hidden sm:block absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500 ease-out pointer-events-none"
             />
           )}
         </Link>
 
-        {/* Muted Terracotta Sale Tag (-XX%) */}
-        {discountPercent && (
-          <div className="absolute top-2 right-2 z-10">
-            <span className="bg-[#B84A39] text-[#FAF7F2] text-[10px] sm:text-[11px] font-extrabold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full shadow-xs tabular-nums">
-              -{discountPercent}%
+        {/* RTL-Safe Discount & Stock Badges */}
+        <div className="absolute top-2.5 right-2.5 z-10 flex flex-col items-end gap-1.5 pointer-events-none">
+          {discountPercent && <DiscountBadge percent={discountPercent} />}
+          {!product.inStock && (
+            <span className="bg-[#231710]/90 text-[#FAF6F0] font-cairo text-[11px] font-extrabold px-2.5 py-1 rounded-full shadow-sm">
+              نفد المخزون
             </span>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
-      {/* Compact Card Body + Single-Row Weight Pills + Primary Buy Now CTA */}
-      <div className="p-2 sm:p-3.5 flex-1 flex flex-col justify-between gap-2 sm:gap-2.5">
-        <h3 className="font-cairo text-xs sm:text-[15px] font-extrabold text-[#261A13] hover:text-[#9A6836] text-center line-clamp-2 leading-snug transition-colors duration-200 min-h-[2.4em] flex items-center justify-center">
+      {/* Balanced Card Body */}
+      <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between gap-3">
+        <h3 className="font-cairo text-[13.5px] sm:text-[15.5px] font-extrabold text-[#231710] hover:text-[#9A6836] text-center line-clamp-2 leading-[1.38] transition-colors duration-200 min-h-[2.76em] flex items-center justify-center">
           <Link href={productDetailHref}>{product.name}</Link>
         </h3>
 
-        <div className="space-y-2">
-          {/* Single-Row Scrollable Weight Pills on Mobile (prevents vertical card bloat) */}
+        <div className="space-y-3">
+          {/* Zero-Clip 2x2 Grid Weight Selector (44px mobile touch targets, zero horizontal cut-off) */}
           {resolvedWeights.length <= 1 ? (
-            <div className="bg-[#F6F1EA] min-h-[30px] px-2 py-1 rounded-xl border border-[#EAE0D3] flex items-center justify-center gap-1 text-[10px] sm:text-[11px]">
-              <span className="text-[#6E5D4F] font-medium">
+            <div className="bg-[#F3ECE1]/80 min-h-[44px] sm:min-h-[40px] px-2.5 py-1.5 rounded-control border border-[#E6DDD0] flex items-center justify-center gap-1.5 text-xs">
+              <span className="text-[#5C493C] font-medium shrink-0">
                 {unitMode ? 'العبوة:' : 'الوزن:'}
               </span>
-              <span className="font-bold text-[#261A13]">
+              <span className="font-cairo font-extrabold text-[#231710] truncate">
                 {selectedWeight
-                  ? getShortWeightLabel(selectedWeight)
+                  ? formatCompactWeightLabel(selectedWeight, unitMode, product.unitLabel)
                   : product.unitLabel || 'قطعة'}
               </span>
             </div>
           ) : (
-            <div className="flex flex-nowrap sm:flex-wrap items-center justify-start sm:justify-center gap-1 bg-[#F6F1EA] p-1 rounded-xl border border-[#EAE0D3] overflow-x-auto no-scrollbar">
+            <div
+              role="group"
+              aria-label={`اختر الوزن لـ ${product.name}`}
+              className="grid grid-cols-2 gap-1.5 bg-[#F3ECE1]/75 p-1.5 rounded-control border border-[#E6DDD0]"
+            >
               {resolvedWeights.map((w) => {
                 const isSelected = selectedWeight?.id === w.id;
                 return (
@@ -133,84 +177,84 @@ export default function ProductCard({ product }: ProductCardProps) {
                     key={w.id}
                     type="button"
                     onClick={() => setSelectedWeight(w)}
-                    className={`min-h-[26px] sm:min-h-[30px] py-0.5 px-2 rounded-lg text-[10px] sm:text-[11px] transition-all duration-200 flex items-center justify-center text-center leading-tight cursor-pointer tabular-nums whitespace-nowrap shrink-0 sm:flex-1 sm:min-w-[44px] ${
+                    className={`min-h-[44px] sm:min-h-[40px] px-1.5 py-1 rounded-lg font-cairo text-[11px] sm:text-xs transition-all duration-200 flex items-center justify-center text-center leading-tight cursor-pointer tabular-nums overflow-hidden ${
                       isSelected
-                        ? 'bg-[#FFF9EE] text-[#261A13] border border-[#9A6836] font-extrabold shadow-2xs'
-                        : 'text-[#5E4D40] hover:text-[#261A13] hover:bg-white/85 font-bold'
+                        ? 'bg-[#231710] text-[#FAF6F0] font-extrabold shadow-subtle'
+                        : 'bg-[#FFFDF9] text-[#5C493C] hover:text-[#231710] hover:border-[#C88A4B] border border-[#E6DDD0]/80 font-bold'
                     }`}
                   >
-                    {getShortWeightLabel(w)}
+                    <span className="truncate">
+                      {formatCompactWeightLabel(w, unitMode, product.unitLabel)}
+                    </span>
                   </button>
                 );
               })}
             </div>
           )}
 
-          {/* Centered Price Row + Price per 100g Transparency Badge (UX Constitution) */}
+          {/* Crisp Price Row + 100g Transparency (UX Constitution §4.1) */}
           <div className="text-center space-y-0.5 tabular-nums">
             <div className="flex items-baseline justify-center gap-1.5">
               {selectedWeight?.originalPrice &&
                 selectedWeight.originalPrice > selectedWeight.price && (
-                  <span className="text-[10px] sm:text-xs text-[#8A7968] line-through font-medium">
+                  <span className="text-xs text-[#7A6859] line-through font-medium">
                     {selectedWeight.originalPrice} {currency}
                   </span>
                 )}
-              <span className="font-cairo text-sm sm:text-lg font-black text-[#261A13] leading-none">
+              <span className="font-cairo text-lg sm:text-xl font-black text-[#231710] leading-none">
                 {selectedWeight?.price}
               </span>
-              <span className="text-[10px] sm:text-[11px] font-bold text-[#9A6836]">
+              <span className="font-cairo text-xs font-extrabold text-[#9A6836]">
                 {currency}
               </span>
             </div>
-            {!unitMode &&
-              selectedWeight &&
-              (selectedWeight.weightGrams || selectedWeight.grams || 0) > 0 && (
-                <div className="text-[10px] sm:text-[11px] font-medium text-[#6E5D4F]">
-                  ({Math.round((selectedWeight.price / (selectedWeight.weightGrams || selectedWeight.grams || 250)) * 100)}{' '}
-                  {currency} لكل 100 جم)
-                </div>
-              )}
+            {pricePer100g !== null && (
+              <div className="text-[11.5px] sm:text-xs font-medium text-[#5C493C]">
+                ({pricePer100g} {currency} لكل 100 جم)
+              </div>
+            )}
           </div>
 
-          {/* Primary Isolated Emerald "اطلب الآن" + Compact Cart Icon */}
+          {/* Primary Royal Gold Add-to-Cart CTA (UX Constitution §5: #D4AF37 + #231710) + Details Link */}
           <div className="flex items-center gap-1.5">
-            {product.inStock ? (
-              <Link
-                href={directOrderHref}
-                className="flex-1 min-h-[36px] sm:min-h-[40px] py-1.5 px-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-cairo font-extrabold text-[11px] sm:text-xs flex items-center justify-center gap-1 shadow-2xs transition-all duration-200 active:scale-[0.98]"
-              >
-                <Zap className="w-3.5 h-3.5 shrink-0" />
-                <span>اطلب الآن</span>
-              </Link>
-            ) : (
-              <span className="flex-1 min-h-[36px] sm:min-h-[40px] py-1.5 px-2.5 rounded-xl bg-[#F4EFE6] text-[#8A7968] border border-[#E8DFD3] font-cairo font-bold text-[11px] sm:text-xs flex items-center justify-center">
-                غير متاح حالياً
-              </span>
-            )}
-
             <button
               type="button"
               disabled={!product.inStock}
               onClick={handleAdd}
-              title={justAdded ? 'تمت الإضافة للسلة' : 'أضف إلى السلة'}
-              aria-label={justAdded ? 'تمت الإضافة للسلة' : 'أضف إلى السلة'}
-              className={`min-h-[36px] min-w-[36px] sm:min-h-[40px] sm:min-w-[40px] px-2 rounded-xl border flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-[0.96] shrink-0 ${
+              className={`flex-1 min-h-[46px] px-2.5 sm:px-3.5 py-2 rounded-control font-cairo font-black text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-[0.98] cursor-pointer whitespace-nowrap ${
                 !product.inStock
-                  ? 'bg-[#F4EFE6] text-[#8A7968] border-[#E8DFD3] cursor-not-allowed'
+                  ? 'bg-[#F3ECE1] text-[#7A6859] border border-[#E6DDD0] cursor-not-allowed'
                   : justAdded
-                    ? 'bg-[#15803D] text-white border-[#15803D]'
-                    : 'bg-[#FAF7F2] hover:bg-[#F3ECE2] text-[#261A13] border-[#D5C4AE]'
+                    ? 'bg-[#2F5D46] text-white shadow-subtle'
+                    : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] shadow-subtle'
               }`}
             >
-              {justAdded ? (
-                <Check className="w-3.5 h-3.5 shrink-0" />
+              {!product.inStock ? (
+                <span>نفد المخزون</span>
+              ) : justAdded ? (
+                <>
+                  <Check className="w-4 h-4 shrink-0" />
+                  <span>تمت الإضافة</span>
+                </>
               ) : (
-                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                <>
+                  <ShoppingBag className="w-4 h-4 shrink-0" />
+                  <span>أضف للسلة</span>
+                </>
               )}
             </button>
+
+            <Link
+              href={productDetailHref}
+              title="التفاصيل والطلب السريع"
+              aria-label={`التفاصيل والطلب السريع لـ ${product.name}`}
+              className="min-h-[46px] min-w-[44px] px-2 rounded-control bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] hover:border-[#C88A4B] flex items-center justify-center transition-colors shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4 shrink-0" />
+            </Link>
           </div>
         </div>
       </div>
-    </div>
+    </article>
   );
 }

@@ -1180,25 +1180,25 @@ export default function DirectProductOrderForm({
             <button
               type="button"
               onClick={() => setShowCouponBox(true)}
-              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#9A6836] hover:text-[#261A13] transition cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-bold text-[#9A6836] hover:text-[#231710] px-1 transition cursor-pointer"
             >
               <Tag className="w-3.5 h-3.5" />
               <span>لديك كود خصم من الإعلان أو عرض خاص؟ اضغط هنا</span>
             </button>
           ) : (
-            <div className="bg-[#FAF7F2] border border-[#E8DFD3] rounded-xl p-2.5 space-y-1.5">
+            <div className="bg-[#FAF6F0] border border-[#E6DDD0] rounded-control p-2.5 space-y-1.5">
               <div className="flex items-center gap-2">
                 <input
                   type="text"
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
                   placeholder="اكتب كود الخصم هنا (مثال: HAFSA10)"
-                  className="flex-1 min-h-[38px] bg-white border border-[#E8DFD3] focus:border-[#9A6836] rounded-lg px-3 py-1.5 text-xs font-bold uppercase text-[#261A13] focus:outline-none"
+                  className="flex-1 min-h-[44px] bg-white border border-[#E6DDD0] focus:border-[#C88A4B] rounded-control px-3 py-2 text-xs font-bold uppercase text-[#231710] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleApplyDirectCoupon}
-                  className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#2C1D14] hover:bg-[#3D291D] text-white text-xs font-cairo font-bold transition cursor-pointer"
+                  className="min-h-[44px] px-4 py-2 rounded-control bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] text-xs font-cairo font-bold transition cursor-pointer"
                 >
                   تطبيق
                 </button>
@@ -1210,7 +1210,7 @@ export default function DirectProductOrderForm({
                       setCouponInput('');
                       setCouponFeedback(null);
                     }}
-                    className="text-[11px] font-bold text-[#B84A39] px-2 cursor-pointer"
+                    className="min-h-[40px] text-xs font-bold text-[#A8382B] px-2 cursor-pointer"
                   >
                     إلغاء
                   </button>
@@ -1218,10 +1218,10 @@ export default function DirectProductOrderForm({
               </div>
               {couponFeedback && (
                 <p
-                  className={`text-[11px] font-bold ${
+                  className={`text-xs font-bold ${
                     couponFeedback.type === 'success' && couponValidation.isValid
-                      ? 'text-[#3B6E4C]'
-                      : 'text-[#B84A39]'
+                      ? 'text-[#2F5D46]'
+                      : 'text-[#A8382B]'
                   }`}
                 >
                   {couponFeedback.text}
@@ -1235,29 +1235,29 @@ export default function DirectProductOrderForm({
         {(pageContent.enableInstapay !== false || pageContent.enableVodafoneCash !== false) && (
           <div className="space-y-2">
             {!showElectronicPaymentOptions && paymentMethod === 'cod' ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="inline-flex items-center gap-1 font-bold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] px-2.5 py-1 rounded-lg">
-                  <ShieldCheck className="w-3.5 h-3.5" />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-bold text-[#2F5D46] bg-[#EEF5F0] border border-[#D4E8DA] px-3 py-1.5 rounded-control">
+                  <ShieldCheck className="w-4 h-4" />
                   <span>طريقة الدفع: الدفع عند الاستلام بعد المعاينة</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowElectronicPaymentOptions(true)}
-                  className="font-bold text-[#9A6836] hover:text-[#261A13] underline decoration-dotted cursor-pointer"
+                  className="min-h-[44px] px-2 font-bold text-[#9A6836] hover:text-[#231710] underline decoration-dotted cursor-pointer"
                 >
                   أو الدفع عبر إنستا باي / فودافون كاش
                 </button>
               </div>
             ) : (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-bold text-[#6E5D4F]">طريقة الدفع:</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-[#5C493C]">طريقة الدفع:</span>
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('cod')}
-                  className={`px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer ${
+                  className={`min-h-[42px] px-3.5 py-2 rounded-control text-xs font-cairo transition cursor-pointer ${
                     paymentMethod === 'cod'
-                      ? 'bg-[#FFF9EE] text-[#261A13] border-2 border-[#9A6836] font-extrabold'
-                      : 'bg-[#FAF7F2] text-[#5E4D40] border border-[#E8DFD3] font-bold'
+                      ? 'bg-[#231710] text-[#FAF6F0] border-2 border-[#231710] font-extrabold'
+                      : 'bg-[#FAF6F0] text-[#5C493C] border border-[#E6DDD0] font-bold'
                   }`}
                 >
                   الدفع عند الاستلام
@@ -1266,10 +1266,10 @@ export default function DirectProductOrderForm({
                   <button
                     type="button"
                     onClick={() => setPaymentMethod('instapay')}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer ${
+                    className={`min-h-[42px] px-3.5 py-2 rounded-control text-xs font-cairo transition cursor-pointer ${
                       paymentMethod === 'instapay'
-                        ? 'bg-[#FFF9EE] text-[#261A13] border-2 border-[#9A6836] font-extrabold'
-                        : 'bg-[#FAF7F2] text-[#5E4D40] border border-[#E8DFD3] font-bold'
+                        ? 'bg-[#231710] text-[#FAF6F0] border-2 border-[#231710] font-extrabold'
+                        : 'bg-[#FAF6F0] text-[#5C493C] border border-[#E6DDD0] font-bold'
                     }`}
                   >
                     إنستا باي
@@ -1279,10 +1279,10 @@ export default function DirectProductOrderForm({
                   <button
                     type="button"
                     onClick={() => setPaymentMethod('vodafone_cash')}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer ${
+                    className={`min-h-[42px] px-3.5 py-2 rounded-control text-xs font-cairo transition cursor-pointer ${
                       paymentMethod === 'vodafone_cash'
-                        ? 'bg-[#FFF9EE] text-[#261A13] border-2 border-[#9A6836] font-extrabold'
-                        : 'bg-[#FAF7F2] text-[#5E4D40] border border-[#E8DFD3] font-bold'
+                        ? 'bg-[#231710] text-[#FAF6F0] border-2 border-[#231710] font-extrabold'
+                        : 'bg-[#FAF6F0] text-[#5C493C] border border-[#E6DDD0] font-bold'
                     }`}
                   >
                     فودافون كاش
@@ -1292,8 +1292,8 @@ export default function DirectProductOrderForm({
             )}
 
             {paymentMethod !== 'cod' && (
-              <div className="bg-[#FAF7F2] rounded-xl border border-[#E8DFD3] p-2.5 space-y-2 text-xs">
-                <p className="text-[#5E4D40]">
+              <div className="bg-[#FAF6F0] rounded-control border border-[#E6DDD0] p-3 space-y-2 text-xs">
+                <p className="text-[#5C493C]">
                   {paymentMethod === 'instapay'
                     ? `عنوان التحويل عبر إنستا باي: ${settings?.instapayAddress || 'متاح عند التأكيد'}`
                     : `رقم فودافون كاش للتحويل: ${settings?.vodafoneCashNumber || settings?.supportPhone || ''}`}
@@ -1303,7 +1303,7 @@ export default function DirectProductOrderForm({
                   value={paymentReference}
                   onChange={(e) => setPaymentReference(e.target.value)}
                   placeholder="رقم العملية المرجعي أو آخر 4 أرقام (اختياري)"
-                  className="w-full min-h-[38px] bg-white border border-[#E8DFD3] rounded-lg px-3 py-1.5 text-xs text-[#261A13] focus:outline-none"
+                  className="w-full min-h-[44px] bg-white border border-[#E6DDD0] rounded-control px-3 py-2 text-xs text-[#231710] focus:outline-none"
                 />
               </div>
             )}
@@ -1311,20 +1311,20 @@ export default function DirectProductOrderForm({
         )}
 
         {/* Live Instant Calculation Box */}
-        <div className="bg-[#FAF7F2] rounded-xl border border-[#E8DFD3] p-3.5 space-y-2 text-xs tabular-nums">
+        <div className="bg-[#FAF6F0] rounded-control border border-[#E6DDD0] p-4 space-y-2 text-xs sm:text-sm tabular-nums">
           {orderItems.map((it) => (
-            <div key={it.cartItemId} className="flex items-center justify-between text-[#5E4D40]">
+            <div key={it.cartItemId} className="flex items-center justify-between text-[#5C493C]">
               <span className="truncate pl-2">
                 {it.productName} ({it.weightLabel}) × {it.quantity}
               </span>
-              <span className="font-bold text-[#261A13] shrink-0">
+              <span className="font-bold text-[#231710] shrink-0">
                 {it.unitPrice * it.quantity} {currency}
               </span>
             </div>
           ))}
 
           {discountAmount > 0 && (
-            <div className="flex items-center justify-between text-[#15803D] font-bold">
+            <div className="flex items-center justify-between text-[#2F5D46] font-bold">
               <span>خصم الكوبون ({appliedDirectCoupon?.code})</span>
               <span>
                 -{discountAmount} {currency}
@@ -1332,47 +1332,47 @@ export default function DirectProductOrderForm({
             </div>
           )}
 
-          <div className="flex items-center justify-between text-[#5E4D40]">
+          <div className="flex items-center justify-between text-[#5C493C]">
             <span className="flex items-center gap-1">
               <span>رسوم الشحن والتوصيل</span>
               {deliveryMethod === 'governorate_shipping' && selectedGovRate?.estimatedDays && (
-                <span className="text-[10px] text-[#8A7968] inline-flex items-center gap-0.5">
+                <span className="text-xs text-[#7A6859] inline-flex items-center gap-0.5">
                   <Clock className="w-3 h-3" />({selectedGovRate.estimatedDays})
                 </span>
               )}
             </span>
             {shippingCost === 0 ? (
-              <span className="font-extrabold text-[#15803D]">مجاني</span>
+              <span className="font-extrabold text-[#2F5D46]">مجاني</span>
             ) : (
-              <span className="font-bold text-[#261A13]">
+              <span className="font-bold text-[#231710]">
                 {shippingCost} {currency}
               </span>
             )}
           </div>
 
           {remainingForFreeShipping > 0 && (
-            <div className="text-[11px] text-[#9A6836] font-medium">
+            <div className="text-xs text-[#9A6836] font-medium">
               باقي {remainingForFreeShipping} {currency} وتاخد شحن مجاني! (اختار الباقة الأكبر لتوفير الشحن)
             </div>
           )}
 
-          <div className="pt-2 border-t border-[#E8DFD3] flex items-center justify-between">
-            <span className="font-cairo font-extrabold text-xs sm:text-sm text-[#261A13]">
+          <div className="pt-2.5 border-t border-[#E6DDD0] flex items-center justify-between">
+            <span className="font-cairo font-extrabold text-sm text-[#231710]">
               الإجمالي المطلوب عند الاستلام
             </span>
-            <span className="font-cairo font-extrabold text-base sm:text-lg text-[#261A13]">
+            <span className="font-cairo font-black text-lg text-[#231710]">
               {finalTotal}{' '}
               <span className="text-xs font-bold text-[#9A6836]">{currency}</span>
             </span>
           </div>
         </div>
 
-        {/* Isolated Emerald Green Submit CTA + Reassurance Microcopy + Subtle WhatsApp Alternative */}
-        <div className="space-y-2">
+        {/* Royal Gold Primary Submit CTA + Reassurance Microcopy + Subtle WhatsApp Alternative */}
+        <div className="space-y-2.5">
           <button
             type="submit"
             disabled={!product.inStock || isSubmitting || isVillageBelowMinimum}
-            className="w-full min-h-[48px] sm:min-h-[54px] py-3 px-4 sm:px-5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-cairo font-extrabold text-xs sm:text-base flex items-center justify-center gap-2 shadow-[0_10px_24px_-8px_rgba(21,128,61,0.5)] transition-all duration-200 active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed tabular-nums"
+            className="w-full min-h-[52px] sm:min-h-[54px] py-3.5 px-5 rounded-control bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-card transition-all duration-200 active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed tabular-nums"
           >
             {!product.inStock ? (
               <span>غير متوفر بالمخزون حالياً</span>
@@ -1393,7 +1393,7 @@ export default function DirectProductOrderForm({
             )}
           </button>
 
-          <p className="text-center text-[10px] sm:text-[11px] font-bold text-[#5E4D40] leading-relaxed">
+          <p className="text-center text-xs font-bold text-[#5C493C] leading-relaxed">
             مش هتدفع مليم غير لما تستلم وتعاين طلبك بنفسك • هنكلمك نأكد العنوان قبل ما الشحنة تخرج
           </p>
 
@@ -1401,9 +1401,9 @@ export default function DirectProductOrderForm({
             href={prefilledWhatsappOrderUrl}
             target="_blank"
             rel="noreferrer"
-            className="w-full min-h-[40px] py-2 px-3 rounded-xl bg-white hover:bg-[#FAF7F2] text-[#5E4D40] border border-[#E8DFD3] font-cairo font-bold text-xs flex items-center justify-center gap-2 transition"
+            className="w-full min-h-[46px] py-2.5 px-4 rounded-control bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition"
           >
-            <MessageCircle className="w-4 h-4 text-[#15803D]" />
+            <MessageCircle className="w-4 h-4 text-[#2F5D46]" />
             <span>أو اطلب هذا المنتج عبر واتساب بضغطة واحدة</span>
           </a>
         </div>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Product } from '@/types/store';
 import ProductCard from '@/components/ProductCard';
+import { SectionHeader } from '@/components/ui/StorePrimitives';
 import {
   updateUrlQueryParams,
   useBrowserUrlSync,
@@ -61,21 +62,15 @@ export default function BestSellersSection({
   return (
     <section
       id="best-sellers"
-      className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-4 sm:space-y-6"
+      className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-8"
     >
-      {/* Centered Section Heading */}
-      <div className="text-center space-y-1">
-        <h2 className="font-cairo text-lg sm:text-2xl lg:text-[28px] font-black text-[#261A13]">
-          المكسرات والأكثر مبيعاً
-        </h2>
-        <p className="text-[11px] sm:text-sm text-[#6E5D4F]">
-          اختر الوزن المناسب لك مباشرة أو اطلب الصنف بضغطة واحدة
-        </p>
-        <div className="w-12 h-1 bg-gradient-to-r from-[#9A6836] to-[#E5B869] rounded-full mx-auto pt-0.5" />
-      </div>
+      <SectionHeader
+        title="المكسرات والأكثر مبيعاً"
+        subtitle="اختر الوزن المناسب لك مباشرة وأضف للسلة بضغطة واحدة"
+      />
 
-      {/* Centered Filter Pills */}
-      <div className="flex items-center justify-start sm:justify-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-1">
+      {/* Centered 44px Ergonomic Filter Pills */}
+      <div className="flex items-center justify-start lg:justify-center gap-2 overflow-x-auto no-scrollbar pb-1">
         {FILTER_TABS.map((tab) => {
           const href = buildUrlWithParams('/', {
             category: tab.id === 'all' ? null : tab.id,
@@ -92,10 +87,10 @@ export default function BestSellersSection({
                   category: tab.id === 'all' ? null : tab.id,
                 });
               }}
-              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-cairo font-extrabold whitespace-nowrap transition-all duration-200 cursor-pointer ${
+              className={`min-h-[44px] inline-flex items-center px-4 py-2 rounded-full text-xs sm:text-[13px] font-cairo font-extrabold whitespace-nowrap transition-all duration-200 cursor-pointer ${
                 isActive
-                  ? 'bg-[#2C1D14] text-[#FAF7F2] shadow-xs'
-                  : 'bg-white text-[#5E4D40] border border-[#E8DFD3] hover:text-[#261A13] hover:border-[#C88A4B]'
+                  ? 'bg-[#231710] text-[#FAF6F0] shadow-sm'
+                  : 'bg-[#FFFDF9] text-[#5C493C] border border-[#E6DDD0] hover:text-[#231710] hover:border-[#C88A4B]'
               }`}
             >
               {tab.label}
@@ -105,7 +100,7 @@ export default function BestSellersSection({
       </div>
 
       {/* Responsive 2-Col Mobile / 3-Col Tablet / 4-Col Desktop Product Cards Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-5">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
         {displayedProducts.map((product) => (
           <ProductCard key={product.id} product={product} />
         ))}
@@ -114,7 +109,7 @@ export default function BestSellersSection({
       <div className="pt-2 text-center">
         <Link
           href={activeFilter === 'all' ? '/shop' : `/shop?cat=${activeFilter}`}
-          className="inline-flex items-center gap-2 bg-white hover:bg-[#261A13] text-[#261A13] hover:text-[#FAF7F2] border border-[#D5C4AE] hover:border-[#261A13] font-cairo font-extrabold text-xs sm:text-sm px-7 py-3 rounded-full shadow-2xs transition-all duration-200"
+          className="min-h-[48px] inline-flex items-center gap-2 bg-[#FFFDF9] hover:bg-[#231710] text-[#231710] hover:text-[#FAF6F0] border border-[#C88A4B]/60 hover:border-[#231710] font-cairo font-extrabold text-sm px-7 py-3 rounded-full shadow-subtle transition-all duration-200"
         >
           <span>عرض جميع المنتجات في المتجر</span>
           <ArrowLeft className="w-4 h-4" />

@@ -417,7 +417,7 @@ export function SupplierIsolationPortal({
             {shortageProducts.slice(0, 8).map((sp) => (
               <div
                 key={sp.id}
-                className="bg-white rounded-xl p-3 border border-amber-200 flex items-center justify-between gap-2 shadow-xs"
+                className="bg-white rounded-xl p-3 border border-amber-200 flex items-center justify-between gap-2 shadow-sm"
               >
                 <div>
                   <p className="font-black text-brand-900 text-xs">{sp.name}</p>

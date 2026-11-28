@@ -9,11 +9,20 @@ import {
   Gift,
   Coffee,
   Package,
+  X,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import ProductCard from '@/components/ProductCard';
 import { formatCategoryName } from '@/lib/defaults';
 import { updateUrlQueryParams, useBrowserUrlSync, buildUrlWithParams } from '@/lib/url-sync';
+
+function normalizeSubCategoryLabel(raw: string): string {
+  return raw
+    .trim()
+    .replace(/بيكان ومكاديميا/g, 'بيكان وماكاديميا')
+    .replace(/بوكس هدايا\s*450\s*VIP\s*ج/gi, 'بوكس هدايا VIP 450 ج')
+    .replace(/\s{2,}/g, ' ');
+}
 
 function ShopCatalogContent() {
   const { storeData } = useStore();
@@ -29,7 +38,6 @@ function ShopCatalogContent() {
   const [selectedSubCategory, setSelectedSubCategory] = useState<string>(initialSub);
   const [searchQuery, setSearchQuery] = useState<string>(initialQuery);
   const [sortBy, setSortBy] = useState<'popular' | 'price_asc' | 'price_desc' | 'rating'>(initialSort);
-  const [showAllSubCats, setShowAllSubCats] = useState<boolean>(false);
 
   useBrowserUrlSync((params) => {
     const c = params.get('cat') || params.get('category') || 'all';
@@ -48,23 +56,31 @@ function ShopCatalogContent() {
     [storeData?.products]
   );
 
+  // Clean UX: only display contextual sub-categories when a specific main category is selected
+  // (Eliminates the 7-row wall of 44 pills that pushed the catalog below the fold!)
   const subCategories = useMemo(() => {
-    const relevant =
-      selectedCategory === 'all'
-        ? products
-        : products.filter((p) => p.categoryId === selectedCategory);
-    const set = new Set<string>();
+    if (selectedCategory === 'all') return [];
+    const relevant = products.filter((p) => p.categoryId === selectedCategory);
+    const seen = new Map<string, string>();
     relevant.forEach((p) => {
-      if (p.subCategory) set.add(p.subCategory);
+      if (p.subCategory && p.subCategory.trim()) {
+        const normalized = normalizeSubCategoryLabel(p.subCategory);
+        if (!seen.has(normalized)) {
+          seen.set(normalized, normalized);
+        }
+      }
     });
-    return Array.from(set);
+    return Array.from(seen.values());
   }, [products, selectedCategory]);
 
   const filteredProducts = useMemo(() => {
     return products
       .filter((p) => {
         if (selectedCategory !== 'all' && p.categoryId !== selectedCategory) return false;
-        if (selectedSubCategory !== 'all' && p.subCategory !== selectedSubCategory) return false;
+        if (selectedSubCategory !== 'all') {
+          const prodSub = p.subCategory ? normalizeSubCategoryLabel(p.subCategory) : '';
+          if (prodSub !== normalizeSubCategoryLabel(selectedSubCategory)) return false;
+        }
         if (searchQuery.trim()) {
           const q = searchQuery.trim().toLowerCase();
           const matchName = p.name.toLowerCase().includes(q);
@@ -85,56 +101,61 @@ function ShopCatalogContent() {
       });
   }, [products, selectedCategory, selectedSubCategory, searchQuery, sortBy]);
 
+  const activeCategoryName = useMemo(() => {
+    if (selectedCategory === 'all') return 'جميع الأصناف الطازجة';
+    const found = categories.find((c) => c.id === selectedCategory);
+    return found ? formatCategoryName(found.name) : 'جميع الأصناف الطازجة';
+  }, [categories, selectedCategory]);
+
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#261A13] pb-16">
-      {/* Compact Page Header */}
-      <div className="bg-white border-b border-[#E8DFD3] py-3.5 sm:py-6 px-3 sm:px-4">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-16">
+      {/* Compact Editorial Page Header */}
+      <div className="bg-[#FFFDF9] border-b border-[#E6DDD0] py-4 sm:py-6 px-3 sm:px-4">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
-            <span className="text-[11px] sm:text-xs font-bold text-[#9A6836]">كتالوج المتجر</span>
-            <h1 className="font-cairo text-lg sm:text-2xl font-bold text-[#261A13]">
-              جميع الأصناف الطازجة ({filteredProducts.length})
+            <span className="text-xs font-cairo font-bold text-[#9A6836]">كتالوج المتجر</span>
+            <h1 className="font-cairo text-xl sm:text-2xl font-black text-[#231710] tabular-nums">
+              {activeCategoryName} ({filteredProducts.length})
             </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Link
               href="/build-box"
-              className="min-h-[38px] sm:min-h-[44px] bg-[#FAF7F2] hover:bg-[#F3ECE2] text-[#261A13] border border-[#E8DFD3] font-cairo font-bold text-[11px] sm:text-xs px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl flex items-center gap-1.5 transition"
+              className="min-h-[44px] bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] hover:border-[#C88A4B] font-cairo font-bold text-xs sm:text-sm px-4 py-2 rounded-control flex items-center gap-2 transition"
             >
-              <Gift className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#9A6836]" />
+              <Gift className="w-4 h-4 text-[#9A6836]" />
               <span>بوكس السهرة</span>
             </Link>
             <Link
               href="/coffee-blender"
-              className="min-h-[38px] sm:min-h-[44px] bg-[#FAF7F2] hover:bg-[#F3ECE2] text-[#261A13] border border-[#E8DFD3] font-cairo font-bold text-[11px] sm:text-xs px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl flex items-center gap-1.5 transition"
+              className="min-h-[44px] bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] hover:border-[#C88A4B] font-cairo font-bold text-xs sm:text-sm px-4 py-2 rounded-control flex items-center gap-2 transition"
             >
-              <Coffee className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#9A6836]" />
+              <Coffee className="w-4 h-4 text-[#9A6836]" />
               <span>معمل توليفة البن</span>
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Sticky Main Category Tabs */}
+      {/* Sticky Main Category Tabs (44px ergonomic pills) */}
       <div
-        style={{ top: 'var(--navbar-height, 56px)' }}
-        className="sticky z-30 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E8DFD3]"
+        style={{ top: 'var(--navbar-height, 60px)' }}
+        className="sticky z-30 bg-[#FAF6F0]/95 backdrop-blur-md border-b border-[#E6DDD0]"
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
           <a
             href="/shop"
             onClick={(e) => {
               e.preventDefault();
               setSelectedCategory('all');
               setSelectedSubCategory('all');
-              setShowAllSubCats(false);
               updateUrlQueryParams({ cat: null, category: null, sub: null });
             }}
-            className={`min-h-[34px] sm:min-h-[40px] inline-flex items-center px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-cairo font-bold whitespace-nowrap transition-all duration-200 cursor-pointer ${
+            className={`min-h-[44px] inline-flex items-center px-4 py-2 rounded-full text-xs sm:text-[13px] font-cairo font-extrabold whitespace-nowrap transition-all duration-200 cursor-pointer shrink-0 ${
               selectedCategory === 'all'
-                ? 'bg-[#2C1D14] text-[#FAF7F2] shadow-2xs'
-                : 'bg-white text-[#5E4D40] border border-[#E8DFD3] hover:text-[#261A13] hover:border-[#C88A4B]'
+                ? 'bg-[#231710] text-[#FAF6F0] shadow-subtle'
+                : 'bg-[#FFFDF9] text-[#5C493C] border border-[#E6DDD0] hover:text-[#231710] hover:border-[#C88A4B]'
             }`}
           >
             كل الأصناف ({products.length})
@@ -156,26 +177,25 @@ function ShopCatalogContent() {
                   e.preventDefault();
                   setSelectedCategory(cat.id);
                   setSelectedSubCategory('all');
-                  setShowAllSubCats(false);
                   updateUrlQueryParams({ cat: cat.id, category: null, sub: null });
                 }}
-                className={`min-h-[34px] sm:min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-cairo font-bold whitespace-nowrap transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
+                className={`min-h-[44px] px-4 py-2 rounded-full text-xs sm:text-[13px] font-cairo font-extrabold whitespace-nowrap transition-all duration-200 cursor-pointer flex items-center gap-1.5 shrink-0 ${
                   isSelected
-                    ? 'bg-[#2C1D14] text-[#FAF7F2] shadow-2xs'
-                    : 'bg-white text-[#5E4D40] border border-[#E8DFD3] hover:text-[#261A13] hover:border-[#C88A4B]'
+                    ? 'bg-[#231710] text-[#FAF6F0] shadow-subtle'
+                    : 'bg-[#FFFDF9] text-[#5C493C] border border-[#E6DDD0] hover:text-[#231710] hover:border-[#C88A4B]'
                 }`}
               >
                 <span>{cleanCatName}</span>
-                <span className="text-[10px] sm:text-[11px] opacity-75 tabular-nums">({count})</span>
+                <span className="text-xs opacity-75 tabular-nums">({count})</span>
               </a>
             );
           })}
         </div>
       </div>
 
-      {/* Search, Sub-category Pills & Sort Bar */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-5 space-y-3 sm:space-y-4">
-        <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between bg-white p-3 sm:p-3.5 rounded-2xl border border-[#E8DFD3] shadow-[0_4px_16px_-10px_rgba(35,23,16,0.05)]">
+      {/* Search, Contextual Sub-Category Strip & Product Grid */}
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-4 sm:space-y-5">
+        <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between bg-[#FFFDF9] p-3 sm:p-3.5 rounded-card border border-[#E6DDD0] shadow-subtle">
           <div className="relative flex-1">
             <input
               type="search"
@@ -187,14 +207,27 @@ function ShopCatalogContent() {
               }}
               placeholder="ابحث بالاسم: فستق، كاجو، لب، بن، عسل..."
               aria-label="ابحث في منتجات المتجر"
-              className="w-full min-h-[44px] bg-[#FAF7F2] border border-[#E8DFD3] focus:border-[#9A6836] focus:bg-white rounded-xl py-2.5 pr-9 pl-3 text-xs text-[#261A13] focus:outline-none transition"
+              className="w-full min-h-[44px] bg-[#FAF6F0] border border-[#E6DDD0] focus:border-[#C88A4B] focus:bg-white rounded-control py-2.5 pr-10 pl-9 text-sm text-[#231710] placeholder-[#7A6859] focus:outline-none transition"
             />
-            <Search className="w-4 h-4 text-[#8A7968] absolute right-3 top-3.5" />
+            <Search className="w-4 h-4 text-[#9A6836] absolute right-3.5 top-3.5 pointer-events-none" />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  updateUrlQueryParams({ q: null }, { replace: true });
+                }}
+                aria-label="مسح البحث"
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-[#7A6859] hover:text-[#231710] absolute left-1.5 top-1.5 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <SlidersHorizontal className="w-4 h-4 text-[#8A7968]" />
-            <span className="text-xs font-medium text-[#6E5D4F]">ترتيب:</span>
+            <SlidersHorizontal className="w-4 h-4 text-[#9A6836]" />
+            <span className="text-xs sm:text-sm font-bold text-[#5C493C]">ترتيب:</span>
             <select
               value={sortBy}
               aria-label="ترتيب المنتجات"
@@ -203,7 +236,7 @@ function ShopCatalogContent() {
                 setSortBy(val);
                 updateUrlQueryParams({ sort: val === 'popular' ? null : val });
               }}
-              className="min-h-[44px] flex-1 md:flex-initial bg-[#FAF7F2] border border-[#E8DFD3] rounded-xl px-3 py-2 text-xs font-bold text-[#261A13] focus:outline-none focus:border-[#9A6836]"
+              className="min-h-[44px] flex-1 md:flex-initial bg-[#FAF6F0] border border-[#E6DDD0] rounded-control px-3.5 py-2 text-xs sm:text-sm font-bold text-[#231710] focus:outline-none focus:border-[#C88A4B]"
             >
               <option value="popular">الأكثر طلباً</option>
               <option value="price_asc">السعر: من الأقل للأعلى</option>
@@ -213,74 +246,52 @@ function ShopCatalogContent() {
           </div>
         </div>
 
-        {/* Sub-category Pills (Collapsible on mobile if > 4) */}
-        {subCategories.length > 0 && (
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
+        {/* Clean Single-Row Contextual Sub-Category Strip (only shown inside a chosen category) */}
+        {subCategories.length > 1 && (
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+            <a
+              href={buildUrlWithParams('/shop', { cat: selectedCategory })}
+              onClick={(e) => {
+                e.preventDefault();
+                setSelectedSubCategory('all');
+                updateUrlQueryParams({ sub: null });
+              }}
+              className={`min-h-[44px] inline-flex items-center px-4 py-2 rounded-control text-xs sm:text-[13px] font-cairo font-bold whitespace-nowrap border transition cursor-pointer shrink-0 ${
+                selectedSubCategory === 'all'
+                  ? 'bg-[#231710] text-[#FAF6F0] border-[#231710]'
+                  : 'bg-[#FFFDF9] text-[#5C493C] border-[#E6DDD0] hover:border-[#C88A4B]'
+              }`}
+            >
+              كل فئات {activeCategoryName}
+            </a>
+            {subCategories.map((sub) => (
               <a
-                href={buildUrlWithParams('/shop', {
-                  cat: selectedCategory === 'all' ? null : selectedCategory,
-                })}
+                key={sub}
+                href={buildUrlWithParams('/shop', { cat: selectedCategory, sub })}
                 onClick={(e) => {
                   e.preventDefault();
-                  setSelectedSubCategory('all');
-                  updateUrlQueryParams({ sub: null });
+                  setSelectedSubCategory(sub);
+                  updateUrlQueryParams({ sub });
                 }}
-                className={`min-h-[40px] inline-flex items-center px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
-                  selectedSubCategory === 'all'
-                    ? 'bg-[#2C1D14] text-[#FAF7F2] border-[#2C1D14]'
-                    : 'bg-white text-[#6E5D4F] border-[#E8DFD3] hover:border-[#C88A4B]'
+                className={`min-h-[44px] inline-flex items-center px-4 py-2 rounded-control text-xs sm:text-[13px] font-cairo font-bold whitespace-nowrap border transition cursor-pointer shrink-0 ${
+                  normalizeSubCategoryLabel(selectedSubCategory) === sub
+                    ? 'bg-[#D4AF37] text-[#231710] border-[#C39A24] font-black'
+                    : 'bg-[#FFFDF9] text-[#5C493C] border-[#E6DDD0] hover:border-[#C88A4B]'
                 }`}
               >
-                جميع الفئات الفرعية
+                {sub}
               </a>
-              {subCategories.map((sub, idx) => {
-                const hideOnCollapsedMobile = !showAllSubCats && idx >= 4 && selectedSubCategory !== sub;
-                return (
-                  <a
-                    key={sub}
-                    href={buildUrlWithParams('/shop', {
-                      cat: selectedCategory === 'all' ? null : selectedCategory,
-                      sub,
-                    })}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setSelectedSubCategory(sub);
-                      updateUrlQueryParams({ sub });
-                    }}
-                    className={`min-h-[40px] items-center px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
-                      hideOnCollapsedMobile ? 'hidden sm:inline-flex' : 'inline-flex'
-                    } ${
-                      selectedSubCategory === sub
-                        ? 'bg-[#2C1D14] text-[#FAF7F2] border-[#2C1D14]'
-                        : 'bg-white text-[#6E5D4F] border-[#E8DFD3] hover:border-[#C88A4B]'
-                    }`}
-                  >
-                    {sub}
-                  </a>
-                );
-              })}
-
-              {subCategories.length > 4 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllSubCats((prev) => !prev)}
-                  className="sm:hidden min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold text-[#9A6836] bg-white border border-[#E8DFD3] cursor-pointer"
-                >
-                  {showAllSubCats ? 'عرض أقل' : `+${subCategories.length - 4} فئات أخرى`}
-                </button>
-              )}
-            </div>
+            ))}
           </div>
         )}
 
         {/* Responsive 2-Col Mobile / 3-Col Tablet / 4-Col Desktop Product Grid */}
         {filteredProducts.length === 0 ? (
-          <div className="bg-white rounded-2xl p-12 text-center border border-[#E8DFD3] space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-[#FAF7F2] border border-[#E8DFD3] flex items-center justify-center mx-auto text-[#8A7968]">
-              <Package className="w-5 h-5" />
+          <div className="bg-[#FFFDF9] rounded-card p-12 text-center border border-[#E6DDD0] space-y-4">
+            <div className="w-14 h-14 rounded-card bg-[#FAF6F0] border border-[#E6DDD0] flex items-center justify-center mx-auto text-[#9A6836]">
+              <Package className="w-6 h-6" />
             </div>
-            <h3 className="font-cairo text-base font-bold text-[#261A13]">
+            <h3 className="font-cairo text-base font-extrabold text-[#231710]">
               لا توجد أصناف مطابقة لبحثك حالياً
             </h3>
             <button
@@ -291,15 +302,15 @@ function ShopCatalogContent() {
                 setSearchQuery('');
                 updateUrlQueryParams({ cat: null, category: null, sub: null, q: null });
               }}
-              className="bg-[#2C1D14] text-[#FAF7F2] px-5 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
+              className="min-h-[46px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black px-6 py-2.5 rounded-control text-sm cursor-pointer transition"
             >
               عرض كل المنتجات
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-5">
-            {filteredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+            {filteredProducts.map((product, idx) => (
+              <ProductCard key={product.id} product={product} priority={idx < 4} />
             ))}
           </div>
         )}
@@ -312,10 +323,10 @@ export default function ShopPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-[60vh] flex items-center justify-center bg-[#FAF7F2]">
-          <p className="font-cairo text-sm font-bold text-[#5E4D40]">
-            جاري تحميل المتجر...
-          </p>
+        <div className="min-h-[60vh] flex items-center justify-center bg-[#FAF6F0]">
+          <div className="text-sm font-cairo font-bold text-[#5C493C]">
+            جاري تحميل الكتالوج...
+          </div>
         </div>
       }
     >

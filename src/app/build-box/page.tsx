@@ -103,12 +103,15 @@ function BuildBoxStudioContent() {
     const all = storeData?.products || [];
     return all.filter(
       (p) =>
+        p.showOnline !== false &&
         !isUnitProduct(p) &&
         ![
           'cat-coffee-espresso',
           'cat-coffee-bar',
           'cat-mixed-boxes',
           'cat-partitioned-boxes',
+          'cat-quick-cups',
+          'cat-honey-spices',
         ].includes(p.categoryId)
     );
   }, [storeData?.products]);
@@ -380,7 +383,7 @@ function BuildBoxStudioContent() {
             {/* Sticky Progress & Summary Bar for Partitioned Mode */}
             <div
               style={{ top: 'var(--navbar-height, 68px)' }}
-              className="sticky z-20 bg-white/95 backdrop-blur-md rounded-2xl border border-[#E8E0D5] p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs"
+              className="sticky z-20 bg-white/95 backdrop-blur-md rounded-2xl border border-[#E8E0D5] p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm"
             >
               <div className="flex items-center gap-3">
                 <span className="font-cairo font-bold text-xs sm:text-sm text-[#231710]">
@@ -394,12 +397,12 @@ function BuildBoxStudioContent() {
                 type="button"
                 disabled={!pricingCalc.isValid}
                 onClick={handleAddBoxToCart}
-                className={`min-h-[40px] px-4 py-2 rounded-xl font-cairo font-bold text-xs flex items-center gap-1.5 transition cursor-pointer ${
+                className={`min-h-[46px] px-5 py-2.5 rounded-control font-cairo font-black text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer shadow-subtle ${
                   !pricingCalc.isValid
-                    ? 'bg-[#F4EFE6] text-[#6E5D4F] cursor-not-allowed'
+                    ? 'bg-[#F3ECE1] text-[#7A6859] cursor-not-allowed'
                     : justAdded
-                      ? 'bg-[#3B6E4C] text-white'
-                      : 'bg-[#231710] hover:bg-[#3A2519] text-white'
+                      ? 'bg-[#2F5D46] text-white'
+                      : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710]'
                 }`}
               >
                 <ShoppingBag className="w-3.5 h-3.5" />

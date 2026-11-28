@@ -317,16 +317,16 @@ export default function ProductAutoSlideshow({
           );
         })}
 
-        {/* Top-Right Discount & Feature Badges */}
+        {/* Top-Right RTL-Safe Discount & High-Contrast Feature Badges */}
         {activeItem?.type !== 'video' && (
           <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5">
             {discountPercent && discountPercent > 0 && (
-              <span className="bg-[#B84A39] text-[#FAF7F2] text-xs font-extrabold px-3 py-1 rounded-full shadow-xs tabular-nums">
-                -{discountPercent}%
+              <span className="bg-[#A8382B] text-[#FAF6F0] font-cairo text-xs font-extrabold px-3 py-1 rounded-full shadow-sm tabular-nums">
+                خصم {discountPercent}%
               </span>
             )}
             {badgeText && (
-              <span className="bg-[#2C1D14]/92 backdrop-blur-xs text-[#FAF7F2] text-[11px] font-bold px-2.5 py-1 rounded-full shadow-xs">
+              <span className="bg-[#231710]/90 backdrop-blur-sm text-[#FAF6F0] border border-[#D4AF37]/40 font-cairo text-xs font-bold px-3 py-1 rounded-full shadow-sm">
                 {badgeText}
               </span>
             )}
@@ -340,23 +340,23 @@ export default function ProductAutoSlideshow({
               <button
                 type="button"
                 onClick={() => goToIndex(videoIndex, true)}
-                className="bg-[#15803D] hover:bg-[#166534] text-white px-2.5 py-1 rounded-full text-[11px] font-cairo font-extrabold flex items-center gap-1 shadow-sm transition cursor-pointer"
+                className="min-h-[44px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] px-3.5 py-2 rounded-full text-xs font-cairo font-black flex items-center gap-1.5 shadow-sm transition cursor-pointer"
               >
-                <Play className="w-3 h-3 fill-white shrink-0" />
+                <Play className="w-3.5 h-3.5 fill-[#231710] shrink-0" />
                 <span>شاهد فيديو المنتج</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => setIsAutoPlayEnabled((prev) => !prev)}
-              className="bg-white/95 hover:bg-white text-[#261A13] border border-[#E8DFD3] px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 shadow-xs transition cursor-pointer"
+              className="min-h-[44px] bg-[#FFFDF9]/95 hover:bg-white text-[#231710] border border-[#E6DDD0] px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
               title={isAutoPlayEnabled ? 'إيقاف التقليب التلقائي' : 'تشغيل التقليب التلقائي'}
               aria-label={isAutoPlayEnabled ? 'إيقاف التقليب التلقائي' : 'تشغيل التقليب التلقائي'}
             >
               {isAutoPlayEnabled ? (
-                <Pause className="w-3 h-3 text-[#9A6836]" />
+                <Pause className="w-3.5 h-3.5 text-[#9A6836]" />
               ) : (
-                <Play className="w-3 h-3 text-[#9A6836]" />
+                <Play className="w-3.5 h-3.5 text-[#9A6836]" />
               )}
               <span className="tabular-nums">
                 {activeIndex + 1} / {mediaItems.length}
@@ -365,24 +365,24 @@ export default function ProductAutoSlideshow({
           </div>
         )}
 
-        {/* Right / Left Manual Navigation Arrows */}
+        {/* Right / Left Manual Navigation Arrows (44×44 touch targets) */}
         {hasMultiple && (
           <>
             <button
               type="button"
               onClick={() => goToIndex(activeIndex - 1, true)}
               aria-label="الشريحة السابقة"
-              className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/90 hover:bg-[#261A13] text-[#261A13] hover:text-[#FAF7F2] border border-[#E8DFD3] shadow-sm flex items-center justify-center transition cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-[#FFFDF9]/90 hover:bg-[#231710] text-[#231710] hover:text-[#FAF6F0] border border-[#E6DDD0] shadow-sm flex items-center justify-center transition cursor-pointer"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-5 h-5" />
             </button>
             <button
               type="button"
               onClick={() => goToIndex(activeIndex + 1, true)}
               aria-label="الشريحة التالية"
-              className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/90 hover:bg-[#261A13] text-[#261A13] hover:text-[#FAF7F2] border border-[#E8DFD3] shadow-sm flex items-center justify-center transition cursor-pointer"
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-[#FFFDF9]/90 hover:bg-[#231710] text-[#231710] hover:text-[#FAF6F0] border border-[#E6DDD0] shadow-sm flex items-center justify-center transition cursor-pointer"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-5 h-5" />
             </button>
           </>
         )}
@@ -391,7 +391,7 @@ export default function ProductAutoSlideshow({
         {activeItem?.type !== 'video' && (
           <div className="absolute bottom-3 inset-x-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
             {originText ? (
-              <span className="pointer-events-auto bg-white/95 backdrop-blur-xs text-[#261A13] border border-[#E8DFD3] text-[11px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-xs max-w-[70%] truncate">
+              <span className="pointer-events-auto bg-white/95 backdrop-blur-sm text-[#261A13] border border-[#E8DFD3] text-[11px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm max-w-[70%] truncate">
                 <MapPin className="w-3 h-3 text-[#9A6836] shrink-0" />
                 <span className="truncate">{originText}</span>
               </span>
@@ -400,7 +400,7 @@ export default function ProductAutoSlideshow({
             )}
 
             {hasMultiple && (
-              <div className="pointer-events-auto flex items-center gap-1.5 bg-[#261A13]/45 backdrop-blur-xs px-2.5 py-1.5 rounded-full">
+              <div className="pointer-events-auto flex items-center gap-1.5 bg-[#261A13]/45 backdrop-blur-sm px-2.5 py-1.5 rounded-full">
                 {mediaItems.map((m, idx) => {
                   const isDotActive = idx === activeIndex;
                   return (
@@ -450,7 +450,7 @@ export default function ProductAutoSlideshow({
                     key={`thumb-video-${idx}`}
                     type="button"
                     onClick={() => goToIndex(idx, true)}
-                    className={`relative w-14 h-14 sm:w-18 sm:h-18 rounded-xl overflow-hidden border-2 transition-all shrink-0 cursor-pointer bg-[#231710] ${
+                    className={`relative w-14 h-14 sm:w-[72px] sm:h-[72px] rounded-xl overflow-hidden border-2 transition-all shrink-0 cursor-pointer bg-[#231710] ${
                       isSelected
                         ? 'border-[#15803D] ring-2 ring-[#15803D]/25 scale-[1.02]'
                         : 'border-[#E8DFD3] opacity-85 hover:opacity-100 hover:border-[#15803D]'
@@ -480,7 +480,7 @@ export default function ProductAutoSlideshow({
                   key={`thumb-${item.src}-${idx}`}
                   type="button"
                   onClick={() => goToIndex(idx, true)}
-                  className={`relative w-14 h-14 sm:w-18 sm:h-18 rounded-xl overflow-hidden border-2 transition-all shrink-0 cursor-pointer ${
+                  className={`relative w-14 h-14 sm:w-[72px] sm:h-[72px] rounded-xl overflow-hidden border-2 transition-all shrink-0 cursor-pointer ${
                     isSelected
                       ? 'border-[#9A6836] ring-2 ring-[#9A6836]/20 scale-[1.02]'
                       : 'border-[#E8DFD3] opacity-70 hover:opacity-100 hover:border-[#C88A4B]'

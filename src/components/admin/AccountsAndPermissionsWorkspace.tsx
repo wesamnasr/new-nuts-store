@@ -970,7 +970,7 @@ export default function AccountsAndPermissionsWorkspace({
                     }}
                     className={`min-h-[34px] w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-xs transition cursor-pointer ${
                       activeTab === 'staff'
-                        ? 'bg-[#231710] text-white font-bold shadow-2xs'
+                        ? 'bg-[#231710] text-white font-bold shadow-subtle'
                         : 'text-[#231710] hover:bg-white font-medium'
                     }`}
                   >
@@ -1023,7 +1023,7 @@ export default function AccountsAndPermissionsWorkspace({
                     }}
                     className={`min-h-[34px] w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-xs transition cursor-pointer ${
                       activeTab === 'matrix_all'
-                        ? 'bg-[#231710] text-white font-bold shadow-2xs'
+                        ? 'bg-[#231710] text-white font-bold shadow-subtle'
                         : 'text-[#231710] hover:bg-white font-medium'
                     }`}
                   >
@@ -1062,7 +1062,7 @@ export default function AccountsAndPermissionsWorkspace({
                         }}
                         className={`min-h-[34px] w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-xs transition cursor-pointer ${
                           isActive
-                            ? 'bg-[#231710] text-white font-bold shadow-2xs'
+                            ? 'bg-[#231710] text-white font-bold shadow-subtle'
                             : 'text-[#231710] hover:bg-white font-medium'
                         }`}
                       >
@@ -1102,7 +1102,7 @@ export default function AccountsAndPermissionsWorkspace({
                             key={cr.id}
                             className={`group min-h-[34px] w-full flex items-center justify-between gap-1 px-2 py-1 rounded-xl text-xs transition ${
                               isActive
-                                ? 'bg-[#231710] text-white font-bold shadow-2xs'
+                                ? 'bg-[#231710] text-white font-bold shadow-subtle'
                                 : 'text-[#231710] hover:bg-white font-medium'
                             }`}
                           >
@@ -1166,7 +1166,7 @@ export default function AccountsAndPermissionsWorkspace({
                     }}
                     className={`min-h-[34px] w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl text-xs transition cursor-pointer ${
                       activeTab === 'system_health'
-                        ? 'bg-[#231710] text-white font-bold shadow-2xs'
+                        ? 'bg-[#231710] text-white font-bold shadow-subtle'
                         : 'text-[#231710] hover:bg-white font-medium'
                     }`}
                   >
@@ -2033,7 +2033,7 @@ export default function AccountsAndPermissionsWorkspace({
       {/* CREATE / EDIT CUSTOM ROLE MODAL (WITH READY TEMPLATES)                */}
       {/* ===================================================================== */}
       {showRoleModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
           <div className="w-full max-w-2xl rounded-2xl border border-[#E8E0D5] bg-white shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
             <div className="px-5 py-3.5 bg-[#FAF6F0] border-b border-[#E8E0D5] flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
@@ -2241,7 +2241,7 @@ export default function AccountsAndPermissionsWorkspace({
       {/* CONFIRM DELETE CUSTOM ROLE MODAL                                      */}
       {/* ===================================================================== */}
       {confirmDeleteRole && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-[#E8E0D5] bg-white shadow-2xl overflow-hidden">
             <div className="px-5 py-3.5 bg-rose-50 border-b border-rose-200 flex items-center justify-between">
               <span className="text-sm font-black text-rose-900">تأكيد حذف الدور الوظيفي</span>
@@ -2288,7 +2288,7 @@ export default function AccountsAndPermissionsWorkspace({
       {/* CREATE NEW STAFF ACCOUNT MODAL (SUPPORTS BUILT-IN & CUSTOM ROLES)     */}
       {/* ===================================================================== */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
           <div className="w-full max-w-xl rounded-2xl border border-[#E8E0D5] bg-white shadow-2xl overflow-hidden">
             <div className="px-5 py-3.5 bg-[#FAF6F0] border-b border-[#E8E0D5] flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -2433,7 +2433,7 @@ export default function AccountsAndPermissionsWorkspace({
       {/* EDIT STAFF / ROLE / PASSWORD ROTATION MODAL                           */}
       {/* ===================================================================== */}
       {editingAccount && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
           <div className="w-full max-w-lg rounded-2xl border border-[#E8E0D5] bg-white shadow-2xl overflow-hidden">
             <div className="px-5 py-3.5 bg-[#FAF6F0] border-b border-[#E8E0D5] flex items-center justify-between">
               <div className="flex items-center gap-2">

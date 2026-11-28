@@ -23,6 +23,7 @@ import {
 } from '@/lib/defaults';
 import { useStore } from '@/context/StoreContext';
 import ProductCard from '@/components/ProductCard';
+import { DiscountBadge, SectionHeader } from '@/components/ui/StorePrimitives';
 
 interface SpecialOffersAndBoxesSectionProps {
   promotions: FlashPromotion[];
@@ -85,27 +86,24 @@ export default function SpecialOffersAndBoxesSection({
   };
 
   return (
-    <div id="special-offers" className="space-y-8 sm:space-y-14 scroll-mt-24">
-      {/* 1. Harmonious "العروض والخصومات" 4-Column Product Grid (Discounted Items Only — No Duplication) */}
+    <div id="special-offers" className="space-y-10 sm:space-y-16 scroll-mt-24">
+      {/* 1. Discounted Signature Products Grid */}
       {discountedProducts.length > 0 && (
-        <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-4 sm:space-y-6">
-          <div className="text-center space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 bg-[#FDF2F0] text-[#B84A39] border border-[#F2D6D0] px-3 py-1 rounded-full text-[11px] sm:text-xs font-cairo font-extrabold">
+        <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-8">
+          <div className="text-center space-y-2.5">
+            <div className="inline-flex items-center gap-1.5 bg-[#FDF2F0] text-[#A8382B] border border-[#F2D6D0] px-3.5 py-1 rounded-full text-xs font-cairo font-extrabold">
               <Percent className="w-3.5 h-3.5" />
               <span>تخفيضات حصرية</span>
             </div>
-            <h2 className="font-cairo text-lg sm:text-2xl lg:text-[28px] font-black text-[#261A13]">
-              العروض والخصومات
-            </h2>
-            <p className="text-[11px] sm:text-sm text-[#6E5D4F]">
-              أقوى العروض اليومية على المكسرات المختارة
-            </p>
-            <div className="w-12 h-1 bg-gradient-to-r from-[#9A6836] to-[#E5B869] rounded-full mx-auto pt-0.5" />
+            <SectionHeader
+              title="العروض والخصومات"
+              subtitle="أقوى العروض اليومية على المكسرات المختارة"
+            />
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-5">
-            {discountedProducts.map((prod) => (
-              <ProductCard key={prod.id} product={prod} />
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5">
+            {discountedProducts.map((prod, idx) => (
+              <ProductCard key={prod.id} product={prod} priority={idx < 4} />
             ))}
           </div>
         </section>
@@ -113,16 +111,14 @@ export default function SpecialOffersAndBoxesSection({
 
       {/* 2. Active Bundle Offers */}
       {promotions.length > 0 && pageContent.showFlashDealsSection !== false && (
-        <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-4 sm:space-y-6">
-          <div className="text-center space-y-1.5">
-            <h2 className="font-cairo text-xl sm:text-2xl font-black text-[#261A13]">
-              {pageContent.flashDealsTitle || 'باقات التوفير العائلية'}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#6E5D4F]">
-              {pageContent.flashDealsSubtitle ||
-                'باقات مجمّعة بأسعار مخفضة جاهزة للطلب الفوري'}
-            </p>
-          </div>
+        <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-8">
+          <SectionHeader
+            title={pageContent.flashDealsTitle || 'باقات التوفير العائلية'}
+            subtitle={
+              pageContent.flashDealsSubtitle ||
+              'باقات مجمّعة بأسعار مخفضة جاهزة للطلب الفوري'
+            }
+          />
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {promotions.map((promo) => {
@@ -139,41 +135,39 @@ export default function SpecialOffersAndBoxesSection({
               return (
                 <div
                   key={promo.id}
-                  className="bg-white rounded-2xl p-5 border border-[#E8DFD3] hover:border-[#C88A4B]/60 flex flex-col justify-between gap-4 shadow-[0_4px_20px_-10px_rgba(35,23,16,0.06)] hover:-translate-y-0.5 transition-all duration-300"
+                  className="bg-[#FFFDF9] rounded-card p-5 sm:p-6 border border-[#E6DDD0] hover:border-[#C88A4B] flex flex-col justify-between gap-5 shadow-card hover:shadow-card-hover hover:-translate-y-0.5 transition-all duration-300"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="bg-[#F6F1EA] text-[#9A6836] border border-[#EAE0D3] text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">
+                      <span className="bg-[#F3ECE1] text-[#9A6836] border border-[#E6DDD0] text-xs font-cairo font-extrabold px-3 py-1 rounded-full">
                         {cleanBadge || 'عرض خاص'}
                       </span>
                       {pct ? (
-                        <span className="bg-[#B84A39] text-[#FAF7F2] text-[11px] font-extrabold px-2.5 py-0.5 rounded-full tabular-nums">
-                          -{pct}%
-                        </span>
+                        <DiscountBadge percent={pct} />
                       ) : promo.isVipOnly ? (
-                        <span className="bg-[#FBF3E4] text-[#8C5828] border border-[#EBD8B8] text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">
+                        <span className="bg-[#FBF3E4] text-[#8C5828] border border-[#EBD8B8] text-xs font-cairo font-extrabold px-3 py-1 rounded-full">
                           لأعضاء VIP
                         </span>
                       ) : null}
                     </div>
-                    <h3 className="font-cairo text-base font-extrabold text-[#261A13]">
+                    <h3 className="font-cairo text-base sm:text-lg font-extrabold text-[#231710]">
                       {cleanTitle}
                     </h3>
                     {promo.subtitle && (
-                      <p className="text-xs text-[#5E4D40] line-clamp-2 leading-relaxed">
+                      <p className="text-sm text-[#5C493C] line-clamp-2 leading-relaxed">
                         {stripUiEmojis(promo.subtitle)}
                       </p>
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between pt-3.5 border-t border-[#F0EAE0]">
+                  <div className="flex items-center justify-between pt-4 border-t border-[#EFE7DB]">
                     <div className="tabular-nums">
                       {orig && (
-                        <span className="text-xs text-[#8A7968] line-through block">
+                        <span className="text-xs text-[#7A6859] line-through block">
                           {orig} {currency}
                         </span>
                       )}
-                      <span className="font-cairo text-lg font-black text-[#261A13]">
+                      <span className="font-cairo text-xl font-black text-[#231710]">
                         {promo.promoPrice}{' '}
                         <span className="text-xs font-bold text-[#9A6836]">
                           {currency}
@@ -190,9 +184,9 @@ export default function SpecialOffersAndBoxesSection({
                           getSafeImageUrl(promo.image)
                         )
                       }
-                      className="min-h-[42px] bg-[#2C1D14] hover:bg-[#3D291D] text-[#FAF7F2] font-cairo font-extrabold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 transition-all duration-200 active:scale-[0.98] cursor-pointer"
+                      className="min-h-[46px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black text-xs sm:text-sm px-4 py-2.5 rounded-control flex items-center gap-1.5 transition-all duration-200 active:scale-[0.98] cursor-pointer shadow-subtle"
                     >
-                      <ShoppingBag className="w-3.5 h-3.5" />
+                      <ShoppingBag className="w-4 h-4" />
                       <span>أضف للسلة</span>
                     </button>
                   </div>
@@ -205,19 +199,19 @@ export default function SpecialOffersAndBoxesSection({
 
       {/* 3. Partitioned Gift Boxes Section */}
       {featureFlags.enableCustomBoxes && (
-        <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-4 sm:space-y-6">
+        <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div>
-              <h2 className="font-cairo text-xl sm:text-2xl font-black text-[#261A13]">
+              <h2 className="font-cairo text-[22px] sm:text-[28px] font-black text-[#231710]">
                 {featureFlags.boxesModuleLabel || 'بوكسات الضيافة المقسمة'}
               </h2>
-              <p className="text-xs sm:text-sm text-[#6E5D4F] mt-0.5">
+              <p className="text-sm text-[#5C493C] mt-1">
                 اطلب البوكس الجاهز مباشرة أو خصّص أصناف كل قسم حسب ذوقك
               </p>
             </div>
             <Link
               href="/build-box"
-              className="min-h-[40px] inline-flex items-center gap-1.5 text-sm font-cairo font-extrabold text-[#9A6836] hover:text-[#261A13] self-start sm:self-auto transition-colors"
+              className="min-h-[44px] inline-flex items-center gap-1.5 text-sm font-cairo font-extrabold text-[#9A6836] hover:text-[#231710] self-start sm:self-auto transition-colors"
             >
               <Gift className="w-4 h-4" />
               <span>تخصيص بوكس حسب الطلب</span>
@@ -233,28 +227,28 @@ export default function SpecialOffersAndBoxesSection({
               return (
                 <div
                   key={card.size}
-                  className="rounded-2xl bg-white border border-[#E8DFD3] p-6 flex flex-col justify-between gap-6 shadow-[0_4px_20px_-10px_rgba(35,23,16,0.06)] hover:border-[#C88A4B]/60 hover:-translate-y-0.5 transition-all duration-300"
+                  className="rounded-card bg-[#FFFDF9] border border-[#E6DDD0] p-6 flex flex-col justify-between gap-6 shadow-card hover:shadow-card-hover hover:border-[#C88A4B] hover:-translate-y-0.5 transition-all duration-300"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2 text-xs text-[#9A6836] font-bold tabular-nums">
-                      <span className="bg-[#F6F1EA] text-[#261A13] px-2.5 py-0.5 rounded-full border border-[#EAE0D3]">
+                      <span className="bg-[#F3ECE1] text-[#231710] px-3 py-1 rounded-full border border-[#E6DDD0]">
                         {preset.slotsCount} أقسام منفصلة
                       </span>
                       <span>حوالي {preset.approximateTotalGrams} جم</span>
                     </div>
 
-                    <h3 className="font-cairo text-lg sm:text-xl font-extrabold text-[#261A13]">
+                    <h3 className="font-cairo text-lg sm:text-xl font-extrabold text-[#231710]">
                       {preset.title}
                     </h3>
 
-                    <p className="text-xs sm:text-sm text-[#5E4D40] leading-relaxed">
+                    <p className="text-sm text-[#5C493C] leading-relaxed">
                       {card.subtitle} ({preset.gramsPerSlot} جم لكل قسم).
                     </p>
                   </div>
 
-                  <div className="pt-4 border-t border-[#F0EAE0] flex items-center justify-between gap-3">
+                  <div className="pt-4 border-t border-[#EFE7DB] flex items-center justify-between gap-3">
                     <div className="tabular-nums">
-                      <span className="font-cairo text-xl font-black text-[#261A13]">
+                      <span className="font-cairo text-2xl font-black text-[#231710]">
                         {preset.basePrice}
                       </span>
                       <span className="text-xs text-[#9A6836] font-bold mr-1">
@@ -265,22 +259,22 @@ export default function SpecialOffersAndBoxesSection({
                     <div className="flex items-center gap-2">
                       <Link
                         href={`/build-box?size=${card.size}`}
-                        className="min-h-[42px] inline-flex items-center justify-center px-3.5 py-2 rounded-xl text-xs font-bold border border-[#E8DFD3] bg-[#FAF7F2] hover:bg-[#F3ECE2] text-[#261A13] transition-colors"
+                        className="min-h-[46px] inline-flex items-center justify-center px-4 py-2 rounded-control text-xs sm:text-sm font-cairo font-bold border border-[#E6DDD0] bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] transition-colors"
                       >
                         تخصيص
                       </Link>
                       <button
                         type="button"
                         onClick={() => handleQuickAddBox(card.size)}
-                        className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-extrabold transition-all duration-200 active:scale-[0.98] cursor-pointer flex items-center gap-1.5 ${
+                        className={`min-h-[46px] px-4 py-2 rounded-control text-xs sm:text-sm font-cairo font-black transition-all duration-200 active:scale-[0.98] cursor-pointer flex items-center gap-1.5 shadow-subtle ${
                           isJustAdded
-                            ? 'bg-[#3B6E4C] text-white'
-                            : 'bg-[#2C1D14] hover:bg-[#3D291D] text-[#FAF7F2]'
+                            ? 'bg-[#2F5D46] text-white'
+                            : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710]'
                         }`}
                       >
                         {isJustAdded ? (
                           <>
-                            <Check className="w-3.5 h-3.5" />
+                            <Check className="w-4 h-4" />
                             <span>تمت الإضافة</span>
                           </>
                         ) : (

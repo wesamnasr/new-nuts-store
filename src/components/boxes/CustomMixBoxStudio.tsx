@@ -15,7 +15,7 @@ import {
   Equal,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
-import { calculateCustomBoxPrice } from '@/lib/pricing';
+import { calculateCustomBoxPrice, isUnitProduct } from '@/lib/pricing';
 import { Product, RoastOption } from '@/types/store';
 import { getSafeImageUrl } from '@/lib/defaults';
 import { updateUrlQueryParams } from '@/lib/url-sync';
@@ -70,17 +70,20 @@ export default function CustomMixBoxStudio({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [justAdded, setJustAdded] = useState(false);
 
-  // Available loose nuts and seeds for custom box (excluding coffee & pre-packaged boxes)
+  // Strictly loose weighable nuts, seeds, crackers, and dry snacks (exclude unit jars, cups, coffee, drinks & preset boxes)
   const availableNuts = useMemo(() => {
     const excludedCategoryIds = [
       'cat-coffee-espresso',
       'cat-coffee-bar',
       'cat-mixed-boxes',
       'cat-partitioned-boxes',
+      'cat-quick-cups',
+      'cat-honey-spices',
     ];
     return (storeData?.products || []).filter(
       (p) =>
         p.showOnline !== false &&
+        !isUnitProduct(p) &&
         !excludedCategoryIds.includes(p.categoryId) &&
         (p.stockKg ?? 50) > 0
     );
@@ -340,11 +343,8 @@ export default function CustomMixBoxStudio({
         </div>
       </div>
 
-      {/* Sticky Live Capacity Progress & Summary Bar */}
-      <div
-        style={{ top: 'var(--navbar-height, 68px)' }}
-        className="sticky z-20 bg-white/95 backdrop-blur-md rounded-2xl border border-[#E8E0D5] p-4 sm:p-5 space-y-3 shadow-xs"
-      >
+      {/* Clean Inline Capacity Progress & Quick Actions Bar (non-sticky so scrolled +/- controls are NEVER clipped) */}
+      <div className="bg-[#FFFDF9] rounded-card border border-[#E6DDD0] p-4 sm:p-5 space-y-3 shadow-card">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="font-cairo font-bold text-sm text-[#231710]">
@@ -642,12 +642,12 @@ export default function CustomMixBoxStudio({
                 type="button"
                 disabled={!pricingCalc.isValid || totalPercentage !== 100}
                 onClick={handleAddToCart}
-                className={`w-full min-h-[44px] py-3 px-4 rounded-xl font-cairo font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer ${
+                className={`w-full min-h-[52px] py-3.5 px-5 rounded-control font-cairo font-black text-sm sm:text-[15px] flex items-center justify-center gap-2 transition cursor-pointer shadow-card ${
                   pricingCalc.isValid && totalPercentage === 100
                     ? justAdded
-                      ? 'bg-[#3B6E4C] text-white'
-                      : 'bg-[#231710] hover:bg-[#3a261a] text-white'
-                    : 'bg-gray-200 text-gray-500 border border-gray-300 cursor-not-allowed opacity-70'
+                      ? 'bg-[#2F5D46] text-white'
+                      : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710]'
+                    : 'bg-[#F3ECE1] text-[#7A6859] border border-[#E6DDD0] cursor-not-allowed'
                 }`}
               >
                 {justAdded ? (

@@ -10,11 +10,9 @@
 :root,
 [data-theme="royal_roastery"],
 [data-theme="levant_heritage"] {
-  --font-cairo: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
-  --font-tajawal: 'Tajawal', 'Cairo', 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
   --brand-50: 250 246 240;   /* #FAF6F0 Warm Calacatta Ivory (Primary BG) */
   --brand-100: 243 236 225;  /* #F3ECE1 Soft Almond Cream (Surface / Cards) */
-  --brand-200: 230 218 200;  /* #E6DAC8 Warm Almond Border */
+  --brand-200: 230 221 208;  /* #E6DDD0 Warm Marble Border */
   --brand-300: 214 194 166;  /* #D6C2A6 Soft Oak Tint */
   --brand-400: 200 138 75;   /* #C88A4B Warm Honey Oak (Secondary Warm) */
   --brand-500: 200 138 75;   /* #C88A4B Warm Honey Oak */
@@ -26,24 +24,30 @@
 
   --pistachio-50: 238 245 240;  /* #EEF5F0 Soft Pistachio Tint */
   --pistachio-100: 212 232 218; /* #D4E8DA Light Pistachio */
-  --pistachio-500: 59 110 76;   /* #3B6E4C Pistachio Green (Success / Fresh) */
-  --pistachio-600: 47 90 61;    /* #2F5A3D Deep Pistachio */
-  --pistachio-700: 34 68 45;    /* #22442D Forest Pistachio */
+  --pistachio-500: 47 93 70;    /* #2F5D46 Refined Pistachio Green (Success / Fresh) */
+  --pistachio-600: 39 78 58;    /* #274E3A Deep Pistachio */
+  --pistachio-700: 30 62 46;    /* #1E3E2E Forest Pistachio */
 
-  --gold-400: 226 196 92;    /* #E2C45C Light Champagne Gold */
-  --gold-500: 212 175 55;    /* #D4AF37 Champagne Backlit Gold (Accent / Gold CTA) */
-  --gold-600: 200 138 75;    /* #C88A4B Warm Honey Oak */
+  --gold-400: 229 184 105;   /* #E5B869 Soft Champagne Gold */
+  --gold-500: 212 175 55;    /* #D4AF37 Royal Champagne Gold (Primary CTA — ALWAYS #231710 ink) */
+  --gold-600: 195 154 36;    /* #C39A24 Rich Gold Hover */
 
-  --cherry-500: 184 59 43;   /* #B83B2B Coffee Cherry Red (Promo / Urgency) */
+  --cherry-500: 168 56 43;   /* #A8382B Roasted Coffee Cherry (Promo / Urgency) */
 
-  --surface-bg: #FAF7F2;
-  --surface-card: #FFFFFF;
-  --surface-card-alpha: rgba(255, 255, 255, 0.94);
+  --surface-bg: #FAF6F0;
+  --surface-card: #FFFDF9;
+  --surface-card-alpha: rgba(255, 253, 249, 0.95);
   --surface-input: #FFFFFF;
   --text-strong: #231710;
-  --text-body: #5E4D40;
+  --text-body: #5C493C;
   --text-accent: #9A6836;
-  --border-main: #E8DFD3;
+  --border-main: #E6DDD0;
+
+  /* Zero-Collision Layout & Safe-Area Chrome Tokens */
+  --bottom-nav-h: 64px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --shadow-card: 0 2px 10px -4px rgba(35, 23, 16, 0.05), 0 8px 24px -12px rgba(35, 23, 16, 0.08);
+  --shadow-card-hover: 0 14px 32px -10px rgba(35, 23, 16, 0.13), 0 4px 12px -4px rgba(212, 175, 55, 0.14);
 }
 
 /* 2. أزرق سماوي ملكي (فاتح • خط كحلي غامق) */
@@ -248,23 +252,12 @@
   color: #fcd34d !important;
 }
 
+/* Honest 16px root across all storefront screens so 44px touch targets & typography never silently shrink on mobile */
 html {
-  font-size: 13.5px;
+  font-size: 16px;
   scroll-behavior: smooth;
   overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
-}
-
-@media (min-width: 640px) {
-  html {
-    font-size: 15px;
-  }
-}
-
-@media (min-width: 1280px) {
-  html {
-    font-size: 16px;
-  }
 }
 
 /* ==========================================================================
@@ -490,9 +483,9 @@ body,
 }
 
 .theme-product-card {
-  background-color: #FFFFFF;
-  border: 1px solid #E8DFD3;
-  box-shadow: 0 4px 20px -8px rgba(35, 23, 16, 0.05);
+  background-color: var(--surface-card, #FFFDF9);
+  border: 1px solid var(--border-main, #E6DDD0);
+  box-shadow: var(--shadow-card);
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     border-color 0.28s ease;
@@ -500,8 +493,12 @@ body,
 
 .theme-product-card:hover {
   transform: translateY(-3px);
-  border-color: #D5C4AE;
-  box-shadow: 0 14px 32px -10px rgba(35, 23, 16, 0.11);
+  border-color: #C88A4B;
+  box-shadow: var(--shadow-card-hover);
+}
+
+.pb-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 @keyframes storefrontDrawerIn {

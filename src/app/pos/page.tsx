@@ -1938,7 +1938,7 @@ export default function HafsaPosCashierPage() {
   if (!posAuthenticated) {
     return (
       <div className="min-h-screen bg-[#FAF6F0] text-[#231710] flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white text-[#231710] rounded-2xl border border-[#E8E0D5] p-6 sm:p-8 shadow-xs space-y-6">
+        <div className="w-full max-w-md bg-white text-[#231710] rounded-2xl border border-[#E8E0D5] p-6 sm:p-8 shadow-sm space-y-6">
           <div className="text-center space-y-2">
             <div className="w-12 h-12 rounded-2xl bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710] flex items-center justify-center mx-auto">
               <Scale className="w-5 h-5" />
@@ -2021,7 +2021,7 @@ export default function HafsaPosCashierPage() {
           className={
             isEmbeddedInAdmin
               ? 'bg-white text-[#231710] border-b border-[#E8E0D5] px-2.5 sm:px-3 py-1.5 relative z-30'
-              : 'sticky top-0 z-30 bg-white/95 backdrop-blur-xs text-[#231710] border-b border-[#E8E0D5] px-3 py-1.5 shadow-2xs'
+              : 'sticky top-0 z-30 bg-white/95 backdrop-blur-sm text-[#231710] border-b border-[#E8E0D5] px-3 py-1.5 shadow-subtle'
           }
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2814,7 +2814,7 @@ export default function HafsaPosCashierPage() {
       {/* QUICK ADD PRODUCT MODAL DIRECTLY FROM CASHIER POS                     */}
       {/* ===================================================================== */}
       {showQuickAddProduct && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveQuickProduct}
             className="bg-white rounded-2xl max-w-md w-full p-5 border border-[#E8E0D5] shadow-xl space-y-3.5"

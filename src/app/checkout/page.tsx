@@ -823,13 +823,18 @@ export default function CheckoutPage() {
                     <select
                       value={selectedGovernorate}
                       onChange={(e) => setSelectedGovernorate(e.target.value)}
-                      className="w-full min-h-[44px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2.5 text-xs font-bold text-[#231710]"
+                      className="w-full min-h-[46px] bg-[#FAF6F0] border border-[#E6DDD0] focus:border-[#C88A4B] rounded-control px-3.5 py-2.5 text-sm font-bold text-[#231710] focus:outline-none"
                     >
-                      {governorateRates.map((rate) => (
-                        <option key={rate.id} value={rate.governorate}>
-                          {rate.governorate} — {rate.price} {currency} ({rate.estimatedDays})
-                        </option>
-                      ))}
+                      {governorateRates.map((rate) => {
+                        const isFreeShippingUnlocked = cartSubtotal >= governoratesFreeThreshold;
+                        return (
+                          <option key={rate.id} value={rate.governorate}>
+                            {isFreeShippingUnlocked
+                              ? `${rate.governorate} — شحن مجاني (بدلاً من ${rate.price} ${currency}) • ${rate.estimatedDays}`
+                              : `${rate.governorate} — ${rate.price} ${currency} (${rate.estimatedDays})`}
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
                 )}
@@ -1223,7 +1228,7 @@ export default function CheckoutPage() {
                         }
                       }}
                       placeholder="أدخل كود الخصم مثل QA10"
-                      className="flex-1 min-w-0 min-h-[38px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-1.5 text-xs font-mono font-bold text-[#231710] outline-none"
+                      className="flex-1 min-w-0 min-h-[44px] bg-[#FAF6F0] border border-[#E6DDD0] focus:border-[#231710] rounded-control px-3.5 py-2 text-sm font-mono font-bold text-[#231710] outline-none"
                     />
                     <button
                       type="button"
@@ -1233,7 +1238,7 @@ export default function CheckoutPage() {
                         setCouponFeedback(result);
                         if (result.success) setCouponInput('');
                       }}
-                      className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#231710] hover:bg-[#3A271C] text-white text-xs font-bold shrink-0 cursor-pointer transition"
+                      className="min-h-[44px] px-4 py-2 rounded-control bg-[#F3ECE1] hover:bg-[#E6DDD0] border border-[#E6DDD0] text-[#231710] font-cairo text-xs sm:text-sm font-extrabold shrink-0 cursor-pointer transition"
                     >
                       تطبيق
                     </button>
@@ -1309,10 +1314,10 @@ export default function CheckoutPage() {
               <button
                 type="submit"
                 disabled={submitting || isVillageBelowMinimum}
-                className={`w-full min-h-[48px] py-3.5 px-4 rounded-xl font-cairo font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer ${
+                className={`w-full min-h-[52px] py-3.5 px-5 rounded-control font-cairo font-black text-sm sm:text-[15px] flex items-center justify-center gap-2 transition cursor-pointer shadow-card ${
                   submitting || isVillageBelowMinimum
-                    ? 'bg-[#F4EFE6] text-[#6E5D4F] cursor-not-allowed'
-                    : 'bg-[#231710] hover:bg-[#362419] text-[#FAF6F0]'
+                    ? 'bg-[#F3ECE1] text-[#7A6859] cursor-not-allowed'
+                    : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710]'
                 }`}
               >
                 {submitting

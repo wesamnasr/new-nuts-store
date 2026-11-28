@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   X,
@@ -47,6 +47,20 @@ export default function CartDrawer() {
     text: string;
   } | null>(null);
 
+  useEffect(() => {
+    if (!isCartOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsCartOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isCartOpen, setIsCartOpen]);
+
   if (!isCartOpen) return null;
 
   const settings = storeData?.settings;
@@ -78,25 +92,30 @@ export default function CartDrawer() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-[#1A110B]/40 backdrop-blur-xs flex justify-end">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="سلة المشتريات"
+      className="fixed inset-0 z-50 overflow-hidden bg-[#1A110B]/45 backdrop-blur-sm flex justify-end"
+    >
       <div
         className="fixed inset-0"
         onClick={() => setIsCartOpen(false)}
         aria-hidden="true"
       />
 
-      <div className="storefront-drawer-enter relative z-10 w-full sm:max-w-md bg-[#FAF7F2] h-full shadow-2xl flex flex-col justify-between border-r border-[#E8DFD3]">
+      <div className="storefront-drawer-enter relative z-10 w-full sm:max-w-md bg-[#FAF6F0] h-full shadow-2xl flex flex-col justify-between border-r border-[#E6DDD0]">
         {/* Clean Light Drawer Header */}
-        <div className="p-4 bg-white border-b border-[#E8E0D5] flex items-center justify-between">
+        <div className="p-4 bg-[#FFFDF9] border-b border-[#E6DDD0] flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-control bg-[#F3ECE1] border border-[#E6DDD0] text-[#231710] flex items-center justify-center">
               <ShoppingBag className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="font-cairo text-base font-bold text-[#231710]">
+              <h2 className="font-cairo text-base font-black text-[#231710]">
                 سلة المشتريات
               </h2>
-              <p className="text-xs text-[#6E5D4F]">
+              <p className="text-xs text-[#5C493C]">
                 {cart.length === 0
                   ? 'السلة فارغة حالياً'
                   : `${cart.length} أصناف في السلة`}
@@ -106,45 +125,45 @@ export default function CartDrawer() {
           <button
             type="button"
             onClick={() => setIsCartOpen(false)}
-            className="p-2 rounded-xl text-[#5C4A3D] hover:bg-[#FAF6F0] border border-transparent hover:border-[#E8E0D5] transition cursor-pointer"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-control text-[#5C493C] hover:bg-[#F3ECE1] border border-transparent hover:border-[#E6DDD0] transition cursor-pointer"
             aria-label="إغلاق السلة"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Calm Shipping & Cashback Progress Strip */}
         {cart.length > 0 && (
-          <div className="bg-white px-4 py-3 border-b border-[#E8E0D5] space-y-2">
+          <div className="bg-[#FFFDF9] px-4 py-3 border-b border-[#E6DDD0] space-y-2">
             <div className="flex items-center justify-between text-xs font-medium">
               {featureFlags.enableVipWallet && remainingForVip > 0 ? (
-                <span className="text-[#5C4A3D] flex items-center gap-1.5">
-                  <Wallet className="w-3.5 h-3.5 text-[#9A6836]" />
+                <span className="text-[#5C493C] flex items-center gap-1.5">
+                  <Wallet className="w-4 h-4 text-[#9A6836]" />
                   <span>
                     أضف <strong className="text-[#231710] tabular-nums">{remainingForVip} {currency}</strong> للحصول على {settings?.vipCashbackPercent ?? 5}% كاش باك VIP
                   </span>
                 </span>
               ) : remainingForFree > 0 ? (
-                <span className="text-[#5C4A3D] flex items-center gap-1.5">
-                  <Truck className="w-3.5 h-3.5 text-[#3B6E4C]" />
+                <span className="text-[#5C493C] flex items-center gap-1.5">
+                  <Truck className="w-4 h-4 text-[#2F5D46]" />
                   <span>
                     أضف <strong className="text-[#231710] tabular-nums">{remainingForFree} {currency}</strong> للتوصيل المجاني
                   </span>
                 </span>
               ) : (
-                <span className="text-[#3B6E4C] flex items-center gap-1.5 font-bold">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
+                <span className="text-[#2F5D46] flex items-center gap-1.5 font-bold">
+                  <CheckCircle2 className="w-4 h-4" />
                   <span>
                     مؤهل للتوصيل المجاني
                     {earnedCashback > 0 ? ` + كاش باك +${earnedCashback} ${currency}` : ''}
                   </span>
                 </span>
               )}
-              <span className="text-[#6E5D4F] tabular-nums text-[11px]">{progressPercent}%</span>
+              <span className="text-[#5C493C] tabular-nums text-xs font-bold">{progressPercent}%</span>
             </div>
-            <div className="w-full h-1.5 bg-[#FAF6F0] rounded-full overflow-hidden border border-[#E8E0D5]">
+            <div className="w-full h-2 bg-[#F3ECE1] rounded-full overflow-hidden border border-[#E6DDD0]">
               <div
-                className="h-full bg-[#231710] transition-all duration-500 rounded-full"
+                className="h-full bg-gradient-to-l from-[#D4AF37] to-[#231710] transition-all duration-500 rounded-full"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -155,14 +174,14 @@ export default function CartDrawer() {
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {cart.length === 0 ? (
             <div className="text-center py-14 space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-white border border-[#E8E0D5] mx-auto flex items-center justify-center text-[#8A7968]">
-                <ShoppingBag className="w-5 h-5" />
+              <div className="w-14 h-14 rounded-card bg-[#FFFDF9] border border-[#E6DDD0] mx-auto flex items-center justify-center text-[#9A6836]">
+                <ShoppingBag className="w-6 h-6" />
               </div>
-              <div className="space-y-1">
-                <h3 className="font-cairo text-base font-bold text-[#231710]">
+              <div className="space-y-1.5">
+                <h3 className="font-cairo text-base font-extrabold text-[#231710]">
                   سلة المشتريات فارغة
                 </h3>
-                <p className="text-xs text-[#6E5D4F] max-w-xs mx-auto leading-relaxed">
+                <p className="text-sm text-[#5C493C] max-w-xs mx-auto leading-relaxed">
                   تصفح المنتجات والعروض المتاحة في المتجر وأضفها للسلة بضغطة واحدة.
                 </p>
               </div>
@@ -170,7 +189,7 @@ export default function CartDrawer() {
                 <Link
                   href="/shop"
                   onClick={() => setIsCartOpen(false)}
-                  className="bg-[#231710] text-[#FAF6F0] px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-[#362419] transition"
+                  className="min-h-[46px] inline-flex items-center justify-center bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] px-5 py-2.5 rounded-control font-cairo text-sm font-black transition shadow-subtle"
                 >
                   تصفح المتجر
                 </Link>
@@ -178,7 +197,7 @@ export default function CartDrawer() {
                   <Link
                     href="/build-box"
                     onClick={() => setIsCartOpen(false)}
-                    className="bg-white border border-[#E8E0D5] text-[#231710] px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-[#F4EFE6] transition"
+                    className="min-h-[46px] inline-flex items-center justify-center bg-[#FFFDF9] border border-[#E6DDD0] text-[#231710] px-5 py-2.5 rounded-control font-cairo text-sm font-bold hover:bg-[#F3ECE1] transition"
                   >
                     {featureFlags.boxesModuleLabel || 'صمّم بوكسك'}
                   </Link>
@@ -189,26 +208,26 @@ export default function CartDrawer() {
             cart.map((item) => (
               <div
                 key={item.cartItemId}
-                className="bg-white p-3.5 rounded-2xl border border-[#E8E0D5] space-y-2.5"
+                className="bg-[#FFFDF9] p-3.5 rounded-card border border-[#E6DDD0] shadow-subtle space-y-2.5"
               >
                 <div className="flex gap-3">
-                  <div className="w-14 h-14 shrink-0">
+                  <div className="w-16 h-16 shrink-0">
                     <img
                       src={getSafeImageUrl(item.productImage)}
                       alt={item.productName}
-                      className="w-14 h-14 rounded-xl object-cover bg-[#FAF6F0] border border-[#E8E0D5]"
+                      className="w-16 h-16 rounded-control object-cover bg-[#F3ECE1] border border-[#E6DDD0]"
                     />
                   </div>
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
-                      <h4 className="font-cairo text-sm font-bold text-[#231710] truncate">
+                      <h4 className="font-cairo text-sm font-extrabold text-[#231710] leading-snug">
                         {item.productName}
                       </h4>
                       <button
                         type="button"
                         onClick={() => removeFromCart(item.cartItemId)}
-                        className="text-[#8A7968] hover:text-[#B83B2B] p-0.5 transition cursor-pointer"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#7A6859] hover:text-[#A8382B] hover:bg-[#FDF2F0] transition cursor-pointer shrink-0"
                         title="حذف"
                         aria-label={`حذف ${item.productName}`}
                       >
@@ -217,47 +236,47 @@ export default function CartDrawer() {
                     </div>
 
                     <div className="flex flex-wrap gap-1.5 mt-1">
-                      <span className="text-[11px] bg-[#FAF6F0] text-[#5C4A3D] font-medium px-2 py-0.5 rounded-lg border border-[#E8E0D5]">
+                      <span className="text-xs bg-[#F3ECE1] text-[#5C493C] font-bold px-2.5 py-0.5 rounded-lg border border-[#E6DDD0]">
                         {item.weightLabel}
                       </span>
                       {item.roastOption && (
-                        <span className="text-[11px] bg-[#FAF6F0] text-[#5C4A3D] font-medium px-2 py-0.5 rounded-lg border border-[#E8E0D5]">
+                        <span className="text-xs bg-[#F3ECE1] text-[#5C493C] font-bold px-2.5 py-0.5 rounded-lg border border-[#E6DDD0]">
                           {item.roastOption}
                         </span>
                       )}
                     </div>
 
                     {item.workerNotes && (
-                      <p className="text-[11px] text-[#5C4A3D] mt-1.5 bg-[#FAF6F0] px-2.5 py-1 rounded-lg border border-[#E8E0D5]">
+                      <p className="text-xs text-[#5C493C] mt-1.5 bg-[#FAF6F0] px-2.5 py-1.5 rounded-lg border border-[#E6DDD0]">
                         ملاحظة: {item.workerNotes}
                       </p>
                     )}
 
-                    <div className="flex items-center justify-between mt-2.5">
-                      <div className="flex items-center border border-[#E8E0D5] rounded-xl bg-[#FAF6F0]">
+                    <div className="flex items-center justify-between mt-3">
+                      <div className="flex items-center border border-[#E6DDD0] rounded-control bg-[#FAF6F0]">
                         <button
                           type="button"
                           onClick={() => updateQuantity(item.cartItemId, item.quantity - 1)}
-                          className="p-1.5 text-[#231710] hover:bg-white rounded-r-xl transition cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[#231710] hover:bg-white rounded-r-control transition cursor-pointer"
                           aria-label="تقليل الكمية"
                         >
-                          <Minus className="w-3 h-3" />
+                          <Minus className="w-3.5 h-3.5" />
                         </button>
-                        <span className="px-2.5 text-xs font-bold text-[#231710] tabular-nums">
+                        <span className="px-3 text-sm font-extrabold text-[#231710] tabular-nums">
                           {item.quantity}
                         </span>
                         <button
                           type="button"
                           onClick={() => updateQuantity(item.cartItemId, item.quantity + 1)}
-                          className="p-1.5 text-[#231710] hover:bg-white rounded-l-xl transition cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[#231710] hover:bg-white rounded-l-control transition cursor-pointer"
                           aria-label="زيادة الكمية"
                         >
-                          <Plus className="w-3 h-3" />
+                          <Plus className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
                       <div className="text-right tabular-nums">
-                        <div className="text-sm font-bold text-[#231710]">
+                        <div className="font-cairo text-base font-black text-[#231710]">
                           {item.unitPrice * item.quantity} {currency}
                         </div>
                       </div>
@@ -269,8 +288,8 @@ export default function CartDrawer() {
                 {item.isPartitionedBox &&
                   item.partitionedSlots &&
                   item.partitionedSlots.length > 0 && (
-                    <div className="pt-2.5 border-t border-[#F0EAE0] space-y-1.5">
-                      <div className="text-[11px] font-bold text-[#5C4A3D] flex items-center gap-1">
+                    <div className="pt-2.5 border-t border-[#EFE7DB] space-y-1.5">
+                      <div className="text-xs font-bold text-[#5C493C] flex items-center gap-1.5">
                         <Gift className="w-3.5 h-3.5 text-[#9A6836]" />
                         <span>أقسام البوكس ({item.partitionedSlots.length}):</span>
                       </div>
@@ -278,7 +297,7 @@ export default function CartDrawer() {
                         {item.partitionedSlots.map((slot, sIdx) => (
                           <div
                             key={sIdx}
-                            className="text-[11px] bg-[#FAF6F0] px-2 py-1 rounded-lg border border-[#E8E0D5] truncate text-[#231710]"
+                            className="text-xs bg-[#FAF6F0] px-2.5 py-1.5 rounded-lg border border-[#E6DDD0] truncate text-[#231710]"
                           >
                             <span className="text-[#9A6836] font-bold">#{slot.slotIndex}:</span>{' '}
                             {slot.productName} ({slot.roastOption})
@@ -290,12 +309,12 @@ export default function CartDrawer() {
 
                 {/* Custom Coffee Blend Spec Breakdown */}
                 {item.isCoffeeBlend && item.coffeeBlendSpec && (
-                  <div className="pt-2.5 border-t border-[#F0EAE0] bg-[#FAF6F0] rounded-xl p-2.5 space-y-1 border">
-                    <div className="text-[11px] font-bold text-[#231710] flex items-center gap-1">
+                  <div className="pt-2.5 border-t border-[#EFE7DB] bg-[#FAF6F0] rounded-xl p-2.5 space-y-1 border">
+                    <div className="text-xs font-bold text-[#231710] flex items-center gap-1.5">
                       <Coffee className="w-3.5 h-3.5 text-[#9A6836]" />
                       <span>تفاصيل التوليفة:</span>
                     </div>
-                    <p className="text-[11px] leading-relaxed text-[#5C4A3D]">
+                    <p className="text-xs leading-relaxed text-[#5C493C]">
                       {item.coffeeBlendSpec.baristaLabel}
                     </p>
                   </div>
@@ -303,20 +322,20 @@ export default function CartDrawer() {
 
                 {/* Custom Percentage Mix Breakdown */}
                 {item.isCustomMix && item.customBreakdown && item.customBreakdown.length > 0 && (
-                  <div className="pt-2.5 border-t border-[#F0EAE0] space-y-1.5">
-                    <div className="text-[11px] font-bold text-[#5C4A3D]">
+                  <div className="pt-2.5 border-t border-[#EFE7DB] space-y-1.5">
+                    <div className="text-xs font-bold text-[#5C493C]">
                       مكونات العلبة المشكلة:
                     </div>
                     <div className="space-y-1">
                       {item.customBreakdown.map((portion, pIdx) => (
                         <div
                           key={pIdx}
-                          className="flex items-center justify-between text-[11px] bg-[#FAF6F0] px-2 py-1 rounded-lg border border-[#E8E0D5]"
+                          className="flex items-center justify-between text-xs bg-[#FAF6F0] px-2.5 py-1.5 rounded-lg border border-[#E6DDD0]"
                         >
                           <span className="truncate text-[#231710]">
                             {portion.productName} ({portion.roastOption})
                           </span>
-                          <span className="font-bold text-[#231710] tabular-nums">
+                          <span className="font-bold text-[#231710] tabular-nums shrink-0 mr-2">
                             {portion.percentage}% ({portion.weightGrams}جم)
                           </span>
                         </div>
@@ -329,23 +348,23 @@ export default function CartDrawer() {
           )}
         </div>
 
-        {/* Drawer Footer: Coupon & Checkout CTA */}
+        {/* Drawer Footer: Coupon & Royal Gold Checkout CTA */}
         {cart.length > 0 && (
-          <div className="p-4 bg-white border-t border-[#E8E0D5] space-y-3">
+          <div className="p-4 bg-[#FFFDF9] border-t border-[#E6DDD0] space-y-3 pb-safe-bottom">
             {/* Coupon Box */}
             <div className="space-y-1.5">
               {appliedCoupon ? (
-                <div className="bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl p-2.5 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-1.5 text-[#3B6E4C] font-bold">
-                    <Tag className="w-3.5 h-3.5" />
+                <div className="bg-[#EEF5F0] border border-[#D4E8DA] rounded-control p-2.5 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-1.5 text-[#2F5D46] font-bold">
+                    <Tag className="w-4 h-4" />
                     <span>
-                      كود الخصم: <strong>{appliedCoupon.code}</strong> (-{discountAmount} {currency})
+                      كود الخصم: <strong>{appliedCoupon.code}</strong> (خصم {discountAmount} {currency})
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={removeCoupon}
-                    className="text-[#B83B2B] font-bold hover:underline cursor-pointer"
+                    className="min-h-[36px] px-2 text-[#A8382B] font-bold hover:underline cursor-pointer"
                   >
                     إلغاء
                   </button>
@@ -357,11 +376,11 @@ export default function CartDrawer() {
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value)}
                     placeholder="لديك كود خصم؟"
-                    className="flex-1 text-xs border border-[#E8E0D5] bg-[#FAF6F0] rounded-xl px-3 py-2 focus:outline-none focus:border-[#231710]"
+                    className="flex-1 min-h-[44px] text-sm border border-[#E6DDD0] bg-[#FAF6F0] rounded-control px-3.5 py-2 focus:outline-none focus:border-[#231710]"
                   />
                   <button
                     type="submit"
-                    className="bg-[#FAF6F0] hover:bg-[#F4EFE6] border border-[#E8E0D5] text-[#231710] font-bold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
+                    className="min-h-[44px] bg-[#F3ECE1] hover:bg-[#E6DDD0] border border-[#E6DDD0] text-[#231710] font-cairo font-extrabold text-xs sm:text-sm px-4 py-2 rounded-control transition cursor-pointer shrink-0"
                   >
                     تطبيق
                   </button>
@@ -369,8 +388,8 @@ export default function CartDrawer() {
               )}
               {couponFeedback && !appliedCoupon && (
                 <p
-                  className={`text-xs font-medium ${
-                    couponFeedback.type === 'success' ? 'text-[#3B6E4C]' : 'text-[#B83B2B]'
+                  className={`text-xs font-semibold ${
+                    couponFeedback.type === 'success' ? 'text-[#2F5D46]' : 'text-[#A8382B]'
                   }`}
                 >
                   {couponFeedback.text}
@@ -379,24 +398,24 @@ export default function CartDrawer() {
             </div>
 
             {/* Totals Summary */}
-            <div className="space-y-1.5 text-xs border-t border-[#F0EAE0] pt-2.5 tabular-nums">
-              <div className="flex justify-between text-[#6E5D4F]">
+            <div className="space-y-1.5 text-sm border-t border-[#EFE7DB] pt-3 tabular-nums">
+              <div className="flex justify-between text-[#5C493C]">
                 <span>المجموع الفرعي</span>
                 <span className="font-bold text-[#231710]">{cartSubtotal} {currency}</span>
               </div>
               {discountAmount > 0 && (
-                <div className="flex justify-between text-[#3B6E4C] font-bold">
+                <div className="flex justify-between text-[#2F5D46] font-bold">
                   <span>الخصم</span>
                   <span>- {discountAmount} {currency}</span>
                 </div>
               )}
               {earnedCashback > 0 && (
-                <div className="flex justify-between text-[#9A6836] font-medium">
+                <div className="flex justify-between text-[#9A6836] font-semibold text-xs">
                   <span>كاش باك محفظة VIP ({settings?.vipCashbackPercent ?? 5}%)</span>
                   <span>+ {earnedCashback} {currency}</span>
                 </div>
               )}
-              <div className="flex justify-between text-[#231710] font-bold text-sm pt-1.5 border-t border-[#F0EAE0]">
+              <div className="flex justify-between text-[#231710] font-cairo font-black text-base pt-2 border-t border-[#EFE7DB]">
                 <span>الإجمالي قبل التوصيل</span>
                 <span>{netSubtotal} {currency}</span>
               </div>
@@ -406,7 +425,7 @@ export default function CartDrawer() {
               <Link
                 href="/checkout"
                 onClick={() => setIsCartOpen(false)}
-                className="w-full bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition"
+                className="w-full min-h-[52px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] py-3 px-4 rounded-control font-cairo font-black text-sm sm:text-[15px] flex items-center justify-center gap-2 transition shadow-subtle"
               >
                 <span>إتمام الطلب</span>
                 <ArrowLeft className="w-4 h-4" />
@@ -438,9 +457,9 @@ export default function CartDrawer() {
                 )}`}
                 target="_blank"
                 rel="noreferrer"
-                className="w-full bg-white hover:bg-[#FAF6F0] text-[#231710] border border-[#E8E0D5] py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition"
+                className="w-full min-h-[46px] bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] py-2.5 px-3 rounded-control font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition"
               >
-                <MessageCircle className="w-4 h-4 text-[#3B6E4C]" />
+                <MessageCircle className="w-4 h-4 text-[#2F5D46]" />
                 <span>طلب سريع عبر واتساب</span>
               </a>
             </div>

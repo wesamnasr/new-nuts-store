@@ -324,7 +324,7 @@ export default function SupplyInvoicesApprovalModule({
             }}
             className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
               supplyInvoiceFilter === st
-                ? 'bg-brand-900 text-white shadow-xs'
+                ? 'bg-brand-900 text-white shadow-sm'
                 : 'bg-white text-brand-700 border border-brand-200 hover:bg-brand-50'
             }`}
           >
@@ -338,7 +338,7 @@ export default function SupplyInvoicesApprovalModule({
 
       {/* Invoices List */}
       {filteredSupplyInvoices.length === 0 ? (
-        <div className="bg-white p-8 text-center rounded-2xl border border-brand-200 shadow-2xs space-y-2">
+        <div className="bg-white p-8 text-center rounded-2xl border border-brand-200 shadow-subtle space-y-2">
           <CheckCircle2 className="w-10 h-10 text-pistachio-600 mx-auto" />
           <h3 className="text-sm font-black text-brand-950">لا توجد فواتير توريد بهذه الحالة</h3>
           <p className="text-xs text-brand-600">
@@ -361,7 +361,7 @@ export default function SupplyInvoicesApprovalModule({
             return (
               <div
                 key={inv.id}
-                className={`bg-white rounded-2xl border shadow-2xs overflow-hidden transition ${
+                className={`bg-white rounded-2xl border shadow-subtle overflow-hidden transition ${
                   isPending ? 'border-amber-300 ring-2 ring-amber-100' : 'border-brand-200'
                 }`}
               >

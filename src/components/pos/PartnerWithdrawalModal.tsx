@@ -87,7 +87,7 @@ export default function PartnerWithdrawalModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[65] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[65] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4">
       <form
         onSubmit={handleSubmit}
         className="bg-white w-full max-w-md rounded-2xl border border-[#E8E0D5] shadow-2xl p-5 space-y-4 max-h-[92vh] overflow-y-auto"

@@ -2,8 +2,6 @@
 
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import { useStore } from '@/context/StoreContext';
-import { getResolvedThemeConfig, STORE_THEMES } from '@/lib/defaults';
 
 const OPERATIONAL_ROUTE_PREFIXES = [
   '/admin',
@@ -22,26 +20,13 @@ function isOperationalPath(pathname: string | null): boolean {
 }
 
 /**
- * White-Label Multi-Theme & Compact Operational Density Controller (MizanPOS Blueprint)
- * Dynamically synchronizes StoreSettings.themeConfig (light/dark presets + border radius)
- * and enforces the practical 80% compact operational density across all ERP/POS staff screens
- * on both Web and Desktop while leaving customer storefront pages untouched.
+ * Operational Density Controller (Single Source of Truth)
+ * Theme attributes (data-theme, data-mode, data-radius, data-card-style, data-navbar-style)
+ * are managed exclusively by StoreContext so preview overrides never conflict.
+ * This controller enforces the compact operational scale strictly on staff ERP/POS routes.
  */
 export default function ThemeController() {
-  const { storeData } = useStore();
   const pathname = usePathname();
-  const themeConfig = getResolvedThemeConfig(storeData?.settings);
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const root = document.documentElement;
-    const preset = STORE_THEMES.find((t) => t.id === themeConfig.themeId) || STORE_THEMES[0];
-    const mode = preset?.isDark ? 'dark' : 'light';
-
-    root.setAttribute('data-theme', themeConfig.themeId);
-    root.setAttribute('data-mode', mode);
-    root.setAttribute('data-radius', themeConfig.borderRadius || 'rounded');
-  }, [themeConfig.themeId, themeConfig.borderRadius]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;

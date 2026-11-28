@@ -650,7 +650,7 @@ export default function PosCoffeeBlendPage({
       {/* ON-DEMAND SELL-BY-AMOUNT MODAL FOR READY COFFEE                     */}
       {/* =================================================================== */}
       {amountModalCard && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-[#E8E0D5] shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-3">
               <h3 className="font-cairo font-bold text-base text-[#231710]">

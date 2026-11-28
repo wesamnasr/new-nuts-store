@@ -76,7 +76,7 @@ export default function AboutPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 space-y-10">
         {/* Visual Store Tour (Real Hafsa Design Showcase) */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="bg-white rounded-2xl overflow-hidden border border-[#E8E0D5] shadow-xs">
+          <div className="bg-white rounded-2xl overflow-hidden border border-[#E8E0D5] shadow-sm">
             <img
               src="/images/branch/store-exterior.jpg"
               alt="الواجهة الخارجية لمحمصة حفصة — بني مزار أمام مسجد الزراعيين"
@@ -94,7 +94,7 @@ export default function AboutPage() {
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl overflow-hidden border border-[#E8E0D5] shadow-xs">
+          <div className="bg-white rounded-2xl overflow-hidden border border-[#E8E0D5] shadow-sm">
             <img
               src="/images/branch/store-interior.jpg"
               alt="التصميم الداخلي لركن القهوة والبار وبنك المكسرات بمحمصة حفصة"

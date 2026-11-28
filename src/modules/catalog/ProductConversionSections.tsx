@@ -111,7 +111,7 @@ export function CustomerProofGallery({
               key={`${imgUrl}-${idx}`}
               type="button"
               onClick={() => setZoomedImg(safeSrc)}
-              className="group relative w-36 sm:w-52 aspect-[3/4] rounded-2xl overflow-hidden border border-[#E8DFD3] bg-[#FAF7F2] shrink-0 cursor-pointer shadow-2xs hover:border-[#9A6836] transition"
+              className="group relative w-36 sm:w-52 aspect-[3/4] rounded-2xl overflow-hidden border border-[#E8DFD3] bg-[#FAF7F2] shrink-0 cursor-pointer shadow-subtle hover:border-[#9A6836] transition"
             >
               <img
                 src={safeSrc}
@@ -189,9 +189,9 @@ export function ProductFaqAccordion({
                 type="button"
                 onClick={() => setOpenIndex(isOpen ? null : idx)}
                 aria-expanded={isOpen}
-                className="w-full px-3 sm:px-4 py-2.5 sm:py-3.5 text-right flex items-center justify-between gap-2.5 cursor-pointer hover:bg-[#FAF7F2] transition"
+                className="w-full min-h-[48px] px-4 py-3 text-right flex items-center justify-between gap-2.5 cursor-pointer hover:bg-[#FAF6F0] transition"
               >
-                <span className="font-cairo text-xs sm:text-sm font-extrabold text-[#261A13]">
+                <span className="font-cairo text-sm font-extrabold text-[#231710]">
                   {faq.question}
                 </span>
                 <ChevronDown
@@ -201,7 +201,7 @@ export function ProductFaqAccordion({
                 />
               </button>
               {isOpen && (
-                <div className="px-3 sm:px-4 pb-3 sm:pb-4 text-[11px] sm:text-sm text-[#5E4D40] leading-relaxed">
+                <div className="px-4 pb-4 text-xs sm:text-sm text-[#5C493C] leading-relaxed">
                   {faq.answer}
                 </div>
               )}

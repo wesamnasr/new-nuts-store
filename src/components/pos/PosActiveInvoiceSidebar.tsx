@@ -272,7 +272,7 @@ export default function PosActiveInvoiceSidebar({
 
   return (
     <section
-      className={`w-full bg-white rounded-2xl border border-[#E8E0D5] shadow-xs flex flex-col overflow-hidden ${
+      className={`w-full bg-white rounded-2xl border border-[#E8E0D5] shadow-sm flex flex-col overflow-hidden ${
         embeddedInAdmin
           ? 'lg:h-[calc(100vh-5.2rem)]'
           : 'lg:h-[calc(100vh-4.2rem)]'
@@ -295,7 +295,7 @@ export default function PosActiveInvoiceSidebar({
                 value={scanInput}
                 onChange={(e) => setScanInput(e.target.value)}
                 placeholder="امسح QR / باركود الميزان أو القطعة مباشرة (أو اكتب الكود واضغط Enter)..."
-                className="w-full min-h-[40px] bg-white border border-[#DEC9AF] focus:border-[#231710] rounded-xl pr-12 pl-24 py-1.5 text-xs font-bold text-[#231710] placeholder:font-medium placeholder:text-[#8C7A6B] outline-none shadow-2xs transition tabular-nums"
+                className="w-full min-h-[40px] bg-white border border-[#DEC9AF] focus:border-[#231710] rounded-xl pr-12 pl-24 py-1.5 text-xs font-bold text-[#231710] placeholder:font-medium placeholder:text-[#8C7A6B] outline-none shadow-subtle transition tabular-nums"
               />
               <span className="absolute left-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-lg text-[10px] font-bold pointer-events-none">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -1108,7 +1108,7 @@ export default function PosActiveInvoiceSidebar({
 
         {/* Royal Gold 150 EGP VIP Cashback Alert Bar (High Contrast: #D4AF37 bg + #231710 text = 8.2:1) */}
         {showVip150Prompt && (
-          <div className="bg-[#D4AF37] text-[#231710] border border-[#B89220] rounded-xl p-2 space-y-1.5 shadow-2xs">
+          <div className="bg-[#D4AF37] text-[#231710] border border-[#B89220] rounded-xl p-2 space-y-1.5 shadow-subtle">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <div className="flex items-center gap-1.5 text-[11px] font-cairo font-extrabold">
                 <Crown className="w-4 h-4 text-[#231710] shrink-0" />
@@ -1187,7 +1187,7 @@ export default function PosActiveInvoiceSidebar({
           type="button"
           disabled={posItems.length === 0 || posLoading || isSplitMismatch || isCashShort}
           onClick={() => onCompleteInvoice()}
-          className={`w-full min-h-[60px] disabled:opacity-40 disabled:cursor-not-allowed text-white font-cairo font-bold text-base py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer shadow-xs ${
+          className={`w-full min-h-[60px] disabled:opacity-40 disabled:cursor-not-allowed text-white font-cairo font-bold text-base py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer shadow-sm ${
             paymentMethod === 'cod'
               ? 'bg-[#166534] hover:bg-[#14532d]'
               : 'bg-[#231710] hover:bg-[#3A271C]'

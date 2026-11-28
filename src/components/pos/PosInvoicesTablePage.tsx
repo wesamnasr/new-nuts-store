@@ -975,7 +975,7 @@ export default function PosInvoicesTablePage({
         const effectiveRefund = Math.min(maxOrderRefund, rawDraftRefund);
 
         return (
-          <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl max-w-2xl w-full p-5 border border-[#E8E0D5] shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-3">
                 <div>

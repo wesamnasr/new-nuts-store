@@ -20,19 +20,16 @@ export default function StickyCartBar() {
   const pathname = usePathname();
   const isProductLanding = useIsProductLanding();
 
-  if (
-    isProductLanding ||
-    pathname?.startsWith('/admin') ||
-    pathname?.startsWith('/pos') ||
-    pathname?.startsWith('/cashier') ||
-    pathname?.startsWith('/supplier') ||
-    pathname?.startsWith('/accountant') ||
-    pathname?.startsWith('/rider')
-  ) {
-    return null;
-  }
+  // Show floating cart bar strictly on browsing pages (/ and /shop) so it NEVER covers
+  // builder controls (/build-box, /coffee-blender), forms (/checkout, /vip), or /about cards.
+  const isBrowsingRoute = pathname === '/' || pathname === '/shop';
 
-  if (cartCount <= 0 || isCartOpen || pathname?.startsWith('/checkout')) {
+  if (
+    !isBrowsingRoute ||
+    isProductLanding ||
+    cartCount <= 0 ||
+    isCartOpen
+  ) {
     return null;
   }
 
@@ -42,34 +39,37 @@ export default function StickyCartBar() {
   const netSubtotal = Math.max(0, cartSubtotal - discountAmount);
 
   return (
-    <div className="fixed bottom-[66px] lg:bottom-5 inset-x-2.5 sm:left-auto sm:right-6 z-40 pointer-events-none flex justify-end sm:justify-start print:hidden">
-      <div className="pointer-events-auto bg-[#261A13]/95 backdrop-blur-md text-[#FAF7F2] border border-[#3D2B20] rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 shadow-[0_14px_34px_-10px_rgba(35,23,16,0.35)] flex items-center justify-between gap-2 sm:gap-4 w-full sm:w-auto sm:min-w-[340px] max-w-md transition-all duration-300">
+    <div
+      style={{ bottom: 'calc(var(--bottom-nav-h, 64px) + var(--safe-bottom, 0px) + 8px)' }}
+      className="fixed lg:!bottom-5 inset-x-3 sm:left-auto sm:right-6 z-40 pointer-events-none flex justify-end sm:justify-start print:hidden"
+    >
+      <div className="pointer-events-auto bg-[#231710]/95 backdrop-blur-md text-[#FAF6F0] border border-[#3E2A1E] rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 shadow-elevated flex items-center justify-between gap-2.5 sm:gap-4 w-full sm:w-auto sm:min-w-[350px] max-w-md transition-all duration-300">
         <button
           type="button"
           onClick={() => setIsCartOpen(true)}
-          className="flex items-center gap-2.5 sm:gap-3 text-right min-w-0 flex-1 min-h-[42px] cursor-pointer"
+          className="flex items-center gap-2.5 sm:gap-3 text-right min-w-0 flex-1 min-h-[44px] cursor-pointer"
         >
-          <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/12 text-[#FAF7F2] flex items-center justify-center shrink-0">
+          <div className="relative w-10 h-10 rounded-xl bg-white/15 text-[#FAF6F0] flex items-center justify-center shrink-0">
             <ShoppingBag className="w-4 h-4" />
-            <span className="absolute -top-1.5 -right-1.5 bg-[#E5B869] text-[#231710] text-[11px] font-extrabold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center tabular-nums leading-none">
+            <span className="absolute -top-1.5 -right-1.5 bg-[#D4AF37] text-[#231710] text-[11px] font-black min-w-[19px] h-[19px] px-1 rounded-full flex items-center justify-center tabular-nums leading-none">
               {cartCount}
             </span>
           </div>
 
           <div className="min-w-0 flex-1 leading-snug">
-            <div className="text-xs sm:text-sm font-extrabold text-[#FAF7F2] tabular-nums whitespace-nowrap">
+            <div className="font-cairo text-sm font-black text-[#FAF6F0] tabular-nums whitespace-nowrap">
               {netSubtotal} {currency}
             </div>
-            <div className="text-[11px] text-[#EDE3D5]/90 flex items-center gap-1 flex-wrap">
+            <div className="text-xs text-[#EDE3D5] flex items-center gap-1 flex-wrap">
               {remainingForFree === 0 ? (
                 <>
-                  <Check className="w-3 h-3 text-emerald-300 shrink-0" />
-                  <span className="text-emerald-200 font-bold">شحن مجاني مفعّل</span>
+                  <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                  <span className="text-emerald-200 font-bold">توصيل محلي مجاني مفعّل</span>
                 </>
               ) : (
                 <>
-                  <Truck className="w-3 h-3 text-[#E5B869] shrink-0" />
-                  <span>باقي {remainingForFree} {currency} للشحن المجاني</span>
+                  <Truck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                  <span>باقي {remainingForFree} {currency} للتوصيل المحلي المجاني</span>
                 </>
               )}
             </div>
@@ -79,10 +79,10 @@ export default function StickyCartBar() {
         <div className="flex items-center gap-1.5 shrink-0">
           <Link
             href="/checkout"
-            className="bg-[#FAF7F2] hover:bg-[#E5B869] text-[#261A13] text-xs font-extrabold min-h-[40px] px-3 sm:px-4 py-2 rounded-xl flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+            className="bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo text-xs sm:text-[13px] font-black min-h-[44px] px-4 py-2 rounded-control flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shadow-subtle"
           >
             <span>إتمام الطلب</span>
-            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+            <ArrowLeft className="w-4 h-4 shrink-0" />
           </Link>
         </div>
       </div>

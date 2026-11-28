@@ -162,7 +162,7 @@ export default function InventoryAdjustmentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
       <div className="bg-white w-full max-w-2xl rounded-2xl shadow-xl border border-[#E8E0D5] flex flex-col overflow-hidden max-h-[92vh]">
         {/* Header */}
         <div className="bg-white text-[#231710] px-5 py-4 flex items-center justify-between border-b border-[#E8E0D5]">

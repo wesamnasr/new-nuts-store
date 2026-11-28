@@ -3,6 +3,7 @@ module.exports = {
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/modules/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
@@ -34,18 +35,34 @@ module.exports = {
           600: 'rgb(var(--gold-600) / <alpha-value>)',
         },
         hafsa: {
-          ivory: '#FAF6F0',     // Warm Calacatta Ivory (Primary BG)
-          cream: '#F3ECE1',     // Soft Almond Cream (Surface / Cards)
-          espresso: '#231710',  // Deep Espresso Roast (Primary Brand)
-          oak: '#C88A4B',       // Warm Honey Oak (Secondary Warm)
-          gold: '#D4AF37',      // Champagne Backlit Gold (Accent / Gold CTA)
-          pistachio: '#3B6E4C', // Pistachio Green (Success / Fresh)
-          cherry: '#B83B2B',    // Coffee Cherry Red (Promo / Urgency)
+          ivory: '#FAF6F0',      // Warm Calacatta Ivory (Primary Canvas)
+          cream: '#F3ECE1',      // Soft Almond Cream (Secondary Surface)
+          surface: '#FFFDF9',    // Warm Elevated Card Surface
+          border: '#E6DDD0',     // Subtle Marble Border
+          espresso: '#231710',   // Deep Espresso Roast (Primary Ink & Dark Surface)
+          walnut: '#5C493C',     // Warm Walnut (Secondary Readable Ink)
+          muted: '#7A6859',      // Muted Warm Taupe (Captions)
+          oak: '#C88A4B',        // Warm Honey Oak (Structural Warm Accent)
+          gold: '#D4AF37',       // Royal Champagne Gold (Primary Conversion CTA — ALWAYS #231710 text)
+          'gold-hover': '#C39A24',
+          'gold-soft': '#FBF3E4',
+          pistachio: '#2F5D46',  // Refined Pistachio Green (Trust / Fresh / Success)
+          cherry: '#A8382B',     // Roasted Coffee Cherry (Discount / Urgency)
         },
       },
       fontFamily: {
-        cairo: ['var(--font-cairo)', 'sans-serif'],
-        tajawal: ['var(--font-tajawal)', 'var(--font-cairo)', 'sans-serif'],
+        cairo: ['var(--font-cairo)', 'Cairo', 'Segoe UI', 'Tahoma', 'sans-serif'],
+        tajawal: ['var(--font-tajawal)', 'Tajawal', 'var(--font-cairo)', 'Segoe UI', 'Tahoma', 'sans-serif'],
+      },
+      borderRadius: {
+        card: '1.25rem',
+        control: '0.75rem',
+      },
+      boxShadow: {
+        card: '0 2px 10px -4px rgba(35, 23, 16, 0.05), 0 8px 24px -12px rgba(35, 23, 16, 0.08)',
+        'card-hover': '0 14px 32px -10px rgba(35, 23, 16, 0.13), 0 4px 12px -4px rgba(212, 175, 55, 0.14)',
+        elevated: '0 16px 40px -12px rgba(35, 23, 16, 0.18)',
+        subtle: '0 1px 3px rgba(35, 23, 16, 0.06)',
       },
     },
   },

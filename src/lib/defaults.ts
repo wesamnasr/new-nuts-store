@@ -441,12 +441,20 @@ export const WEBP_ENHANCED_LOCAL_IMAGES: Record<string, string> = {
   '/images/branch/store-interior.jpg': '/images/branch/store-interior.webp',
   '/images/products/almond.jpg': '/images/products/almond.webp',
   '/images/products/apricots-prunes.jpg': '/images/products/apricots-prunes.webp',
+  '/images/products/arabic-coffee.jpg': '/images/products/arabic-coffee.webp',
   '/images/products/cashew.jpg': '/images/products/cashew.webp',
+  '/images/products/choco-candy.jpg': '/images/products/choco-candy.webp',
   '/images/products/energy-mix.jpg': '/images/products/energy-mix.webp',
+  '/images/products/espresso-beans.jpg': '/images/products/espresso-beans.webp',
+  '/images/products/gift-box.jpg': '/images/products/gift-box.webp',
   '/images/products/hazelnut.jpg': '/images/products/hazelnut.webp',
+  '/images/products/peeled-hazelnut.jpg': '/images/products/peeled-hazelnut.webp',
   '/images/products/pistachio.jpg': '/images/products/pistachio.webp',
+  '/images/products/quick-cup.jpg': '/images/products/quick-cup.webp',
+  '/images/products/quick-cups.jpg': '/images/products/quick-cups.webp',
   '/images/products/royal-mix.jpg': '/images/products/royal-mix.webp',
   '/images/products/savory-snacks.jpg': '/images/products/savory-snacks.webp',
+  '/images/products/sidr-honey.jpg': '/images/products/sidr-honey.webp',
   '/images/products/stuffed-dates.jpg': '/images/products/stuffed-dates.webp',
   '/images/products/walnut.jpg': '/images/products/walnut.webp',
   '/images/brand/hafsa-logo-main.png': '/images/brand/hafsa-logo-main.webp',
@@ -456,6 +464,148 @@ export const WEBP_ENHANCED_LOCAL_IMAGES: Record<string, string> = {
 export function getSafeImageUrl(url?: string | null, fallback: string = DEFAULT_PRODUCT_IMAGE): string {
   const resolved = typeof url === 'string' && url.trim().length > 0 ? url.trim() : fallback;
   return WEBP_ENHANCED_LOCAL_IMAGES[resolved] || resolved;
+}
+
+const LEGACY_CATEGORY_IMAGE_UPGRADES: Record<string, { from: string[]; to: string }> = {
+  'cat-coffee-espresso': {
+    from: ['/images/products/hazelnut.webp', '/images/products/hazelnut.jpg'],
+    to: '/images/products/espresso-beans.webp',
+  },
+  'cat-quick-cups': {
+    from: ['/images/products/energy-mix.webp', '/images/products/energy-mix.jpg'],
+    to: '/images/products/quick-cups.webp',
+  },
+  'cat-choco-candy': {
+    from: ['/images/products/hazelnut.webp', '/images/products/hazelnut.jpg'],
+    to: '/images/products/choco-candy.webp',
+  },
+  'cat-honey-spices': {
+    from: ['/images/products/stuffed-dates.webp', '/images/products/stuffed-dates.jpg'],
+    to: '/images/products/sidr-honey.webp',
+  },
+  'cat-mixed-boxes': {
+    from: ['/images/products/royal-mix.webp', '/images/products/royal-mix.jpg'],
+    to: '/images/products/gift-box.webp',
+  },
+};
+
+const LEGACY_PRODUCT_IMAGE_UPGRADES: Record<string, { from: string[]; to: string }> = {
+  'prod-unit-arabic-coffee-tin': {
+    from: ['/images/products/royal-mix.webp', '/images/products/royal-mix.jpg'],
+    to: '/images/products/arabic-coffee.webp',
+  },
+  'prod-unit-royal-honey-jar': {
+    from: ['/images/products/stuffed-dates.webp', '/images/products/stuffed-dates.jpg'],
+    to: '/images/products/sidr-honey.webp',
+  },
+  'prod-hazelnut-1': {
+    from: ['/images/products/hazelnut.webp', '/images/products/hazelnut.jpg'],
+    to: '/images/products/peeled-hazelnut.webp',
+  },
+  'prod-hafsa-turkish-coffee-1': {
+    from: ['/images/products/hazelnut.webp', '/images/products/hazelnut.jpg'],
+    to: '/images/products/espresso-beans.webp',
+  },
+  'prod-brazilian-plain-coffee-1': {
+    from: ['/images/products/hazelnut.webp', '/images/products/hazelnut.jpg'],
+    to: '/images/products/espresso-beans.webp',
+  },
+  'prod-italian-espresso-1': {
+    from: ['/images/products/hazelnut.webp', '/images/products/hazelnut.jpg'],
+    to: '/images/products/espresso-beans.webp',
+  },
+  'prod-coffee-double-vip': {
+    from: ['/images/products/hazelnut.webp', '/images/products/hazelnut.jpg'],
+    to: '/images/products/espresso-beans.webp',
+  },
+  'prod-coffee-french-choco': {
+    from: ['/images/products/hazelnut.webp', '/images/products/hazelnut.jpg'],
+    to: '/images/products/espresso-beans.webp',
+  },
+  'prod-gummy-candy-1': {
+    from: ['/images/products/energy-mix.webp', '/images/products/energy-mix.jpg'],
+    to: '/images/products/choco-candy.webp',
+  },
+  'prod-imported-choco-1': {
+    from: ['/images/products/stuffed-dates.webp', '/images/products/stuffed-dates.jpg'],
+    to: '/images/products/choco-candy.webp',
+  },
+  'prod-dragee-choco-1': {
+    from: ['/images/products/stuffed-dates.webp', '/images/products/stuffed-dates.jpg'],
+    to: '/images/products/choco-candy.webp',
+  },
+  'prod-honey-nuts-jar-1': {
+    from: ['/images/products/apricots-prunes.webp', '/images/products/apricots-prunes.jpg'],
+    to: '/images/products/sidr-honey.webp',
+  },
+  'prod-box-roqan-125': {
+    from: ['/images/products/royal-mix.webp', '/images/products/royal-mix.jpg'],
+    to: '/images/products/gift-box.webp',
+  },
+  'prod-box-family-250': {
+    from: ['/images/products/royal-mix.webp', '/images/products/royal-mix.jpg'],
+    to: '/images/products/gift-box.webp',
+  },
+  'prod-royal-mix-1': {
+    from: ['/images/products/royal-mix.webp', '/images/products/royal-mix.jpg'],
+    to: '/images/products/gift-box.webp',
+  },
+  'prod-energy-mix-1': {
+    from: ['/images/products/energy-mix.webp', '/images/products/energy-mix.jpg'],
+    to: '/images/products/gift-box.webp',
+  },
+  'prod-box-occasions-gift': {
+    from: ['/images/products/royal-mix.webp', '/images/products/royal-mix.jpg'],
+    to: '/images/products/gift-box.webp',
+  },
+  'prod-bar-turkish-coffee': {
+    from: ['/images/branch/store-interior.webp', '/images/branch/store-interior.jpg'],
+    to: '/images/products/arabic-coffee.webp',
+  },
+  'prod-bar-french-hazelnut': {
+    from: ['/images/products/hazelnut.webp', '/images/products/hazelnut.jpg'],
+    to: '/images/products/arabic-coffee.webp',
+  },
+  'prod-bar-espresso': {
+    from: ['/images/branch/store-interior.webp', '/images/branch/store-interior.jpg'],
+    to: '/images/products/espresso-beans.webp',
+  },
+  'prod-bar-hot-mocha': {
+    from: ['/images/products/hazelnut.webp', '/images/products/hazelnut.jpg'],
+    to: '/images/products/choco-candy.webp',
+  },
+  'prod-cup-candy-35': {
+    from: ['/images/products/energy-mix.webp', '/images/products/energy-mix.jpg'],
+    to: '/images/products/quick-cups.webp',
+  },
+  'prod-cup-nuts-candy-50': {
+    from: ['/images/products/royal-mix.webp', '/images/products/royal-mix.jpg'],
+    to: '/images/products/quick-cups.webp',
+  },
+  'prod-cup-vip-jumbo-85': {
+    from: ['/images/products/pistachio.webp', '/images/products/pistachio.jpg'],
+    to: '/images/products/quick-cups.webp',
+  },
+  'prod-fridge-cold-drinks': {
+    from: ['/images/products/apricots-prunes.webp', '/images/products/apricots-prunes.jpg'],
+    to: '/images/products/quick-cups.webp',
+  },
+};
+
+export function upgradeLegacyCategoryImage(categoryId: string, url: string): string {
+  const rule = LEGACY_CATEGORY_IMAGE_UPGRADES[categoryId];
+  if (rule && rule.from.includes(url)) {
+    return rule.to;
+  }
+  return url;
+}
+
+export function upgradeLegacyProductImage(productId: string, url: string): string {
+  const rule = LEGACY_PRODUCT_IMAGE_UPGRADES[productId];
+  if (rule && rule.from.includes(url)) {
+    return rule.to;
+  }
+  return url;
 }
 
 export function getOgSafeImageUrl(url?: string | null, fallback: string = DEFAULT_PRODUCT_IMAGE): string {

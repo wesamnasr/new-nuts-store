@@ -488,8 +488,8 @@ export default function CoffeeBlenderPage() {
                   !blendCalc.isValid
                     ? 'bg-[#F4EFE6] text-[#6E5D4F] cursor-not-allowed'
                     : justAdded
-                      ? 'bg-[#3B6E4C] text-white'
-                      : 'bg-[#231710] hover:bg-[#3A2519] text-white'
+                      ? 'bg-[#2F5D46] text-white'
+                      : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] shadow-subtle'
                 }`}
               >
                 <ShoppingBag className="w-4 h-4" />
@@ -591,8 +591,8 @@ export default function CoffeeBlenderPage() {
                   !blendCalc.isValid
                     ? 'bg-[#F4EFE6] text-[#6E5D4F] cursor-not-allowed'
                     : justAdded
-                      ? 'bg-[#3B6E4C] text-white'
-                      : 'bg-[#231710] hover:bg-[#3A2519] text-white'
+                      ? 'bg-[#2F5D46] text-white'
+                      : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] shadow-subtle'
                 }`}
               >
                 {justAdded ? (

@@ -13,6 +13,8 @@ import {
   Truck,
   Sparkles,
   Flame,
+  ShoppingBag,
+  Check,
 } from 'lucide-react';
 import {
   Product,
@@ -79,7 +81,8 @@ export default function ProductDetailClient({
   initialProduct,
   relatedProducts,
 }: ProductDetailClientProps) {
-  const { showToast, refreshStore, storeData, trackPixelEvent } = useStore();
+  const { showToast, refreshStore, storeData, trackPixelEvent, addToCart } = useStore();
+  const [justAddedToCart, setJustAddedToCart] = useState(false);
   const currency = getCurrencySymbol(storeData?.settings);
   const directOrderNameRef = useRef<HTMLInputElement | null>(null);
   const trackedViewContentIdRef = useRef<string | null>(null);
@@ -252,6 +255,13 @@ export default function ProductDetailClient({
         directOrderNameRef.current?.focus();
       }, 350);
     }
+  };
+
+  const handleAddCurrentToCart = () => {
+    if (!product.inStock) return;
+    addToCart(product, selectedWeight, selectedRoast, quantity);
+    setJustAddedToCart(true);
+    window.setTimeout(() => setJustAddedToCart(false), 1500);
   };
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
@@ -449,13 +459,13 @@ export default function ProductDetailClient({
                 freeShippingThreshold={govFreeShippingThreshold}
               />
 
-              {/* Step 2: Compact Roast / Option Selector */}
+              {/* Step 2: Compact Roast / Option Selector (44px ergonomic touch targets) */}
               {product.roastOptions && product.roastOptions.length > 0 && (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-extrabold text-[#261A13] block">
+                <div className="space-y-2">
+                  <label className="text-xs sm:text-sm font-cairo font-extrabold text-[#231710] block">
                     {unitMode ? '٢. اختر النوع / النكهة:' : '٢. اختر درجة التحميص أو الطعم:'}
                   </label>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     {product.roastOptions.map((roast) => {
                       const isActive = selectedRoast === roast;
                       return (
@@ -466,10 +476,10 @@ export default function ProductDetailClient({
                             setSelectedRoast(roast);
                             updateUrlQueryParams({ roast });
                           }}
-                          className={`px-3 py-1.5 rounded-xl text-xs transition-all duration-200 cursor-pointer ${
+                          className={`min-h-[44px] px-4 py-2 rounded-control font-cairo text-xs sm:text-sm transition-all duration-200 cursor-pointer ${
                             isActive
-                              ? 'bg-[#FFF9EE] text-[#261A13] border-2 border-[#9A6836] font-extrabold shadow-2xs'
-                              : 'bg-[#FAF7F2] text-[#5E4D40] border border-[#E8DFD3] hover:border-[#C88A4B] hover:bg-white font-medium'
+                              ? 'bg-[#231710] text-[#FAF6F0] border-2 border-[#231710] font-extrabold shadow-subtle'
+                              : 'bg-[#FAF6F0] text-[#5C493C] border border-[#E6DDD0] hover:border-[#C88A4B] hover:bg-white font-bold'
                           }`}
                         >
                           {roast}
@@ -480,40 +490,65 @@ export default function ProductDetailClient({
                 </div>
               )}
 
-              {/* Quantity Stepper + Single Isolated Emerald Buy CTA */}
-              <div className="pt-0.5 flex items-center gap-2">
-                <div className="flex items-center justify-between border border-[#E8DFD3] rounded-xl bg-[#FAF7F2] p-0.5 min-h-[44px] w-26 sm:w-28 shrink-0">
+              {/* Quantity Stepper (44px buttons) + Hybrid Dual CTAs (Quick COD + Add to Cart) */}
+              <div className="pt-1 space-y-2.5">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex items-center justify-between border border-[#E6DDD0] rounded-control bg-[#FAF6F0] p-0.5 min-h-[50px] shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[#231710] hover:bg-white rounded-lg transition cursor-pointer"
+                      aria-label="تقليل الكمية"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span className="px-2.5 font-cairo font-black text-[#231710] text-sm sm:text-base tabular-nums">
+                      {quantity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQuantity((q) => q + 1)}
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[#231710] hover:bg-white rounded-lg transition cursor-pointer"
+                      aria-label="زيادة الكمية"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    className="p-2 text-[#261A13] hover:bg-white rounded-lg transition cursor-pointer"
-                    aria-label="تقليل الكمية"
+                    disabled={!product.inStock}
+                    onClick={scrollToDirectOrder}
+                    className="flex-1 min-h-[50px] py-3 px-4 rounded-control font-cairo font-black text-xs sm:text-[15px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] flex items-center justify-center gap-2 shadow-card transition-all duration-200 active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed tabular-nums"
                   >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="px-1.5 font-extrabold text-[#261A13] text-xs sm:text-sm tabular-nums">
-                    {quantity}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((q) => q + 1)}
-                    className="p-2 text-[#261A13] hover:bg-white rounded-lg transition cursor-pointer"
-                    aria-label="زيادة الكمية"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      اطلب الآن — الدفع عند الاستلام • {selectedWeight.price * quantity} {currency}
+                    </span>
                   </button>
                 </div>
 
                 <button
                   type="button"
                   disabled={!product.inStock}
-                  onClick={scrollToDirectOrder}
-                  className="flex-1 min-h-[46px] sm:min-h-[50px] py-2.5 px-3 sm:px-4 rounded-xl font-cairo font-extrabold text-xs sm:text-sm bg-[#15803D] hover:bg-[#166534] text-white flex items-center justify-center gap-1.5 shadow-[0_8px_20px_-6px_rgba(21,128,61,0.45)] transition-all duration-200 active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed tabular-nums"
+                  onClick={handleAddCurrentToCart}
+                  className={`w-full min-h-[48px] py-2.5 px-4 rounded-control font-cairo font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 border transition-all duration-200 active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                    justAddedToCart
+                      ? 'bg-[#2F5D46] text-white border-[#2F5D46]'
+                      : 'bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border-[#C88A4B]/60'
+                  }`}
                 >
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>
-                    اطلب الآن — الدفع عند الاستلام • {selectedWeight.price * quantity} {currency}
-                  </span>
+                  {justAddedToCart ? (
+                    <>
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span>تمت إضافة الصنف للسلة بنجاح</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShoppingBag className="w-4 h-4 text-[#9A6836] shrink-0" />
+                      <span>أضف للسلة وأكمل التسوق</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -633,20 +668,21 @@ export default function ProductDetailClient({
                           onClick={() => setFormRating(starVal)}
                           onMouseEnter={() => setHoverRating(starVal)}
                           onMouseLeave={() => setHoverRating(0)}
-                          className="p-0.5 cursor-pointer transition-transform hover:scale-110"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-white cursor-pointer transition-transform hover:scale-110"
                           title={`${starVal} نجوم`}
+                          aria-label={`${starVal} نجوم`}
                         >
                           <Star
-                            className={`w-4 h-4 transition-colors ${
+                            className={`w-5 h-5 transition-colors ${
                               isFilled
-                                ? 'fill-[#D99B26] text-[#D99B26]'
+                                ? 'fill-[#D4AF37] text-[#D4AF37]'
                                 : 'text-[#D8CFC3]'
                             }`}
                           />
                         </button>
                       );
                     })}
-                    <span className="text-[11px] font-bold text-[#261A13] mr-2 bg-white px-2 py-0.5 rounded-lg border border-[#E8DFD3]">
+                    <span className="text-xs font-bold text-[#231710] mr-1 bg-white px-2.5 py-1 rounded-lg border border-[#E6DDD0]">
                       {RATING_LABELS[hoverRating || formRating] || 'ممتاز'}
                     </span>
                   </div>
@@ -689,7 +725,7 @@ export default function ProductDetailClient({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-2 px-4 bg-[#2C1D14] hover:bg-[#3D291D] text-[#FAF7F2] rounded-xl font-cairo text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+                  className="w-full min-h-[46px] py-2.5 px-4 bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] rounded-control font-cairo text-sm font-extrabold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <>
@@ -776,26 +812,44 @@ export default function ProductDetailClient({
         </section>
       </div>
 
-      {/* Permanent Flush-Bottom Sticky Emerald CTA Bar (auto-hides while #direct-order-box is in view) */}
+      {/* Unobstructed Flush-Bottom Royal Gold Sticky CTA Bar (MobileBottomNav auto-hides on /product/*) */}
       {!isOrderBoxVisible && product.inStock && (
-        <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF7F2]/95 backdrop-blur-md border-t border-[#E8DFD3] px-3 py-2 shadow-[0_-4px_16px_rgba(35,23,16,0.08)]">
-          <div className="flex items-center justify-between gap-2 max-w-lg mx-auto">
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF9]/95 backdrop-blur-md border-t border-[#E6DDD0] px-3 py-2.5 pb-safe-bottom shadow-[0_-6px_22px_-8px_rgba(35,23,16,0.14)]">
+          <div className="flex items-center justify-between gap-2.5 max-w-lg mx-auto">
             <div className="min-w-0">
-              <div className="text-[10px] font-bold text-[#6E5D4F] truncate">
+              <div className="text-xs font-bold text-[#5C493C] truncate">
                 {selectedWeight.label} × {quantity}
               </div>
-              <div className="font-cairo text-xs font-black text-[#261A13] tabular-nums">
+              <div className="font-cairo text-sm font-black text-[#231710] tabular-nums">
                 {selectedWeight.price * quantity} {currency}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={scrollToDirectOrder}
-              className="flex-1 max-w-[235px] min-h-[40px] bg-[#15803D] hover:bg-[#166534] text-white rounded-xl font-cairo text-xs font-extrabold flex items-center justify-center gap-1.5 px-3 py-1.5 shadow-sm cursor-pointer"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              <span>اطلب الآن — الدفع عند الاستلام</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleAddCurrentToCart}
+                aria-label="أضف للسلة"
+                className={`min-h-[48px] min-w-[48px] rounded-control border flex items-center justify-center transition cursor-pointer ${
+                  justAddedToCart
+                    ? 'bg-[#2F5D46] text-white border-[#2F5D46]'
+                    : 'bg-[#FAF6F0] text-[#231710] border-[#E6DDD0] hover:bg-[#F3ECE1]'
+                }`}
+              >
+                {justAddedToCart ? (
+                  <Check className="w-4 h-4" />
+                ) : (
+                  <ShoppingBag className="w-4 h-4" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={scrollToDirectOrder}
+                className="min-h-[48px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] rounded-control font-cairo text-sm font-black flex items-center justify-center gap-1.5 px-4 py-2 shadow-subtle cursor-pointer whitespace-nowrap"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>اطلب الآن</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

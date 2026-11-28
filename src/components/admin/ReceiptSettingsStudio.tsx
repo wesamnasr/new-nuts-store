@@ -650,7 +650,7 @@ export default function ReceiptSettingsStudio({
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="min-h-[38px] px-5 py-1.5 rounded-xl bg-[#231710] hover:bg-[#3A271C] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-xs"
+            className="min-h-[38px] px-5 py-1.5 rounded-xl bg-[#231710] hover:bg-[#3A271C] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-sm"
           >
             <CheckCircle2 className="w-4 h-4 text-[#D4AF37]" />
             <span>{saving ? 'جاري الحفظ...' : 'حفظ إعدادات الفاتورة'}</span>
@@ -1268,7 +1268,7 @@ export default function ReceiptSettingsStudio({
 
         {/* LEFT: Sticky Live Thermal Paper Preview Stage */}
         <div className="xl:col-span-5 xl:sticky xl:top-20 space-y-3">
-          <div className="bg-white rounded-2xl border border-[#E8E0D5] overflow-hidden shadow-xs">
+          <div className="bg-white rounded-2xl border border-[#E8E0D5] overflow-hidden shadow-sm">
             {/* Preview Stage Top Bar */}
             <div className="p-3 bg-[#FAF6F0] border-b border-[#E8E0D5] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
