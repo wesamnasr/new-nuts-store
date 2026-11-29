@@ -43,7 +43,7 @@ export function getReceiptPaperMetrics(
   return {
     paperWidthMm,
     pageWidthCss: is58 ? '58mm' : '80mm',
-    bodyWidthCss: isSticker ? '54mm' : is58 ? '52mm' : '74mm',
+    bodyWidthCss: isSticker ? '50mm' : is58 ? '48mm' : '72mm',
     previewWidthPx: is58 ? 236 : 316,
     baseFontPx,
     subFontPx,
@@ -58,19 +58,24 @@ export function buildThermalReceiptPrintHtml(params: {
   title: string;
   config: Required<ReceiptConfig>;
   isSticker?: boolean;
+  baseUrl?: string;
 }): string {
-  const { receiptHtml, title, config, isSticker = false } = params;
+  const { receiptHtml, title, config, isSticker = false, baseUrl } = params;
   const m = getReceiptPaperMetrics(config, isSticker);
+  const safeBaseTag = baseUrl
+    ? `<base href="${baseUrl.replace(/"/g, '&quot;').replace(/\/+$/, '')}/" />`
+    : '';
 
   return `<!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="ltr">
 <head>
   <meta charset="utf-8" />
+  ${safeBaseTag}
   <title>${title}</title>
   <style>
     @page {
       size: ${m.pageWidthCss} auto;
-      margin: 0mm;
+      margin: 0mm !important;
     }
     * {
       box-sizing: border-box;
@@ -79,23 +84,48 @@ export function buildThermalReceiptPrintHtml(params: {
       color: #000000 !important;
       background: transparent !important;
     }
-    html, body {
-      width: ${m.bodyWidthCss};
-      max-width: ${m.bodyWidthCss};
+    html {
+      direction: ltr !important;
+      width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+    }
+    body {
+      direction: rtl !important;
+      width: ${m.bodyWidthCss} !important;
+      max-width: ${m.bodyWidthCss} !important;
       height: fit-content !important;
       min-height: 0 !important;
       max-height: fit-content !important;
-      margin: 0 auto !important;
-      padding: 1.5mm 1.5mm 3mm 1.5mm !important;
+      margin: 0 !important;
+      margin-left: 0 !important;
+      margin-right: auto !important;
+      padding: 1.5mm 1.5mm 4mm 1.5mm !important;
       background: #ffffff !important;
       color: #000000 !important;
-      font-family: 'Tahoma', 'Arial', sans-serif;
+      font-family: 'Tahoma', 'Segoe UI', 'Arial', sans-serif;
       font-size: ${m.baseFontPx}px;
-      line-height: 1.28;
-      direction: rtl;
+      line-height: 1.3;
       overflow: hidden !important;
       page-break-inside: avoid;
       break-inside: avoid;
+    }
+    @media print {
+      html {
+        direction: ltr !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      body {
+        direction: rtl !important;
+        width: ${m.bodyWidthCss} !important;
+        max-width: ${m.bodyWidthCss} !important;
+        margin: 0 !important;
+        margin-left: 0 !important;
+        margin-right: auto !important;
+      }
     }
     img {
       max-width: 100%;

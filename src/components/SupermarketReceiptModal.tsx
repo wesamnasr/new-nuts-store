@@ -94,6 +94,7 @@ export default function SupermarketReceiptModal({
         : `بون ${receiptConfig.customStoreName.trim() || settings?.storeName || 'المتجر'}`,
       config: receiptConfig,
       isSticker,
+      baseUrl: typeof window !== 'undefined' ? window.location.origin : undefined,
     });
 
     // Native Hybrid Desktop Silent Print (zero dialog, works with any Windows thermal printer)

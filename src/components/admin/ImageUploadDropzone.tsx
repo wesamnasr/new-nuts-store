@@ -215,8 +215,8 @@ export default function ImageUploadDropzone({
         />
 
         {currentImage ? (
-          <div className="flex items-center gap-3 text-right">
-            <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-[#E8E0D5] bg-white shrink-0">
+          <div className="flex items-center gap-4 text-right">
+            <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border border-[#E8E0D5] bg-white shrink-0 shadow-subtle">
               <img
                 src={getSafeImageUrl(currentImage)}
                 alt="معاينة الصورة"

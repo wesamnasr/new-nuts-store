@@ -41,7 +41,8 @@ interface StoreContextType {
   storeData: DatabaseSchema | null;
   loading: boolean;
   isLoading: boolean;
-  refreshStore: () => Promise<void>;
+  refreshStore: (options?: { force?: boolean }) => Promise<void>;
+  applyStoreSnapshot: (data: DatabaseSchema) => void;
   themeConfig: StoreThemeConfig;
   setThemeOverride: (override: Partial<StoreThemeConfig> | null) => void;
   cart: CartItem[];
@@ -107,8 +108,9 @@ const VIP_PHONE_STORAGE_KEY = 'hafsa_vip_phone_v1';
 const PIXEL_LOG_STORAGE_KEY = 'hafsa_pixel_events_v1';
 const THEME_OVERRIDE_KEY = 'new_nuts_theme_override_v1';
 const PUBLIC_STORE_CACHE_KEY = 'new_nuts_public_cache_v1';
-const FOCUS_FETCH_COOLDOWN_MS = 120000;
+const FOCUS_FETCH_COOLDOWN_MS = 3000;
 export const STORE_SYNC_STORAGE_KEY = 'new_nuts_store_sync_v1';
+const STORE_SYNC_EVENT_NAME = 'hafsa:store-sync-updated';
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [storeData, setStoreData] = useState<DatabaseSchema | null>(null);
@@ -228,7 +230,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const inFlightRefreshRef = React.useRef<{ key: string; promise: Promise<void> } | null>(null);
 
-  const refreshStore = useCallback(async () => {
+  const applyStoreSnapshot = useCallback((data: DatabaseSchema) => {
+    if (!data) return;
+    lastFetchTimeRef.current = Date.now();
+    setStoreData(data);
+    setThemeOverrideState(null);
+    setLoading(false);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORE_SYNC_STORAGE_KEY, String(Date.now()));
+      } catch {}
+    }
+  }, []);
+
+  const refreshStore = useCallback(async (options?: { force?: boolean }) => {
+    const force = Boolean(options?.force);
     let savedToken = '';
     if (typeof window !== 'undefined') {
       try {
@@ -250,7 +266,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
 
     const reqKey = savedToken ? `staff:${savedToken.slice(-16)}` : 'public';
-    if (inFlightRefreshRef.current && inFlightRefreshRef.current.key === reqKey) {
+    if (!force && inFlightRefreshRef.current && inFlightRefreshRef.current.key === reqKey) {
       return inFlightRefreshRef.current.promise;
     }
 
@@ -263,8 +279,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           headers['Authorization'] = `Bearer ${savedToken}`;
           headers['x-admin-token'] = savedToken;
         }
-        const res = await fetch('/api/store', {
-          cache: hasStaffToken ? 'no-store' : 'default',
+        const bustCache = hasStaffToken || force;
+        const url = bustCache ? `/api/store?_t=${Date.now()}` : '/api/store';
+        const res = await fetch(url, {
+          cache: bustCache ? 'no-store' : 'default',
           headers,
         });
         if (res.ok) {
@@ -327,12 +345,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     const handleStorageSync = (e: StorageEvent) => {
       if (e.key === STORE_SYNC_STORAGE_KEY) {
-        refreshStore();
+        void refreshStore({ force: true });
       }
+    };
+    const handleSameTabSync = () => {
+      void refreshStore({ force: true });
     };
     const handleWindowFocus = () => {
       if (Date.now() - lastFetchTimeRef.current > FOCUS_FETCH_COOLDOWN_MS) {
-        refreshStore();
+        void refreshStore({ force: true });
       }
     };
     const handleVisibilityChange = () => {
@@ -340,15 +361,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         document.visibilityState === 'visible' &&
         Date.now() - lastFetchTimeRef.current > FOCUS_FETCH_COOLDOWN_MS
       ) {
-        refreshStore();
+        void refreshStore({ force: true });
       }
     };
 
     window.addEventListener('storage', handleStorageSync);
+    window.addEventListener(STORE_SYNC_EVENT_NAME, handleSameTabSync);
     window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       window.removeEventListener('storage', handleStorageSync);
+      window.removeEventListener(STORE_SYNC_EVENT_NAME, handleSameTabSync);
       window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
@@ -770,6 +793,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         loading,
         isLoading: loading,
         refreshStore,
+        applyStoreSnapshot,
         themeConfig,
         setThemeOverride,
         cart,

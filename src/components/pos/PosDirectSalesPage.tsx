@@ -29,6 +29,7 @@ import {
   getProductStockUnitLabel,
   getResolvedProductWeights,
   isUnitProduct,
+  normalizeBarcodeScanInput,
 } from '@/lib/pricing';
 import { formatCategoryName, getSafeImageUrl } from '@/lib/defaults';
 import { StickerPreviewData } from '@/components/SupermarketReceiptModal';
@@ -160,11 +161,14 @@ export default function PosDirectSalesPage({
 
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
+        const qNorm = normalizeBarcodeScanInput(searchQuery).trim().toLowerCase();
+        const prodBc = normalizeBarcodeScanInput(p.barcode || '').toLowerCase();
         return (
           p.name.toLowerCase().includes(q) ||
           (p.subCategoryName || '').toLowerCase().includes(q) ||
           p.id.toLowerCase().includes(q) ||
-          (p.barcode || '').toLowerCase().includes(q)
+          (p.barcode || '').toLowerCase().includes(q) ||
+          (qNorm.length > 0 && prodBc.includes(qNorm))
         );
       }
       return true;
@@ -291,15 +295,15 @@ export default function PosDirectSalesPage({
   };
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       {/* =================================================================== */}
-      {/* COMPACT QUICK-CATALOG BAR: SEARCH -> CATEGORIES -> WEIGHTS -> GRID  */}
+      {/* STREAMLINED POS CATALOG HEADER (CALM, UNCLUTTERED, FAST TOUCH)      */}
       {/* =================================================================== */}
       <div className="bg-white rounded-2xl p-2.5 border border-[#E8E0D5] space-y-2 shadow-subtle">
-        {/* 1. TOPMOST ROW: Search + Quick Add Product + Thumbnails Toggle + Free Scale */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="relative flex-1 min-w-[160px]">
-            <Search className="w-3.5 h-3.5 text-[#6B5B4E] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        {/* 1. TOP ROW: Search + Compact Type Filter Pills + Key Actions */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[180px]">
+            <Search className="w-4 h-4 text-[#6B5B4E] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="pos-search-input"
               type="text"
@@ -311,16 +315,55 @@ export default function PosDirectSalesPage({
                   (e.currentTarget as HTMLInputElement).blur();
                 }
               }}
-              placeholder="بحث سريع بالاسم أو الكود (F2)..."
-              className="w-full min-h-[38px] bg-[#FAF6F0] focus:bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl pr-8 pl-7 py-1.5 text-xs font-medium outline-none transition"
+              placeholder="ابحث بالاسم أو امسح الباركود (F2)..."
+              className="w-full min-h-[40px] bg-[#FAF6F0] focus:bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl pr-9 pl-8 py-1.5 text-xs font-bold outline-none transition"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute left-2 top-1/2 -translate-y-1/2 text-[#6B5B4E] hover:text-[#231710] cursor-pointer"
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#6B5B4E] hover:text-[#231710] cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Inline Compact Selling Type Pills (no separate cluttered row!) */}
+          <div className="flex items-center bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl p-0.5 gap-0.5 shrink-0">
+            {[
+              { id: 'all' as const, label: `الكل` },
+              { id: 'weight' as const, label: `وزن` },
+              { id: 'unit' as const, label: `قطعة` },
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setSellingTypeFilter(f.id)}
+                className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition ${
+                  sellingTypeFilter === f.id
+                    ? 'bg-[#231710] text-white shadow-subtle'
+                    : 'text-[#6B5644] hover:text-[#231710]'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+            {shortageCount > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setSellingTypeFilter((prev) => (prev === 'low_stock' ? 'all' : 'low_stock'))
+                }
+                title={`الأصناف منخفضة أو نافدة المخزون (${shortageCount})`}
+                className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1 transition ${
+                  sellingTypeFilter === 'low_stock'
+                    ? 'bg-amber-700 text-white'
+                    : 'text-amber-800 hover:bg-amber-100/70'
+                }`}
+              >
+                <AlertTriangle className="w-3 h-3" />
+                <span>{shortageCount}</span>
               </button>
             )}
           </div>
@@ -330,18 +373,30 @@ export default function PosDirectSalesPage({
               type="button"
               onClick={onOpenQuickAddProduct}
               title="إضافة منتج جديد مباشرة من الكاشير"
-              className="min-h-[38px] bg-[#3B6E4C] hover:bg-[#2f5a3d] text-white px-2.5 rounded-xl text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition"
+              className="min-h-[40px] bg-[#3B6E4C] hover:bg-[#2f5a3d] text-white px-3 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 transition"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>إضافة منتج</span>
+              <span className="hidden sm:inline">منتج جديد</span>
+            </button>
+          )}
+
+          {enableWeightScale && weightProducts.length > 0 && (
+            <button
+              type="button"
+              onClick={() => openProductScaleModal(weightProducts[0], 'by_amount_egp')}
+              title="بيع سريع بمبلغ محدد بالجنيه مع حساب الجرامات تلقائياً"
+              className="min-h-[40px] bg-[#D4AF37] hover:bg-[#c5a02d] text-[#231710] border border-[#B89220] px-3 rounded-xl text-xs font-cairo font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 transition shadow-subtle"
+            >
+              <Scale className="w-4 h-4 text-[#231710]" />
+              <span>بيع بالمبلغ</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={() => setShowThumbnails((v) => !v)}
-            title={showThumbnails ? 'إخفاء الصور لعرض أصناف أكثر' : 'إظهار الصور المصغرة'}
-            className={`min-h-[38px] px-2.5 rounded-xl border text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition ${
+            title={showThumbnails ? 'إخفاء الصور للوضع النصي السريع' : 'إظهار صور المنتجات الكبيرة'}
+            className={`min-h-[40px] px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 transition ${
               showThumbnails
                 ? 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5] hover:bg-[#EFE6D8]'
                 : 'bg-[#231710] text-white border-[#231710]'
@@ -352,103 +407,50 @@ export default function PosDirectSalesPage({
             ) : (
               <ImageIcon className="w-3.5 h-3.5 text-[#D4AF37]" />
             )}
-            <span className="hidden sm:inline">{showThumbnails ? 'بدون صور' : 'إظهار الصور'}</span>
+          </button>
+        </div>
+
+        {/* 2. CATEGORIES STRIP (SINGLE CLEAN SCROLLABLE ROW) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedCategoryId('all');
+              setSellingTypeFilter('all');
+            }}
+            className={`min-h-[36px] px-3.5 py-1 rounded-xl text-xs font-bold cursor-pointer shrink-0 transition border ${
+              selectedCategoryId === 'all' && sellingTypeFilter === 'all'
+                ? 'bg-[#231710] text-white border-[#231710]'
+                : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5] hover:bg-[#EFE6D8]'
+            }`}
+          >
+            الكل ({products.length})
           </button>
 
-          {enableWeightScale && weightProducts.length > 0 && (
-            <button
-              type="button"
-              onClick={() => openProductScaleModal(weightProducts[0], 'by_amount_egp')}
-              title="بيع سريع بمبلغ محدد بالجنيه مع حساب الجرامات تلقائياً وتسجيل وسم الرقابة"
-              className="min-h-[42px] bg-[#D4AF37] hover:bg-[#c5a02d] text-[#231710] border border-[#B89220] px-3 rounded-xl text-xs font-cairo font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 transition shadow-subtle"
-            >
-              <Scale className="w-4 h-4 text-[#231710]" />
-              <span>بيع بالمبلغ</span>
-            </button>
-          )}
-        </div>
-
-        {/* 2. CATEGORIES ROW (ABOVE QUICK WEIGHTS): Categories + Weight/Unit Type Filter */}
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCategoryId('all');
-                setSellingTypeFilter('all');
-              }}
-              className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-bold cursor-pointer shrink-0 transition border ${
-                selectedCategoryId === 'all' && sellingTypeFilter === 'all'
-                  ? 'bg-[#231710] text-white border-[#231710]'
-                  : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5] hover:bg-[#EFE6D8]'
-              }`}
-            >
-              كل الأقسام ({products.length})
-            </button>
-
-            {categories.map((cat) => {
-              const catAccent = getCategoryAccentColor(cat.id, cat.name);
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setSelectedCategoryId(cat.id)}
-                  className={`min-h-[38px] px-3 py-1 rounded-xl text-xs font-bold cursor-pointer shrink-0 transition border flex items-center gap-1.5 ${
-                    selectedCategoryId === cat.id
-                      ? 'bg-[#231710] text-white border-[#231710]'
-                      : 'bg-white text-[#231710] border-[#E8E0D5] hover:bg-[#FAF6F0]'
-                  }`}
-                >
-                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${catAccent.dot}`} />
-                  <span>{formatCategoryName(cat.name)}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto">
-            {[
-              { id: 'all' as const, label: `الكل (${products.length})` },
-              { id: 'weight' as const, label: `بالوزن (${weightProducts.length})` },
-              { id: 'unit' as const, label: `بالقطعة (${unitProductsCount})` },
-            ].map((f) => (
+          {categories.map((cat) => {
+            const catAccent = getCategoryAccentColor(cat.id, cat.name);
+            return (
               <button
-                key={f.id}
+                key={cat.id}
                 type="button"
-                onClick={() => setSellingTypeFilter(f.id)}
-                className={`min-h-[28px] px-2.5 py-0.5 rounded-lg text-[11px] font-bold cursor-pointer shrink-0 transition border ${
-                  sellingTypeFilter === f.id
-                    ? 'bg-[#9A6836] text-white border-[#9A6836]'
-                    : 'bg-[#FAF6F0]/80 text-[#6B5644] border-[#E8E0D5] hover:text-[#231710]'
+                onClick={() => setSelectedCategoryId(cat.id)}
+                className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold cursor-pointer shrink-0 transition border flex items-center gap-1.5 ${
+                  selectedCategoryId === cat.id
+                    ? 'bg-[#231710] text-white border-[#231710]'
+                    : 'bg-white text-[#231710] border-[#E8E0D5] hover:bg-[#FAF6F0]'
                 }`}
               >
-                {f.label}
+                <span className={`w-2 h-2 rounded-full shrink-0 ${catAccent.dot}`} />
+                <span>{formatCategoryName(cat.name)}</span>
               </button>
-            ))}
-
-            {shortageCount > 0 && (
-              <button
-                type="button"
-                onClick={() =>
-                  setSellingTypeFilter((prev) => (prev === 'low_stock' ? 'all' : 'low_stock'))
-                }
-                className={`min-h-[28px] px-2.5 py-0.5 rounded-lg text-[11px] font-bold cursor-pointer flex items-center gap-1 shrink-0 transition border ${
-                  sellingTypeFilter === 'low_stock'
-                    ? 'bg-amber-700 text-white border-amber-700'
-                    : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
-                }`}
-              >
-                <AlertTriangle className="w-3 h-3" />
-                <span>نواقص ({shortageCount})</span>
-              </button>
-            )}
-          </div>
+            );
+          })}
         </div>
 
-        {/* 3. QUICK WEIGHTS ROW (BELOW CATEGORIES, DIRECTLY ABOVE PRODUCTS) */}
-        {enableWeightScale && (
+        {/* 3. QUICK WEIGHTS STRIP (HIDDEN WHEN FILTERED STRICTLY TO UNIT ITEMS) */}
+        {enableWeightScale && sellingTypeFilter !== 'unit' && (
           <div className="bg-[#FAF6F0] rounded-xl p-1 border border-[#E8E0D5] flex items-center gap-1 overflow-x-auto">
-            <span className="text-[10px] font-bold text-[#6B5644] px-1.5 shrink-0 hidden sm:inline">
+            <span className="text-[11px] font-bold text-[#6B5644] px-2 shrink-0 hidden sm:inline">
               الوزن السريع:
             </span>
             {UNIFIED_WEIGHT_MODES.map((w) => {
@@ -458,15 +460,15 @@ export default function PosDirectSalesPage({
                   key={w.id}
                   type="button"
                   onClick={() => setActiveWeightMode(w.id)}
-                  className={`flex-1 min-w-[60px] py-1.5 px-2 rounded-lg text-center transition cursor-pointer ${
+                  className={`flex-1 min-w-[66px] py-1.5 px-2 rounded-lg text-center transition cursor-pointer ${
                     active
                       ? 'bg-[#231710] text-white shadow-subtle'
                       : 'text-[#231710] hover:bg-white'
                   }`}
                 >
-                  <div className="text-[11px] font-bold leading-none">{w.label}</div>
+                  <div className="text-xs font-bold leading-none">{w.label}</div>
                   <div
-                    className={`text-[9px] mt-0.5 leading-none ${
+                    className={`text-[10px] mt-0.5 leading-none ${
                       active ? 'text-[#D4AF37]' : 'text-[#8C7A6B]'
                     }`}
                   >
@@ -480,19 +482,19 @@ export default function PosDirectSalesPage({
       </div>
 
       {/* =================================================================== */}
-      {/* ZERO-COLLISION COMPACT PRODUCT CARDS GRID                           */}
+      {/* SPACIOUS, VISUAL-FIRST POS PRODUCT CARDS (BIG CLEAR PHOTOS!)        */}
       {/* =================================================================== */}
       {filteredProducts.length === 0 ? (
         <div className="bg-white rounded-2xl border border-[#E8E0D5] p-8 text-center">
-          <p className="text-xs font-bold text-[#231710]">لا توجد أصناف مطابقة للفلتر الحالي</p>
-          <p className="text-[11px] text-[#6B5B4E] mt-1">جرّب مسح البحث أو اختيار «الكل».</p>
+          <p className="text-sm font-bold text-[#231710]">لا توجد أصناف مطابقة للفلتر الحالي</p>
+          <p className="text-xs text-[#6B5B4E] mt-1">جرّب مسح البحث أو اختيار «الكل».</p>
         </div>
       ) : (
         <div
-          className={`grid gap-2 ${
+          className={`grid gap-3 ${
             showThumbnails
-              ? 'grid-cols-[repeat(auto-fill,minmax(175px,1fr))]'
-              : 'grid-cols-[repeat(auto-fill,minmax(150px,1fr))]'
+              ? 'grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-[repeat(auto-fill,minmax(205px,1fr))]'
+              : 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-[repeat(auto-fill,minmax(175px,1fr))]'
           }`}
         >
           {filteredProducts.map((prod) => {
@@ -516,61 +518,57 @@ export default function PosDirectSalesPage({
             return (
               <div
                 key={prod.id}
-                className={`rounded-xl border overflow-hidden flex flex-col justify-between transition ${
+                className={`group/card rounded-2xl border overflow-hidden flex flex-col justify-between transition ${
                   isOutOfStock
-                    ? 'bg-red-50/30 border-red-200 opacity-70'
+                    ? 'bg-red-50/30 border-red-200 opacity-75'
                     : isLowStock
-                      ? 'bg-amber-50/25 border-amber-200 hover:border-amber-400'
-                      : 'bg-white border-[#E8E0D5] hover:border-[#B9A48C] hover:shadow-subtle'
+                      ? 'bg-amber-50/20 border-amber-300 hover:border-amber-500 shadow-subtle'
+                      : 'bg-white border-[#E8E0D5] hover:border-[#9A6836] hover:shadow-md'
                 }`}
               >
-                <div className={`h-1 w-full ${isOutOfStock ? 'bg-red-400' : cardAccent.bar}`} />
-                <div className="p-2.5 flex-1 flex flex-col justify-between gap-2">
-                {/* Top: Compact Thumbnail (40x40 optional) + Name + Mode/Stock Meta */}
-                <div className="flex items-start gap-2 min-w-0">
-                  {showThumbnails && (
-                    <img
-                      src={getSafeImageUrl(prod.image)}
-                      alt=""
-                      aria-hidden="true"
-                      className={`w-10 h-10 rounded-lg object-cover border border-[#E8E0D5] bg-[#FAF6F0] shrink-0 ${
-                        isOutOfStock ? 'grayscale' : ''
+                {/* BIG STUDIO PRODUCT PHOTO BANNER (Instant Visual Recognition for Cashiers) */}
+                {showThumbnails ? (
+                  <div className="relative w-full h-36 sm:h-40 bg-[#FAF6F0] overflow-hidden border-b border-[#E8E0D5]/80">
+                    <div
+                      className={`absolute top-0 inset-x-0 h-1 z-10 ${
+                        isOutOfStock ? 'bg-red-500' : cardAccent.bar
                       }`}
                     />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <h3
-                      title={prod.name}
-                      className="font-cairo font-bold text-xs text-[#231710] leading-snug line-clamp-2"
-                    >
-                      {prod.name}
-                    </h3>
-                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                    <img
+                      src={getSafeImageUrl(prod.image)}
+                      alt={prod.name}
+                      loading="lazy"
+                      className={`w-full h-full object-cover transition-transform duration-300 group-hover/card:scale-105 ${
+                        isOutOfStock ? 'grayscale opacity-80' : ''
+                      }`}
+                    />
+                    {/* Clean Corner Mode / Price Badge */}
+                    <div className="absolute top-2.5 right-2 z-10">
                       {unitMode ? (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/80 px-1.5 py-0.5 rounded">
-                          <Package className="w-2.5 h-2.5" />
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-700/95 text-white px-2 py-0.5 rounded-lg shadow-sm">
+                          <Package className="w-3 h-3" />
                           <span>قطعة</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold bg-amber-50 text-[#9A6836] border border-amber-200/80 px-1.5 py-0.5 rounded tabular-nums">
-                          <Scale className="w-2.5 h-2.5" />
-                          <span>
-                            {fmtNum(prod.pricePerKg || 400)}/كجم
-                          </span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-[#231710]/90 text-[#F6E2A5] px-2 py-0.5 rounded-lg shadow-sm tabular-nums">
+                          <Scale className="w-3 h-3" />
+                          <span>{fmtNum(prod.pricePerKg || 400)}/كجم</span>
                         </span>
                       )}
-
+                    </div>
+                    {/* Clean Corner Stock Badge */}
+                    <div className="absolute top-2.5 left-2 z-10">
                       {isOutOfStock ? (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold bg-[#B91C1C] text-white px-1.5 py-0.5 rounded">
-                          <AlertCircle className="w-2.5 h-2.5" />
-                          <span>نفد المخزون</span>
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#B91C1C] text-white px-2 py-0.5 rounded-lg shadow-sm">
+                          <AlertCircle className="w-3 h-3" />
+                          <span>نفد</span>
                         </span>
                       ) : (
                         <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded tabular-nums ${
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-lg shadow-sm tabular-nums ${
                             isLowStock
-                              ? 'bg-amber-100 text-amber-900'
-                              : 'bg-[#FAF6F0] text-[#6B5B4E]'
+                              ? 'bg-amber-500 text-white'
+                              : 'bg-white/95 text-[#231710] border border-[#E8E0D5]'
                           }`}
                         >
                           {fmtNum(stockKg)} {stockUnitLabel}
@@ -578,14 +576,88 @@ export default function PosDirectSalesPage({
                       )}
                     </div>
                   </div>
-                </div>
+                ) : (
+                  <div className={`h-1.5 w-full ${isOutOfStock ? 'bg-red-400' : cardAccent.bar}`} />
+                )}
 
-                {/* Bottom Action Strip (Zero Overlapping Text) */}
-                {unitMode ? (
-                  <div className="space-y-1">
-                    {unitVariants.slice(0, 3).map((uv) => (
+                <div className="p-3 flex-1 flex flex-col justify-between gap-2.5">
+                  {/* Product Name (+ Meta Pills only when photos are hidden) */}
+                  <div className="min-w-0 space-y-1.5">
+                    <h3
+                      title={prod.name}
+                      className="font-cairo font-extrabold text-[13px] sm:text-sm text-[#231710] leading-snug line-clamp-2 min-h-[2.5em]"
+                    >
+                      {prod.name}
+                    </h3>
+                    {!showThumbnails && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {unitMode ? (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded">
+                            <Package className="w-2.5 h-2.5" />
+                            <span>قطعة</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold bg-amber-50 text-[#9A6836] border border-amber-200 px-1.5 py-0.5 rounded tabular-nums">
+                            <Scale className="w-2.5 h-2.5" />
+                            <span>{fmtNum(prod.pricePerKg || 400)}/كجم</span>
+                          </span>
+                        )}
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded tabular-nums ${
+                            isOutOfStock
+                              ? 'bg-red-600 text-white'
+                              : isLowStock
+                                ? 'bg-amber-100 text-amber-900'
+                                : 'bg-[#FAF6F0] text-[#6B5B4E]'
+                          }`}
+                        >
+                          {isOutOfStock ? 'نفد المخزون' : `${fmtNum(stockKg)} ${stockUnitLabel}`}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Bottom Touch-Friendly Action Strip */}
+                  {unitMode ? (
+                    <div className="space-y-1.5">
+                      {unitVariants.slice(0, 2).map((uv) => (
+                        <button
+                          key={uv.id}
+                          type="button"
+                          disabled={isOutOfStock}
+                          onClick={() => {
+                            if (isOutOfStock) {
+                              playCashierBeep(300, 0.2);
+                              showToast('نفد المخزون', `صنف "${prod.name}" غير متوفر حالياً`);
+                              return;
+                            }
+                            handleQuickAddUnitVariant(prod, uv);
+                          }}
+                          className={`w-full min-h-[40px] rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 text-right transition group ${
+                            isOutOfStock
+                              ? 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
+                              : 'bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] hover:border-[#231710] cursor-pointer'
+                          }`}
+                        >
+                          <span className="text-xs font-bold truncate flex items-center gap-1 min-w-0">
+                            <Plus className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{uv.label}</span>
+                          </span>
+                          <span
+                            className={`text-xs font-extrabold tabular-nums shrink-0 whitespace-nowrap ${
+                              isOutOfStock
+                                ? 'text-gray-400'
+                                : 'text-[#3B6E4C] group-hover:text-[#D4AF37]'
+                            }`}
+                          >
+                            {fmtNum(uv.price)} {currencySymbol}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
                       <button
-                        key={uv.id}
                         type="button"
                         disabled={isOutOfStock}
                         onClick={() => {
@@ -594,91 +666,56 @@ export default function PosDirectSalesPage({
                             showToast('نفد المخزون', `صنف "${prod.name}" غير متوفر حالياً`);
                             return;
                           }
-                          handleQuickAddUnitVariant(prod, uv);
+                          if (activeWeightMode === 'custom' || !activeWeightCalc) {
+                            openProductScaleModal(prod, 'by_amount_egp');
+                          } else {
+                            handleQuickAddWeight(prod, activeWeightObj.grams);
+                          }
                         }}
-                        className={`w-full min-h-[34px] rounded-lg px-2 py-1 flex items-center justify-between gap-2 text-right transition group ${
+                        className={`flex-1 min-w-0 min-h-[40px] rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1.5 transition group ${
                           isOutOfStock
                             ? 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
                             : 'bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] hover:border-[#231710] cursor-pointer'
                         }`}
                       >
-                        <span className="text-[11px] font-bold truncate flex items-center gap-1 min-w-0">
-                          <Plus className="w-3 h-3 shrink-0" />
-                          <span className="truncate">{uv.label}</span>
+                        <span className="text-xs font-bold flex items-center gap-1 truncate min-w-0">
+                          <Plus className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">
+                            {activeWeightMode === 'custom' ? 'وزن / مبلغ' : activeWeightObj.label}
+                          </span>
                         </span>
-                        <span
-                          className={`text-[11px] font-bold tabular-nums shrink-0 whitespace-nowrap ${
-                            isOutOfStock
-                              ? 'text-gray-400'
-                              : 'text-[#3B6E4C] group-hover:text-[#D4AF37]'
-                          }`}
-                        >
-                          {fmtNum(uv.price)} {currencySymbol}
-                        </span>
+                        {activeWeightCalc && (
+                          <span
+                            className={`text-xs font-extrabold tabular-nums shrink-0 whitespace-nowrap ${
+                              isOutOfStock
+                                ? 'text-gray-400'
+                                : 'text-[#9A6836] group-hover:text-[#D4AF37]'
+                            }`}
+                          >
+                            {fmtNum(activeWeightCalc.unitPrice)} {currencySymbol}
+                          </span>
+                        )}
                       </button>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={isOutOfStock}
-                      onClick={() => {
-                        if (isOutOfStock) {
-                          playCashierBeep(300, 0.2);
-                          showToast('نفد المخزون', `صنف "${prod.name}" غير متوفر حالياً`);
-                          return;
-                        }
-                        if (activeWeightMode === 'custom' || !activeWeightCalc) {
-                          openProductScaleModal(prod, 'by_amount_egp');
-                        } else {
-                          handleQuickAddWeight(prod, activeWeightObj.grams);
-                        }
-                      }}
-                      className={`flex-1 min-w-0 min-h-[36px] rounded-lg px-2 py-1 flex items-center justify-between gap-1.5 transition group ${
-                        isOutOfStock
-                          ? 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
-                          : 'bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] hover:border-[#231710] cursor-pointer'
-                      }`}
-                    >
-                      <span className="text-[11px] font-bold flex items-center gap-1 truncate min-w-0">
-                        <Plus className="w-3 h-3 shrink-0" />
-                        <span className="truncate">
-                          {activeWeightMode === 'custom' ? 'وزن / مبلغ' : activeWeightObj.label}
-                        </span>
-                      </span>
-                      {activeWeightCalc && (
-                        <span
-                          className={`text-[11px] font-bold tabular-nums shrink-0 whitespace-nowrap ${
-                            isOutOfStock
-                              ? 'text-gray-400'
-                              : 'text-[#9A6836] group-hover:text-[#D4AF37]'
-                          }`}
-                        >
-                          {fmtNum(activeWeightCalc.unitPrice)} {currencySymbol}
-                        </span>
-                      )}
-                    </button>
 
-                    <button
-                      type="button"
-                      disabled={isOutOfStock}
-                      onClick={() => openProductScaleModal(prod, 'by_grams')}
-                      title={
-                        activeRoast
-                          ? `تعديل التحميص (${activeRoast}) أو إدخال وزن / مبلغ حر`
-                          : 'تعديل التحميص أو وزن / مبلغ حر'
-                      }
-                      className={`min-h-[36px] w-9 rounded-lg border flex items-center justify-center shrink-0 transition ${
-                        isOutOfStock
-                          ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
-                          : 'bg-white hover:bg-[#FAF6F0] text-[#6B5644] hover:text-[#231710] border-[#E8E0D5] cursor-pointer'
-                      }`}
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
+                      <button
+                        type="button"
+                        disabled={isOutOfStock}
+                        onClick={() => openProductScaleModal(prod, 'by_grams')}
+                        title={
+                          activeRoast
+                            ? `تعديل التحميص (${activeRoast}) أو إدخال وزن / مبلغ حر`
+                            : 'تعديل التحميص أو وزن / مبلغ حر'
+                        }
+                        className={`min-h-[40px] w-10 rounded-xl border flex items-center justify-center shrink-0 transition ${
+                          isOutOfStock
+                            ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
+                            : 'bg-white hover:bg-[#FAF6F0] text-[#6B5644] hover:text-[#231710] border-[#E8E0D5] cursor-pointer'
+                        }`}
+                      >
+                        <SlidersHorizontal className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -698,7 +735,7 @@ export default function PosDirectSalesPage({
                 <img
                   src={getSafeImageUrl(scaleModalProduct.image)}
                   alt=""
-                  className="w-11 h-11 rounded-xl object-cover border border-[#E8E0D5] shrink-0"
+                  className="w-16 h-16 rounded-2xl object-cover border border-[#E8E0D5] shrink-0"
                 />
                 <div className="min-w-0">
                   <h3 className="font-cairo font-bold text-sm text-[#231710] truncate">

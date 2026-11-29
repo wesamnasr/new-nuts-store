@@ -102,7 +102,7 @@ import {
 } from '@/types/store';
 import { generateOrdersCsv } from '@/lib/csv';
 import { formatWhatsAppPhone } from '@/lib/validation';
-import { isUnitProduct, getProductStockUnitLabel } from '@/lib/pricing';
+import { isUnitProduct, getProductStockUnitLabel, normalizeBarcodeScanInput } from '@/lib/pricing';
 import {
   getResolvedPageContent,
   getResolvedThemeConfig,
@@ -324,7 +324,7 @@ const getOrderStatusMeta = (status?: string) => {
 };
 
 export default function AdminDashboardPage() {
-  const { storeData, refreshStore, showToast, setThemeOverride } = useStore();
+  const { storeData, refreshStore, applyStoreSnapshot, showToast, setThemeOverride } = useStore();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [settingsSubTab, setSettingsSubTab] = useState<
     'branch' | 'receipt' | 'blueprint' | 'payment' | 'security' | 'telegram' | 'backup'
@@ -822,9 +822,14 @@ export default function AdminDashboardPage() {
           setAdminToken(rotatedToken);
           sessionStorage.setItem('admin_token', rotatedToken);
         }
-        await refreshStore();
+        const savedSnapshot = await res.json().catch(() => null);
+        if (savedSnapshot && Array.isArray(savedSnapshot.products)) {
+          applyStoreSnapshot(savedSnapshot);
+        }
+        await refreshStore({ force: true });
         try {
           localStorage.setItem(STORE_SYNC_STORAGE_KEY, String(Date.now()));
+          window.dispatchEvent(new Event('hafsa:store-sync-updated'));
         } catch {}
         showToast(successMsg);
       } else if (res.status === 401) {
@@ -1356,12 +1361,16 @@ export default function AdminDashboardPage() {
       }
       if (productSearch.trim()) {
         const q = productSearch.trim().toLowerCase();
+        const qNorm = normalizeBarcodeScanInput(productSearch).trim().toLowerCase();
+        const prodBc = normalizeBarcodeScanInput(p.barcode || '').toLowerCase();
         return (
           p.name.toLowerCase().includes(q) ||
           p.subtitle.toLowerCase().includes(q) ||
           p.origin.toLowerCase().includes(q) ||
           (p.badge || '').toLowerCase().includes(q) ||
-          p.slug.toLowerCase().includes(q)
+          p.slug.toLowerCase().includes(q) ||
+          (p.barcode || '').toLowerCase().includes(q) ||
+          (qNorm.length > 0 && prodBc.includes(qNorm))
         );
       }
       return true;
@@ -2003,8 +2012,10 @@ export default function AdminDashboardPage() {
       )
     );
 
+    const normalizedBarcode = normalizeBarcodeScanInput(editingProduct.barcode || '').trim();
     const finalProd: Product = {
       ...editingProduct,
+      barcode: normalizedBarcode || undefined,
       image: cleanPrimaryImg || '/images/products/royal-mix.jpg',
       gallery: cleanedGallery,
       videoUrl: editingProduct.videoUrl?.trim() || undefined,
@@ -4433,31 +4444,41 @@ export default function AdminDashboardPage() {
                 }
               />
 
-              {/* Full Product Create / Edit SlideOverDrawer */}
-              <SlideOverDrawer
-                id="admin-product-editor"
-                open={Boolean(editingProduct)}
-                onClose={() => {
-                  setEditingProduct(null);
-                  setIsCreatingProduct(false);
-                  updateUrlQueryParams({ productModal: null });
-                }}
-                title={
-                  editingProduct
-                    ? isCreatingProduct
-                      ? 'إضافة منتج جديد إلى المتجر'
-                      : `تحرير المنتج: ${editingProduct.name}`
-                    : ''
-                }
-                subtitle={
-                  editingProduct
-                    ? `التصنيف والأسعار والمخزون وقنوات البيع`
-                    : undefined
-                }
-                widthClassName="max-w-3xl"
-                footer={
-                  editingProduct && (
-                    <div className="flex items-center justify-end gap-2">
+              {/* Full Product Create / Edit Centered Modal (80% Viewport Width) */}
+              {editingProduct && (
+                <div
+                  id="admin-product-editor"
+                  role="dialog"
+                  aria-modal="true"
+                  className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) {
+                      setEditingProduct(null);
+                      setIsCreatingProduct(false);
+                      updateUrlQueryParams({ productModal: null });
+                    }
+                  }}
+                >
+                  <div className="w-[95vw] lg:w-[80vw] max-w-[1440px] max-h-[90vh] bg-white rounded-3xl border border-[#E8E0D5] shadow-2xl flex flex-col overflow-hidden">
+                    {/* Sticky Modal Header */}
+                    <div className="px-5 sm:px-6 py-4 bg-[#FAF6F0] border-b border-[#E8E0D5] flex items-center justify-between gap-3 shrink-0">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={getSafeImageUrl(editingProduct.image)}
+                          alt={editingProduct.name || 'صورة المنتج'}
+                          className="w-16 h-16 rounded-2xl object-cover border border-[#E8E0D5] bg-white shrink-0 shadow-subtle"
+                        />
+                        <div className="min-w-0">
+                          <h3 className="font-cairo font-extrabold text-base sm:text-lg text-[#231710] truncate">
+                            {isCreatingProduct
+                              ? 'إضافة منتج جديد إلى المتجر'
+                              : `تحرير المنتج: ${editingProduct.name}`}
+                          </h3>
+                          <p className="text-xs text-[#6B5644] mt-0.5">
+                            التصنيف، الباركود الفعلي، الصور، الأسعار، المخزون وقنوات البيع
+                          </p>
+                        </div>
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
@@ -4465,30 +4486,94 @@ export default function AdminDashboardPage() {
                           setIsCreatingProduct(false);
                           updateUrlQueryParams({ productModal: null });
                         }}
-                        className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold text-[#6B5644] hover:bg-[#FAF6F0] cursor-pointer"
+                        aria-label="إغلاق نافذة تحرير المنتج"
+                        className="w-10 h-10 rounded-xl bg-white hover:bg-rose-50 text-[#231710] hover:text-rose-700 border border-[#E8E0D5] flex items-center justify-center cursor-pointer shrink-0 transition"
                       >
-                        إلغاء
-                      </button>
-                      <button
-                        type="submit"
-                        form="admin-product-editor-form"
-                        disabled={saving}
-                        className="min-h-[44px] bg-[#231710] hover:bg-[#3A271C] text-white px-5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        <span>{saving ? 'جاري الحفظ...' : 'حفظ ونشر التعديلات'}</span>
+                        <X className="w-5 h-5" />
                       </button>
                     </div>
-                  )
-                }
-              >
-                {editingProduct && (
-                  <form
-                    id="admin-product-editor-form"
-                    onSubmit={handleSaveProductModal}
-                    onKeyDown={preventEnterFormSubmit}
-                    className="space-y-4"
-                  >
+
+                    {/* Scrollable Spacious Modal Body */}
+                    <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+                      <form
+                        id="admin-product-editor-form"
+                        onSubmit={handleSaveProductModal}
+                        onKeyDown={preventEnterFormSubmit}
+                        className="space-y-5"
+                      >
+                        {/* Highlighted Real Barcode & Scale PLU Strip at Top (Instant Scan & Live POS Sync) */}
+                        <div className="bg-[#FAF6F0] border-2 border-[#DEC9AF] rounded-2xl p-3.5 sm:p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                          <div className="sm:col-span-6">
+                            <label className="flex items-center justify-between gap-2 text-xs font-bold text-[#231710] mb-1.5">
+                              <span className="flex items-center gap-1.5">
+                                <Barcode className="w-4 h-4 text-[#9A6836]" />
+                                <span>الباركود الفعلي للمنتج أو كود الميزان (EAN-13 / SKU / PLU)</span>
+                              </span>
+                              {editingProduct.barcode &&
+                              !/^(20|29)\d{4}$/.test(normalizeBarcodeScanInput(editingProduct.barcode)) ? (
+                                <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+                                  باركود فعلي
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
+                                  كود مؤقت / جاهز للمسح
+                                </span>
+                              )}
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={editingProduct.barcode || ''}
+                              onChange={(e) =>
+                                setEditingProduct({
+                                  ...editingProduct,
+                                  barcode: normalizeBarcodeScanInput(e.target.value) || undefined,
+                                })
+                              }
+                              placeholder="امسح الباركود المطبوع على العبوة مباشرة بالماسح (مثال: 6221234567890)..."
+                              className="w-full min-h-[44px] bg-white border-2 border-[#9A6836]/60 focus:border-[#231710] rounded-xl px-3.5 py-2 text-sm font-mono font-bold text-[#231710] outline-none"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="block text-xs font-bold text-[#231710] mb-1.5">
+                              رقم PLU بالميزان (اختياري)
+                            </label>
+                            <input
+                              type="number"
+                              min="1"
+                              max="99999"
+                              dir="ltr"
+                              value={editingProduct.pluCode ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value.trim();
+                                setEditingProduct({
+                                  ...editingProduct,
+                                  pluCode: val ? Math.max(1, parseInt(val, 10)) : undefined,
+                                });
+                              }}
+                              placeholder="مثال: 15 أو 104"
+                              className="w-full min-h-[44px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-sm font-mono font-bold text-[#231710] outline-none"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="block text-xs font-bold text-[#231710] mb-1.5">
+                              كود ضريبي (EGS / GS1 اختياري)
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={editingProduct.etaItemCode || ''}
+                              onChange={(e) =>
+                                setEditingProduct({
+                                  ...editingProduct,
+                                  etaItemCode: e.target.value.trim() || undefined,
+                                })
+                              }
+                              placeholder="EG-100000000-1001"
+                              className="w-full min-h-[44px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-mono text-[#231710] outline-none"
+                            />
+                          </div>
+                        </div>
                     {/* Basic Info Row */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
@@ -5176,50 +5261,36 @@ export default function AdminDashboardPage() {
                           <span>معفى من ضريبة القيمة المضافة</span>
                         </label>
                       </div>
-
-                      {/* Barcode / PLU & Optional Egyptian ETA Item Code */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#E8E0D5]">
-                        <div>
-                          <label className="block text-[11px] font-bold text-[#231710] mb-1">
-                            باركود الصنف أو كود الميزان (SKU / EAN-13 / PLU)
-                          </label>
-                          <input
-                            type="text"
-                            dir="ltr"
-                            value={editingProduct.barcode || ''}
-                            onChange={(e) =>
-                              setEditingProduct({
-                                ...editingProduct,
-                                barcode: e.target.value.trim() || undefined,
-                              })
-                            }
-                            placeholder="مثال: 6221234567890 أو 200001"
-                            className="w-full min-h-[40px] bg-white border border-[#E8E0D5] rounded-xl px-3 py-1.5 text-xs font-mono text-[#231710]"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-bold text-[#231710] mb-1">
-                            كود الصنف الضريبي الاختياري (EGS / GS1)
-                          </label>
-                          <input
-                            type="text"
-                            dir="ltr"
-                            value={editingProduct.etaItemCode || ''}
-                            onChange={(e) =>
-                              setEditingProduct({
-                                ...editingProduct,
-                                etaItemCode: e.target.value.trim() || undefined,
-                              })
-                            }
-                            placeholder="مثال: EG-100000000-1001"
-                            className="w-full min-h-[40px] bg-white border border-[#E8E0D5] rounded-xl px-3 py-1.5 text-xs font-mono text-[#231710]"
-                          />
-                        </div>
-                      </div>
                     </div>
                   </form>
-                )}
-              </SlideOverDrawer>
+                    </div>
+
+                    {/* Sticky Modal Footer */}
+                    <div className="px-5 sm:px-6 py-3.5 bg-[#FAF6F0] border-t border-[#E8E0D5] flex items-center justify-end gap-2.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingProduct(null);
+                          setIsCreatingProduct(false);
+                          updateUrlQueryParams({ productModal: null });
+                        }}
+                        className="min-h-[44px] px-5 py-2 rounded-xl text-xs font-bold text-[#6B5644] hover:bg-white border border-transparent hover:border-[#E8E0D5] cursor-pointer transition"
+                      >
+                        إلغاء
+                      </button>
+                      <button
+                        type="submit"
+                        form="admin-product-editor-form"
+                        disabled={saving}
+                        className="min-h-[44px] bg-[#231710] hover:bg-[#3A271C] text-white px-6 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer disabled:opacity-50 shadow-subtle"
+                      >
+                        <Save className="w-4 h-4" />
+                        <span>{saving ? 'جاري الحفظ...' : 'حفظ ونشر التعديلات فوراً'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* 4 Inventory Valuation & Margin Summary Cards (Admin & Accountant) */}
               {(isFullAdmin || currentRole === 'accountant') && (
@@ -5436,16 +5507,16 @@ export default function AdminDashboardPage() {
                               />
                             </td>
                           )}
-                          {/* Product Image, Name, Badge & Slug */}
-                          <td className="p-3 min-w-[210px]">
-                            <div className="flex items-start gap-2.5">
+                          {/* Product Image (Enlarged), Name, Barcode Badge & Slug */}
+                          <td className="p-3 min-w-[260px]">
+                            <div className="flex items-start gap-3">
                               <img
                                 src={getSafeImageUrl(prod.image)}
                                 alt={prod.name}
-                                className="w-12 h-12 rounded-xl object-cover shrink-0 bg-[#FAF6F0] border border-[#E8E0D5]"
+                                className="w-20 h-20 rounded-xl object-cover shrink-0 bg-[#FAF6F0] border border-[#E8E0D5] shadow-subtle"
                               />
-                              <div className="min-w-0 space-y-0.5">
-                                <div className="font-bold text-[#231710] text-xs leading-snug flex items-center gap-1.5 flex-wrap">
+                              <div className="min-w-0 space-y-1">
+                                <div className="font-bold text-[#231710] text-sm leading-snug flex items-center gap-1.5 flex-wrap">
                                   <span>{prod.name}</span>
                                   <span
                                     className={`text-[11px] px-1.5 py-0.5 rounded font-bold border ${
@@ -5459,14 +5530,41 @@ export default function AdminDashboardPage() {
                                       : 'بالوزن'}
                                   </span>
                                 </div>
+                                {(() => {
+                                  const cleanBc = normalizeBarcodeScanInput(prod.barcode || '');
+                                  const isRealPrinted =
+                                    Boolean(cleanBc) && !/^(20|29)\d{4}$/.test(cleanBc);
+                                  return (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span
+                                        dir="ltr"
+                                        className={`inline-flex items-center gap-1 text-[11px] font-mono font-bold px-2 py-0.5 rounded-md border ${
+                                          isRealPrinted
+                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                            : 'bg-amber-50 text-amber-900 border-amber-200'
+                                        }`}
+                                      >
+                                        <Barcode className="w-3 h-3" />
+                                        <span>{cleanBc || 'بدون باركود'}</span>
+                                      </span>
+                                      {!isRealPrinted && (
+                                        <span className="text-[10px] font-bold text-amber-800">
+                                          كود مؤقت
+                                        </span>
+                                      )}
+                                      {typeof prod.pluCode === 'number' && (
+                                        <span className="text-[10px] font-mono font-bold bg-[#FAF6F0] text-[#6B5644] border border-[#E8E0D5] px-1.5 py-0.5 rounded">
+                                          PLU #{prod.pluCode}
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                                 {prod.badge && stripUiEmojis(prod.badge) && (
                                   <span className="inline-block text-[11px] bg-[#FAF6F0] border border-[#E8E0D5] text-[#9A6836] px-1.5 py-0.5 rounded font-bold">
                                     {stripUiEmojis(prod.badge)}
                                   </span>
                                 )}
-                                <div className="text-[11px] font-mono text-[#6B5A4E] truncate">
-                                  /{prod.slug}
-                                </div>
                               </div>
                             </div>
                           </td>

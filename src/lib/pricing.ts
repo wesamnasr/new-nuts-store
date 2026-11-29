@@ -1138,21 +1138,87 @@ export function mapPhysicalScannerKeyToAscii(e: {
   return null;
 }
 
-function findProductByScalePlu(plu4: string, products: Product[]): { product: Product; index: number } | null {
-  const pluNum = parseInt(plu4, 10);
+function normalizeStoredBarcode(barcode?: string): string {
+  if (!barcode) return '';
+  return normalizeBarcodeScanInput(barcode).trim();
+}
+
+function isBarcodeDirectMatch(storedRaw: string | undefined, scannedClean: string): boolean {
+  const stored = normalizeStoredBarcode(storedRaw);
+  if (!stored || !scannedClean) return false;
+  const sLower = stored.toLowerCase();
+  const cLower = scannedClean.toLowerCase();
+  if (sLower === cLower) return true;
+  // Handle USB scanner leading-zero stripping/padding on EAN-13 / UPC-A (12 vs 13 digits)
+  if (/^\d{8,14}$/.test(stored) && /^\d{8,14}$/.test(scannedClean)) {
+    if (`0${stored}` === scannedClean || stored === `0${scannedClean}`) return true;
+    const sTrim = stored.replace(/^0+/, '');
+    const cTrim = scannedClean.replace(/^0+/, '');
+    if (sTrim.length >= 8 && sTrim === cTrim) return true;
+  }
+  return false;
+}
+
+function findProductByScalePlu(
+  pluCodeRaw: string,
+  products: Product[],
+  options?: { allowIndexFallback?: boolean }
+): { product: Product; index: number } | null {
+  const allowIndexFallback = options?.allowIndexFallback !== false;
+  const cleanDigits = normalizeBarcodeScanInput(pluCodeRaw).replace(/\D/g, '');
+  if (!cleanDigits) return null;
+  const pluNum = parseInt(cleanDigits, 10);
+  if (!Number.isFinite(pluNum) || pluNum <= 0) return null;
+
+  const pluStrNoZeros = String(pluNum);
+  const pluPad4 = pluStrNoZeros.padStart(4, '0');
+  const pluPad5 = pluStrNoZeros.padStart(5, '0');
+
   const explicitIdx = products.findIndex((p) => {
-    if (Number.isFinite(pluNum) && typeof p.pluCode === 'number' && p.pluCode === pluNum) {
+    if (typeof p.pluCode === 'number' && p.pluCode === pluNum) {
       return true;
     }
-    const raw = (p.barcode || '').replace(/\D/g, '');
-    return raw === `20${plu4}` || raw === `21${plu4}` || raw === `22${plu4}` || raw === plu4;
+    const raw = normalizeStoredBarcode(p.barcode).replace(/\D/g, '');
+    if (!raw) return false;
+    // Direct PLU entered in barcode field: "15", "0015", "00015"
+    if (
+      raw === cleanDigits ||
+      raw === pluStrNoZeros ||
+      raw === pluPad4 ||
+      raw === pluPad5
+    ) {
+      return true;
+    }
+    // 6-digit or 7-digit scale prefix + PLU (e.g. "200015", "270015", "290015", "2000015")
+    if (/^2\d/.test(raw) && raw.length >= 6 && raw.length <= 7) {
+      const storedPluPart = raw.slice(2);
+      if (
+        storedPluPart === cleanDigits ||
+        storedPluPart === pluPad4 ||
+        storedPluPart === pluPad5 ||
+        parseInt(storedPluPart, 10) === pluNum
+      ) {
+        return true;
+      }
+    }
+    // User scanned an entire 12-13 digit scale sticker into the barcode field: match its PLU prefix!
+    if (/^2\d\d{10,11}$/.test(raw)) {
+      const p4 = parseInt(raw.slice(2, 6), 10);
+      const p5 = parseInt(raw.slice(2, 7), 10);
+      if (p4 === pluNum || p5 === pluNum) return true;
+    }
+    return false;
   });
+
   if (explicitIdx !== -1) {
     return { product: products[explicitIdx], index: explicitIdx };
   }
-  const pluIndex = pluNum - 1;
-  if (Number.isFinite(pluIndex) && pluIndex >= 0 && pluIndex < products.length) {
-    return { product: products[pluIndex], index: pluIndex };
+
+  if (allowIndexFallback) {
+    const pluIndex = pluNum - 1;
+    if (pluIndex >= 0 && pluIndex < products.length) {
+      return { product: products[pluIndex], index: pluIndex };
+    }
   }
   return null;
 }
@@ -1320,11 +1386,14 @@ export function parseScaleBarcode(
   };
 
   // -2. Direct exact match against raw QR/Barcode text stored on a product (supports alphanumeric QR strings / URLs)
-  if (rawTrimmed && !/^(20|21|22)\d{9,11}$/.test(clean)) {
+  const isDynamicScaleTicket =
+    /^2\d\d{10,16}$/.test(clean) || /^02\d\d{11}$/.test(clean);
+
+  if (rawTrimmed && !isDynamicScaleTicket) {
     const rawExactIdx = products.findIndex(
       (p) =>
-        p.barcode &&
-        p.barcode.trim().toLowerCase() === rawTrimmed.toLowerCase()
+        isBarcodeDirectMatch(p.barcode, clean) ||
+        (p.barcode && p.barcode.trim().toLowerCase() === rawTrimmed.toLowerCase())
     );
     if (rawExactIdx !== -1) {
       return buildProductScanResult(products[rawExactIdx], rawExactIdx);
@@ -1425,68 +1494,151 @@ export function parseScaleBarcode(
     }
   }
 
-  // 0. Exact match on custom SKU / EAN-13 / UPC barcode first (unless it's a dynamic 12-13 digit 20/21/22 scale ticket)
-  const exactCustomIdx = products.findIndex(
-    (p) => p.barcode && p.barcode.trim() === clean
-  );
-  if (exactCustomIdx !== -1 && !/^(20|21|22)\d{9,11}$/.test(clean)) {
+  // 0. Exact match on custom SKU / EAN-13 / UPC barcode first (unless it's a dynamic 12-18 digit 2x scale ticket)
+  const exactCustomIdx = products.findIndex((p) => isBarcodeDirectMatch(p.barcode, clean));
+  if (exactCustomIdx !== -1 && !isDynamicScaleTicket) {
     return buildProductScanResult(products[exactCustomIdx], exactCustomIdx);
   }
 
-  // 1. Check 11-13 digit weight-embedded scale barcode: 20 + 4-digit PLU + 5-digit weightGrams + [pad/checksum]
-  if (/^20\d{9,11}$/.test(clean)) {
-    const plu4 = clean.slice(2, 6);
-    const weightGrams = parseInt(clean.slice(6, 11), 10) || 250;
-    const found = findProductByScalePlu(plu4, products);
+  // Normalize 14-digit leading-zero scale ticket (02X...) -> 13-digit (2X...)
+  const scaleClean = /^02\d\d{11}$/.test(clean) ? clean.slice(1) : clean;
+
+  // 1A. 18-digit Electronic Scale Barcode (Rongta / Digi / Supermarket):
+  //     FF (2) + PPPPP (5-digit PLU) + WWWWW (5-digit grams) + PPPPP (5-digit price in piastres) + C (1)
+  if (/^2\d\d{16}$/.test(scaleClean)) {
+    const plu5 = scaleClean.slice(2, 7);
+    const plu4 = scaleClean.slice(2, 6);
+    const weightGrams = parseInt(scaleClean.slice(7, 12), 10) || 250;
+    const pricePiastres = parseInt(scaleClean.slice(12, 17), 10) || 0;
+    const found =
+      findProductByScalePlu(plu5, products, { allowIndexFallback: false }) ||
+      findProductByScalePlu(plu4, products, { allowIndexFallback: false }) ||
+      findProductByScalePlu(plu5, products, { allowIndexFallback: true }) ||
+      findProductByScalePlu(plu4, products, { allowIndexFallback: true });
     if (found) {
+      const calc = calculatePosItemByGrams(found.product, weightGrams, found.index);
+      const overridePrice =
+        pricePiastres > 0 ? Math.round(pricePiastres) / 100 : calc.unitPrice;
       return {
         product: found.product,
         weightGrams,
         barcodeKind: 'scale_weight',
-        calc: calculatePosItemByGrams(found.product, weightGrams, found.index),
+        calc: {
+          ...calc,
+          unitPrice: overridePrice,
+          barcodeLabel: scaleClean,
+        },
       };
     }
   }
 
-  // 2. Check 11-13 digit price-embedded scale barcode:
-  //    Prefix 21 = 5-digit price in piastres (÷ 100), Prefix 22 = 5-digit price in whole EGP
-  if (/^(21|22)\d{9,11}$/.test(clean)) {
-    const prefix = clean.slice(0, 2);
-    const plu4 = clean.slice(2, 6);
-    const rawPriceField = parseInt(clean.slice(6, 11), 10) || 0;
-    const targetAmountEgp =
-      prefix === '21'
-        ? Math.max(1, Math.round(rawPriceField) / 100)
-        : Math.max(1, rawPriceField);
-    const found = findProductByScalePlu(plu4, products);
-    if (found) {
-      const calc = calculatePosItemByAmountEgp(found.product, targetAmountEgp, found.index);
+  // 1B. Universal 12-13 digit Egyptian Electronic Scale Barcode (Rongta RLS1000 / CAS / Digi / Aclas):
+  //     Supports BOTH 5-digit PLU (FF PPPPP WWWWW C) AND 4-digit PLU (FF PPPP WWWWW [0] C)
+  //     Weight prefixes: 20, 23, 24, 25, 27, 28, 29 (grams)
+  //     Price prefixes:  21, 26 (piastres ÷ 100) | 22 (whole EGP)
+  if (/^2\d\d{10,11}$/.test(scaleClean)) {
+    const prefix = scaleClean.slice(0, 2);
+    const isPricePrefix = prefix === '21' || prefix === '22' || prefix === '26';
+
+    const plu5 = scaleClean.slice(2, 7);
+    const val5 = parseInt(scaleClean.slice(7, 12), 10) || 0;
+
+    const plu4 = scaleClean.slice(2, 6);
+    const val4 = parseInt(scaleClean.slice(6, 11), 10) || 0;
+
+    // 1) Try explicit product barcode/PLU match on 5-digit PLU first, then 4-digit PLU
+    const explicit5 = findProductByScalePlu(plu5, products, { allowIndexFallback: false });
+    const explicit4 = !explicit5
+      ? findProductByScalePlu(plu4, products, { allowIndexFallback: false })
+      : null;
+
+    let resolvedFound = explicit5 || explicit4;
+    let use5DigitLayout = Boolean(explicit5);
+
+    // 2) If no explicit PLU match, detect 5-digit vs 4-digit layout cleanly:
+    //    Our internal 4-digit barcodes pad position 11 with '0' (20PPPPWWWWW0C).
+    //    Standard 5-digit scale barcodes put the last gram/price digit at position 11 (20PPPPPWWWWWC).
+    if (!resolvedFound) {
+      const looksLike5Digit = scaleClean.length >= 13 && scaleClean[11] !== '0';
+      if (looksLike5Digit) {
+        const f5 = findProductByScalePlu(plu5, products, { allowIndexFallback: true });
+        if (f5) {
+          resolvedFound = f5;
+          use5DigitLayout = true;
+        } else {
+          resolvedFound = findProductByScalePlu(plu4, products, { allowIndexFallback: true });
+          use5DigitLayout = false;
+        }
+      } else {
+        const f4 = findProductByScalePlu(plu4, products, { allowIndexFallback: true });
+        if (f4) {
+          resolvedFound = f4;
+          use5DigitLayout = false;
+        } else {
+          resolvedFound = findProductByScalePlu(plu5, products, { allowIndexFallback: true });
+          use5DigitLayout = true;
+        }
+      }
+    }
+
+    if (resolvedFound) {
+      const rawValue = use5DigitLayout ? val5 : val4;
+      if (isPricePrefix) {
+        const targetAmountEgp =
+          prefix === '21' || prefix === '26'
+            ? Math.max(1, Math.round(rawValue) / 100)
+            : Math.max(1, rawValue);
+        const calc = calculatePosItemByAmountEgp(
+          resolvedFound.product,
+          targetAmountEgp,
+          resolvedFound.index
+        );
+        return {
+          product: resolvedFound.product,
+          weightGrams: calc.weightGrams,
+          barcodeKind: 'scale_price',
+          calc: { ...calc, barcodeLabel: scaleClean },
+        };
+      }
+      const weightGrams = rawValue > 0 ? rawValue : 250;
+      const calc = calculatePosItemByGrams(
+        resolvedFound.product,
+        weightGrams,
+        resolvedFound.index
+      );
       return {
-        product: found.product,
-        weightGrams: calc.weightGrams,
-        barcodeKind: 'scale_price',
-        calc,
+        product: resolvedFound.product,
+        weightGrams,
+        barcodeKind: 'scale_weight',
+        calc: { ...calc, barcodeLabel: scaleClean },
       };
     }
   }
 
-  // 3. Check 6-digit PLU code (e.g. 200001..200099)
-  if (/^(20|21|22)\d{4}$/.test(clean)) {
-    const found = findProductByScalePlu(clean.slice(2, 6), products);
+  // 2. If exactCustomIdx matched a 2x 12-13 digit barcode stored directly on a fixed product, use it now
+  if (exactCustomIdx !== -1) {
+    return buildProductScanResult(products[exactCustomIdx], exactCustomIdx);
+  }
+
+  // 3. Check 6-7 digit scale PLU code (e.g. 200001..299999 or 2000001)
+  if (/^2\d\d{4,5}$/.test(clean)) {
+    const found = findProductByScalePlu(clean.slice(2), products);
     if (found) {
-      return {
-        product: found.product,
-        weightGrams: 250,
-        barcodeKind: 'plu',
-        calc: calculatePosItemByGrams(found.product, 250, found.index),
-      };
+      return isUnitProduct(found.product)
+        ? buildProductScanResult(found.product, found.index)
+        : {
+            product: found.product,
+            weightGrams: 250,
+            barcodeKind: 'plu',
+            calc: calculatePosItemByGrams(found.product, 250, found.index),
+          };
     }
   }
 
-  // 4. Direct match by product.barcode, id, slug, or name substring
+  // 4. Direct match by normalized product.barcode, generated barcode, id, slug, or name substring
   const foundIdx = products.findIndex(
     (p, idx) =>
-      p.barcode === clean ||
+      isBarcodeDirectMatch(p.barcode, clean) ||
       getProductBarcode(p, idx) === clean ||
       p.id.toLowerCase() === clean.toLowerCase() ||
       p.slug.toLowerCase() === clean.toLowerCase() ||

@@ -35,6 +35,8 @@ import {
   VipMember,
 } from '@/types/store';
 import { StickerPreviewData } from '@/components/SupermarketReceiptModal';
+import { normalizeBarcodeScanInput } from '@/lib/pricing';
+import { getSafeImageUrl } from '@/lib/defaults';
 
 export interface HeldPosInvoice {
   id: string;
@@ -238,7 +240,7 @@ export default function PosActiveInvoiceSidebar({
 
   const handleScanSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = scanInput.trim();
+    const trimmed = normalizeBarcodeScanInput(scanInput).trim();
     if (!trimmed || !onScanCode) return;
     onScanCode(trimmed);
     setScanInput('');
@@ -292,9 +294,17 @@ export default function PosActiveInvoiceSidebar({
               <input
                 id="pos-barcode-input"
                 type="text"
+                dir="ltr"
                 value={scanInput}
-                onChange={(e) => setScanInput(e.target.value)}
-                placeholder="امسح QR / باركود الميزان أو القطعة مباشرة (أو اكتب الكود واضغط Enter)..."
+                onChange={(e) => setScanInput(normalizeBarcodeScanInput(e.target.value))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Tab' && scanInput.trim() && onScanCode) {
+                    e.preventDefault();
+                    onScanCode(normalizeBarcodeScanInput(scanInput).trim());
+                    setScanInput('');
+                  }
+                }}
+                placeholder="امسح QR / باركود الميزان أو القطعة مباشرة..."
                 className="w-full min-h-[40px] bg-white border border-[#DEC9AF] focus:border-[#231710] rounded-xl pr-12 pl-24 py-1.5 text-xs font-bold text-[#231710] placeholder:font-medium placeholder:text-[#8C7A6B] outline-none shadow-subtle transition tabular-nums"
               />
               <span className="absolute left-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-lg text-[10px] font-bold pointer-events-none">
@@ -494,23 +504,34 @@ export default function PosActiveInvoiceSidebar({
                       {idx + 1}
                     </td>
                     <td className="py-2 px-1.5 min-w-0">
-                      <div className="font-bold text-[#231710] leading-snug break-words">
-                        {item.productName}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                        {item.weightLabel && (
-                          <span className="text-[10px] font-bold bg-[#FAF6F0] text-[#6B5644] border border-[#E8E0D5] px-1.5 py-0.5 rounded-md">
-                            {item.weightLabel}
-                          </span>
+                      <div className="flex items-start gap-2 min-w-0">
+                        {item.productImage && (
+                          <img
+                            src={getSafeImageUrl(item.productImage)}
+                            alt=""
+                            className="w-11 h-11 rounded-lg object-cover border border-[#E8E0D5] bg-[#FAF6F0] shrink-0"
+                          />
                         )}
-                        {item.roastOption && (
-                          <span className="text-[10px] font-medium text-[#9A6836] bg-amber-50/80 border border-amber-200/70 px-1.5 py-0.5 rounded-md">
-                            {item.roastOption}
-                          </span>
-                        )}
-                        {item.workerNotes && (
-                          <span className="text-[10px] text-[#6B5B4E]">• {item.workerNotes}</span>
-                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-[#231710] leading-snug break-words">
+                            {item.productName}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                            {item.weightLabel && (
+                              <span className="text-[10px] font-bold bg-[#FAF6F0] text-[#6B5644] border border-[#E8E0D5] px-1.5 py-0.5 rounded-md">
+                                {item.weightLabel}
+                              </span>
+                            )}
+                            {item.roastOption && (
+                              <span className="text-[10px] font-medium text-[#9A6836] bg-amber-50/80 border border-amber-200/70 px-1.5 py-0.5 rounded-md">
+                                {item.roastOption}
+                              </span>
+                            )}
+                            {item.workerNotes && (
+                              <span className="text-[10px] text-[#6B5B4E]">• {item.workerNotes}</span>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="py-2 px-1.5">

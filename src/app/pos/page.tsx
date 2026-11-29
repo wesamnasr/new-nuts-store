@@ -242,7 +242,7 @@ export default function HafsaPosCashierPage() {
   const [isPosAudioMuted, setIsPosAudioMuted] = useState(false);
   const [isPosAutoPrint, setIsPosAutoPrint] = useState(false);
   const [isAdminFocusMode, setIsAdminFocusMode] = useState(false);
-  const [catalogWidthPct, setCatalogWidthPct] = useState<number>(48);
+  const [catalogWidthPct, setCatalogWidthPct] = useState<number>(58);
   const [isDraggingSplit, setIsDraggingSplit] = useState<boolean>(false);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const [showQuickAddProduct, setShowQuickAddProduct] = useState<boolean>(false);
@@ -370,7 +370,7 @@ export default function HafsaPosCashierPage() {
               showOnline: true,
               rating: 5,
               reviewsCount: 0,
-              barcode: quickProdBarcode.trim() || undefined,
+              barcode: normalizeBarcodeScanInput(quickProdBarcode).trim() || undefined,
             }
           : {
               id: newId,
@@ -401,7 +401,7 @@ export default function HafsaPosCashierPage() {
               showOnline: true,
               rating: 5,
               reviewsCount: 0,
-              barcode: quickProdBarcode.trim() || undefined,
+              barcode: normalizeBarcodeScanInput(quickProdBarcode).trim() || undefined,
             };
 
       const res = await fetch('/api/store', {
@@ -419,7 +419,7 @@ export default function HafsaPosCashierPage() {
         showToast('تعذر إضافة المنتج', data?.error || 'تأكد من صلاحيات تعديل المنتجات');
         return;
       }
-      await refreshStore();
+      await refreshStore({ force: true });
       setShowQuickAddProduct(false);
       showToast('تمت إضافة المنتج بنجاح', `أصبح "${cleanName}" جاهزاً للبيع فوراً في الكاشير`);
     } catch {
@@ -802,6 +802,7 @@ export default function HafsaPosCashierPage() {
             }
             setPosAuthenticated(true);
             setPosAuthChecking(false);
+            void refreshStore({ force: true });
             void fetchPosData(activeToken);
           }
         } else {
@@ -1305,14 +1306,87 @@ export default function HafsaPosCashierPage() {
   // + POS Keyboard Shortcuts: F2 (Search), F4 (Quick Cash Checkout / Invoices), F8 (Hold), Esc (Close)
   const hidBufferRef = useRef<string>('');
   const hidLastKeyAtRef = useRef<number>(0);
+  const hidIdleFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!posAuthenticated) return;
+
+    const processHidScannedCode = (rawInput: string) => {
+      const rawScanned = (rawInput || '').trim();
+      const scanned = normalizeBarcodeScanInput(rawScanned);
+      if (!scanned) return;
+
+      // Check if scanned barcode is an existing POS / Store invoice number -> open Return modal
+      const cleanUpper = scanned.replace(/^\*|\*$/g, '').toUpperCase();
+      const allKnownOrders = [...recentPosOrders, ...onlineQueueOrders];
+      const matchedOrder = allKnownOrders.find(
+        (o) =>
+          o.orderNumber.toUpperCase() === cleanUpper ||
+          o.id.toUpperCase() === cleanUpper
+      );
+      if (matchedOrder) {
+        playCashierBeep(880, 0.14);
+        setInitialReturnOrder(matchedOrder);
+        setActivePage('invoices_table');
+        showToast(
+          `تم مسح باركود الفاتورة #${matchedOrder.orderNumber}`,
+          'تم فتح نافذة الاسترجاع السريع للفاتورة'
+        );
+        return;
+      }
+
+      // Parse universal Egyptian scale barcode/QR (Prefix 20-29, 4/5-digit PLU, 12-18 digits) or item SKU/EAN
+      const parsed = parseScaleBarcode(rawScanned || scanned, products);
+      if (parsed) {
+        const { product, calc, barcodeKind } = parsed;
+        const isDeterministicSku = barcodeKind === 'sku' || isUnitProduct(product);
+        const weightId = isUnitProduct(product) ? 'u-1' : `scale-${calc.weightGrams}`;
+        const cartItemId = isDeterministicSku
+          ? `pos-sku-${product.id}-${weightId}`
+          : `pos-hid-${product.id}-${calc.weightGrams}-${calc.unitPrice}-${Date.now()}`;
+
+        addPosItem({
+          cartItemId,
+          productId: product.id,
+          productName: product.name,
+          productImage: getSafeImageUrl(product.image),
+          weightId,
+          weightLabel: calc.weightLabel,
+          roastOption: product.roastOptions?.[0] || '',
+          unitPrice: calc.unitPrice,
+          quantity: 1,
+          rawCostEgp: calc.rawCostEgp,
+          customWeightGrams: calc.weightGrams,
+          barcodeLabel: calc.barcodeLabel,
+        });
+        flashScanNotice({
+          ok: true,
+          title: `تم مسح: ${product.name}`,
+          subtitle: `${calc.weightLabel} • ${calc.unitPrice} ${currency}`,
+        });
+        showToast(
+          `تمت إضافة "${product.name}" بالماسح`,
+          `${calc.weightLabel} • ${calc.unitPrice} ${currency}`
+        );
+      } else {
+        playCashierBeep(320, 0.25);
+        flashScanNotice({
+          ok: false,
+          title: 'كود غير معروف',
+          subtitle: scanned || rawScanned,
+        });
+        showToast('باركود غير معروف', `لم يتم العثور على الصنف: ${scanned || rawScanned}`);
+      }
+    };
 
     const handleGlobalPosKeys = (e: KeyboardEvent) => {
       // 1. Escape: close any open print/return modal or clear HID buffer
       if (e.key === 'Escape') {
         hidBufferRef.current = '';
+        if (hidIdleFlushTimerRef.current) {
+          clearTimeout(hidIdleFlushTimerRef.current);
+          hidIdleFlushTimerRef.current = null;
+        }
         if (printedOrder || printedReturn || stickerPreviewItem || printedShift) {
           e.preventDefault();
           setPrintedOrder(null);
@@ -1385,9 +1459,9 @@ export default function HafsaPosCashierPage() {
         return;
       }
 
-      // 3. Global HID USB/Bluetooth 20-Beam Barcode Scanner Detector
+      // 3. Global HID USB/Bluetooth Barcode Scanner Detector
       // Layout-independent (uses physical e.code so Windows Arabic keyboard never corrupts barcodes)
-      // Also catches ultra-fast HID bursts (< 38ms/key) even when focus is inside non-barcode inputs (e.g. cash tendered)
+      // Relaxed timing windows for Windows/Electron USB scanners + Tab/Enter + idle auto-flush for suffix-less scanners!
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toUpperCase();
       const targetId = target?.id || '';
@@ -1401,18 +1475,22 @@ export default function HafsaPosCashierPage() {
       const now = Date.now();
       const delta = now - hidLastKeyAtRef.current;
 
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' || e.key === 'Tab') {
         const rawScanned = hidBufferRef.current.trim();
         hidBufferRef.current = '';
+        if (hidIdleFlushTimerRef.current) {
+          clearTimeout(hidIdleFlushTimerRef.current);
+          hidIdleFlushTimerRef.current = null;
+        }
         const scanned = normalizeBarcodeScanInput(rawScanned);
         const minLen = isEditableField ? 6 : 4;
-        const maxEnterDelta = isEditableField ? 60 : 180;
+        const maxEnterDelta = isEditableField ? 220 : 500;
 
         if (scanned.length >= minLen && delta < maxEnterDelta) {
           e.preventDefault();
           e.stopPropagation();
 
-          // If focus was accidentally inside a numeric/text input while the 20-beam scanner fired,
+          // If focus was accidentally inside a numeric/text input while the scanner fired,
           // strip the injected trailing barcode characters from that input!
           if (isEditableField && target instanceof HTMLInputElement && target.type !== 'password') {
             const curVal = target.value || '';
@@ -1430,85 +1508,49 @@ export default function HafsaPosCashierPage() {
             target.blur();
           }
 
-          // Check if scanned barcode is an existing POS / Store invoice number -> open Return modal
-          const cleanUpper = scanned.replace(/^\*|\*$/g, '').toUpperCase();
-          const allKnownOrders = [...recentPosOrders, ...onlineQueueOrders];
-          const matchedOrder = allKnownOrders.find(
-            (o) =>
-              o.orderNumber.toUpperCase() === cleanUpper ||
-              o.id.toUpperCase() === cleanUpper
-          );
-          if (matchedOrder) {
-            playCashierBeep(880, 0.14);
-            setInitialReturnOrder(matchedOrder);
-            setActivePage('invoices_table');
-            showToast(
-              `تم مسح باركود الفاتورة #${matchedOrder.orderNumber}`,
-              'تم فتح نافذة الاسترجاع السريع للفاتورة'
-            );
-            return;
-          }
-
-          // Parse scale barcode/QR (Prefix 20 weight / Prefix 21-22 price / JSON-KV QR) or item QR/SKU
-          const parsed = parseScaleBarcode(rawScanned || scanned, products);
-          if (parsed) {
-            const { product, calc, barcodeKind } = parsed;
-            const isDeterministicSku = barcodeKind === 'sku' || isUnitProduct(product);
-            const weightId = isUnitProduct(product) ? 'u-1' : `scale-${calc.weightGrams}`;
-            const cartItemId = isDeterministicSku
-              ? `pos-sku-${product.id}-${weightId}`
-              : `pos-hid-${product.id}-${calc.weightGrams}-${calc.unitPrice}-${Date.now()}`;
-
-            addPosItem({
-              cartItemId,
-              productId: product.id,
-              productName: product.name,
-              productImage: getSafeImageUrl(product.image),
-              weightId,
-              weightLabel: calc.weightLabel,
-              roastOption: product.roastOptions?.[0] || '',
-              unitPrice: calc.unitPrice,
-              quantity: 1,
-              rawCostEgp: calc.rawCostEgp,
-              customWeightGrams: calc.weightGrams,
-              barcodeLabel: calc.barcodeLabel,
-            });
-            flashScanNotice({
-              ok: true,
-              title: `تم مسح: ${product.name}`,
-              subtitle: `${calc.weightLabel} • ${calc.unitPrice} ${currency}`,
-            });
-            showToast(
-              `تمت إضافة "${product.name}" بالماسح`,
-              `${calc.weightLabel} • ${calc.unitPrice} ${currency}`
-            );
-          } else {
-            playCashierBeep(320, 0.25);
-            flashScanNotice({
-              ok: false,
-              title: 'كود غير معروف',
-              subtitle: scanned || rawScanned,
-            });
-            showToast('باركود غير معروف', `لم يتم العثور على الصنف: ${scanned || rawScanned}`);
-          }
+          processHidScannedCode(rawScanned);
         }
         return;
       }
 
       const mappedChar = mapPhysicalScannerKeyToAscii(e);
       if (mappedChar) {
-        const resetThreshold = isEditableField ? 38 : 110;
+        const resetThreshold = isEditableField ? 120 : 350;
         if (delta > resetThreshold) {
           hidBufferRef.current = mappedChar;
         } else {
           hidBufferRef.current += mappedChar;
         }
         hidLastKeyAtRef.current = now;
+
+        // Auto-flush support for USB/wireless scanners that have Enter/Tab suffix disabled
+        // (Only outside editable fields, once a full 12-18 digit scale/EAN barcode is collected)
+        if (hidIdleFlushTimerRef.current) {
+          clearTimeout(hidIdleFlushTimerRef.current);
+          hidIdleFlushTimerRef.current = null;
+        }
+        if (!isEditableField) {
+          const snapshot = hidBufferRef.current;
+          if (/^\d{12,18}$/.test(normalizeBarcodeScanInput(snapshot))) {
+            hidIdleFlushTimerRef.current = setTimeout(() => {
+              if (hidBufferRef.current === snapshot) {
+                hidBufferRef.current = '';
+                processHidScannedCode(snapshot);
+              }
+            }, 220);
+          }
+        }
       }
     };
 
     window.addEventListener('keydown', handleGlobalPosKeys);
-    return () => window.removeEventListener('keydown', handleGlobalPosKeys);
+    return () => {
+      window.removeEventListener('keydown', handleGlobalPosKeys);
+      if (hidIdleFlushTimerRef.current) {
+        clearTimeout(hidIdleFlushTimerRef.current);
+        hidIdleFlushTimerRef.current = null;
+      }
+    };
   }, [
     posAuthenticated,
     printedOrder,
@@ -1526,6 +1568,8 @@ export default function HafsaPosCashierPage() {
     addPosItem,
     playCashierBeep,
     showToast,
+    flashScanNotice,
+    currency,
   ]);
 
   // Shift, Return, Debt & Expense Handlers
@@ -2495,21 +2539,16 @@ export default function HafsaPosCashierPage() {
         {/* MAIN WORKSPACE CONTENT: SELLING PAGES (WITH RESIZABLE CART)         */}
         {/* =================================================================== */}
         <main className="flex-1 min-w-0 w-full px-3 sm:px-4 pt-3 space-y-3">
-          {/* POS EMERGENCY OFFLINE QUEUE STATUS BANNER */}
+          {/* POS EMERGENCY OFFLINE QUEUE STATUS BANNER (COMPACT 1-LINE STRIP) */}
           {(!isOnline || offlineQueueCount > 0) && (
-            <div className="bg-amber-50 text-amber-950 rounded-2xl p-3.5 border border-amber-200 flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5">
-                <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
-                <div>
-                  <h4 className="font-cairo font-bold text-xs sm:text-sm text-amber-950">
-                    {!isOnline
-                      ? 'وضع الطوارئ (انقطاع اتصال الإنترنت) — البيع والطباعة مستمران محلياً'
-                      : `طابور الطوارئ: يوجد ${offlineQueueCount} فواتير مسجلة محلياً في انتظار المزامنة`}
-                  </h4>
-                  <p className="text-[11px] text-amber-800">
-                    يمكنك إتمام البيع وطباعة بونات الكاشير كالمعتاد، وسيتم ترحيل الفواتير فور عودة الشبكة.
-                  </p>
-                </div>
+            <div className="bg-amber-50/95 text-amber-950 rounded-xl px-3 py-1.5 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                <span className="font-cairo font-bold text-[11px] sm:text-xs text-amber-950 truncate">
+                  {!isOnline
+                    ? 'وضع أوفلاين (البيع والطباعة مستمران محلياً — الترحيل تلقائي عند عودة الإنترنت)'
+                    : `طابور الطوارئ: ${offlineQueueCount} فواتير محلية بانتظار المزامنة`}
+                </span>
               </div>
 
               {offlineQueueCount > 0 && (
@@ -2517,9 +2556,9 @@ export default function HafsaPosCashierPage() {
                   type="button"
                   disabled={isSyncingOffline}
                   onClick={handleSyncOfflineQueue}
-                  className="min-h-[40px] bg-[#231710] text-white hover:bg-[#3A271C] font-cairo font-bold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer flex items-center gap-1.5 shrink-0"
+                  className="min-h-[30px] bg-[#231710] text-white hover:bg-[#3A271C] font-cairo font-bold text-[11px] px-3 py-1 rounded-lg transition cursor-pointer flex items-center gap-1.5 shrink-0"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingOffline ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-3 h-3 ${isSyncingOffline ? 'animate-spin' : ''}`} />
                   <span>{isSyncingOffline ? 'جارٍ المزامنة...' : `مزامنة الآن (${offlineQueueCount})`}</span>
                 </button>
               )}
