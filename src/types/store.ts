@@ -975,7 +975,10 @@ export type AuditActionType =
   | 'bom_update'
   | 'erp_master_update'
   | 'partner_withdrawal'
-  | 'pos_sell_by_amount';
+  | 'pos_sell_by_amount'
+  | 'supply_invoice_edit'
+  | 'order_edit'
+  | 'expense_edit';
 
 export interface AuditLogEntry {
   id: string;

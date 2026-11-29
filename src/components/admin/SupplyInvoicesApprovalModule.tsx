@@ -16,11 +16,14 @@ import {
   FileSpreadsheet,
   Wallet,
   Undo2,
+  Pencil,
 } from 'lucide-react';
 import { Order, Product, SupplyInvoice, SupplyInvoiceItem, TreasuryAccountId } from '@/types/store';
 import { updateUrlQueryParams } from '@/lib/url-sync';
 import { generateSupplyLedgerCsv, triggerCsvDownload } from '@/lib/financials';
 import InternalProcurementStudio from '@/components/admin/InternalProcurementStudio';
+import SupplyInvoiceEditModal from '@/components/admin/SupplyInvoiceEditModal';
+import { useStore } from '@/context/StoreContext';
 
 export interface SupplyInvoicesApprovalModuleProps {
   effectiveSupplyInvoices: SupplyInvoice[];
@@ -61,6 +64,10 @@ export default function SupplyInvoicesApprovalModule({
   handleReviewSupplyInvoice,
   canApprove = true,
 }: SupplyInvoicesApprovalModuleProps) {
+  const { refreshStore } = useStore();
+  const [editingInvoice, setEditingInvoice] = useState<SupplyInvoice | null>(null);
+  const [deletingInvoiceId, setDeletingInvoiceId] = useState<string | null>(null);
+
   const [activePayPanelId, setActivePayPanelId] = useState<string | null>(null);
   const [payAmountInput, setPayAmountInput] = useState<string>('');
   const [payAccountId, setPayAccountId] = useState<TreasuryAccountId>('main_safe');
@@ -94,6 +101,60 @@ export default function SupplyInvoicesApprovalModule({
           : Math.max(0, (i.totalAmount || 0) - (i.paidAmount || 0) - (i.returnedAmount || 0));
       return s + rem;
     }, 0);
+
+  const handleDeleteSupplyInvoice = async (inv: SupplyInvoice) => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        `هل أنت متأكد من حذف فاتورة المشتريات #${inv.invoiceNumber} (${inv.supplierName}) بقيمة ${inv.totalAmount} ج.م؟ سيتم عكس أثرها على المخزون تلقائياً.`
+      )
+    ) {
+      return;
+    }
+    setDeletingInvoiceId(inv.id);
+    setApActionFeedback(null);
+    try {
+      const token =
+        typeof window !== 'undefined'
+          ? sessionStorage.getItem('admin_token') ||
+            localStorage.getItem('admin_token') ||
+            (() => {
+              try {
+                return JSON.parse(localStorage.getItem('nuts_admin_session') || '{}')?.token || '';
+              } catch {
+                return '';
+              }
+            })()
+          : '';
+      const res = await fetch(
+        `/api/supply-invoices?invoiceId=${encodeURIComponent(inv.id)}`,
+        {
+          method: 'DELETE',
+          credentials: 'include',
+          headers: token ? { Authorization: `Bearer ${token}`, 'x-admin-token': token } : {},
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setApActionFeedback({
+          invoiceId: inv.id,
+          type: 'error',
+          message: data.error || 'تعذر حذف فاتورة المشتريات',
+        });
+      } else {
+        fetchSupplyInvoices();
+        refreshStore();
+      }
+    } catch {
+      setApActionFeedback({
+        invoiceId: inv.id,
+        type: 'error',
+        message: 'خطأ في الاتصال بالخادم أثناء حذف الفاتورة',
+      });
+    } finally {
+      setDeletingInvoiceId(null);
+    }
+  };
 
   const handleRecordSupplierPayment = async (inv: SupplyInvoice) => {
     const amount = Number(payAmountInput);
@@ -431,13 +492,37 @@ export default function SupplyInvoicesApprovalModule({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-2 sm:gap-3">
                     <div className="text-left">
                       <span className="text-[11px] text-brand-600 font-bold block">إجمالي الفاتورة</span>
                       <span className="text-sm sm:text-base font-black text-pistachio-800">
                         {inv.totalAmount.toLocaleString('ar-EG')} ج.م
                       </span>
                     </div>
+
+                    {canApprove && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingInvoice(inv)}
+                        className="min-h-[40px] px-3 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                        title="تعديل بيانات وأصناف الفاتورة"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>تعديل</span>
+                      </button>
+                    )}
+
+                    {canApprove && paidAmt === 0 && (
+                      <button
+                        type="button"
+                        disabled={deletingInvoiceId === inv.id}
+                        onClick={() => handleDeleteSupplyInvoice(inv)}
+                        className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 p-2 rounded-xl transition cursor-pointer disabled:opacity-50"
+                        title="حذف الفاتورة وعكس المخزون"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
 
                     {!isPending && (
                       <button
@@ -830,6 +915,22 @@ export default function SupplyInvoicesApprovalModule({
           })}
         </div>
       )}
+
+      <SupplyInvoiceEditModal
+        invoice={editingInvoice}
+        products={products}
+        onClose={() => setEditingInvoice(null)}
+        onSaved={(updated, message) => {
+          setEditingInvoice(null);
+          setApActionFeedback({
+            invoiceId: updated.id,
+            type: 'success',
+            message,
+          });
+          fetchSupplyInvoices();
+          refreshStore();
+        }}
+      />
     </div>
   );
 }

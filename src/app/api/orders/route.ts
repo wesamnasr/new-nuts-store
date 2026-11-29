@@ -8,6 +8,7 @@ import {
   PartitionedBoxSize,
   BoxSlotSelection,
   DeliveryMethodType,
+  PaymentMethod,
   VipMember,
 } from '@/types/store';
 import { validateEgyptianPhone, validateCoupon } from '@/lib/validation';
@@ -34,6 +35,7 @@ import {
 } from '@/lib/egypt-shipping';
 import { sendMetaCapiPurchase } from '@/lib/meta-capi';
 import { stripOrderCosts } from '@/lib/order-sanitize';
+import { appendAuditLog } from '@/lib/audit-log';
 
 export const dynamic = 'force-dynamic';
 
@@ -900,6 +902,205 @@ export async function PATCH(request: NextRequest) {
       const orderIndex = db.orders.findIndex((o) => o.id === orderId);
       if (orderIndex === -1) {
         return NextResponse.json({ error: 'الطلب غير موجود' }, { status: 404 });
+      }
+
+      // Full Sales / Online Invoice Editing (Super Admin & Admin only, accounting-safe!)
+      if (
+        body.action === 'edit_order' ||
+        Array.isArray(body.items) ||
+        body.customerName !== undefined ||
+        body.paymentMethod !== undefined ||
+        body.discountAmount !== undefined ||
+        body.shippingCost !== undefined
+      ) {
+        if (auth.role !== 'super_admin' && auth.role !== 'admin') {
+          return NextResponse.json(
+            { error: 'عزل الأدوار: التعديل الكامل على بنود وقيم فواتير المبيعات متاح لمدير النظام فقط (403)' },
+            { status: 403 }
+          );
+        }
+
+        const order = db.orders[orderIndex];
+        const oldTotal = Number(order.total) || 0;
+        const oldPaymentMethod = order.paymentMethod;
+        const oldStatus = order.status;
+        const wasActive = oldStatus !== 'cancelled';
+
+        // 1. Reverse old inventory, VIP & coupon effects atomically before applying edits
+        if (wasActive) {
+          reverseOrderEffects(db, order);
+        }
+
+        // 2. Apply header edits
+        if (typeof body.orderNumber === 'string' && body.orderNumber.trim()) {
+          order.orderNumber = body.orderNumber.trim();
+        }
+        if (typeof body.createdAt === 'string' && !isNaN(Date.parse(body.createdAt))) {
+          order.createdAt = new Date(body.createdAt).toISOString();
+        }
+        if (typeof body.customerName === 'string' && body.customerName.trim()) {
+          order.customerName = body.customerName.trim();
+        }
+        if (typeof body.customerPhone === 'string' && body.customerPhone.trim()) {
+          order.customerPhone = body.customerPhone.trim();
+        }
+        if (typeof body.governorate === 'string' && body.governorate.trim()) {
+          order.governorate = body.governorate.trim();
+        }
+        if (typeof body.address === 'string') {
+          order.address = body.address.trim();
+        }
+        if (typeof body.notes === 'string') {
+          order.notes = body.notes.trim() || undefined;
+        }
+        if (typeof body.paymentMethod === 'string' && body.paymentMethod.trim()) {
+          order.paymentMethod = body.paymentMethod.trim() as PaymentMethod;
+        }
+        if (status) {
+          order.status = status;
+        }
+
+        // 3. Apply edited items if provided
+        if (Array.isArray(body.items)) {
+          if (body.items.length === 0) {
+            return NextResponse.json(
+              { error: 'يجب أن تحتوي فاتورة المبيعات على صنف واحد على الأقل' },
+              { status: 400 }
+            );
+          }
+          const nextItems: CartItem[] = [];
+          for (let i = 0; i < body.items.length; i++) {
+            const raw = body.items[i] as Partial<CartItem>;
+            const qty = Math.max(1, Math.round(Number(raw.quantity) || 1));
+            const uPrice = Math.max(0, Math.round((Number(raw.unitPrice) || 0) * 100) / 100);
+            const matchedProd = db.products.find((p) => p.id === raw.productId);
+            const pName = String(raw.productName || matchedProd?.name || '').trim();
+            if (!pName) {
+              return NextResponse.json(
+                { error: 'يرجى تحديد اسم الصنف لكل بند في الفاتورة' },
+                { status: 400 }
+              );
+            }
+            const customGrams =
+              typeof raw.customWeightGrams === 'number' && raw.customWeightGrams > 0
+                ? Math.round(raw.customWeightGrams)
+                : undefined;
+            nextItems.push({
+              ...raw,
+              cartItemId: raw.cartItemId || `edited-item-${Date.now()}-${i}`,
+              productId: raw.productId || matchedProd?.id || `custom-item-${i}`,
+              productName: pName,
+              productImage: getSafeImageUrl(raw.productImage || matchedProd?.image),
+              weightId: raw.weightId || (customGrams ? `w-${customGrams}` : 'u-1'),
+              weightLabel:
+                raw.weightLabel ||
+                (customGrams ? `${customGrams} جم` : matchedProd?.unitLabel || 'قطعة'),
+              customWeightGrams: customGrams,
+              roastOption: raw.roastOption || matchedProd?.roastOptions?.[0] || '',
+              unitPrice: uPrice,
+              quantity: qty,
+            } as CartItem);
+          }
+          order.items = nextItems;
+        }
+
+        // 4. Recalculate financial totals & COGS
+        const nextSubtotal = roundCurrency(
+          (order.items || []).reduce(
+            (sum, it) => sum + (Number(it.unitPrice) || 0) * (Number(it.quantity) || 1),
+            0
+          )
+        );
+        const nextDiscount =
+          body.discountAmount !== undefined
+            ? Math.max(0, roundCurrency(Number(body.discountAmount) || 0))
+            : Math.max(0, roundCurrency(Number(order.discountAmount) || 0));
+        const nextShipping =
+          body.shippingCost !== undefined
+            ? Math.max(0, roundCurrency(Number(body.shippingCost) || 0))
+            : Math.max(0, roundCurrency(Number(order.shippingCost) || 0));
+        const vipRedeemed = Math.max(
+          0,
+          Number(order.vipWalletRedeemed ?? order.vipRedeemedAmount ?? 0) || 0
+        );
+        const nextTotal = Math.max(
+          0,
+          roundCurrency(nextSubtotal - nextDiscount - vipRedeemed + nextShipping)
+        );
+
+        order.subtotal = nextSubtotal;
+        order.discountAmount = nextDiscount;
+        order.shippingCost = nextShipping;
+        order.total = nextTotal;
+        const cogs = calculateOrderCogs(order, db.products);
+        order.rawCostTotal = cogs;
+        order.netProfitEgp = roundCurrency(Math.max(0, nextTotal - nextShipping) - cogs);
+
+        // 5. Re-apply inventory, VIP & coupon effects for active orders
+        const isNowActive = order.status !== 'cancelled';
+        if (isNowActive) {
+          const reapply = reapplyOrderEffects(db, order);
+          if (!reapply.ok) {
+            return NextResponse.json({ error: reapply.error }, { status: 400 });
+          }
+        }
+
+        // 6. Keep linked POS shift totals synchronized if this order belongs to a shift
+        if (order.shiftId && Array.isArray(db.posShifts)) {
+          const shift = db.posShifts.find((s) => s.id === order.shiftId);
+          if (shift) {
+            const adjustBucket = (pm: string, delta: number) => {
+              if (!delta) return;
+              if (pm === 'cod' || pm === 'cash') {
+                shift.cashSalesTotal = Math.max(0, roundCurrency((shift.cashSalesTotal || 0) + delta));
+                shift.cashSales = shift.cashSalesTotal;
+              } else if (pm === 'card') {
+                shift.cardSalesTotal = Math.max(0, roundCurrency((shift.cardSalesTotal || 0) + delta));
+                shift.cardSales = shift.cardSalesTotal;
+              } else if (pm === 'instapay') {
+                shift.instapayTotal = Math.max(0, roundCurrency((shift.instapayTotal || 0) + delta));
+              } else if (pm === 'vodafone_cash') {
+                shift.vodafoneCashTotal = Math.max(0, roundCurrency((shift.vodafoneCashTotal || 0) + delta));
+              } else if (pm === 'credit') {
+                shift.creditSalesTotal = Math.max(0, roundCurrency((shift.creditSalesTotal || 0) + delta));
+              }
+            };
+            if (wasActive) {
+              adjustBucket(oldPaymentMethod, -oldTotal);
+              shift.totalRevenue = Math.max(0, roundCurrency((shift.totalRevenue || 0) - oldTotal));
+            }
+            if (isNowActive) {
+              adjustBucket(order.paymentMethod, nextTotal);
+              shift.totalRevenue = Math.max(0, roundCurrency((shift.totalRevenue || 0) + nextTotal));
+            }
+            const expected = roundCurrency(
+              (shift.openingCash || 0) +
+                (shift.cashSalesTotal || 0) +
+                (shift.riderCodSettledTotal || 0) -
+                (shift.expensesTotal || 0) -
+                (shift.cashReturnsTotal || 0)
+            );
+            shift.expectedCash = expected;
+            shift.expectedCashInDrawer = expected;
+          }
+        }
+
+        appendAuditLog(db, {
+          actorUsername: auth.displayName || auth.username || 'super_admin',
+          actorRole: auth.role || 'super_admin',
+          action: 'order_edit',
+          targetType: 'order',
+          targetId: order.orderNumber,
+          summary: `تعديل فاتورة المبيعات #${order.orderNumber} (${order.customerName}): الإجمالي ${oldTotal} ← ${order.total} ج.م`,
+          beforeValue: { total: oldTotal, paymentMethod: oldPaymentMethod, status: oldStatus },
+          afterValue: { total: order.total, paymentMethod: order.paymentMethod, status: order.status },
+        });
+
+        return NextResponse.json({
+          success: true,
+          order,
+          message: `تم حفظ تعديلات الفاتورة #${order.orderNumber} وتحديث المخزون والحسابات بنجاح`,
+        });
       }
 
       if (status) {

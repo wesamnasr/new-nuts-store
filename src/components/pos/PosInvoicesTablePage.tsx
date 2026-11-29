@@ -15,11 +15,13 @@ import {
   X,
   AlertTriangle,
   CheckCircle2,
+  Pencil,
 } from 'lucide-react';
 import { Order, PosReturnItem, PosReturnRecord, PosShift } from '@/types/store';
 import { formatWhatsAppPhone } from '@/lib/validation';
 import { useStore } from '@/context/StoreContext';
 import ManagerPinModal from '@/components/pos/ManagerPinModal';
+import SalesInvoiceEditModal from '@/components/admin/SalesInvoiceEditModal';
 
 const RETURN_QUICK_REASONS = ['خطأ وزن', 'استبدال صنف', 'تالف'] as const;
 
@@ -115,6 +117,7 @@ export default function PosInvoicesTablePage({
   const [paymentFilter, setPaymentFilter] = useState<string>('all');
   const [shiftFilter, setShiftFilter] = useState<string>('all');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [editingPosOrder, setEditingPosOrder] = useState<Order | null>(null);
   const [showReturnsLedger, setShowReturnsLedger] = useState<boolean>(false);
 
   // POS Partial/Full Return Modal State
@@ -847,6 +850,18 @@ export default function PosInvoicesTablePage({
                               <span>بون</span>
                             </button>
 
+                            {canSeeProfits && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingPosOrder(ord)}
+                                title="تعديل بيانات وأصناف الفاتورة"
+                                className="min-h-[40px] bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 px-2.5 py-1.5 rounded-xl text-[11px] font-cairo font-bold flex items-center gap-1 cursor-pointer transition"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                <span>تعديل</span>
+                              </button>
+                            )}
+
                             {onCreateReturn && ord.status !== 'cancelled' && !isFullyReturned && (
                               <button
                                 type="button"
@@ -1281,6 +1296,16 @@ export default function PosInvoicesTablePage({
           } else {
             setPinModalError('كود المدير غير صحيح أو تعذر تنفيذ المرتجع — يرجى المحاولة مرة أخرى');
           }
+        }}
+      />
+      <SalesInvoiceEditModal
+        order={editingPosOrder}
+        products={storeData?.products || []}
+        onClose={() => setEditingPosOrder(null)}
+        onSaved={(_updated, msg) => {
+          setEditingPosOrder(null);
+          showToast(msg);
+          onRefresh();
         }}
       />
     </div>

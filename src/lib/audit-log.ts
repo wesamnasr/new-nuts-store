@@ -26,6 +26,9 @@ export const AUDIT_ACTION_LABELS_AR: Record<AuditActionType, string> = {
   erp_master_update: 'تحديث البيانات الأساسية (ERP)',
   partner_withdrawal: 'مسحوب شريك بسعر التكلفة',
   pos_sell_by_amount: 'بيع بالمبلغ (وسم رقابي)',
+  supply_invoice_edit: 'تعديل / حذف فاتورة مشتريات',
+  order_edit: 'تعديل فاتورة مبيعات / طلب',
+  expense_edit: 'تعديل / حذف مصروف تشغيلي',
 };
 
 const SENSITIVE_KEY_PATTERN = /password|secret|token|hash|pin/i;

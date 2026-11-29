@@ -651,6 +651,115 @@ export async function POST(request: Request) {
         });
       }
 
+      // 3B. EDIT OPERATING EXPENSE (Super Admin / Admin only)
+      if (action === 'edit_expense') {
+        if (auth.role !== 'super_admin' && auth.role !== 'admin') {
+          return NextResponse.json(
+            { error: 'عزل الأدوار: تعديل المصروفات متاح لمدير النظام فقط (403)' },
+            { status: 403 }
+          );
+        }
+        const expenseId = body.expenseId || body.id;
+        if (!expenseId) {
+          return NextResponse.json({ error: 'معرف المصروف مطلوب' }, { status: 400 });
+        }
+        const expense = (db.posExpenses || []).find((e) => e.id === expenseId);
+        if (!expense) {
+          return NextResponse.json({ error: 'المصروف المطلوب غير موجود' }, { status: 404 });
+        }
+        const oldAmount = Number(expense.amount) || 0;
+        const oldTitle = expense.title;
+        const nextTitle = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : expense.title;
+        const nextAmount =
+          body.amount !== undefined
+            ? Math.round((Number(body.amount) || 0) * 100) / 100
+            : oldAmount;
+        if (nextAmount <= 0) {
+          return NextResponse.json({ error: 'قيمة المصروف يجب أن تكون أكبر من صفر' }, { status: 400 });
+        }
+        expense.title = nextTitle;
+        expense.amount = nextAmount;
+        if (typeof body.category === 'string' && body.category.trim()) {
+          expense.category = body.category.trim();
+        }
+        if (typeof body.notes === 'string') {
+          expense.notes = body.notes.trim() || undefined;
+        }
+        if (typeof body.createdAt === 'string' && !isNaN(Date.parse(body.createdAt))) {
+          expense.createdAt = new Date(body.createdAt).toISOString();
+        }
+
+        const delta = Math.round((nextAmount - oldAmount) * 100) / 100;
+        if (expense.shiftId && delta !== 0 && Array.isArray(db.posShifts)) {
+          const linkedShift = db.posShifts.find((s) => s.id === expense.shiftId);
+          if (linkedShift) {
+            linkedShift.expenses = Math.max(0, Math.round(((linkedShift.expenses || 0) + delta) * 100) / 100);
+            linkedShift.expensesTotal = Math.max(0, Math.round(((linkedShift.expensesTotal || 0) + delta) * 100) / 100);
+            linkedShift.expectedCash = computeExpectedDrawerCash(linkedShift);
+            linkedShift.expectedCashInDrawer = linkedShift.expectedCash;
+          }
+        }
+
+        appendAuditLog(db, {
+          actorUsername: auth.displayName || auth.username || 'super_admin',
+          actorRole: auth.role || 'super_admin',
+          action: 'expense_edit',
+          targetType: 'expense',
+          targetId: expense.id,
+          summary: `تعديل مصروف تشغيلي "${oldTitle}": ${oldAmount} ← ${nextAmount} ج.م`,
+          beforeValue: { title: oldTitle, amount: oldAmount },
+          afterValue: { title: expense.title, amount: expense.amount },
+        });
+
+        return NextResponse.json({
+          success: true,
+          expense,
+          message: 'تم تعديل المصروف وتحديث التقارير بنجاح',
+        });
+      }
+
+      // 3C. DELETE OPERATING EXPENSE (Super Admin / Admin only)
+      if (action === 'delete_expense') {
+        if (auth.role !== 'super_admin' && auth.role !== 'admin') {
+          return NextResponse.json(
+            { error: 'عزل الأدوار: حذف المصروفات متاح لمدير النظام فقط (403)' },
+            { status: 403 }
+          );
+        }
+        const expenseId = body.expenseId || body.id;
+        if (!expenseId) {
+          return NextResponse.json({ error: 'معرف المصروف مطلوب' }, { status: 400 });
+        }
+        const idx = (db.posExpenses || []).findIndex((e) => e.id === expenseId);
+        if (idx === -1) {
+          return NextResponse.json({ error: 'المصروف غير موجود' }, { status: 404 });
+        }
+        const [removed] = db.posExpenses.splice(idx, 1);
+        if (removed.shiftId && Array.isArray(db.posShifts)) {
+          const linkedShift = db.posShifts.find((s) => s.id === removed.shiftId);
+          if (linkedShift) {
+            linkedShift.expenses = Math.max(0, Math.round(((linkedShift.expenses || 0) - removed.amount) * 100) / 100);
+            linkedShift.expensesTotal = Math.max(0, Math.round(((linkedShift.expensesTotal || 0) - removed.amount) * 100) / 100);
+            linkedShift.expectedCash = computeExpectedDrawerCash(linkedShift);
+            linkedShift.expectedCashInDrawer = linkedShift.expectedCash;
+          }
+        }
+
+        appendAuditLog(db, {
+          actorUsername: auth.displayName || auth.username || 'super_admin',
+          actorRole: auth.role || 'super_admin',
+          action: 'expense_edit',
+          targetType: 'expense',
+          targetId: removed.id,
+          summary: `حذف مصروف تشغيلي "${removed.title}" بقيمة ${removed.amount} ج.م`,
+        });
+
+        return NextResponse.json({
+          success: true,
+          message: 'تم حذف المصروف وتحديث صافي الربح بنجاح',
+        });
+      }
+
       // 4. UPDATE ONLINE ORDER STATUS FROM CASHIER QUEUE
       if (action === 'update_order_status') {
         const orderId = body.orderId;

@@ -440,6 +440,162 @@ export async function PATCH(request: Request) {
 
       const reviewerLabel = auth.displayName || auth.username || 'super_admin';
 
+      // Action 0: Full Edit of Supply Invoice (Header + Items with Automatic Stock & AP Delta Sync)
+      if (action === 'edit_invoice') {
+        const rawItems = Array.isArray(body.items) ? body.items : null;
+        if (!rawItems || rawItems.length === 0) {
+          return NextResponse.json(
+            { error: 'يجب أن تحتوي الفاتورة على صنف واحد على الأقل عند التعديل' },
+            { status: 400 }
+          );
+        }
+
+        const oldTotal = Number(invoice.totalAmount) || 0;
+        const oldItems = structuredClone(invoice.items || []);
+        const nextItems: SupplyInvoiceItem[] = [];
+
+        for (const raw of rawItems) {
+          const matchedProduct = db.products.find((p) => p.id === raw.productId);
+          const isUnitMode =
+            raw.sellingMode === 'unit' || matchedProduct?.sellingMode === 'unit';
+          const qty = Number(
+            isUnitMode
+              ? raw.unitsCount ?? raw.quantityUnits ?? raw.quantityKg
+              : raw.quantityKg ?? raw.unitsCount
+          );
+          const cost = Number(
+            isUnitMode
+              ? raw.unitCost ?? raw.costPerKg
+              : raw.costPerKg ?? raw.unitCost
+          );
+          const prodName = String(raw.productName || matchedProduct?.name || '').trim();
+          const prodId = String(raw.productId || `custom-${Date.now()}`).trim();
+
+          if (!prodName || isNaN(qty) || qty <= 0 || isNaN(cost) || cost < 0) {
+            return NextResponse.json(
+              { error: 'بيانات أحد بنود الفاتورة غير صالحة (تأكد من الاسم والكمية والتكلفة)' },
+              { status: 400 }
+            );
+          }
+
+          const cleanQty = isUnitMode
+            ? Math.max(1, Math.round(qty))
+            : Math.round(qty * 1000) / 1000;
+          const cleanCost = Math.round(cost * 100) / 100;
+          const lineTotal = Math.round(cleanQty * cleanCost * 100) / 100;
+
+          nextItems.push({
+            productId: prodId,
+            productName: prodName,
+            sellingMode: isUnitMode ? 'unit' : 'weight',
+            unitLabel: isUnitMode ? raw.unitLabel || matchedProduct?.unitLabel || 'قطعة' : undefined,
+            quantityUnits: isUnitMode ? cleanQty : undefined,
+            unitsCount: isUnitMode ? cleanQty : undefined,
+            unitCost: isUnitMode ? cleanCost : undefined,
+            quantityKg: cleanQty,
+            actualScaleQty: isUnitMode ? undefined : cleanQty,
+            weightVarianceKg: isUnitMode ? undefined : 0,
+            costPerKg: cleanCost,
+            totalCost: lineTotal,
+          });
+        }
+
+        // If invoice was already approved, reconcile physical inventory deltas cleanly
+        if (invoice.status === 'approved') {
+          const oldQtyByProd: Record<string, number> = {};
+          for (const it of oldItems) {
+            const p = db.products.find((x) => x.id === it.productId);
+            if (!p) continue;
+            const isU = p.sellingMode === 'unit' || it.sellingMode === 'unit';
+            const q = Number(it.actualScaleQty ?? (isU ? it.unitsCount ?? it.quantityKg : it.quantityKg)) || 0;
+            oldQtyByProd[p.id] = (oldQtyByProd[p.id] || 0) + q;
+          }
+
+          const newQtyByProd: Record<string, number> = {};
+          const newCostByProd: Record<string, number> = {};
+          for (const it of nextItems) {
+            const p = db.products.find((x) => x.id === it.productId);
+            if (!p) continue;
+            const isU = p.sellingMode === 'unit' || it.sellingMode === 'unit';
+            const q = Number(it.actualScaleQty ?? (isU ? it.unitsCount ?? it.quantityKg : it.quantityKg)) || 0;
+            const c = Number(isU ? it.unitCost ?? it.costPerKg : it.costPerKg) || 0;
+            newQtyByProd[p.id] = (newQtyByProd[p.id] || 0) + q;
+            if (c > 0) newCostByProd[p.id] = c;
+          }
+
+          const allProdIds = new Set([...Object.keys(oldQtyByProd), ...Object.keys(newQtyByProd)]);
+          for (const pid of allProdIds) {
+            const prod = db.products.find((x) => x.id === pid);
+            if (!prod) continue;
+            const isU = prod.sellingMode === 'unit';
+            const delta = (newQtyByProd[pid] || 0) - (oldQtyByProd[pid] || 0);
+            if (Math.abs(delta) > 0.0001) {
+              const curr = typeof prod.stockKg === 'number' ? prod.stockKg : 0;
+              const updatedStock = Math.max(
+                0,
+                isU ? Math.round(curr + delta) : Math.round((curr + delta) * 1000) / 1000
+              );
+              prod.stockKg = updatedStock;
+              if (prod.warehouseStocks && typeof prod.warehouseStocks === 'object') {
+                const posStock = Number(prod.warehouseStocks['wh-pos'] ?? curr);
+                prod.warehouseStocks['wh-pos'] = Math.max(
+                  0,
+                  isU ? Math.round(posStock + delta) : Math.round((posStock + delta) * 1000) / 1000
+                );
+              }
+              prod.inStock = updatedStock > 0;
+            }
+            if (newCostByProd[pid] && newCostByProd[pid] > 0) {
+              prod.lastPurchaseCostPerKg = newCostByProd[pid];
+              prod.costPerKg = newCostByProd[pid];
+              if (isU) prod.unitCost = newCostByProd[pid];
+            }
+          }
+        }
+
+        if (typeof body.invoiceNumber === 'string' && body.invoiceNumber.trim()) {
+          invoice.invoiceNumber = body.invoiceNumber.trim();
+        }
+        if (typeof body.supplierName === 'string' && body.supplierName.trim()) {
+          invoice.supplierName = body.supplierName.trim();
+        }
+        if (typeof body.createdAt === 'string' && !isNaN(Date.parse(body.createdAt))) {
+          invoice.createdAt = new Date(body.createdAt).toISOString();
+        }
+        if (body.dueDate !== undefined) {
+          invoice.dueDate = typeof body.dueDate === 'string' && body.dueDate.trim() ? body.dueDate.trim() : undefined;
+        }
+        if (typeof body.notes === 'string') {
+          invoice.notes = body.notes.trim() || undefined;
+        }
+        if (typeof body.adminNotes === 'string') {
+          invoice.adminNotes = body.adminNotes.trim() || undefined;
+        }
+
+        invoice.items = nextItems;
+        invoice.totalAmount = Math.round(
+          nextItems.reduce((sum, it) => sum + (Number(it.totalCost) || 0), 0) * 100
+        ) / 100;
+        syncInvoicePayableFields(invoice);
+
+        appendAuditLog(db, {
+          actorUsername: reviewerLabel,
+          actorRole: auth.role || 'super_admin',
+          action: 'supply_invoice_edit',
+          targetType: 'supply_invoice',
+          targetId: invoice.invoiceNumber,
+          summary: `تعديل فاتورة المشتريات #${invoice.invoiceNumber} (${invoice.supplierName}): الإجمالي ${oldTotal} ← ${invoice.totalAmount} ج.م (${nextItems.length} بند)`,
+          beforeValue: { totalAmount: oldTotal, itemsCount: oldItems.length },
+          afterValue: { totalAmount: invoice.totalAmount, itemsCount: nextItems.length },
+        });
+
+        return NextResponse.json({
+          success: true,
+          invoice,
+          message: `تم حفظ تعديلات فاتورة المشتريات #${invoice.invoiceNumber} وتحديث المخزون والحسابات بنجاح`,
+        });
+      }
+
       // Action A: Record Supplier Payment (Partial or Full Settlement)
       if (action === 'record_payment') {
         if (invoice.status !== 'approved') {
@@ -842,6 +998,98 @@ export async function PATCH(request: Request) {
     console.error('Error in PATCH /api/supply-invoices:', err);
     return NextResponse.json(
       { error: 'فشل في تحديث حالة فاتورة التوريد', details: err?.message },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * DELETE /api/supply-invoices?invoiceId=...
+ * Super Admin / Admin only. Safely reverses inventory for approved unpaid invoices before deletion.
+ */
+export async function DELETE(request: Request) {
+  try {
+    await getDbAsync();
+    const auth = verifyAdminRequest(request);
+    if (!auth.isAuthenticated) {
+      return NextResponse.json({ error: 'غير مصرح بالوصول (401)' }, { status: 401 });
+    }
+    if (auth.role !== 'super_admin' && auth.role !== 'admin') {
+      return NextResponse.json(
+        { error: 'عزل الأدوار: حذف فواتير المشتريات متاح لمدير النظام فقط (403)' },
+        { status: 403 }
+      );
+    }
+
+    const { searchParams } = new URL(request.url);
+    const invoiceId = searchParams.get('invoiceId') || searchParams.get('id');
+    if (!invoiceId) {
+      return NextResponse.json({ error: 'معرف الفاتورة مطلوب' }, { status: 400 });
+    }
+
+    return await withDbTransaction(async (db) => {
+      if (!Array.isArray(db.supplyInvoices)) {
+        db.supplyInvoices = [];
+      }
+      const idx = db.supplyInvoices.findIndex(
+        (inv) => inv.id === invoiceId || inv.invoiceNumber === invoiceId
+      );
+      if (idx === -1) {
+        return NextResponse.json({ error: 'فاتورة التوريد غير موجودة' }, { status: 404 });
+      }
+      const invoice = db.supplyInvoices[idx];
+      if ((invoice.paidAmount || 0) > 0) {
+        return NextResponse.json(
+          {
+            error: `لا يمكن حذف الفاتورة #${invoice.invoiceNumber} لأنها تحتوي على دفعات مسددة (${invoice.paidAmount} ج.م) — يمكنك تعديلها بدلاً من الحذف`,
+          },
+          { status: 400 }
+        );
+      }
+
+      if (invoice.status === 'approved') {
+        for (const it of invoice.items || []) {
+          const prod = db.products.find((p) => p.id === it.productId);
+          if (!prod) continue;
+          const isU = prod.sellingMode === 'unit' || it.sellingMode === 'unit';
+          const qty = Number(it.actualScaleQty ?? (isU ? it.unitsCount ?? it.quantityKg : it.quantityKg)) || 0;
+          const curr = typeof prod.stockKg === 'number' ? prod.stockKg : 0;
+          const nextStock = Math.max(
+            0,
+            isU ? Math.round(curr - qty) : Math.round((curr - qty) * 1000) / 1000
+          );
+          prod.stockKg = nextStock;
+          if (prod.warehouseStocks && typeof prod.warehouseStocks === 'object') {
+            const posStock = Number(prod.warehouseStocks['wh-pos'] ?? curr);
+            prod.warehouseStocks['wh-pos'] = Math.max(
+              0,
+              isU ? Math.round(posStock - qty) : Math.round((posStock - qty) * 1000) / 1000
+            );
+          }
+          prod.inStock = nextStock > 0;
+        }
+      }
+
+      db.supplyInvoices.splice(idx, 1);
+
+      appendAuditLog(db, {
+        actorUsername: auth.displayName || auth.username || 'super_admin',
+        actorRole: auth.role || 'super_admin',
+        action: 'supply_invoice_edit',
+        targetType: 'supply_invoice',
+        targetId: invoice.invoiceNumber,
+        summary: `حذف فاتورة المشتريات #${invoice.invoiceNumber} (${invoice.supplierName}) بقيمة ${invoice.totalAmount} ج.م وعكس أثرها المخزني`,
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `تم حذف فاتورة المشتريات #${invoice.invoiceNumber} وعكس أثرها على المخزون بنجاح`,
+      });
+    });
+  } catch (err: any) {
+    console.error('Error in DELETE /api/supply-invoices:', err);
+    return NextResponse.json(
+      { error: 'فشل حذف فاتورة التوريد', details: err?.message },
       { status: 500 }
     );
   }

@@ -223,3 +223,153 @@ export async function POST(request: Request) {
     );
   }
 }
+
+export async function PATCH(request: Request) {
+  try {
+    await getDbAsync();
+    const auth = verifyAdminRequest(request);
+    if (!auth.isAuthenticated) {
+      return NextResponse.json({ error: 'غير مصرح (401)' }, { status: 401 });
+    }
+    if (auth.role !== 'super_admin' && auth.role !== 'admin') {
+      return NextResponse.json(
+        { error: 'عزل الأدوار: تعديل حركات الخزينة مخصص لمدير النظام فقط (403)' },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json();
+    const txId = body.id || body.txId;
+    if (!txId) {
+      return NextResponse.json({ error: 'معرف الحركة المالية مطلوب' }, { status: 400 });
+    }
+
+    const actorName = auth.displayName || auth.username || 'super_admin';
+
+    return await withDbTransaction(async (db) => {
+      const tx = (db.treasuryTransactions || []).find(
+        (t) => t.id === txId || t.txNumber === txId
+      );
+      if (!tx) {
+        return NextResponse.json({ error: 'الحركة المالية غير موجودة' }, { status: 404 });
+      }
+
+      const oldSnapshot = {
+        amount: tx.amount,
+        direction: tx.direction,
+        accountId: tx.accountId,
+        title: tx.title,
+      };
+
+      if (body.accountId && VALID_ACCOUNTS.includes(body.accountId)) {
+        tx.accountId = body.accountId;
+      }
+      if (body.direction === 'in' || body.direction === 'out') {
+        tx.direction = body.direction;
+      }
+      if (typeof body.amount === 'number' || typeof body.amount === 'string') {
+        const nextAmt = Math.round((Number(body.amount) || 0) * 100) / 100;
+        if (nextAmt <= 0) {
+          return NextResponse.json({ error: 'قيمة السند يجب أن تكون أكبر من صفر' }, { status: 400 });
+        }
+        tx.amount = nextAmt;
+      }
+      if (typeof body.title === 'string' && body.title.trim()) {
+        tx.title = body.title.trim();
+      }
+      if (typeof body.notes === 'string') {
+        tx.notes = body.notes.trim() || undefined;
+      }
+      if (typeof body.category === 'string' && body.category.trim()) {
+        tx.category = body.category.trim() as TreasuryTransaction['category'];
+      }
+      if (typeof body.createdAt === 'string' && !isNaN(Date.parse(body.createdAt))) {
+        tx.createdAt = new Date(body.createdAt).toISOString();
+      }
+
+      appendAuditLog(db, {
+        actorUsername: actorName,
+        actorRole: auth.role || 'super_admin',
+        action: 'treasury_tx',
+        targetType: 'treasury',
+        targetId: tx.txNumber,
+        summary: `تعديل حركة الخزينة #${tx.txNumber}: ${oldSnapshot.amount} ← ${tx.amount} ج.م (${tx.title})`,
+        beforeValue: oldSnapshot,
+        afterValue: { amount: tx.amount, direction: tx.direction, accountId: tx.accountId, title: tx.title },
+      });
+
+      const { accounts, totalLiquidity } = calculateTreasuryBalances(db.treasuryTransactions);
+      return NextResponse.json({
+        success: true,
+        transaction: tx,
+        accounts,
+        totalLiquidity,
+        message: 'تم تعديل الحركة المالية وتحديث أرصدة الخزينة بنجاح',
+      });
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: 'فشل تعديل حركة الخزينة', details: err?.message },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    await getDbAsync();
+    const auth = verifyAdminRequest(request);
+    if (!auth.isAuthenticated) {
+      return NextResponse.json({ error: 'غير مصرح (401)' }, { status: 401 });
+    }
+    if (auth.role !== 'super_admin' && auth.role !== 'admin') {
+      return NextResponse.json(
+        { error: 'عزل الأدوار: حذف حركات الخزينة مخصص لمدير النظام فقط (403)' },
+        { status: 403 }
+      );
+    }
+
+    const { searchParams } = new URL(request.url);
+    const txId = searchParams.get('id') || searchParams.get('txId');
+    if (!txId) {
+      return NextResponse.json({ error: 'معرف الحركة المالية مطلوب' }, { status: 400 });
+    }
+
+    const actorName = auth.displayName || auth.username || 'super_admin';
+
+    return await withDbTransaction(async (db) => {
+      if (!Array.isArray(db.treasuryTransactions)) {
+        db.treasuryTransactions = [];
+      }
+      const idx = db.treasuryTransactions.findIndex(
+        (t) => t.id === txId || t.txNumber === txId
+      );
+      if (idx === -1) {
+        return NextResponse.json({ error: 'الحركة المالية غير موجودة' }, { status: 404 });
+      }
+      const [removed] = db.treasuryTransactions.splice(idx, 1);
+
+      appendAuditLog(db, {
+        actorUsername: actorName,
+        actorRole: auth.role || 'super_admin',
+        action: 'treasury_tx',
+        targetType: 'treasury',
+        targetId: removed.txNumber,
+        summary: `حذف حركة الخزينة #${removed.txNumber} بقيمة ${removed.amount} ج.م (${removed.title})`,
+      });
+
+      const { accounts, totalLiquidity } = calculateTreasuryBalances(db.treasuryTransactions);
+      return NextResponse.json({
+        success: true,
+        accounts,
+        totalLiquidity,
+        message: 'تم حذف الحركة المالية وتحديث أرصدة الخزينة بنجاح',
+      });
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: 'فشل حذف حركة الخزينة', details: err?.message },
+      { status: 500 }
+    );
+  }
+}

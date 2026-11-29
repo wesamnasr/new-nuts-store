@@ -129,6 +129,7 @@ import SupermarketReceiptModal from '@/components/SupermarketReceiptModal';
 import AccountsAndPermissionsWorkspace from '@/components/admin/AccountsAndPermissionsWorkspace';
 import ReceiptSettingsStudio from '@/components/admin/ReceiptSettingsStudio';
 import SupplyInvoicesApprovalModule from '@/components/admin/SupplyInvoicesApprovalModule';
+import SalesInvoiceEditModal from '@/components/admin/SalesInvoiceEditModal';
 import dynamic from 'next/dynamic';
 import {
   getResolvedCustomRoles,
@@ -390,6 +391,7 @@ export default function AdminDashboardPage() {
   const [orderSort, setOrderSort] = useState<'newest' | 'oldest' | 'highest' | 'lowest'>('newest');
   const [ordersPage, setOrdersPage] = useState<number>(1);
   const [selectedOrderDetailId, setSelectedOrderDetailId] = useState<string | null>(null);
+  const [editingSalesOrder, setEditingSalesOrder] = useState<Order | null>(null);
   const [editingOrderNotesId, setEditingOrderNotesId] = useState<string | null>(null);
   const [orderNotesDraft, setOrderNotesDraft] = useState<string>('');
 
@@ -3975,6 +3977,17 @@ export default function AdminDashboardPage() {
                                 >
                                   التفاصيل
                                 </button>
+                                {isFullAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingSalesOrder(order)}
+                                    className="min-h-[38px] px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 rounded-lg text-[11px] font-bold transition inline-flex items-center gap-1 cursor-pointer"
+                                    title="تعديل أصناف وبيانات الفاتورة"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                    <span>تعديل</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -3997,6 +4010,16 @@ export default function AdminDashboardPage() {
               </DataTableShell>
 
               {/* Order Details SlideOverDrawer */}
+              <SalesInvoiceEditModal
+                order={editingSalesOrder}
+                products={products}
+                onClose={() => setEditingSalesOrder(null)}
+                onSaved={(_updatedOrder, msg) => {
+                  setEditingSalesOrder(null);
+                  refreshStore();
+                  showToast(msg);
+                }}
+              />
               <SlideOverDrawer
                 id="admin-order-detail"
                 open={Boolean(selectedOrderDetail)}
@@ -4014,6 +4037,19 @@ export default function AdminDashboardPage() {
                   selectedOrderDetail && (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
+                        {isFullAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSalesOrder(selectedOrderDetail);
+                              setSelectedOrderDetailId(null);
+                            }}
+                            className="min-h-[40px] px-4 py-2 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>تعديل الفاتورة</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
