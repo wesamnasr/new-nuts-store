@@ -78,10 +78,16 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
-      { url: '/images/brand/hafsa-sticker-gold.png', type: 'image/png' },
+      { url: '/favicon.ico?v=2', sizes: 'any' },
+      { url: '/icon-48.png?v=2', sizes: '48x48', type: 'image/png' },
+      { url: '/icon-96.png?v=2', sizes: '96x96', type: 'image/png' },
+      { url: '/icon-144.png?v=2', sizes: '144x144', type: 'image/png' },
+      { url: '/icon-192.png?v=2', sizes: '192x192', type: 'image/png' },
+      { url: '/images/brand/hafsa-sticker-gold-512.png?v=2', sizes: '512x512', type: 'image/png' },
     ],
+    shortcut: ['/favicon.ico?v=2'],
     apple: [
-      { url: '/images/brand/hafsa-logo-icon.png', type: 'image/png' },
+      { url: '/apple-touch-icon.png?v=2', sizes: '180x180', type: 'image/png' },
     ],
   },
   openGraph: {

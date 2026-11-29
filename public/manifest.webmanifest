@@ -11,22 +11,34 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/images/brand/hafsa-sticker-gold.png",
-      "sizes": "400x400",
+      "src": "/icon-48.png?v=2",
+      "sizes": "48x48",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/images/brand/hafsa-sticker-gold-512.png",
-      "sizes": "512x512",
+      "src": "/icon-96.png?v=2",
+      "sizes": "96x96",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-144.png?v=2",
+      "sizes": "144x144",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png?v=2",
+      "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/images/brand/hafsa-logo-icon.png",
-      "sizes": "400x400",
+      "src": "/images/brand/hafsa-sticker-gold-512.png?v=2",
+      "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any"
+      "purpose": "any maskable"
     }
   ],
   "categories": ["food", "shopping"],
