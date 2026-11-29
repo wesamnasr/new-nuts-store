@@ -359,6 +359,99 @@ html[data-ops-density="compact"] .ds-table-wrap table td {
   padding: 0.45rem 0.6rem;
 }
 
+/* ==========================================================================
+   HIGH-CONTRAST OPERATIONAL ERP & POS SYSTEM (Anti-Washout for Shop Monitors)
+   Separates canvas, cards, dark headers, zebra rows, inputs, and critical KPIs
+   across /admin, /pos, /cashier, /supplier, /accountant, /rider WITHOUT affecting
+   the customer storefront.
+   ========================================================================== */
+html[data-ops-density="compact"]:not([data-mode="dark"]) {
+  --surface-bg: #E5E7EC;
+  --surface-card: #FFFFFF;
+  --surface-card-alpha: #FFFFFF;
+  --surface-input: #FFFFFF;
+  --text-strong: #0F172A;
+  --text-body: #334155;
+  --text-accent: #B45309;
+  --border-main: #CBD5E1;
+  --theme-bg: #E5E7EC;
+  --theme-surface: #FFFFFF;
+  --theme-surface-muted: #F1F5F9;
+  --theme-input: #FFFFFF;
+  --theme-text: #0F172A;
+  --theme-text-muted: #334155;
+  --theme-border: #CBD5E1;
+}
+
+html[data-ops-density="compact"]:not([data-mode="dark"]) body {
+  background-color: #E5E7EC !important;
+  color: #0F172A !important;
+}
+
+/* Stronger visible borders & elevation on cards inside Admin, Settings & POS */
+html[data-ops-density="compact"]:not([data-mode="dark"]) .border-\[\#E8E0D5\],
+html[data-ops-density="compact"]:not([data-mode="dark"]) .border-\[\#E6DDD0\],
+html[data-ops-density="compact"]:not([data-mode="dark"]) .border-brand-200 {
+  border-color: #CBD5E1;
+}
+
+/* Distinct crisp form controls across all Settings, Modals, and ERP portals */
+html[data-ops-density="compact"]:not([data-mode="dark"]) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]),
+html[data-ops-density="compact"]:not([data-mode="dark"]) select,
+html[data-ops-density="compact"]:not([data-mode="dark"]) textarea {
+  border-color: #94A3B8;
+  color: #0F172A;
+}
+
+html[data-ops-density="compact"]:not([data-mode="dark"]) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+html[data-ops-density="compact"]:not([data-mode="dark"]) select:focus,
+html[data-ops-density="compact"]:not([data-mode="dark"]) textarea:focus {
+  border-color: #1D4ED8 !important;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+}
+
+/* Crisp dark slate table headers + alternating zebra striping across ALL ERP & POS tables (excludes thermal receipts) */
+html[data-ops-density="compact"]:not([data-mode="dark"]) .ds-table-wrap {
+  background-color: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  box-shadow: 0 3px 12px -4px rgba(15, 23, 42, 0.1);
+}
+
+html[data-ops-density="compact"]:not([data-mode="dark"]) table:not(.sr-table) thead tr,
+html[data-ops-density="compact"]:not([data-mode="dark"]) table:not(.sr-table) thead th {
+  background-color: #1E293B !important;
+  color: #F8FAFC !important;
+  border-bottom: 2px solid #0F172A !important;
+}
+
+html[data-ops-density="compact"]:not([data-mode="dark"]) table:not(.sr-table) tbody tr:nth-child(even) {
+  background-color: #F8FAFC;
+}
+
+html[data-ops-density="compact"]:not([data-mode="dark"]) table:not(.sr-table) tbody tr:hover {
+  background-color: #FEF3C7 !important;
+}
+
+html[data-ops-density="compact"]:not([data-mode="dark"]) table:not(.sr-table) tbody td {
+  border-bottom: 1px solid #CBD5E1;
+  color: #0F172A;
+}
+
+/* Crisp elevated cards inside Settings, Accounting, Supply & Operations portals */
+html[data-ops-density="compact"]:not([data-mode="dark"]) .rounded-2xl.bg-white,
+html[data-ops-density="compact"]:not([data-mode="dark"]) .rounded-xl.bg-white {
+  box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.08);
+}
+
+/* Darken washed-out muted brown labels in operational dashboards for effortless reading */
+html[data-ops-density="compact"]:not([data-mode="dark"]) .text-\[\#6E5D4F\],
+html[data-ops-density="compact"]:not([data-mode="dark"]) .text-\[\#6B5644\],
+html[data-ops-density="compact"]:not([data-mode="dark"]) .text-\[\#6B5B4E\],
+html[data-ops-density="compact"]:not([data-mode="dark"]) .text-\[\#6B5A4E\],
+html[data-ops-density="compact"]:not([data-mode="dark"]) .text-\[\#8C7A6B\] {
+  color: #475569;
+}
+
 body {
   color: var(--text-strong);
   background-color: var(--surface-bg);

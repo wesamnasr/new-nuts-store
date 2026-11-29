@@ -36,17 +36,17 @@ export function FilterToolbar({
   return (
     <div
       dir="rtl"
-      className={`rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-surface)] p-3 space-y-3 ${className}`.trim()}
+      className={`rounded-2xl border border-slate-300 bg-white p-3 space-y-3 shadow-sm ${className}`.trim()}
     >
       <div className="flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[210px]">
-          <Search className="w-4 h-4 text-[var(--theme-text-muted)] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-slate-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="search"
             value={searchValue}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className="w-full min-h-[40px] ps-9 pe-9 py-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-input)] text-[var(--theme-text)] placeholder:text-[var(--theme-text-muted)] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[rgb(var(--gold-500)/0.45)]"
+            className="w-full min-h-[40px] ps-9 pe-9 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-slate-900 placeholder:text-slate-500 text-xs font-bold focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
           />
           {searchValue.length > 0 && (
             <button

@@ -2510,66 +2510,66 @@ export default function AdminDashboardPage() {
   const currentNav = allNavItems.find((n) => n.id === activeTab) || navItems[0];
 
   const roleHeaderBadge = currentCustomRoleName
-    ? { label: currentCustomRoleName, cls: 'bg-amber-50 text-[#9A6836] border-amber-200' }
+    ? { label: currentCustomRoleName, cls: 'bg-amber-600 text-white border-amber-700' }
     : currentRole === 'supplier'
-      ? { label: 'مسؤول التوريدات والمخزون', cls: 'bg-[#FAF6F0] text-[#9A6836] border-[#E8E0D5]' }
+      ? { label: 'مسؤول التوريدات والمخزون', cls: 'bg-amber-600 text-white border-amber-700' }
       : currentRole === 'accountant'
-        ? { label: 'المحاسب', cls: 'bg-[#FAF6F0] text-[#3B6E4C] border-[#E8E0D5]' }
+        ? { label: 'المحاسب', cls: 'bg-emerald-600 text-white border-emerald-700' }
         : currentRole === 'cashier'
-          ? { label: 'الكاشير', cls: 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5]' }
+          ? { label: 'الكاشير', cls: 'bg-blue-600 text-white border-blue-700' }
           : currentRole === 'delivery_rider'
-            ? { label: 'مندوب التوصيل', cls: 'bg-blue-50 text-blue-800 border-blue-200' }
-            : { label: 'المدير العام', cls: 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5]' };
+            ? { label: 'مندوب التوصيل', cls: 'bg-indigo-600 text-white border-indigo-700' }
+            : { label: 'المدير العام', cls: 'bg-[#161B26] text-[#FACC15] border-[#161B26]' };
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#E5E7EC] text-slate-900 flex flex-col lg:flex-row">
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* RIGHT-HAND CLEAN LIGHT ERP RTL SIDEBAR */}
+      {/* RIGHT-HAND HIGH-CONTRAST DARK ERP RTL SIDEBAR */}
       <aside
         className={`${
           activeTab === 'cashier_portal' && posFocusMode ? 'hidden' : 'flex'
-        } fixed lg:sticky top-0 right-0 z-50 lg:z-30 h-screen w-60 bg-white text-[#231710] border-l border-[#E8E0D5] flex-col justify-between transition-transform duration-300 ${
+        } fixed lg:sticky top-0 right-0 z-50 lg:z-30 h-screen w-60 bg-[#161B26] text-slate-100 border-l border-slate-800 shadow-xl flex-col justify-between transition-transform duration-300 ${
           sidebarOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'
         }`}
       >
         {/* Top Brand Identity */}
-        <div className="px-4 py-3.5 border-b border-[#E8E0D5] flex items-center justify-between gap-2">
+        <div className="px-4 py-3.5 border-b border-slate-800 bg-[#0F131C] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#231710] text-white flex items-center justify-center font-cairo font-bold text-sm shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#D4AF37] text-[#161B26] flex items-center justify-center font-cairo font-black text-sm shrink-0 shadow">
               {(settings.storeName || 'م').trim().charAt(0)}
             </div>
             <div className="min-w-0">
-              <h2 className="font-cairo text-xs font-bold text-[#231710] truncate">
+              <h2 className="font-cairo text-xs font-extrabold text-white truncate">
                 {settings.storeName}
               </h2>
-              <div className="text-[11px] font-medium text-[#6E5D4F] truncate">
+              <div className="text-[11px] font-bold text-[#FACC15] truncate">
                 {roleHeaderBadge.label}
               </div>
             </div>
           </div>
           <button
             onClick={() => setSidebarOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg bg-[#FAF6F0] text-[#231710] hover:bg-[#F4EFE6] border border-[#E8E0D5]"
+            className="lg:hidden p-1.5 rounded-lg bg-slate-800 text-white hover:bg-slate-700 border border-slate-700"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Grouped Navigation Links */}
-        <nav className="flex-1 overflow-y-auto px-3 py-2.5 space-y-2.5">
+        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-3">
           {NAV_GROUPS.map((grp) => {
             const groupItems = navItems.filter((item) => item.group === grp.id);
             if (groupItems.length === 0) return null;
             return (
-              <div key={grp.id} className="space-y-0.5">
-                <div className="px-2.5 text-[11px] font-bold text-[#6E5D4F]">
+              <div key={grp.id} className="space-y-1">
+                <div className="px-2.5 text-[10px] font-extrabold text-amber-400/90 tracking-wide">
                   {grp.title}
                 </div>
                 {groupItems.map((item) => {
@@ -2591,16 +2591,16 @@ export default function AdminDashboardPage() {
                         selectTab(item.id);
                         setSidebarOpen(false);
                       }}
-                      className={`w-full min-h-[36px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-right transition ${
+                      className={`w-full min-h-[38px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-right transition ${
                         isActive
-                          ? 'bg-[#231710] text-white font-bold'
-                          : 'text-[#231710] hover:bg-[#FAF6F0] font-medium'
+                          ? 'bg-[#D4AF37] text-[#161B26] font-extrabold shadow-md'
+                          : 'text-slate-200 hover:bg-slate-800 hover:text-white font-semibold'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
                           className={`shrink-0 ${
-                            isActive ? 'text-white' : 'text-[#6E5D4F]'
+                            isActive ? 'text-[#161B26]' : 'text-slate-400'
                           }`}
                         >
                           {item.icon}
@@ -2610,10 +2610,10 @@ export default function AdminDashboardPage() {
 
                       {item.urgentCount !== undefined && item.urgentCount > 0 && (
                         <span
-                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0 tabular-nums ${
+                          className={`text-[11px] font-extrabold px-2 py-0.5 rounded-full shrink-0 tabular-nums ${
                             isActive
-                              ? 'bg-white text-[#231710]'
-                              : 'bg-[#B83B2B] text-white'
+                              ? 'bg-[#161B26] text-[#FACC15]'
+                              : 'bg-rose-600 text-white'
                           }`}
                         >
                           {item.urgentCount}
@@ -2628,28 +2628,28 @@ export default function AdminDashboardPage() {
         </nav>
 
         {/* Bottom Sidebar Footer Actions */}
-        <div className="p-2.5 border-t border-[#E8E0D5] space-y-1 bg-[#FAF6F0]/60">
+        <div className="p-3 border-t border-slate-800 space-y-1.5 bg-[#0F131C]">
           {(isFullAdmin || currentRole === 'cashier') && (
             <Link
               href="/pos"
-              className="w-full bg-white hover:bg-[#FAF6F0] text-[#231710] border border-[#E8E0D5] text-xs font-bold px-3 py-1.5 rounded-xl flex items-center justify-between transition"
+              className="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold px-3 py-2 rounded-xl flex items-center justify-between transition shadow"
             >
               <span>نقطة البيع (POS)</span>
-              <ExternalLink className="w-3.5 h-3.5 text-[#6E5D4F]" />
+              <ExternalLink className="w-3.5 h-3.5 text-emerald-100" />
             </Link>
           )}
 
           <Link
             href="/"
-            className="w-full bg-white hover:bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710] text-xs font-medium px-3 py-1.5 rounded-xl flex items-center justify-between transition"
+            className="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-bold px-3 py-1.5 rounded-xl flex items-center justify-between transition"
           >
             <span>معاينة المتجر</span>
-            <ExternalLink className="w-3.5 h-3.5 text-[#6E5D4F]" />
+            <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
           </Link>
 
           <button
             onClick={handleLogout}
-            className="w-full bg-white hover:bg-red-50 text-[#B83B2B] text-xs font-bold px-3 py-1.5 rounded-xl flex items-center justify-center gap-1.5 transition border border-[#E8E0D5] cursor-pointer"
+            className="w-full bg-rose-600/20 hover:bg-rose-600 text-rose-200 hover:text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center justify-center gap-1.5 transition border border-rose-500/40 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>تسجيل خروج</span>
@@ -2659,32 +2659,32 @@ export default function AdminDashboardPage() {
 
       {/* MAIN WORKSPACE CONTENT AREA */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky Clean Light Topbar */}
+        {/* Sticky High-Contrast Topbar */}
         <header
           className={`${
             activeTab === 'cashier_portal' && posFocusMode ? 'hidden' : 'block'
-          } sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E8E0D5]`}
+          } sticky top-0 z-30 bg-white border-b-2 border-slate-300 shadow-sm`}
         >
           <div className="px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 onClick={() => setSidebarOpen(true)}
-                className="lg:hidden p-2 rounded-xl bg-[#FAF6F0] text-[#231710] border border-[#E8E0D5] shrink-0 cursor-pointer"
+                className="lg:hidden p-2 rounded-xl bg-[#161B26] text-white shrink-0 cursor-pointer"
                 aria-label="فتح القائمة الجانبية"
               >
                 <Menu className="w-4 h-4" />
               </button>
-              <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                <h1 className="font-cairo text-sm sm:text-base font-bold text-[#231710] truncate">
+              <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+                <h1 className="font-cairo text-sm sm:text-base font-black text-slate-900 truncate">
                   {currentNav?.label}
                 </h1>
                 <span
-                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md border ${roleHeaderBadge.cls}`}
+                  className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-lg border ${roleHeaderBadge.cls}`}
                 >
                   {roleHeaderBadge.label}
                 </span>
                 {saving && (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] bg-[#231710] text-[#D4AF37] font-bold px-2.5 py-0.5 rounded-full shrink-0 shadow-sm">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] bg-blue-600 text-white font-bold px-2.5 py-0.5 rounded-full shrink-0 shadow-sm">
                     <RotateCcw className="w-3 h-3 animate-spin" />
                     <span>جاري الحفظ...</span>
                   </span>
@@ -2696,20 +2696,24 @@ export default function AdminDashboardPage() {
               <button
                 type="button"
                 onClick={() => setIsSoundMuted(toggleAudioMuted())}
-                className="p-2 rounded-xl bg-[#FAF6F0] hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] transition cursor-pointer"
+                className={`p-2 rounded-xl border transition cursor-pointer ${
+                  isSoundMuted
+                    ? 'bg-rose-50 text-rose-700 border-rose-300'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300'
+                }`}
                 title={isSoundMuted ? 'تشغيل التنبيه الصوتي للطلبات' : 'كتم التنبيه الصوتي'}
               >
                 {isSoundMuted ? (
-                  <VolumeX className="w-4 h-4 text-[#6E5D4F]" />
+                  <VolumeX className="w-4 h-4 text-rose-600" />
                 ) : (
-                  <Volume2 className="w-4 h-4 text-[#231710]" />
+                  <Volume2 className="w-4 h-4 text-slate-800" />
                 )}
               </button>
 
               {(isFullAdmin || currentRole === 'cashier') && (
                 <Link
                   href="/pos"
-                  className="bg-[#FAF6F0] hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 transition"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition shadow-sm"
                 >
                   <span>الكاشير POS</span>
                 </Link>
@@ -2721,7 +2725,7 @@ export default function AdminDashboardPage() {
                     selectTab('products', { productModal: 'new' });
                     openCreateProductModal();
                   }}
-                  className="bg-[#231710] hover:bg-[#3A2519] text-white text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition cursor-pointer"
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition cursor-pointer shadow-sm"
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>إضافة منتج</span>
@@ -2914,7 +2918,7 @@ export default function AdminDashboardPage() {
 
           {/* ROLE PORTAL 3: UNIFIED CASHIER POS WORKSPACE (overflow-x-clip keeps sticky invoice working on full-page scroll) */}
           {activeTab === 'cashier_portal' && canAccessTab('cashier_portal') && (
-            <div className="rounded-2xl overflow-x-clip border border-[#E8E0D5] bg-[#FAF6F0]">
+            <div className="rounded-2xl overflow-x-clip border-2 border-slate-300 bg-[#E5E7EC] shadow-sm">
               <HafsaPosCashierPage />
             </div>
           )}
@@ -3739,22 +3743,29 @@ export default function AdminDashboardPage() {
                     title={`مبيعات الفواتير (${filteredOrdersFinancials.validCount})`}
                     value={`${filteredOrdersFinancials.revenue.toLocaleString('ar-EG')} ج.م`}
                     subtitle={`${filteredOrdersFinancials.onlineCount} أونلاين • ${filteredOrdersFinancials.posCount} كاشير`}
+                    tone="blue"
+                    icon={<TrendingUp className="w-5 h-5" />}
                   />
                   <StatCard
                     title="تكلفة البضاعة (COGS)"
                     value={`${filteredOrdersFinancials.cogs.toLocaleString('ar-EG')} ج.م`}
                     subtitle="خامات الجملة وتكاليف التغليف"
+                    tone="amber"
+                    icon={<Package className="w-5 h-5" />}
                   />
                   <StatCard
                     title="الخصومات والشحن المحصل"
                     value={`-${filteredOrdersFinancials.discounts.toLocaleString('ar-EG')} ج.م`}
                     subtitle={`شحن محصل: ${filteredOrdersFinancials.shipping.toLocaleString('ar-EG')} ج.م`}
+                    tone="rose"
+                    icon={<Tag className="w-5 h-5" />}
                   />
                   <StatCard
                     title="صافي ربح الفواتير"
                     value={`+${filteredOrdersFinancials.netProfit.toLocaleString('ar-EG')} ج.م`}
                     subtitle="بعد خصم تكلفة البضاعة والخصومات"
                     tone={filteredOrdersFinancials.netProfit >= 0 ? 'emerald' : 'rose'}
+                    icon={<CheckCircle2 className="w-5 h-5" />}
                     trend={{
                       label: `${filteredOrdersFinancials.marginPercent}%`,
                       tone: filteredOrdersFinancials.netProfit >= 0 ? 'positive' : 'negative',
@@ -5299,22 +5310,29 @@ export default function AdminDashboardPage() {
                     title="إجمالي الوزن الفعلي بالمخزن"
                     value={`${productsInventoryValuation.totalStockKg.toLocaleString('ar-EG')} كجم`}
                     subtitle={`موزعة على ${products.length} صنف`}
+                    tone="blue"
+                    icon={<Scale className="w-5 h-5" />}
                   />
                   <StatCard
                     title="قيمة المخزون بالتكلفة"
                     value={`${productsInventoryValuation.totalCostValuation.toLocaleString('ar-EG')} ج.م`}
                     subtitle="شامل تكلفة الخامات والتغليف"
+                    tone="amber"
+                    icon={<Package className="w-5 h-5" />}
                   />
                   <StatCard
                     title="قيمة المخزون بسعر البيع"
                     value={`${productsInventoryValuation.totalRetailValuation.toLocaleString('ar-EG')} ج.م`}
                     subtitle="تقييم البيع التقديري للكيلو"
+                    tone="accent"
+                    icon={<ShoppingBag className="w-5 h-5" />}
                   />
                   <StatCard
                     title="الربح الكامن من المخزون"
                     value={`+${productsInventoryValuation.potentialInventoryProfit.toLocaleString('ar-EG')} ج.م`}
                     subtitle="متوسط هامش الربح للصنف"
                     tone="emerald"
+                    icon={<TrendingUp className="w-5 h-5" />}
                     trend={{
                       label: `${productsInventoryValuation.avgMarginPercent}%`,
                       tone: 'positive',
@@ -7125,8 +7143,8 @@ export default function AdminDashboardPage() {
 
           {activeTab === 'settings' && canAccessTab('settings') && (
             <div className="w-full max-w-none space-y-4">
-              {/* 7 Clean Settings Sub-Tabs Bar */}
-              <div className="bg-white p-1.5 rounded-2xl border border-[#E8E0D5] flex flex-wrap items-center gap-1.5">
+              {/* 7 High-Contrast Settings Sub-Tabs Bar */}
+              <div className="bg-[#161B26] p-2 rounded-2xl border border-slate-800 shadow-md flex flex-wrap items-center gap-1.5">
                 {[
                   { id: 'branch' as const, label: 'بيانات الفرع' },
                   { id: 'receipt' as const, label: 'إعدادات وتصميم الفاتورة' },
@@ -7146,10 +7164,10 @@ export default function AdminDashboardPage() {
                         subtab: sub.id === 'branch' ? null : sub.id,
                       });
                     }}
-                    className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
                       settingsSubTab === sub.id
-                        ? 'bg-[#231710] text-white'
-                        : 'text-[#6B5644] hover:bg-[#FAF6F0] hover:text-[#231710]'
+                        ? 'bg-[#D4AF37] text-[#161B26] shadow'
+                        : 'text-slate-200 hover:bg-slate-800 hover:text-white'
                     }`}
                   >
                     {sub.label}
