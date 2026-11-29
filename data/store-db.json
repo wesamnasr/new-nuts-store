@@ -2449,10 +2449,10 @@
       "proteinPer100g": "6 جم",
       "sellingMode": "unit",
       "unitLabel": "برطمان 500 جم",
-      "unitPrice": 320,
-      "unitCost": 215,
-      "pricePerKg": 320,
-      "costPerKg": 215,
+      "unitPrice": 480,
+      "unitCost": 384,
+      "pricePerKg": 480,
+      "costPerKg": 384,
       "packagingCost": 5,
       "stockKg": 10,
       "warehouseStocks": {
@@ -2465,10 +2465,9 @@
           "id": "u-1",
           "label": "برطمان 500 جم",
           "unitsCount": 1,
-          "weightGrams": 1000,
-          "grams": 1000,
-          "price": 320,
-          "originalPrice": 368
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 480
         }
       ],
       "showOnline": true,
@@ -2480,8 +2479,8 @@
       "reviews": [],
       "pluCode": 30,
       "barcode": "290030",
-      "lastRestockedAt": "2026-11-26T21:32:00.000Z",
-      "lastPurchaseCostPerKg": 215,
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 384,
       "badge": "ملكي مختوم"
     },
     {
@@ -2504,9 +2503,9 @@
       "sellingMode": "unit",
       "unitLabel": "برطمان 500 جم",
       "unitPrice": 150,
-      "unitCost": 105,
+      "unitCost": 99,
       "pricePerKg": 150,
-      "costPerKg": 105,
+      "costPerKg": 99,
       "packagingCost": 5,
       "stockKg": 10,
       "warehouseStocks": {
@@ -2519,10 +2518,9 @@
           "id": "u-1",
           "label": "برطمان 500 جم",
           "unitsCount": 1,
-          "weightGrams": 1000,
-          "grams": 1000,
-          "price": 150,
-          "originalPrice": 172
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 150
         }
       ],
       "showOnline": true,
@@ -2534,8 +2532,8 @@
       "reviews": [],
       "pluCode": 31,
       "barcode": "290031",
-      "lastRestockedAt": "2026-11-26T21:32:00.000Z",
-      "lastPurchaseCostPerKg": 105,
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 99,
       "badge": "طبيعي 100%"
     },
     {
@@ -2557,14 +2555,14 @@
       "proteinPer100g": "6 جم",
       "sellingMode": "unit",
       "unitLabel": "برطمان 1 كجم",
-      "unitPrice": 300,
-      "unitCost": 210,
-      "pricePerKg": 300,
-      "costPerKg": 210,
+      "unitPrice": 310,
+      "unitCost": 238,
+      "pricePerKg": 310,
+      "costPerKg": 238,
       "packagingCost": 10,
-      "stockKg": 10,
+      "stockKg": 3,
       "warehouseStocks": {
-        "wh-pos": 10,
+        "wh-pos": 3,
         "wh-main": 0
       },
       "roastOptions": [],
@@ -2575,8 +2573,7 @@
           "unitsCount": 1,
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 300,
-          "originalPrice": 345
+          "price": 310
         }
       ],
       "showOnline": true,
@@ -2588,8 +2585,8 @@
       "reviews": [],
       "pluCode": 32,
       "barcode": "290032",
-      "lastRestockedAt": "2026-11-26T21:32:00.000Z",
-      "lastPurchaseCostPerKg": 210,
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 238,
       "badge": "حجم عائلي"
     },
     {
@@ -2610,13 +2607,13 @@
       "sellingMode": "unit",
       "unitLabel": "برطمان 500 جم",
       "unitPrice": 160,
-      "unitCost": 105,
+      "unitCost": 119,
       "pricePerKg": 160,
-      "costPerKg": 105,
+      "costPerKg": 119,
       "packagingCost": 5,
-      "stockKg": 10,
+      "stockKg": 4,
       "warehouseStocks": {
-        "wh-pos": 10,
+        "wh-pos": 4,
         "wh-main": 0
       },
       "roastOptions": [],
@@ -2625,8 +2622,8 @@
           "id": "u-1",
           "label": "برطمان 500 جم",
           "unitsCount": 1,
-          "weightGrams": 1000,
-          "grams": 1000,
+          "weightGrams": 500,
+          "grams": 500,
           "price": 160
         }
       ],
@@ -2639,8 +2636,8 @@
       "reviews": [],
       "pluCode": 33,
       "barcode": "290033",
-      "lastRestockedAt": "2026-11-26T21:32:00.000Z",
-      "lastPurchaseCostPerKg": 105,
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 119,
       "badge": "للمناعة"
     },
     {
@@ -2662,14 +2659,14 @@
       "proteinPer100g": "6 جم",
       "sellingMode": "unit",
       "unitLabel": "برطمان 1 كجم",
-      "unitPrice": 220,
-      "unitCost": 150,
-      "pricePerKg": 220,
-      "costPerKg": 150,
+      "unitPrice": 250,
+      "unitCost": 193,
+      "pricePerKg": 250,
+      "costPerKg": 193,
       "packagingCost": 10,
-      "stockKg": 10,
+      "stockKg": 3,
       "warehouseStocks": {
-        "wh-pos": 10,
+        "wh-pos": 3,
         "wh-main": 0
       },
       "roastOptions": [],
@@ -2680,7 +2677,7 @@
           "unitsCount": 1,
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 220
+          "price": 250
         }
       ],
       "showOnline": true,
@@ -2692,8 +2689,8 @@
       "reviews": [],
       "pluCode": 34,
       "barcode": "290034",
-      "lastRestockedAt": "2026-11-26T21:32:00.000Z",
-      "lastPurchaseCostPerKg": 150,
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 193,
       "badge": "عائلي اقتصادي"
     },
     {
@@ -2713,14 +2710,14 @@
       "proteinPer100g": "6 جم",
       "sellingMode": "unit",
       "unitLabel": "برطمان 500 جم",
-      "unitPrice": 120,
-      "unitCost": 75,
-      "pricePerKg": 120,
-      "costPerKg": 75,
+      "unitPrice": 130,
+      "unitCost": 96.5,
+      "pricePerKg": 130,
+      "costPerKg": 96.5,
       "packagingCost": 5,
-      "stockKg": 10,
+      "stockKg": 4,
       "warehouseStocks": {
-        "wh-pos": 10,
+        "wh-pos": 4,
         "wh-main": 0
       },
       "roastOptions": [],
@@ -2729,9 +2726,9 @@
           "id": "u-1",
           "label": "برطمان 500 جم",
           "unitsCount": 1,
-          "weightGrams": 1000,
-          "grams": 1000,
-          "price": 120
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 130
         }
       ],
       "showOnline": true,
@@ -2743,8 +2740,8 @@
       "reviews": [],
       "pluCode": 35,
       "barcode": "290035",
-      "lastRestockedAt": "2026-11-26T21:32:00.000Z",
-      "lastPurchaseCostPerKg": 75
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 96.5
     },
     {
       "id": "prod-hf-s1",
@@ -2763,8 +2760,8 @@
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
       "pricePerKg": 180,
-      "costPerKg": 125,
-      "packagingCost": 6,
+      "costPerKg": 130,
+      "packagingCost": 10,
       "stockKg": 10,
       "warehouseStocks": {
         "wh-pos": 10,
@@ -2779,7 +2776,7 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 22
+          "price": 23
         },
         {
           "id": "w-250",
@@ -2800,7 +2797,8 @@
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 180
+          "price": 180,
+          "originalPrice": 205
         }
       ],
       "showOnline": true,
@@ -2813,8 +2811,8 @@
       "reviews": [],
       "pluCode": 14,
       "barcode": "200014",
-      "lastRestockedAt": "2026-11-26T21:32:00.000Z",
-      "lastPurchaseCostPerKg": 125,
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 130,
       "badge": "مصري فاخر"
     },
     {
@@ -2836,9 +2834,9 @@
       "pricePerKg": 260,
       "costPerKg": 185,
       "packagingCost": 6,
-      "stockKg": 2.5,
+      "stockKg": 0,
       "warehouseStocks": {
-        "wh-pos": 2.5,
+        "wh-pos": 0,
         "wh-main": 0
       },
       "roastOptions": [
@@ -2876,7 +2874,7 @@
       ],
       "showOnline": true,
       "showInPos": true,
-      "inStock": true,
+      "inStock": false,
       "featured": false,
       "isSuperVipItem": false,
       "rating": 4.9,
@@ -2891,7 +2889,7 @@
     {
       "id": "prod-hf-s3",
       "slug": "peeled-green-pumpkin-seeds",
-      "name": "لب قرع / يقطين أخضر مقشر صحي (بالوزن)",
+      "name": "لب قرع يقطين أخضر مقشر صحي (بالوزن)",
       "subtitle": "بذر قرع أخضر مقشر غني بالزنك والماغنسيوم",
       "categoryId": "cat-snacks",
       "subCategoryName": "لب مقرمش ومقشر",
@@ -2904,12 +2902,12 @@
       "caloriesPer100g": 490,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 400,
-      "costPerKg": 316,
-      "packagingCost": 6,
-      "stockKg": 5,
+      "pricePerKg": 360,
+      "costPerKg": 270,
+      "packagingCost": 10,
+      "stockKg": 12.5,
       "warehouseStocks": {
-        "wh-pos": 5,
+        "wh-pos": 12.5,
         "wh-main": 0
       },
       "roastOptions": [
@@ -2921,28 +2919,29 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 50
+          "price": 45
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 100
+          "price": 90
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 200
+          "price": 180
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 400
+          "price": 360,
+          "originalPrice": 410
         }
       ],
       "showOnline": true,
@@ -2955,8 +2954,8 @@
       "reviews": [],
       "pluCode": 16,
       "barcode": "200016",
-      "lastRestockedAt": "2026-11-26T21:32:00.000Z",
-      "lastPurchaseCostPerKg": 316,
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 270,
       "badge": "صحي للدايت"
     },
     {
@@ -2975,12 +2974,12 @@
       "caloriesPer100g": 490,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 140,
-      "costPerKg": 95,
-      "packagingCost": 6,
-      "stockKg": 5,
+      "pricePerKg": 260,
+      "costPerKg": 200,
+      "packagingCost": 10,
+      "stockKg": 9.1,
       "warehouseStocks": {
-        "wh-pos": 5,
+        "wh-pos": 9.1,
         "wh-main": 0
       },
       "roastOptions": [
@@ -2992,28 +2991,29 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 18
+          "price": 33
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 35
+          "price": 65
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 70
+          "price": 130
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 140
+          "price": 260,
+          "originalPrice": 290
         }
       ],
       "showOnline": true,
@@ -3026,8 +3026,8 @@
       "reviews": [],
       "pluCode": 17,
       "barcode": "200017",
-      "lastRestockedAt": "2026-11-26T21:32:00.000Z",
-      "lastPurchaseCostPerKg": 95
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 200
     },
     {
       "id": "prod-hf-s5",
@@ -3045,8 +3045,8 @@
       "caloriesPer100g": 490,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 600,
-      "costPerKg": 460,
+      "pricePerKg": 680,
+      "costPerKg": 530,
       "packagingCost": 10,
       "stockKg": 5,
       "warehouseStocks": {
@@ -3063,29 +3063,29 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 75
+          "price": 85
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 150
+          "price": 170
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 300
+          "price": 340
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 600,
-          "originalPrice": 672
+          "price": 680,
+          "originalPrice": 760
         }
       ],
       "showOnline": true,
@@ -3098,8 +3098,8 @@
       "reviews": [],
       "pluCode": 18,
       "barcode": "200018",
-      "lastRestockedAt": "2026-11-26T21:32:00.000Z",
-      "lastPurchaseCostPerKg": 460,
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 530,
       "badge": "جامبو A1"
     },
     {
@@ -3118,8 +3118,8 @@
       "caloriesPer100g": 490,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 820,
-      "costPerKg": 640,
+      "pricePerKg": 1240,
+      "costPerKg": 980,
       "packagingCost": 10,
       "stockKg": 5,
       "warehouseStocks": {
@@ -3136,29 +3136,29 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 102
+          "price": 155
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 205
+          "price": 310
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 410
+          "price": 620
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 820,
-          "originalPrice": 918
+          "price": 1240,
+          "originalPrice": 1380
         }
       ],
       "showOnline": true,
@@ -3171,9 +3171,81 @@
       "reviews": [],
       "pluCode": 19,
       "barcode": "200019",
-      "lastRestockedAt": "2026-11-26T21:32:00.000Z",
-      "lastPurchaseCostPerKg": 640,
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 980,
       "badge": "ملكي جامبو"
+    },
+    {
+      "id": "prod-hf-s7",
+      "slug": "white-pumpkin-seeds-in-shell",
+      "name": "لب قرع أبيض بقشره محمص (بالوزن)",
+      "subtitle": "لب أبيض قرع جامبو بقشره محمص ومملح طازج",
+      "categoryId": "cat-snacks",
+      "subCategoryName": "لب مقرمش ومقشر",
+      "subCategory": "لب مقرمش ومقشر",
+      "description": "لب قرع أبيض فاخر بقشره محمص يومياً بملح مضبوط وقرمشة مثالية للتسالي والسهرات في محمصة حفصة.",
+      "image": "/images/products/supplied/46_pumpkin_seeds_in_shell.webp",
+      "gallery": [],
+      "origin": "محمصة حفصة — فرز أول",
+      "nutritionalHighlight": "غني بالزنك والمغنيسيوم وتعبئة طازجة بالوزن بدقة الميزان الإلكتروني",
+      "caloriesPer100g": 520,
+      "proteinPer100g": "19 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 310,
+      "costPerKg": 235,
+      "packagingCost": 10,
+      "stockKg": 20,
+      "warehouseStocks": {
+        "wh-pos": 20,
+        "wh-main": 0
+      },
+      "roastOptions": [
+        "محمص مملح",
+        "بدون ملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 39
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 78
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 155
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 310,
+          "originalPrice": 350
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": true,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 36,
+      "barcode": "200036",
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 235,
+      "badge": "وصل حديثاً"
     }
   ],
   "settings": {
@@ -3197,7 +3269,7 @@
       "heroFeaturedProductId": "prod-hf-h1",
       "heroFeaturedBadge": "الأكثر طلباً في بني مزار",
       "heroFeaturedTitle": "عسل سدر جبلي ملكي مختوم — محمصة حفصة",
-      "heroFeaturedSubtitle": "برطمان 500 جم صافي بشريط الضمان — 320 ج.م",
+      "heroFeaturedSubtitle": "برطمان 500 جم صافي بشريط الضمان — 480 ج.م",
       "heroStats": [
         {
           "label": "توصيل بندر بني مزار",
@@ -3504,32 +3576,32 @@
         {
           "productId": "prod-hf-h1",
           "productName": "عسل سدر جبلي ملكي حفصة (500 جم)",
-          "weightGrams": 1000,
+          "weightGrams": 500,
           "weightLabel": "برطمان 500 جم",
           "quantity": 1,
-          "unitCost": 220,
-          "unitRetailPrice": 320
+          "unitCost": 384,
+          "unitRetailPrice": 480
         },
         {
           "productId": "prod-hf-h2",
           "productName": "عسل زهور الموالح الذهبي حفصة (500 جم)",
-          "weightGrams": 1000,
+          "weightGrams": 500,
           "weightLabel": "برطمان 500 جم",
           "quantity": 1,
-          "unitCost": 110,
+          "unitCost": 99,
           "unitRetailPrice": 150
         }
       ],
       "bundleItemsSummary": "عسل سدر جبلي 500 جم + عسل موالح ذهبي 500 جم",
       "packagingCost": 0,
-      "totalRawCost": 330,
-      "costPrice": 330,
-      "originalRetailPrice": 470,
-      "originalPrice": 470,
-      "promoPrice": 430,
-      "discountedPrice": 430,
-      "netProfitEgp": 100,
-      "profitMarginPercent": 23.3,
+      "totalRawCost": 483,
+      "costPrice": 483,
+      "originalRetailPrice": 630,
+      "originalPrice": 630,
+      "promoPrice": 600,
+      "discountedPrice": 600,
+      "netProfitEgp": 117,
+      "profitMarginPercent": 19.5,
       "minSafeMarginPercent": 18,
       "isProfitSafe": true,
       "active": true,
@@ -3591,7 +3663,17 @@
     }
   ],
   "vipMembers": [],
-  "posExpenses": [],
+  "posExpenses": [
+    {
+      "id": "exp-H0001-freight",
+      "title": "مصاريف نقل وتوصيل فاتورة H0001 (نقل العسل من المنصورة) — مورد: اكتوبر",
+      "amount": 220,
+      "category": "raw_materials",
+      "createdBy": "admin",
+      "notes": "مصاريف توصيل ونقل العسل من المنصورة المرفقة بفاتورة الشراء H0001 من المورد اكتوبر (بضاعة 38,518.5 + توصيل 220 = 38,738.5 ج.م)",
+      "createdAt": "2026-11-29T11:25:00.000Z"
+    }
+  ],
   "shippingRates": [
     {
       "id": "ship-bandar",
@@ -3642,11 +3724,103 @@
   ],
   "supplyInvoices": [
     {
-      "id": "sup-inv-30345",
-      "invoiceNumber": "SUP-30345",
-      "supplierId": "sup-gomaa-stores",
-      "supplierName": "شركة جمعة ستورز (فاتورة رقم 30345)",
+      "id": "sup-inv-H0001",
+      "invoiceNumber": "H0001",
+      "supplierId": "supplier-october",
+      "supplierName": "اكتوبر",
       "items": [
+        {
+          "productId": "prod-hf-s7",
+          "productName": "لب قرع أبيض بقشره محمص (بالوزن)",
+          "sellingMode": "weight",
+          "quantityKg": 20,
+          "actualScaleQty": 20,
+          "weightVarianceKg": 0,
+          "costPerKg": 235,
+          "totalCost": 4700
+        },
+        {
+          "productId": "prod-hf-s3",
+          "productName": "لب قرع يقطين أخضر مقشر صحي (بالوزن)",
+          "sellingMode": "weight",
+          "quantityKg": 12.5,
+          "actualScaleQty": 12.5,
+          "weightVarianceKg": 0,
+          "costPerKg": 270,
+          "totalCost": 3375
+        },
+        {
+          "productId": "prod-hf-h2",
+          "productName": "عسل زهور الموالح الذهبي حفصة (500 جم — 5 كجم)",
+          "sellingMode": "unit",
+          "unitLabel": "برطمان 500 جم",
+          "quantityUnits": 10,
+          "unitsCount": 10,
+          "quantityKg": 10,
+          "unitCost": 99,
+          "costPerKg": 99,
+          "totalCost": 990
+        },
+        {
+          "productId": "prod-hf-h5",
+          "productName": "عسل نوارة البرسيم العنبري حفصة (1 كجم)",
+          "sellingMode": "unit",
+          "unitLabel": "برطمان 1 كجم",
+          "quantityUnits": 3,
+          "unitsCount": 3,
+          "quantityKg": 3,
+          "unitCost": 193,
+          "costPerKg": 193,
+          "totalCost": 579
+        },
+        {
+          "productId": "prod-hf-h6",
+          "productName": "عسل نوارة البرسيم العنبري حفصة (500 جم)",
+          "sellingMode": "unit",
+          "unitLabel": "برطمان 500 جم",
+          "quantityUnits": 4,
+          "unitsCount": 4,
+          "quantityKg": 4,
+          "unitCost": 96.5,
+          "costPerKg": 96.5,
+          "totalCost": 386
+        },
+        {
+          "productId": "prod-hf-h3",
+          "productName": "عسل حبة البركة حفصة (1 كجم)",
+          "sellingMode": "unit",
+          "unitLabel": "برطمان 1 كجم",
+          "quantityUnits": 3,
+          "unitsCount": 3,
+          "quantityKg": 3,
+          "unitCost": 238,
+          "costPerKg": 238,
+          "totalCost": 714
+        },
+        {
+          "productId": "prod-hf-h4",
+          "productName": "عسل حبة البركة حفصة (500 جم)",
+          "sellingMode": "unit",
+          "unitLabel": "برطمان 500 جم",
+          "quantityUnits": 4,
+          "unitsCount": 4,
+          "quantityKg": 4,
+          "unitCost": 119,
+          "costPerKg": 119,
+          "totalCost": 476
+        },
+        {
+          "productId": "prod-hf-h1",
+          "productName": "عسل سدر جبلي ملكي حفصة (500 جم — 5 كجم)",
+          "sellingMode": "unit",
+          "unitLabel": "برطمان 500 جم",
+          "quantityUnits": 10,
+          "unitsCount": 10,
+          "quantityKg": 10,
+          "unitCost": 384,
+          "costPerKg": 384,
+          "totalCost": 3840
+        },
         {
           "productId": "prod-hf-01",
           "productName": "شيكولاتة لاكشوري T3 بالبندق (3 كرات)",
@@ -4101,25 +4275,7 @@
           "unitCost": 185,
           "costPerKg": 185,
           "totalCost": 370
-        }
-      ],
-      "totalAmount": 9135,
-      "paidAmount": 0,
-      "returnedAmount": 0,
-      "remainingAmount": 9135,
-      "paymentStatus": "unpaid",
-      "status": "approved",
-      "createdAt": "2026-11-26T21:32:00.000Z",
-      "reviewedAt": "2026-11-29T11:30:00.000Z",
-      "reviewedBy": "إدارة النظام (المدير العام)",
-      "notes": "فاتورة توريد كاندي وشوكولاتة ومارشميلو وموتشي وبروتين بار — 29 بند (96 وحدة شراء) بتاريخ 26/11/2026."
-    },
-    {
-      "id": "sup-inv-9574",
-      "invoiceNumber": "SUP-9574",
-      "supplierId": "sup-aljawad-alzahabi",
-      "supplierName": "شركة الجواد الذهبي (بيان رقم 9574)",
-      "items": [
+        },
         {
           "productId": "prod-hf-30",
           "productName": "ملبس لوز ملون فاخر (بالوزن)",
@@ -4210,18 +4366,71 @@
           "unitCost": 135,
           "costPerKg": 135,
           "totalCost": 1350
+        },
+        {
+          "productId": "prod-hf-s6",
+          "productName": "فستق أمريكي جامبو محمص (بالوزن)",
+          "sellingMode": "weight",
+          "quantityKg": 5,
+          "actualScaleQty": 5,
+          "weightVarianceKg": 0,
+          "costPerKg": 980,
+          "totalCost": 4900
+        },
+        {
+          "productId": "prod-hf-s5",
+          "productName": "لوز كاليفورنيا جامبو محمص (بالوزن)",
+          "sellingMode": "weight",
+          "quantityKg": 5,
+          "actualScaleQty": 5,
+          "weightVarianceKg": 0,
+          "costPerKg": 530,
+          "totalCost": 2650
+        },
+        {
+          "productId": "prod-hf-s4",
+          "productName": "حمص / قضامة سادة محمص (بالوزن)",
+          "sellingMode": "weight",
+          "quantityKg": 9.1,
+          "actualScaleQty": 9.1,
+          "weightVarianceKg": 0,
+          "costPerKg": 200,
+          "totalCost": 1820
+        },
+        {
+          "productId": "prod-hf-s1",
+          "productName": "زبيب الوادي مصري ذهبي فاخر (بالوزن)",
+          "sellingMode": "weight",
+          "quantityKg": 10,
+          "actualScaleQty": 10,
+          "weightVarianceKg": 0,
+          "costPerKg": 130,
+          "totalCost": 1300
+        },
+        {
+          "productId": "freight-H0001",
+          "productName": "مصاريف نقل وتوصيل الشحنة (نقل العسل من المنصورة)",
+          "sellingMode": "unit",
+          "unitLabel": "شحنة نقل",
+          "quantityUnits": 1,
+          "unitsCount": 1,
+          "quantityKg": 1,
+          "unitCost": 220,
+          "costPerKg": 220,
+          "totalCost": 220
         }
       ],
-      "totalAmount": 3653.5,
+      "totalAmount": 38738.5,
       "paidAmount": 0,
       "returnedAmount": 0,
-      "remainingAmount": 3653.5,
+      "remainingAmount": 38738.5,
       "paymentStatus": "unpaid",
       "status": "approved",
-      "createdAt": "2026-11-26T21:32:00.000Z",
-      "reviewedAt": "2026-11-29T11:30:00.000Z",
-      "reviewedBy": "إدارة النظام (المدير العام)",
-      "notes": "بيان توريد ملبس لوز وقضامة وشوكو ناو الحريري وذرة وكريك وفول فلسطيني — 7 أصناف بتاريخ 26/11/2026."
+      "createdAt": "2026-11-29T11:24:00.000Z",
+      "reviewedAt": "2026-11-29T11:24:00.000Z",
+      "reviewedBy": "admin",
+      "notes": "أول فاتورة توريد مجمعة تصل المحل (كود H0001 — بتاريخ 29/11/2026) شاملة بيان شركة عزت/جمعة ستورز (9,135 ج.م) وأصناف الجواد الذهبي (3,653.5 ج.م) واللب والمكسرات والعسل (25,730 ج.م) بإجمالي بضاعة 38,518.5 ج.م + مصاريف نقل العسل من المنصورة 220 ج.م = 38,738.5 ج.م.",
+      "adminNotes": "تمت المطابقة المحاسبية الكاملة ودمج الفواتير الفرعية لمنع الازدواجية وتحديث التكلفة وأسعار البيع الآمنة."
     }
   ],
   "flashPromotions": [
@@ -4287,32 +4496,32 @@
         {
           "productId": "prod-hf-h1",
           "productName": "عسل سدر جبلي ملكي حفصة (500 جم)",
-          "weightGrams": 1000,
+          "weightGrams": 500,
           "weightLabel": "برطمان 500 جم",
           "quantity": 1,
-          "unitCost": 220,
-          "unitRetailPrice": 320
+          "unitCost": 384,
+          "unitRetailPrice": 480
         },
         {
           "productId": "prod-hf-h2",
           "productName": "عسل زهور الموالح الذهبي حفصة (500 جم)",
-          "weightGrams": 1000,
+          "weightGrams": 500,
           "weightLabel": "برطمان 500 جم",
           "quantity": 1,
-          "unitCost": 110,
+          "unitCost": 99,
           "unitRetailPrice": 150
         }
       ],
       "bundleItemsSummary": "عسل سدر جبلي 500 جم + عسل موالح ذهبي 500 جم",
       "packagingCost": 0,
-      "totalRawCost": 330,
-      "costPrice": 330,
-      "originalRetailPrice": 470,
-      "originalPrice": 470,
-      "promoPrice": 430,
-      "discountedPrice": 430,
-      "netProfitEgp": 100,
-      "profitMarginPercent": 23.3,
+      "totalRawCost": 483,
+      "costPrice": 483,
+      "originalRetailPrice": 630,
+      "originalPrice": 630,
+      "promoPrice": 600,
+      "discountedPrice": 600,
+      "netProfitEgp": 117,
+      "profitMarginPercent": 19.5,
       "minSafeMarginPercent": 18,
       "isProfitSafe": true,
       "active": true,
