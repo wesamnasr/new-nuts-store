@@ -133,7 +133,8 @@ export default function Footer() {
             <p className="flex items-start gap-2">
               <MapPin className="w-4 h-4 text-[#9A6836] shrink-0 mt-1" />
               <span>
-                {settings?.address || 'مركز بني مزار — أمام مسجد الزراعيين مباشرة'}
+                {settings?.address ||
+                  'مركز بني مزار، محافظة المنيا — أمام مسجد ومجمع الزراعيين مباشرة'}
               </span>
             </p>
             <p className="flex items-center gap-2">

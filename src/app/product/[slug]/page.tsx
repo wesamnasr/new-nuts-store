@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { getDbAsync } from '@/lib/db';
 import { getOgSafeImageUrl, getSafeImageUrl } from '@/lib/defaults';
 import { resolveProductBySlug, getRelatedProducts } from '@/lib/slugs';
+import { SITE_URL, buildProductSeoKeywords, toAbsoluteUrl } from '@/lib/seo';
 import ProductDetailClient from '@/components/product/ProductDetailClient';
 
 interface ProductPageProps {
@@ -44,33 +45,37 @@ export async function generateMetadata({
     };
   }
 
-  const title = `${product.name} | ${storeName}`;
+  const category = db.categories.find((c) => c.id === product.categoryId);
+  const title = `${product.name} | ${storeName} — بني مزار`;
   const minPrice = Math.min(...product.weights.map((w) => w.price));
+  const canonicalUrl = `${SITE_URL}/product/${product.slug || product.id}`;
   const description = `${product.name} - ${product.subtitle}. ${product.description.slice(
     0,
-    130
-  )}... السعر يبدأ من ${minPrice} ${currency} • شحن لجميع محافظات مصر والدفع عند الاستلام.`;
-  const heroImageUrl = getOgSafeImageUrl(product.image);
+    120
+  )}... السعر يبدأ من ${minPrice} ${currency} • محمصة حفصة بني مزار (أمام مسجد ومجمع الزراعيين، المنيا) — توصيل فوري وشحن لجميع محافظات مصر.`;
+  const heroImageUrl = toAbsoluteUrl(getOgSafeImageUrl(product.image));
+  const keywords = buildProductSeoKeywords(product, category);
 
   return {
-    title,
+    title: { absolute: title },
     description,
+    keywords,
     alternates: {
-      canonical: `/product/${product.slug || product.id}`,
+      canonical: canonicalUrl,
     },
     openGraph: {
       title,
       description,
       type: 'website',
       locale: 'ar_EG',
-      siteName: storeName,
-      url: `/product/${product.slug || product.id}`,
+      siteName: `${storeName} | Hafsa Roastery`,
+      url: canonicalUrl,
       images: [
         {
           url: heroImageUrl,
           width: 1200,
           height: 630,
-          alt: product.name,
+          alt: `${product.name} — ${storeName} بني مزار`,
         },
       ],
     },
@@ -103,63 +108,112 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   const category = db.categories.find((c) => c.id === product.categoryId);
   const relatedProducts = getRelatedProducts(product, 4, db);
   const minPrice = Math.min(...product.weights.map((w) => w.price));
+  const maxPrice = Math.max(...product.weights.map((w) => w.price));
   const writtenReviews = Array.isArray(product.reviews) ? product.reviews : [];
+  const productUrl = `${SITE_URL}/product/${product.slug || product.id}`;
+  const productImages = [
+    toAbsoluteUrl(getSafeImageUrl(product.image)),
+    ...(product.gallery || []).map((u) => toAbsoluteUrl(getSafeImageUrl(u))),
+  ];
 
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'Product',
-    name: product.name,
-    image: [
-      getSafeImageUrl(product.image),
-      ...(product.gallery || []).map((u) => getSafeImageUrl(u)),
-    ],
-    description: product.description,
-    sku: product.id,
-    brand: {
-      '@type': 'Brand',
-      name: db.settings?.storeName || 'محمصة حفصة للبن والمكسرات',
-    },
-    offers: {
-      '@type': 'Offer',
-      url: `/product/${product.slug || product.id}`,
-      priceCurrency: 'EGP',
-      price: minPrice,
-      priceValidUntil: '2027-12-31',
-      itemCondition: 'https://schema.org/NewCondition',
-      availability: product.inStock
-        ? 'https://schema.org/InStock'
-        : 'https://schema.org/OutOfStock',
-      seller: {
-        '@type': 'Organization',
-        name: db.settings?.storeName || 'محمصة حفصة للبن والمكسرات',
-      },
-    },
-    ...(writtenReviews.length > 0
-      ? {
-          aggregateRating: {
-            '@type': 'AggregateRating',
-            ratingValue: product.rating,
-            reviewCount: writtenReviews.length,
-            bestRating: 5,
-            worstRating: 1,
+    '@graph': [
+      {
+        '@type': 'Product',
+        '@id': `${productUrl}#product`,
+        name: product.name,
+        image: productImages,
+        description: product.description,
+        sku: product.id,
+        category: category?.name || product.subCategory || 'مكسرات وبن محمصة حفصة',
+        brand: {
+          '@type': 'Brand',
+          name: db.settings?.storeName || 'محمصة حفصة للبن والمكسرات',
+        },
+        offers: {
+          '@type': product.weights.length > 1 ? 'AggregateOffer' : 'Offer',
+          url: productUrl,
+          priceCurrency: 'EGP',
+          ...(product.weights.length > 1
+            ? {
+                lowPrice: minPrice,
+                highPrice: maxPrice,
+                offerCount: product.weights.length,
+              }
+            : { price: minPrice }),
+          priceValidUntil: '2027-12-31',
+          itemCondition: 'https://schema.org/NewCondition',
+          availability: product.inStock
+            ? 'https://schema.org/InStock'
+            : 'https://schema.org/OutOfStock',
+          seller: {
+            '@type': 'Organization',
+            name: db.settings?.storeName || 'محمصة حفصة للبن والمكسرات',
+            url: SITE_URL,
           },
-          review: writtenReviews.slice(0, 5).map((r) => ({
-            '@type': 'Review',
-            author: {
-              '@type': 'Person',
-              name: r.customerName,
-            },
-            datePublished: new Date().toISOString().split('T')[0],
-            reviewRating: {
-              '@type': 'Rating',
-              ratingValue: r.rating,
-              bestRating: 5,
-              worstRating: 1,
-            },
-            reviewBody: r.comment,
-          })),
-        }
-      : {}),
+        },
+        ...(writtenReviews.length > 0
+          ? {
+              aggregateRating: {
+                '@type': 'AggregateRating',
+                ratingValue: product.rating,
+                reviewCount: writtenReviews.length,
+                bestRating: 5,
+                worstRating: 1,
+              },
+              review: writtenReviews.slice(0, 5).map((r) => ({
+                '@type': 'Review',
+                author: {
+                  '@type': 'Person',
+                  name: r.customerName,
+                },
+                datePublished: '2026-10-01',
+                reviewRating: {
+                  '@type': 'Rating',
+                  ratingValue: r.rating,
+                  bestRating: 5,
+                  worstRating: 1,
+                },
+                reviewBody: r.comment,
+              })),
+            }
+          : {}),
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: 'الرئيسية — محمصة حفصة',
+            item: SITE_URL,
+          },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: 'المتجر',
+            item: `${SITE_URL}/shop`,
+          },
+          ...(category
+            ? [
+                {
+                  '@type': 'ListItem',
+                  position: 3,
+                  name: category.name,
+                  item: `${SITE_URL}/shop?cat=${encodeURIComponent(category.id)}`,
+                },
+              ]
+            : []),
+          {
+            '@type': 'ListItem',
+            position: category ? 4 : 3,
+            name: product.name,
+            item: productUrl,
+          },
+        ],
+      },
+    ],
   };
 
   return (

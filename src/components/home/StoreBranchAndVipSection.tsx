@@ -72,10 +72,11 @@ export default function StoreBranchAndVipSection() {
             <div className="space-y-2.5 flex-1">
               <div className="inline-flex items-center gap-2 text-xs font-cairo font-extrabold text-[#9A6836] bg-[#F3ECE1] px-3.5 py-1.5 rounded-full border border-[#E6DDD0]">
                 <MapPin className="w-4 h-4" />
-                <span>فرع محمصة حفصة — بني مزار</span>
+                <span>فرع محمصة حفصة — بني مزار، المنيا</span>
               </div>
               <h2 className="font-cairo text-xl sm:text-2xl font-black text-[#231710] leading-snug">
-                {settings?.address || 'مركز بني مزار — أمام مسجد الزراعيين مباشرة'}
+                {settings?.address ||
+                  'مركز بني مزار، المنيا — أمام مسجد ومجمع الزراعيين مباشرة'}
               </h2>
               <p className="text-sm text-[#5C493C] flex items-center gap-2">
                 <Clock className="w-4 h-4 text-[#9A6836] shrink-0" />
@@ -85,13 +86,13 @@ export default function StoreBranchAndVipSection() {
                 </span>
               </p>
               <p className="text-xs sm:text-sm text-[#5C493C] leading-relaxed">
-                توصيل فوري داخل بندر بني مزار (30 دقيقة) + دورية حفصة اليومية لقرى المركز (القيس، صندفا، بني علي، شلقام، أبشاق — 2 ظهراً و8 مساءً).
+                في قلب بني مزار أمام مسجد ومجمع الزراعيين بمحافظة المنيا — توصيل فوري خلال 30 دقيقة داخل بندر بني مزار، ودورتين يومياً لقرى المركز (القيس، صندفا، بني علي، شلقام، أبشاق، طمبو) وشحن سريع لجميع محافظات مصر.
               </p>
             </div>
             <div className="w-full sm:w-32 h-28 sm:h-32 rounded-2xl overflow-hidden border border-[#E6DDD0] shrink-0 bg-[#F3ECE1]">
               <img
                 src={getSafeImageUrl('/images/branch/store-exterior.webp')}
-                alt="واجهة محمصة حفصة — بني مزار أمام مسجد الزراعيين"
+                alt="واجهة محمصة حفصة للبن والمكسرات — بني مزار أمام مسجد ومجمع الزراعيين، المنيا"
                 loading="lazy"
                 className="w-full h-full object-cover"
               />
@@ -117,6 +118,100 @@ export default function StoreBranchAndVipSection() {
             >
               جولة داخل المحل والتواصل
             </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Editorial Local Roastery Guide (Natural Arabic + English SEO & Internal Links) */}
+      <div className="mt-6 bg-[#FFFDF9] rounded-card p-6 sm:p-8 border border-[#E6DDD0] shadow-subtle space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-[#EFE7DB] pb-4">
+          <div className="space-y-1">
+            <span className="text-xs font-cairo font-extrabold text-[#9A6836]">
+              محمصة حفصة للبن والمكسرات — بني مزار، محافظة المنيا
+            </span>
+            <h2 className="font-cairo text-lg sm:text-xl font-black text-[#231710]">
+              تحميص يومي طازج أمام مسجد ومجمع الزراعيين ببني مزار وشحن لكل مصر
+            </h2>
+          </div>
+          <span
+            dir="ltr"
+            className="text-xs font-semibold text-[#7A6353] tracking-wide"
+          >
+            Hafsa Roastery &amp; Nuts • Bani Mazar, Minya, Egypt
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs sm:text-sm text-[#5C493C] leading-relaxed">
+          <div className="space-y-1.5">
+            <h3 className="font-cairo font-extrabold text-[#231710] text-sm">
+              مكسرات فاخرة محمصة يومياً
+            </h3>
+            <p>
+              تشكيلة نخب أول من{' '}
+              <Link
+                href="/shop?cat=cat-luxury-nuts"
+                className="font-bold text-[#9A6836] hover:text-[#231710] underline decoration-[#D4AF37]/60 underline-offset-4"
+              >
+                البندق المقشر، الفستق الجامبو، اللوز، الكاجو، وعين الجمل
+              </Link>{' '}
+              محمصة طازجة مع{' '}
+              <Link
+                href="/shop?cat=cat-snacks"
+                className="font-bold text-[#9A6836] hover:text-[#231710] underline decoration-[#D4AF37]/60 underline-offset-4"
+              >
+                اللب والتسالي والفول الفلسطيني
+              </Link>{' '}
+              والمقرمشات بأوزان تبدأ من ثمن كيلو وحتى العبوات العائلية.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <h3 className="font-cairo font-extrabold text-[#231710] text-sm">
+              بن طازج، عسل طبيعي، وشوكولاتة مستوردة
+            </h3>
+            <p>
+              اختر توليفتك من{' '}
+              <Link
+                href="/coffee-blender"
+                className="font-bold text-[#9A6836] hover:text-[#231710] underline decoration-[#D4AF37]/60 underline-offset-4"
+              >
+                البن التركي والمحوج والقهوة العربية والإسبريسو
+              </Link>{' '}
+              مع{' '}
+              <Link
+                href="/shop?cat=cat-honey-spices"
+                className="font-bold text-[#9A6836] hover:text-[#231710] underline decoration-[#D4AF37]/60 underline-offset-4"
+              >
+                عسل السدر والموالح الطبيعي
+              </Link>{' '}
+              و{' '}
+              <Link
+                href="/shop?cat=cat-choco-candy"
+                className="font-bold text-[#9A6836] hover:text-[#231710] underline decoration-[#D4AF37]/60 underline-offset-4"
+              >
+                الشوكولاتات والكاندي المستورد
+              </Link>{' '}
+              أو{' '}
+              <Link
+                href="/build-box"
+                className="font-bold text-[#9A6836] hover:text-[#231710] underline decoration-[#D4AF37]/60 underline-offset-4"
+              >
+                صمّم بوكس هدايا وسهرة
+              </Link>{' '}
+              على ذوقك.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <h3 className="font-cairo font-extrabold text-[#231710] text-sm">
+              موقع الفرع والتوصيل في بني مزار والمنيا
+            </h3>
+            <p>
+              زورنا في فرع محمصة حفصة بمركز بني مزار، محافظة المنيا، أمام مسجد
+              ومجمع الزراعيين مباشرة، أو اطلب أونلاين بتوصيل سريع لبندر وقرى بني
+              مزار وجميع محافظات مصر. Freshly roasted hazelnuts, pistachios,
+              almonds, Turkish coffee, and Sidr honey from Hafsa Nuts Egypt.
+            </p>
           </div>
         </div>
       </div>

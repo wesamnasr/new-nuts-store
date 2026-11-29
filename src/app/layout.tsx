@@ -10,6 +10,15 @@ import StickyCartBar from '@/components/StickyCartBar';
 import MobileBottomNav from '@/components/MobileBottomNav';
 import MarketingPixels from '@/components/MarketingPixels';
 import Footer from '@/components/Footer';
+import {
+  BRAND_NAME_AR,
+  BRAND_NAME_EN,
+  CORE_SEO_KEYWORDS,
+  SITE_URL,
+  STORE_GEO,
+  buildRootJsonLdGraph,
+  toAbsoluteUrl,
+} from '@/lib/seo';
 
 const cairo = Cairo({
   subsets: ['arabic', 'latin'],
@@ -33,20 +42,39 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://hafsahnuts.com'),
-  title: 'محمصة حفصة للبن والمكسرات | بني مزار — أمام مسجد الزراعيين | HAFSA ROASTERY',
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default:
+      'محمصة حفصة للبن والمكسرات — بني مزار أمام مسجد ومجمع الزراعيين | Hafsa Roastery & Nuts',
+    template: '%s | محمصة حفصة — بني مزار',
+  },
   description:
-    'أصل التحميصة ومزاج القهوة الفاخر في قلب بني مزار (أمام مسجد الزراعيين مباشرة) — مكسرات VIP محمصة يومياً، بن تركي وإسبريسو طازج، كوبايات تسلية وبوكسات السهرة، وتوصيل فوري للبندر وقرى المركز مع 5% كاش باك VIP.',
-  keywords: [
-    'محمصة حفصة',
-    'محمصة حفصة بني مزار',
-    'Hafsa Roastery',
-    'مكسرات بني مزار',
-    'بن محوج بني مزار',
-    'ركن القهوة والإسبريسو بني مزار',
-    'بوكس السهرة المقسم',
-    'تمور وعسل طبيعي المنيا',
-  ],
+    'محمصة حفصة للبن والمكسرات في قلب بني مزار بالمنيا (أمام مسجد ومجمع الزراعيين مباشرة) — مكسرات محمصة طازجة يومياً (بندق، فستق، كاجو، لوز، عين جمل)، بن تركي ومحوج وإسبريسو بطحن فوري، عسل سدر طبيعي، لب وتسالي، شوكولاتة مستوردة وبوكسات السهرة مع توصيل فوري لبني مزار وشحن لجميع محافظات مصر | Hafsa Roastery & Nuts Bani Mazar, Minya.',
+  keywords: CORE_SEO_KEYWORDS,
+  applicationName: BRAND_NAME_AR,
+  authors: [{ name: BRAND_NAME_AR, url: SITE_URL }],
+  creator: BRAND_NAME_AR,
+  publisher: BRAND_NAME_AR,
+  category: 'food & beverages',
+  alternates: {
+    canonical: SITE_URL,
+    languages: {
+      'ar-EG': SITE_URL,
+      ar: SITE_URL,
+      'x-default': SITE_URL,
+    },
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
+  },
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
@@ -57,63 +85,46 @@ export const metadata: Metadata = {
     ],
   },
   openGraph: {
-    title: 'محمصة حفصة للبن والمكسرات | بني مزار — HAFSA ROASTERY',
+    title:
+      'محمصة حفصة للبن والمكسرات — بني مزار أمام مسجد ومجمع الزراعيين | Hafsa Roastery & Nuts',
     description:
-      'تحميص يومي طازج أمام مسجد الزراعيين ببني مزار — اطلب مكسراتك، توليفة قهوتك، مشروبات البار، أو صمّم بوكس السهرة بتوصيل فوري 30 دقيقة وكاش باك 5%.',
-    url: 'https://hafsahnuts.com',
+      'أجود المكسرات المحمصة يومياً (بندق، فستق، كاجو، لوز)، بن تركي ومحوج وإسبريسو طازج، عسل نحل طبيعي، شوكولاتة مستوردة وبوكسات السهرة — أمام مسجد ومجمع الزراعيين ببني مزار، المنيا، مع توصيل فوري 30 دقيقة وكاش باك 5%.',
+    url: SITE_URL,
+    siteName: `${BRAND_NAME_AR} | ${BRAND_NAME_EN}`,
     locale: 'ar_EG',
+    alternateLocale: ['en_US'],
     type: 'website',
     images: [
       {
-        url: '/images/brand/hafsa-logo-main.png',
+        url: toAbsoluteUrl('/images/brand/hafsa-logo-main.png'),
         width: 800,
         height: 800,
-        alt: 'شعار محمصة حفصة للبن والمكسرات — بني مزار',
+        alt: 'محمصة حفصة للبن والمكسرات — بني مزار أمام مسجد ومجمع الزراعيين | Hafsa Roastery',
+      },
+      {
+        url: toAbsoluteUrl('/images/branch/store-exterior.webp'),
+        width: 1200,
+        height: 800,
+        alt: 'فرع محمصة حفصة أمام مسجد ومجمع الزراعيين — مركز بني مزار، المنيا',
       },
     ],
   },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'محمصة حفصة للبن والمكسرات — بني مزار المنيا | Hafsa Roastery & Nuts',
+    description:
+      'مكسرات فاخرة محمصة يومياً (بندق، فستق، لوز، كاجو)، بن تركي ومحوج، عسل سدر وشوكولاتة مستوردة — أمام مسجد ومجمع الزراعيين ببني مزار مع توصيل لجميع محافظات مصر.',
+    images: [toAbsoluteUrl('/images/brand/hafsa-logo-main.png')],
+  },
+  other: {
+    'geo.region': STORE_GEO.regionCode,
+    'geo.placename': STORE_GEO.placeName,
+    'geo.position': `${STORE_GEO.latitude};${STORE_GEO.longitude}`,
+    ICBM: `${STORE_GEO.latitude}, ${STORE_GEO.longitude}`,
+  },
 };
 
-const localBusinessSchema = {
-  '@context': 'https://schema.org',
-  '@type': 'Store',
-  name: 'محمصة حفصة للبن والمكسرات — بني مزار',
-  alternateName: 'HAFSA ROASTERY — Bani Mazar',
-  url: 'https://hafsahnuts.com',
-  image: '/images/brand/hafsa-logo-main.png',
-  description:
-    'محمصة حفصة للبن والمكسرات بمركز بني مزار (أمام مسجد الزراعيين مباشرة): 24 عين مكسرات وتسالي طازجة، ركن القهوة والإسبريسو، بوكسات السهرة والهدايا، وتوصيل فوري لبندر وقرى بني مزار.',
-  address: {
-    '@type': 'PostalAddress',
-    streetAddress: 'أمام مسجد الزراعيين مباشرة — مركز بني مزار',
-    addressLocality: 'بني مزار',
-    addressRegion: 'المنيا',
-    addressCountry: 'EG',
-  },
-  geo: {
-    '@type': 'GeoCoordinates',
-    latitude: 28.5036,
-    longitude: 30.8004,
-  },
-  telephone: '+201107677672',
-  openingHoursSpecification: [
-    {
-      '@type': 'OpeningHoursSpecification',
-      dayOfWeek: [
-        'Monday',
-        'Tuesday',
-        'Wednesday',
-        'Thursday',
-        'Friday',
-        'Saturday',
-        'Sunday',
-      ],
-      opens: '09:00',
-      closes: '02:00',
-    },
-  ],
-  priceRange: '$$',
-};
+const rootJsonLdGraph = buildRootJsonLdGraph();
 
 export default function RootLayout({
   children,
@@ -130,7 +141,7 @@ export default function RootLayout({
       <head>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessSchema) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(rootJsonLdGraph) }}
         />
         <script
           dangerouslySetInnerHTML={{

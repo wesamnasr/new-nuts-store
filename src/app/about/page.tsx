@@ -62,13 +62,13 @@ export default function AboutPage() {
             className="w-20 h-20 sm:w-24 sm:h-24 mx-auto rounded-full object-contain shadow-sm ring-2 ring-[#D4AF37]/40"
           />
           <span className="text-xs font-bold text-[#9A6836] block">
-            عن محمصة حفصة • {cityName}
+            عن محمصة حفصة • {cityName}، المنيا • Hafsa Roastery &amp; Nuts
           </span>
           <h1 className="font-cairo text-2xl sm:text-3xl font-bold text-[#231710]">
-            حفصة.. طزاجة تُرى ورائحة لا تُنسى في قلب {cityName}
+            حفصة.. طزاجة تُرى ورائحة لا تُنسى في قلب {cityName} بالمنيا
           </h1>
           <p className="text-sm text-[#5C4A3D] max-w-xl mx-auto">
-            أمام مسجد الزراعيين مباشرة — نجمع بين فخامة المكسرات والكاندي والهدايا مع ركن القهوة والإسبريسو الطازج والطحن الفوري ونظام ولاء 5% كاش باك.
+            أمام مسجد ومجمع الزراعيين مباشرة — نجمع بين فخامة المكسرات المحمصة يومياً (بندق، فستق، كاجو، لوز) والكاندي والهدايا مع ركن القهوة والبن الطازج وعسل النحل الطبيعي ونظام ولاء 5% كاش باك.
           </p>
         </div>
       </div>
