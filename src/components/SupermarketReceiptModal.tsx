@@ -51,13 +51,29 @@ export default function SupermarketReceiptModal({
   onClose,
 }: SupermarketReceiptModalProps) {
   const receiptRef = useRef<HTMLDivElement>(null);
+  const hasAutoKickedDrawerRef = useRef<boolean>(false);
   const [mounted, setMounted] = useState(false);
   const [escPosStatus, setEscPosStatus] = useState<string>('');
   const [escPosBusy, setEscPosBusy] = useState<boolean>(false);
 
   useEffect(() => {
     setMounted(true);
-  }, []);
+    hasAutoKickedDrawerRef.current = false;
+  }, [order?.id, returnRecord?.id]);
+
+  // UX Constitution: Auto-open Cash Drawer ONLY on Cash / Split-with-Cash invoices & Cash returns
+  // NEVER auto-open for Visa, InstaPay, Vodafone Cash, Credit, VIP Wallet, Z-Reports, or Stickers.
+  const isCashOrder = Boolean(
+    mode === 'receipt' &&
+      order &&
+      (order.paymentMethod === 'cod' ||
+        (order.paymentMethod === 'split' &&
+          Array.isArray(order.paymentSplits) &&
+          order.paymentSplits.some((s) => s.method === 'cod' && Number(s.amount) > 0)))
+  );
+  const isCashReturn = Boolean(mode === 'return' && returnRecord?.refundMethod === 'cash');
+  const shouldAutoKickDrawer =
+    settings?.autoOpenCashDrawer !== false && (isCashOrder || isCashReturn);
 
   const receiptConfig = getResolvedReceiptConfig(settings);
   const configuredPaperWidthMm = receiptConfig.paperWidthMm;
@@ -81,21 +97,37 @@ export default function SupermarketReceiptModal({
     });
 
     // Native Hybrid Desktop Silent Print (zero dialog, works with any Windows thermal printer)
+    // Automatically triggers raw ESC/POS cash drawer kick ONLY on Cash invoices/returns!
     const desktopBridge = (window as unknown as {
       mizanDesktop?: {
         isDesktop?: boolean;
-        printSilent?: (p: { html: string; paperWidthMm?: number }) => Promise<{ ok: boolean; error?: string }>;
-        openCashDrawer?: () => Promise<{ ok: boolean }>;
+        printSilent?: (p: {
+          html: string;
+          paperWidthMm?: number;
+          openDrawer?: boolean;
+        }) => Promise<{ ok: boolean; drawerKicked?: boolean; error?: string }>;
+        openCashDrawer?: () => Promise<{ ok: boolean; error?: string }>;
       };
     }).mizanDesktop;
 
     if (desktopBridge?.isDesktop && desktopBridge.printSilent) {
+      const kickNow = shouldAutoKickDrawer && !hasAutoKickedDrawerRef.current;
+      if (kickNow) hasAutoKickedDrawerRef.current = true;
       desktopBridge
-        .printSilent({ html: fullHtml, paperWidthMm: isNarrow58 ? 58 : 80 })
+        .printSilent({
+          html: fullHtml,
+          paperWidthMm: isNarrow58 ? 58 : 80,
+          openDrawer: kickNow,
+        })
         .then((res) => {
+          if (!res?.ok && kickNow) {
+            hasAutoKickedDrawerRef.current = false;
+          }
           setEscPosStatus(
             res?.ok
-              ? 'تمت الطباعة الحرارية الصامتة مباشرة عبر نسخة الديسك توب'
+              ? res.drawerKicked
+                ? 'تمت الطباعة الحرارية الصامتة وفتح درج النقدية (كاش) بنجاح'
+                : 'تمت الطباعة الحرارية الصامتة مباشرة عبر نسخة الديسك توب'
               : res?.error || 'تعذر الطباعة الصامتة'
           );
         });
@@ -137,10 +169,7 @@ export default function SupermarketReceiptModal({
     setEscPosBusy(true);
     setEscPosStatus('');
     try {
-      const shouldKick =
-        kickDrawer ??
-        (settings?.autoOpenCashDrawer !== false &&
-          (mode === 'receipt' || mode === 'return'));
+      const shouldKick = kickDrawer ?? shouldAutoKickDrawer;
       const res = await printReceiptElementEscPos(receiptRef.current, {
         paperWidthMm: isNarrow58 ? 58 : 80,
         openCashDrawer: shouldKick,
@@ -166,12 +195,17 @@ export default function SupermarketReceiptModal({
     setEscPosStatus('');
     try {
       const desktopBridge = (window as unknown as {
-        mizanDesktop?: { isDesktop?: boolean; openCashDrawer?: () => Promise<{ ok: boolean }> };
+        mizanDesktop?: {
+          isDesktop?: boolean;
+          openCashDrawer?: () => Promise<{ ok: boolean; error?: string }>;
+        };
       }).mizanDesktop;
       if (desktopBridge?.isDesktop && desktopBridge.openCashDrawer) {
         const dRes = await desktopBridge.openCashDrawer();
         setEscPosStatus(
-          dRes?.ok ? 'تم فتح درج النقدية عبر نسخة الديسك توب بنجاح' : 'تعذر فتح درج النقدية'
+          dRes?.ok
+            ? 'تم فتح درج النقدية عبر نسخة الديسك توب بنجاح'
+            : dRes?.error || 'تعذر فتح درج النقدية'
         );
         return;
       }
@@ -204,9 +238,7 @@ export default function SupermarketReceiptModal({
         if (settings?.enableDirectEscPosPrint && receiptRef.current) {
           const res = await printReceiptElementEscPos(receiptRef.current, {
             paperWidthMm: isNarrow58 ? 58 : 80,
-            openCashDrawer:
-              settings?.autoOpenCashDrawer !== false &&
-              (mode === 'receipt' || mode === 'return'),
+            openCashDrawer: shouldAutoKickDrawer,
             cutPaper: true,
           });
           if (res.success) {
