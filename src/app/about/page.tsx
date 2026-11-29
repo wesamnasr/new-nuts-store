@@ -29,7 +29,7 @@ export default function AboutPage() {
   const storeZones = [
     {
       Icon: Award,
-      title: 'بنك المكسرات والتسالي (24 عين)',
+      title: 'بنك المكسرات والتسالي (36 عين)',
       desc: 'تشكيلة نخب أول من المكسرات واللب والتسالي المحمصة يومياً بالهواء الساخن مع حفظ القرمشة.',
     },
     {
@@ -103,7 +103,7 @@ export default function AboutPage() {
             <div className="p-4 flex items-center justify-between gap-2">
               <div>
                 <h3 className="font-cairo font-extrabold text-sm text-[#231710]">
-                  بنك المكسرات (24 عين) + ركن القهوة والإسبريسو + خلية العسل
+                  بنك المكسرات (36 عين) + ركن القهوة والإسبريسو + خلية العسل
                 </h3>
                 <p className="text-xs text-[#6E5D4F]">
                   تحميص وطحن فوري قدام عينك وتغليف حراري يحفظ القرمشة

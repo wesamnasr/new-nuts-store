@@ -61,7 +61,7 @@ export default function HeroSection({
         'أصل التحميصة ومزاج القهوة الفاخر.. الآن في قلب بني مزار',
       subtitle:
         pageContent.heroDescription ||
-        '24 عين مكسرات وتسالي محمصة يومياً، 4 صوامع بن طازج وركن إسبريسو، وتوصيل فوري خلال 30 دقيقة للبندر ودورتين يومياً للقرى.',
+        '36 عين مكسرات وتسالي محمصة يومياً، 4 صوامع بن طازج وركن إسبريسو، وتوصيل فوري خلال 30 دقيقة للبندر ودورتين يومياً للقرى.',
       image: getSafeImageUrl(
         pageContent.heroImage || '/images/products/royal-mix.jpg'
       ),

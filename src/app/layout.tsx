@@ -116,6 +116,9 @@ export const metadata: Metadata = {
       'مكسرات فاخرة محمصة يومياً (بندق، فستق، لوز، كاجو)، بن تركي ومحوج، عسل سدر وشوكولاتة مستوردة — أمام مسجد ومجمع الزراعيين ببني مزار مع توصيل لجميع محافظات مصر.',
     images: [toAbsoluteUrl('/images/brand/hafsa-logo-main.png')],
   },
+  verification: {
+    google: '3yz5vOgCVBCYlz2zHZsdx_qU7mXzcOEUwNsqr37RH-M',
+  },
   other: {
     'geo.region': STORE_GEO.regionCode,
     'geo.placename': STORE_GEO.placeName,

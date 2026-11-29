@@ -317,7 +317,7 @@ export const DEFAULT_PAGE_CONTENT: StorePageContent = {
   heroTitleHighlight: 'الآن في قلب بني مزار',
   heroTitleSuffix: 'أمام مسجد الزراعيين',
   heroDescription:
-    '24 عين مكسرات وتسالي محمصة يومياً، 4 صوامع بن طازج وركن إسبريسو، بوكسات السهرة المقسمة، وتوصيل فوري خلال 30 دقيقة للبندر ودورتين يومياً للقرى.',
+    '36 عين مكسرات وتسالي محمصة يومياً، 4 صوامع بن طازج وركن إسبريسو، بوكسات السهرة المقسمة، وتوصيل فوري خلال 30 دقيقة للبندر ودورتين يومياً للقرى.',
   heroImage: '/images/products/royal-mix.jpg',
   heroPrimaryCtaText: 'صمّم بوكس السهرة (125 ج)',
   heroSecondaryCtaText: 'اعمل توليفة قهوتك',
