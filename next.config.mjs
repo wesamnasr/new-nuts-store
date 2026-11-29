@@ -19,12 +19,37 @@ const nextConfig = {
     ],
     unoptimized: true,
   },
-  // Native Next.js redirection for legacy /products/:slug to canonical /product/:slug
+  // Native Next.js redirection for legacy /products/:slug & old WooCommerce URLs to canonical routes
   async redirects() {
     return [
       {
         source: '/products/:slug',
         destination: '/product/:slug',
+        permanent: true,
+      },
+      {
+        source: '/product-category/:path*',
+        destination: '/shop',
+        permanent: true,
+      },
+      {
+        source: '/product-tag/:path*',
+        destination: '/shop',
+        permanent: true,
+      },
+      {
+        source: '/category/:path*',
+        destination: '/shop',
+        permanent: true,
+      },
+      {
+        source: '/my-account/:path*',
+        destination: '/vip',
+        permanent: true,
+      },
+      {
+        source: '/cart',
+        destination: '/shop',
         permanent: true,
       },
       {
