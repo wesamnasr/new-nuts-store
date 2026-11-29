@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 import {
   DatabaseSchema,
   Product,
@@ -166,12 +167,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [pixelEvents, setPixelEvents] = useState<PixelEventLog[]>([]);
   const [themeOverrideState, setThemeOverrideState] = useState<Partial<StoreThemeConfig> | null>(null);
 
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
   const showToast = useCallback((title: string, subtitle?: string, showCartButton = false) => {
     const id = `${Date.now()}-${Math.random()}`;
-    setToasts((prev) => [...prev, { id, title, subtitle, showCartButton }]);
+    setToasts((prev) => {
+      // Deduplicate identical consecutive messages and cap at max 2 crisp pills
+      const deduped = prev.filter((t) => t.title !== title);
+      return [...deduped.slice(-1), { id, title, subtitle, showCartButton }];
+    });
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3500);
+    }, 3200);
   }, []);
 
   const trackPixelEvent = useCallback(
@@ -794,37 +803,75 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      {/* Calm Floating Toast Notifications (Top-pinned on mobile to never overlap BottomNav or StickyCartBar) */}
+      {/* Sleek Floating Notification Pill (Top-centered, non-overlapping, auto-deduplicated) */}
       <div
-        style={{ top: 'calc(var(--navbar-height, 64px) + 10px)' }}
-        className="fixed inset-x-3 sm:inset-x-auto sm:!top-auto sm:right-5 sm:bottom-24 lg:bottom-24 z-[100] flex flex-col items-center sm:items-end gap-2 sm:max-w-sm pointer-events-none"
+        dir="rtl"
+        className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-24px)] max-w-md flex flex-col items-center gap-2 pointer-events-none"
       >
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            className="pointer-events-auto bg-[#FFFDF9] text-[#231710] px-4 py-3 rounded-2xl shadow-elevated border border-[#E6DDD0] flex items-center justify-between gap-3 w-full sm:w-fit"
-          >
-            <div className="min-w-0">
-              <p className="font-cairo font-extrabold text-[13px] text-[#231710] leading-snug">
-                {stripUiEmojis(toast.title)}
-              </p>
-              {toast.subtitle && (
-                <p className="text-xs text-[#5C493C] mt-0.5 truncate">
-                  {stripUiEmojis(toast.subtitle)}
-                </p>
-              )}
+        {toasts.map((toast) => {
+          const isErrorToast =
+            toast.subtitle === 'error' ||
+            /خطأ|فشل|تعذر|غير مصرح|انتهت صلاحية|لا يمكن|غير صالح/.test(toast.title);
+          const cleanSubtitle =
+            toast.subtitle && toast.subtitle !== 'error' && toast.subtitle !== 'success'
+              ? stripUiEmojis(toast.subtitle)
+              : '';
+          return (
+            <div
+              key={toast.id}
+              className={`pointer-events-auto w-full sm:w-auto sm:min-w-[280px] max-w-md px-4 py-2.5 rounded-2xl shadow-xl border flex items-center justify-between gap-3 backdrop-blur-md transition-all ${
+                isErrorToast
+                  ? 'bg-[#FFF5F5]/95 text-[#8A1C1C] border-rose-300'
+                  : 'bg-[#231710]/95 text-[#FAF6F0] border-[#D4AF37]/45'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                {isErrorToast ? (
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                )}
+                <div className="min-w-0">
+                  <p className="font-cairo font-bold text-xs sm:text-[13px] leading-snug">
+                    {stripUiEmojis(toast.title)}
+                  </p>
+                  {cleanSubtitle && (
+                    <p
+                      className={`text-[11px] mt-0.5 truncate ${
+                        isErrorToast ? 'text-rose-700' : 'text-[#E6DDD0]/85'
+                      }`}
+                    >
+                      {cleanSubtitle}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {toast.showCartButton && (
+                  <button
+                    type="button"
+                    onClick={() => setIsCartOpen(true)}
+                    className="min-h-[32px] text-[11px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black px-3 py-1 rounded-xl shrink-0 transition cursor-pointer"
+                  >
+                    عرض السلة
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => dismissToast(toast.id)}
+                  aria-label="إغلاق التنبيه"
+                  className={`p-1 rounded-lg transition cursor-pointer ${
+                    isErrorToast
+                      ? 'text-rose-600 hover:bg-rose-100'
+                      : 'text-white/60 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
-            {toast.showCartButton && (
-              <button
-                type="button"
-                onClick={() => setIsCartOpen(true)}
-                className="min-h-[38px] text-xs bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black px-3.5 py-1.5 rounded-control shrink-0 transition cursor-pointer"
-              >
-                عرض السلة
-              </button>
-            )}
-          </div>
-        ))}
+          );
+        })}
       </div>
     </StoreContext.Provider>
   );

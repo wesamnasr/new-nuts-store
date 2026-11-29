@@ -1909,21 +1909,22 @@ export default function AccountsAndPermissionsWorkspace({
                   </div>
                 </div>
 
-                {/* Sticky Unsaved Changes Bar */}
+                {/* Clean Inline Unsaved Changes Bar */}
                 {hasUnsavedChanges && (
-                  <div className="sticky bottom-3 rounded-xl bg-[#231710] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-lg">
-                    <span className="text-xs font-bold">
-                      يوجد تعديلات غير محفوظة في مصفوفة الأدوار والصلاحيات
+                  <div className="rounded-2xl bg-[#FAF6F0] border-2 border-[#D4AF37]/70 text-[#231710] px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+                    <span className="text-xs font-extrabold">
+                      يوجد تعديلات غير محفوظة في مصفوفة الأدوار والصلاحيات — اضغط «حفظ» للتطبيق الفوري
                     </span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
+                        disabled={isSavingPermissions}
                         onClick={() => {
                           setLocalConfig(rolePermissions);
                           setLocalCustomRoles(customRoles);
                           setHasUnsavedChanges(false);
                         }}
-                        className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#EFE6D8] border border-[#E8E0D5] text-[#231710] text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
                         تراجع
                       </button>
@@ -1931,7 +1932,7 @@ export default function AccountsAndPermissionsWorkspace({
                         type="button"
                         disabled={isSavingPermissions}
                         onClick={handleSaveAllMatrix}
-                        className="px-4 py-1 rounded-lg bg-[#D4AF37] hover:bg-[#e0bd4c] text-[#231710] text-xs font-black cursor-pointer disabled:opacity-50"
+                        className="px-5 py-1.5 rounded-xl bg-[#231710] hover:bg-[#3A271C] text-[#FAF6F0] text-xs font-black cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
                       >
                         {isSavingPermissions ? 'جاري الحفظ...' : 'حفظ وتطبيق الآن'}
                       </button>

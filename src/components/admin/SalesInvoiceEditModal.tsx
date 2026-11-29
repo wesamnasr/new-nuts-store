@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Plus, Trash2, Save, AlertTriangle } from 'lucide-react';
 import { CartItem, Order, OrderStatus, PaymentMethod, Product } from '@/types/store';
 
@@ -56,6 +56,7 @@ export default function SalesInvoiceEditModal({
   const [selectedProductId, setSelectedProductId] = useState('');
   const [productSearch, setProductSearch] = useState('');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -190,10 +191,12 @@ export default function SalesInvoiceEditModal({
   };
 
   const handleSave = async () => {
+    if (savingRef.current) return;
     if (items.length === 0) {
       setError('يجب وجود صنف واحد على الأقل داخل الفاتورة');
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -257,6 +260,7 @@ export default function SalesInvoiceEditModal({
     } catch {
       setError('خطأ في الاتصال بالخادم أثناء حفظ التعديلات');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };

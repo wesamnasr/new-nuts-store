@@ -1126,12 +1126,16 @@ export default function HafsaPosCashierPage() {
     return headers;
   };
 
-  // Issue & Print POS Invoice
+  // Issue & Print POS Invoice (with synchronous ref lock to prevent double-click / double-F12)
+  const completingInvoiceRef = useRef<boolean>(false);
   const handleCompletePosInvoice = async (overridePaymentMethod?: PaymentMethod) => {
+    if (completingInvoiceRef.current) return;
     if (posItems.length === 0) {
       showToast('الفاتورة فارغة، أضف صنفاً واحداً على الأقل');
       return;
     }
+    completingInvoiceRef.current = true;
+    try {
     const chosenPaymentMethod: PaymentMethod =
       typeof overridePaymentMethod === 'string' ? overridePaymentMethod : paymentMethod;
     const currentlyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
@@ -1291,6 +1295,9 @@ export default function HafsaPosCashierPage() {
       saveOfflineFallback();
     } finally {
       setPosLoading(false);
+    }
+    } finally {
+      completingInvoiceRef.current = false;
     }
   };
 

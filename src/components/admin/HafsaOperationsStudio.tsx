@@ -17,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
+import { preventEnterFormSubmit } from '@/lib/form-guards';
 import {
   generateWeightsFromKiloPrice,
   calculatePromoProfitSafety,
@@ -289,26 +290,36 @@ export default function HafsaOperationsStudio({
     settings?.governoratesFreeShippingThreshold || 650
   );
 
+  const [savingWesamSettings, setSavingWesamSettings] = useState(false);
+  const savingWesamRef = React.useRef(false);
+
   const handleSaveWesamSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!settings) return;
-    await onUpdateStorePayload(
-      {
-        settings: {
-          ...settings,
-          metaPixelId: metaPixel.trim(),
-          metaCapiAccessToken: metaCapiToken.trim(),
-          metaCapiTestEventCode: metaCapiTestCode.trim(),
-          tiktokPixelId: tiktokPixel.trim(),
-          minOrderVillages: Number(minOrderVillages) || 200,
-          bandarShippingCost: Number(bandarShipping) || 20,
-          villagesShippingCost: Number(villagesShipping) || 25,
-          freeShippingThreshold: Number(freeThreshold) || 300,
-          governoratesFreeShippingThreshold: Number(governoratesFreeThreshold) || 650,
+    if (!settings || savingWesamRef.current) return;
+    savingWesamRef.current = true;
+    setSavingWesamSettings(true);
+    try {
+      await onUpdateStorePayload(
+        {
+          settings: {
+            ...settings,
+            metaPixelId: metaPixel.trim(),
+            metaCapiAccessToken: metaCapiToken.trim(),
+            metaCapiTestEventCode: metaCapiTestCode.trim(),
+            tiktokPixelId: tiktokPixel.trim(),
+            minOrderVillages: Number(minOrderVillages) || 200,
+            bandarShippingCost: Number(bandarShipping) || 20,
+            villagesShippingCost: Number(villagesShipping) || 25,
+            freeShippingThreshold: Number(freeThreshold) || 300,
+            governoratesFreeShippingThreshold: Number(governoratesFreeThreshold) || 650,
+          },
         },
-      },
-      'تم حفظ إعدادات التسويق (Meta Pixel & CAPI) والتوصيل بنجاح'
-    );
+        'تم حفظ إعدادات التسويق (Meta Pixel & CAPI) والتوصيل بنجاح'
+      );
+    } finally {
+      savingWesamRef.current = false;
+      setSavingWesamSettings(false);
+    }
   };
 
   const weightProducts = useMemo(
@@ -879,7 +890,7 @@ export default function HafsaOperationsStudio({
 
       {/* TAB 5: Eng. Wesam's Marketing Pixels & Bani Mazar Logistics */}
       {subTab === 'wesam_marketing' && (
-        <form onSubmit={handleSaveWesamSettings} className="space-y-4">
+        <form onSubmit={handleSaveWesamSettings} onKeyDown={preventEnterFormSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 tabular-nums">
             <div>
               <label className="text-xs font-extrabold block mb-1">
@@ -992,9 +1003,10 @@ export default function HafsaOperationsStudio({
             {canMutate && (
               <button
                 type="submit"
-                className="min-h-[40px] bg-[#231710] hover:bg-[#3a261b] text-white px-5 py-2.5 rounded-xl text-xs font-bold cursor-pointer transition"
+                disabled={savingWesamSettings}
+                className="min-h-[40px] bg-[#231710] hover:bg-[#3a261b] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-xl text-xs font-bold cursor-pointer transition"
               >
-                حفظ إعدادات التسويق والتوصيل
+                {savingWesamSettings ? 'جاري الحفظ...' : 'حفظ إعدادات التسويق والتوصيل'}
               </button>
             )}
           </div>

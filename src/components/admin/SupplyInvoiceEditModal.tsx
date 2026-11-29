@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Plus, Trash2, Save, Truck, Package, AlertTriangle } from 'lucide-react';
 import { Product, SupplyInvoice, SupplyInvoiceItem } from '@/types/store';
 
@@ -44,6 +44,7 @@ export default function SupplyInvoiceEditModal({
   const [selectedProductId, setSelectedProductId] = useState('');
   const [productSearch, setProductSearch] = useState('');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -143,10 +144,12 @@ export default function SupplyInvoiceEditModal({
   };
 
   const handleSave = async () => {
+    if (savingRef.current) return;
     if (items.length === 0) {
       setError('يجب وجود بند واحد على الأقل داخل الفاتورة');
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -201,6 +204,7 @@ export default function SupplyInvoiceEditModal({
     } catch {
       setError('خطأ في الاتصال بالخادم أثناء حفظ الفاتورة');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { preventEnterFormSubmit } from '@/lib/form-guards';
 import {
   ArrowLeftRight,
   Building2,
@@ -69,6 +70,7 @@ export default function ErpMasterModulesStudio({
   const [section, setSection] = useState<ErpSection>('warehouses');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [transfers, setTransfers] = useState<WarehouseTransfer[]>([]);
@@ -160,7 +162,8 @@ export default function ErpMasterModulesStudio({
   }, [enableHallsAndTables, enableBlindShiftClose]);
 
   const saveCollection = async (collection: string, items: unknown[], successMsg: string) => {
-    if (!canMutate) return;
+    if (!canMutate || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       const res = await fetch('/api/admin/erp-modules', {
@@ -174,15 +177,17 @@ export default function ErpMasterModulesStudio({
       await fetchModules();
       onRefreshStore();
     } catch (e: unknown) {
-      showToast('تعذر الحفظ', e instanceof Error ? e.message : '');
+      showToast('تعذر الحفظ', e instanceof Error ? e.message : 'error');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   const handleTransferStock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canMutate) return;
+    if (!canMutate || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       const res = await fetch('/api/admin/erp-modules', {
@@ -204,28 +209,36 @@ export default function ErpMasterModulesStudio({
       await fetchModules();
       onRefreshStore();
     } catch (e: unknown) {
-      showToast('خطأ في التحويل المخزني', e instanceof Error ? e.message : '');
+      showToast('خطأ في التحويل المخزني', e instanceof Error ? e.message : 'error');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
-  const handleToggleFlags = async (nextHalls: boolean, nextBlind: boolean) => {
-    if (!canMutate) return;
-    setHallsFlag(nextHalls);
-    setBlindFlag(nextBlind);
-    const res = await fetch('/api/admin/erp-modules', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      body: JSON.stringify({
-        action: 'toggle_feature_flags',
-        enableHallsAndTables: nextHalls,
-        enableBlindShiftClose: nextBlind,
-      }),
-    });
-    if (res.ok) {
-      showToast('تم تحديث إعدادات التشغيل والرقابة بنجاح');
-      onRefreshStore();
+  const handleSaveFlags = async () => {
+    if (!canMutate || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const res = await fetch('/api/admin/erp-modules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          action: 'toggle_feature_flags',
+          enableHallsAndTables: hallsFlag,
+          enableBlindShiftClose: blindFlag,
+        }),
+      });
+      if (res.ok) {
+        showToast('تم حفظ إعدادات التشغيل والرقابة بنجاح');
+        onRefreshStore();
+      } else {
+        showToast('تعذر حفظ إعدادات التشغيل', 'error');
+      }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -735,8 +748,8 @@ export default function ErpMasterModulesStudio({
                   <input
                     type="checkbox"
                     checked={blindFlag}
-                    disabled={!canMutate}
-                    onChange={(e) => handleToggleFlags(hallsFlag, e.target.checked)}
+                    disabled={!canMutate || saving}
+                    onChange={(e) => setBlindFlag(e.target.checked)}
                     className="mt-1 h-4 w-4 accent-[#231710]"
                   />
                   <div>
@@ -753,8 +766,8 @@ export default function ErpMasterModulesStudio({
                   <input
                     type="checkbox"
                     checked={hallsFlag}
-                    disabled={!canMutate}
-                    onChange={(e) => handleToggleFlags(e.target.checked, blindFlag)}
+                    disabled={!canMutate || saving}
+                    onChange={(e) => setHallsFlag(e.target.checked)}
                     className="mt-1 h-4 w-4 accent-[#231710]"
                   />
                   <div>
@@ -767,6 +780,20 @@ export default function ErpMasterModulesStudio({
                   </div>
                 </label>
               </div>
+
+              {canMutate && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handleSaveFlags}
+                    className="min-h-[42px] px-5 py-2 rounded-xl bg-[#231710] hover:bg-[#3A271C] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer shadow-sm"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-[#D4AF37]" />
+                    <span>{saving ? 'جاري الحفظ...' : 'حفظ إعدادات التشغيل والرقابة'}</span>
+                  </button>
+                </div>
+              )}
 
               {hallsFlag && (
                 <div className="bg-[#FAF6F0] rounded-2xl p-4 border border-[#E8E0D5] space-y-3">

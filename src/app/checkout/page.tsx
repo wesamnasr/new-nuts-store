@@ -181,6 +181,7 @@ export default function CheckoutPage() {
 
   // Submission states
   const [submitting, setSubmitting] = useState(false);
+  const submittingOrderRef = React.useRef(false);
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -349,6 +350,7 @@ export default function CheckoutPage() {
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingOrderRef.current) return;
     setErrorMsg(null);
 
     const resolvedAddress =
@@ -410,6 +412,7 @@ export default function CheckoutPage() {
 
     const metaEventId = `hfs-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
+    submittingOrderRef.current = true;
     setSubmitting(true);
     try {
       const res = await fetch('/api/orders', {
@@ -491,6 +494,7 @@ export default function CheckoutPage() {
     } catch (err: any) {
       setErrorMsg(err.message || 'حدث خطأ أثناء تسجيل الطلب');
     } finally {
+      submittingOrderRef.current = false;
       setSubmitting(false);
     }
   };

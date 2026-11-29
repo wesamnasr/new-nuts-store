@@ -130,6 +130,7 @@ import AccountsAndPermissionsWorkspace from '@/components/admin/AccountsAndPermi
 import ReceiptSettingsStudio from '@/components/admin/ReceiptSettingsStudio';
 import SupplyInvoicesApprovalModule from '@/components/admin/SupplyInvoicesApprovalModule';
 import SalesInvoiceEditModal from '@/components/admin/SalesInvoiceEditModal';
+import { preventEnterFormSubmit } from '@/lib/form-guards';
 import dynamic from 'next/dynamic';
 import {
   getResolvedCustomRoles,
@@ -350,6 +351,7 @@ export default function AdminDashboardPage() {
   const moreNavRef = useRef<HTMLDivElement | null>(null);
   const [overviewDetailsOpen, setOverviewDetailsOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [receiptPreviewOrder, setReceiptPreviewOrder] = useState<Order | null>(null);
 
   // Authentication & Role Isolation State
@@ -421,13 +423,23 @@ export default function AdminDashboardPage() {
   const [catIcon, setCatIcon] = useState('Nut');
   const [catImage, setCatImage] = useState('/images/products/royal-mix.jpg');
 
-  // Shipping Filter, Sort & Form State
+  // Shipping Filter, Sort & Explicit-Save Draft State (Zero Auto-Save on Blur/Change)
   const [shippingSearch, setShippingSearch] = useState('');
   const [shippingPriceFilter, setShippingPriceFilter] = useState<'all' | 'low' | 'high'>('all');
   const [shippingSort, setShippingSort] = useState<'default' | 'price_asc' | 'price_desc' | 'name'>('default');
   const [newGovName, setNewGovName] = useState('');
   const [newGovPrice, setNewGovPrice] = useState(60);
   const [newGovDays, setNewGovDays] = useState('1 - 2 يوم عمل');
+  const [freeShipLocalDraft, setFreeShipLocalDraft] = useState<number>(
+    storeData?.settings?.freeShippingThreshold ?? 500
+  );
+  const [freeShipGovDraft, setFreeShipGovDraft] = useState<number>(
+    storeData?.settings?.governoratesFreeShippingThreshold ?? 650
+  );
+  const [shippingRatesDraft, setShippingRatesDraft] = useState<ShippingRate[]>(
+    storeData?.shippingRates || []
+  );
+  const [shippingRatesDirty, setShippingRatesDirty] = useState<boolean>(false);
 
   // Coupons Filter & Form State
   const [couponSearch, setCouponSearch] = useState('');
@@ -786,8 +798,10 @@ export default function AdminDashboardPage() {
     showToast('تم تسجيل الخروج بنجاح');
   };
 
-  // Save helper to /api/store
+  // Save helper to /api/store (with synchronous ref lock to prevent double-clicks!)
   const updateStorePayload = async (payload: Record<string, unknown>, successMsg: string) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       const headers: Record<string, string> = {
@@ -814,14 +828,18 @@ export default function AdminDashboardPage() {
         } catch {}
         showToast(successMsg);
       } else if (res.status === 401) {
-        showToast('انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً');
+        showToast('انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً', 'error');
         setIsAuthenticated(false);
         sessionStorage.removeItem('admin_token');
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        showToast(errData.error || 'تعذر حفظ التغييرات، يرجى المحاولة مجدداً', 'error');
       }
     } catch (e) {
       console.error(e);
-      showToast('حدث خطأ أثناء حفظ التغييرات');
+      showToast('حدث خطأ أثناء حفظ التغييرات', 'error');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -1444,8 +1462,20 @@ export default function AdminDashboardPage() {
     });
   }, [categories, products, categoryCountFilter, categorySearch]);
 
+  useEffect(() => {
+    if (storeData?.settings) {
+      setFreeShipLocalDraft(storeData.settings.freeShippingThreshold ?? 500);
+      setFreeShipGovDraft(storeData.settings.governoratesFreeShippingThreshold ?? 650);
+    }
+  }, [storeData?.settings?.freeShippingThreshold, storeData?.settings?.governoratesFreeShippingThreshold]);
+
+  useEffect(() => {
+    setShippingRatesDraft(shippingRates);
+    setShippingRatesDirty(false);
+  }, [shippingRates]);
+
   const filteredShippingRates = useMemo(() => {
-    const list = shippingRates.filter((r) => {
+    const list = shippingRatesDraft.filter((r) => {
       if (shippingPriceFilter === 'low' && r.price > 60) return false;
       if (shippingPriceFilter === 'high' && r.price <= 60) return false;
       if (shippingSearch.trim()) {
@@ -1464,7 +1494,7 @@ export default function AdminDashboardPage() {
       if (shippingSort === 'name') return a.governorate.localeCompare(b.governorate, 'ar');
       return 0;
     });
-  }, [shippingRates, shippingPriceFilter, shippingSearch, shippingSort]);
+  }, [shippingRatesDraft, shippingPriceFilter, shippingSearch, shippingSort]);
 
   const filteredCoupons = useMemo(() => {
     return coupons.filter((c) => {
@@ -2643,8 +2673,9 @@ export default function AdminDashboardPage() {
                   {roleHeaderBadge.label}
                 </span>
                 {saving && (
-                  <span className="text-[11px] bg-[#FAF6F0] text-[#9A6836] border border-[#E8E0D5] font-bold px-2.5 py-0.5 rounded-md shrink-0">
-                    جاري الحفظ...
+                  <span className="inline-flex items-center gap-1.5 text-[11px] bg-[#231710] text-[#D4AF37] font-bold px-2.5 py-0.5 rounded-full shrink-0 shadow-sm">
+                    <RotateCcw className="w-3 h-3 animate-spin" />
+                    <span>جاري الحفظ...</span>
                   </span>
                 )}
               </div>
@@ -4455,6 +4486,7 @@ export default function AdminDashboardPage() {
                   <form
                     id="admin-product-editor-form"
                     onSubmit={handleSaveProductModal}
+                    onKeyDown={preventEnterFormSubmit}
                     className="space-y-4"
                   >
                     {/* Basic Info Row */}
@@ -5709,6 +5741,7 @@ export default function AdminDashboardPage() {
               {isFullAdmin && (
                 <form
                   onSubmit={handleSaveCategory}
+                  onKeyDown={preventEnterFormSubmit}
                   className="bg-white p-4 sm:p-5 rounded-2xl border border-[#E8E0D5] space-y-3 h-fit"
                 >
                 <div className="flex items-center justify-between">
@@ -5989,16 +6022,8 @@ export default function AdminDashboardPage() {
                       <div className="flex items-center gap-2">
                         <input
                           type="number"
-                          defaultValue={settings.freeShippingThreshold}
-                          onBlur={(e) => {
-                            const val = Number(e.target.value);
-                            if (val !== settings.freeShippingThreshold) {
-                              updateStorePayload(
-                                { settings: { ...settings, freeShippingThreshold: val } },
-                                'تم تحديث حد الشحن المجاني المحلي'
-                              );
-                            }
-                          }}
+                          value={freeShipLocalDraft}
+                          onChange={(e) => setFreeShipLocalDraft(Number(e.target.value) || 0)}
                           className="w-full bg-brand-50 border border-brand-300 rounded-xl px-3 py-1.5 text-xs font-black"
                         />
                         <span className="text-xs font-bold shrink-0">ج.م</span>
@@ -6011,16 +6036,8 @@ export default function AdminDashboardPage() {
                       <div className="flex items-center gap-2">
                         <input
                           type="number"
-                          defaultValue={settings.governoratesFreeShippingThreshold ?? 650}
-                          onBlur={(e) => {
-                            const val = Number(e.target.value);
-                            if (val !== (settings.governoratesFreeShippingThreshold ?? 650)) {
-                              updateStorePayload(
-                                { settings: { ...settings, governoratesFreeShippingThreshold: val } },
-                                'تم تحديث حد الشحن المجاني للمحافظات'
-                              );
-                            }
-                          }}
+                          value={freeShipGovDraft}
+                          onChange={(e) => setFreeShipGovDraft(Number(e.target.value) || 0)}
                           className="w-full bg-brand-50 border border-brand-300 rounded-xl px-3 py-1.5 text-xs font-black"
                         />
                         <span className="text-xs font-bold shrink-0">ج.م</span>
@@ -6028,10 +6045,31 @@ export default function AdminDashboardPage() {
                     </div>
                   </div>
                   <p className="text-[11px] text-brand-600">
-                    يتم تفعيل الشحن المجاني تلقائياً عند تجاوز الحد المخصص لكل نطاق (محلي أو محافظات).
+                    عدّل الحدود بحرية ثم اضغط زر الحفظ بالأسفل لتطبيق التغيير فوراً.
                   </p>
                   <button
                     type="button"
+                    disabled={saving}
+                    onClick={() =>
+                      updateStorePayload(
+                        {
+                          settings: {
+                            ...settings,
+                            freeShippingThreshold: freeShipLocalDraft,
+                            governoratesFreeShippingThreshold: freeShipGovDraft,
+                          },
+                        },
+                        'تم حفظ حدود الشحن المجاني بنجاح'
+                      )
+                    }
+                    className="w-full bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black py-2 px-3 rounded-xl text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>{saving ? 'جاري الحفظ...' : 'حفظ حدود الشحن المجاني'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
                     onClick={() => {
                       const localNonGov = shippingRates.filter(
                         (r) =>
@@ -6048,7 +6086,7 @@ export default function AdminDashboardPage() {
                         'تم تجهيز جدول الـ 27 محافظة مع التوجيه التلقائي لمخزن أكتوبر ومخزن بني مزار'
                       );
                     }}
-                    className="w-full bg-[#231710] hover:bg-[#3A271C] text-[#FAF6F0] font-bold py-2 px-3 rounded-xl text-[11px] transition cursor-pointer"
+                    className="w-full bg-[#231710] hover:bg-[#3A271C] disabled:opacity-50 disabled:cursor-not-allowed text-[#FAF6F0] font-bold py-2 px-3 rounded-xl text-[11px] transition cursor-pointer"
                   >
                     تجهيز جميع محافظات مصر (27 محافظة • مخزنين)
                   </button>
@@ -6056,6 +6094,7 @@ export default function AdminDashboardPage() {
 
                 <form
                   onSubmit={handleAddGovernorate}
+                  onKeyDown={preventEnterFormSubmit}
                   className="bg-white p-4 rounded-2xl border border-brand-200 space-y-3 shadow-subtle"
                 >
                   <h3 className="text-xs sm:text-sm font-black text-brand-950">
@@ -6095,9 +6134,10 @@ export default function AdminDashboardPage() {
                   </div>
                   <button
                     type="submit"
-                    className="w-full bg-brand-900 hover:bg-brand-950 text-white font-extrabold py-2 rounded-xl text-xs"
+                    disabled={saving}
+                    className="w-full bg-brand-900 hover:bg-brand-950 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold py-2 rounded-xl text-xs cursor-pointer"
                   >
-                    إضافة المنطقة
+                    {saving ? 'جاري الإضافة...' : 'إضافة المنطقة'}
                   </button>
                 </form>
               </div>
@@ -6109,25 +6149,53 @@ export default function AdminDashboardPage() {
                     <Filter className="w-4 h-4 text-brand-800" />
                     <h3 className="text-sm font-black text-brand-950">
                       جدول المحافظات وأسعار التوصيل ({filteredShippingRates.length} من{' '}
-                      {shippingRates.length})
+                      {shippingRatesDraft.length})
                     </h3>
                   </div>
 
-                  {(shippingSearch ||
-                    shippingPriceFilter !== 'all' ||
-                    shippingSort !== 'default') && (
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        setShippingSearch('');
-                        setShippingPriceFilter('all');
-                        setShippingSort('default');
+                      disabled={saving}
+                      onClick={async () => {
+                        await updateStorePayload(
+                          { shippingRates: shippingRatesDraft },
+                          'تم حفظ تعديلات المحافظات وأسعار التوصيل بنجاح'
+                        );
+                        setShippingRatesDirty(false);
                       }}
-                      className="text-[11px] bg-red-50 text-red-700 font-bold px-2.5 py-1 rounded-lg"
+                      className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-black inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                        shippingRatesDirty
+                          ? 'bg-emerald-700 hover:bg-emerald-600 text-white shadow'
+                          : 'bg-[#231710] hover:bg-[#3A271C] text-white'
+                      }`}
                     >
-                      إعادة ضبط الفلاتر ✕
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>
+                        {saving
+                          ? 'جاري الحفظ...'
+                          : shippingRatesDirty
+                            ? 'حفظ تعديلات الشحن الآن'
+                            : 'حفظ أسعار الشحن'}
+                      </span>
                     </button>
-                  )}
+
+                    {(shippingSearch ||
+                      shippingPriceFilter !== 'all' ||
+                      shippingSort !== 'default') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShippingSearch('');
+                          setShippingPriceFilter('all');
+                          setShippingSort('default');
+                        }}
+                        className="text-[11px] bg-red-50 text-red-700 font-bold px-2.5 py-1 rounded-lg cursor-pointer"
+                      >
+                        إعادة ضبط الفلاتر ✕
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -6185,7 +6253,7 @@ export default function AdminDashboardPage() {
                     </thead>
                     <tbody className="divide-y divide-brand-100">
                       {filteredShippingRates.map((rate: ShippingRate, idx: number) => {
-                        const realIdx = shippingRates.findIndex((r) => r.id === rate.id);
+                        const realIdx = shippingRatesDraft.findIndex((r) => r.id === rate.id);
                         const govOrdersCount = orders.filter(
                           (o) => o.governorate === rate.governorate
                         ).length;
@@ -6196,17 +6264,14 @@ export default function AdminDashboardPage() {
                             </td>
                             <td className="p-2.5 min-w-[180px]">
                               <input
-                                key={`${rate.id}-gov-${rate.governorate}`}
                                 type="text"
-                                defaultValue={rate.governorate}
-                                onBlur={(e) => {
-                                  if (e.target.value !== rate.governorate && realIdx !== -1) {
-                                    const updated = [...shippingRates];
+                                value={rate.governorate}
+                                onChange={(e) => {
+                                  if (realIdx !== -1) {
+                                    const updated = [...shippingRatesDraft];
                                     updated[realIdx] = { ...rate, governorate: e.target.value };
-                                    updateStorePayload(
-                                      { shippingRates: updated },
-                                      'تم تحديث اسم المحافظة'
-                                    );
+                                    setShippingRatesDraft(updated);
+                                    setShippingRatesDirty(true);
                                   }
                                 }}
                                 className="w-full bg-brand-50 border border-brand-200 rounded-lg px-2.5 py-1 text-xs font-extrabold text-brand-950"
@@ -6220,15 +6285,13 @@ export default function AdminDashboardPage() {
                                 }
                                 onChange={(e) => {
                                   if (realIdx !== -1) {
-                                    const updated = [...shippingRates];
+                                    const updated = [...shippingRatesDraft];
                                     updated[realIdx] = {
                                       ...rate,
                                       fulfillmentHub: e.target.value as 'bani_mazar' | 'cairo_october',
                                     };
-                                    updateStorePayload(
-                                      { shippingRates: updated },
-                                      'تم تحديث مخزن التجهيز للمحافظة'
-                                    );
+                                    setShippingRatesDraft(updated);
+                                    setShippingRatesDirty(true);
                                   }
                                 }}
                                 className="bg-brand-50 border border-brand-200 rounded-lg px-2 py-1 text-[11px] font-bold text-brand-900"
@@ -6239,17 +6302,14 @@ export default function AdminDashboardPage() {
                             </td>
                             <td className="p-2.5 min-w-[140px]">
                               <input
-                                key={`${rate.id}-days-${rate.estimatedDays}`}
                                 type="text"
-                                defaultValue={rate.estimatedDays}
-                                onBlur={(e) => {
-                                  if (e.target.value !== rate.estimatedDays && realIdx !== -1) {
-                                    const updated = [...shippingRates];
+                                value={rate.estimatedDays}
+                                onChange={(e) => {
+                                  if (realIdx !== -1) {
+                                    const updated = [...shippingRatesDraft];
                                     updated[realIdx] = { ...rate, estimatedDays: e.target.value };
-                                    updateStorePayload(
-                                      { shippingRates: updated },
-                                      'تم تحديث مدة التوصيل'
-                                    );
+                                    setShippingRatesDraft(updated);
+                                    setShippingRatesDirty(true);
                                   }
                                 }}
                                 className="w-full bg-brand-50 border border-brand-200 rounded-lg px-2.5 py-1 text-[11px] text-brand-700"
@@ -6262,15 +6322,13 @@ export default function AdminDashboardPage() {
                                   value={rate.price}
                                   onChange={(e) => {
                                     if (realIdx !== -1) {
-                                      const updated = [...shippingRates];
+                                      const updated = [...shippingRatesDraft];
                                       updated[realIdx] = {
                                         ...rate,
-                                        price: Number(e.target.value),
+                                        price: Number(e.target.value) || 0,
                                       };
-                                      updateStorePayload(
-                                        { shippingRates: updated },
-                                        'تم تحديث سعر الشحن'
-                                      );
+                                      setShippingRatesDraft(updated);
+                                      setShippingRatesDirty(true);
                                     }
                                   }}
                                   className="w-20 bg-brand-50 border border-brand-300 rounded-lg px-2 py-1 text-xs font-black text-pistachio-700 text-center"
@@ -6286,12 +6344,14 @@ export default function AdminDashboardPage() {
                             <td className="p-2.5 whitespace-nowrap text-center">
                               <button
                                 type="button"
+                                disabled={saving}
                                 onClick={() => {
-                                  const updated = shippingRates.filter((r) => r.id !== rate.id);
-                                  updateStorePayload({ shippingRates: updated }, 'تم حذف المنطقة');
+                                  const updated = shippingRatesDraft.filter((r) => r.id !== rate.id);
+                                  setShippingRatesDraft(updated);
+                                  setShippingRatesDirty(true);
                                 }}
-                                className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg inline-flex"
-                                title="حذف المنطقة"
+                                className="p-1.5 text-red-500 hover:bg-red-50 disabled:opacity-50 rounded-lg inline-flex cursor-pointer"
+                                title="حذف المنطقة (اضغط حفظ لتأكيد التعديل)"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -6314,6 +6374,7 @@ export default function AdminDashboardPage() {
               {isFullAdmin && (
                 <form
                   onSubmit={handleSaveCoupon}
+                  onKeyDown={preventEnterFormSubmit}
                   className="bg-white p-4 sm:p-5 rounded-2xl border border-brand-200 space-y-3 h-fit shadow-subtle"
                 >
                 <div className="flex items-center justify-between">
@@ -6734,6 +6795,7 @@ export default function AdminDashboardPage() {
               {/* Add Review Form */}
               <form
                 onSubmit={handleAddAdminReview}
+                onKeyDown={preventEnterFormSubmit}
                 className="bg-white p-4 sm:p-5 rounded-2xl border border-[#E8E0D5] space-y-3 h-fit"
               >
                 <h3 className="text-sm font-bold text-[#231710]">إضافة تقييم عميل موثق</h3>
@@ -6999,8 +7061,10 @@ export default function AdminDashboardPage() {
 
               {/* Core Settings Form (Sub-tabs 1..4: branch, payment, security, telegram) */}
               <form
+                onKeyDown={preventEnterFormSubmit}
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (savingRef.current) return;
                   const formData = new FormData(e.currentTarget);
                   const getStr = (key: string, fb: string, allowEmpty = true) => {
                     const raw = formData.get(key);
@@ -8263,13 +8327,16 @@ export default function AdminDashboardPage() {
                 </div>
 
                 {/* Shared Save Button for Sub-tabs 1..4 */}
-                <div className="pt-3 border-t border-[#E8E0D5] flex justify-end">
+                <div className="pt-3 border-t border-[#E8E0D5] flex items-center justify-between gap-3 flex-wrap">
+                  <span className="text-[11px] font-medium text-[#6B5644]">
+                    الحفظ يتم فقط عند الضغط على زر الحفظ (لن يتم الحفظ تلقائياً عند الضغط على Enter).
+                  </span>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="min-h-[44px] bg-[#231710] hover:bg-[#3A271C] text-white font-bold px-6 py-2.5 rounded-xl text-xs flex items-center gap-2 transition cursor-pointer"
+                    className="min-h-[44px] bg-[#231710] hover:bg-[#3A271C] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold px-6 py-2.5 rounded-xl text-xs flex items-center gap-2 transition cursor-pointer shadow-sm"
                   >
-                    <CheckCircle2 className="w-4 h-4" />
+                    <CheckCircle2 className="w-4 h-4 text-[#D4AF37]" />
                     <span>{saving ? 'جاري الحفظ...' : 'حفظ التغييرات'}</span>
                   </button>
                 </div>
