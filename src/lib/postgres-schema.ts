@@ -399,10 +399,10 @@ export function buildRelationalSyncStatements(
                WHERE id = 'main' AND version = $3
                RETURNING version
              )
-             SELECT CASE
-               WHEN EXISTS (SELECT 1 FROM updated) THEN 1
-               ELSE (('HAFSA_VERSION_CONFLICT_' || $3::text)::int)
-             END AS version_guard`,
+             SELECT COALESCE(
+               (SELECT version::text FROM updated LIMIT 1),
+               'HAFSA_VERSION_CONFLICT_' || $3::text
+             )::int AS version_guard`,
       values: [serializedFull, nextVersion, expectedVersion],
     });
   } else {
@@ -1071,7 +1071,8 @@ export async function executeAtomicPostgresTransaction<T>(
           : (rawData as DatabaseSchema);
       workingDb = normalizeFn(parsed);
       baselineDb = structuredClone(workingDb);
-      currentVersion = Number(rows[0].version) || 1;
+      const parsedVer = rows[0].version != null ? Number(rows[0].version) : 0;
+      currentVersion = Number.isFinite(parsedVer) && parsedVer > 0 ? parsedVer : 0;
       globalThis.__newNutsRelationalSchemaReady = true;
     } else {
       await ensurePostgresSchema();

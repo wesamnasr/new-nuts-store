@@ -322,10 +322,10 @@ export const DEFAULT_PAGE_CONTENT: StorePageContent = {
   heroPrimaryCtaText: 'صمّم بوكس السهرة (125 ج)',
   heroSecondaryCtaText: 'اعمل توليفة قهوتك',
   heroBoxesCtaText: 'تصفح المتجر',
-  heroFeaturedProductId: 'prod-box-roqan-125',
+  heroFeaturedProductId: 'prod-hf-h1',
   heroFeaturedBadge: 'الأكثر طلباً في بني مزار',
-  heroFeaturedTitle: 'بوكس السهرة المقسم «لمة الخميس»',
-  heroFeaturedSubtitle: '4 خانات مختارة بعناية — 125 ج.م',
+  heroFeaturedTitle: 'عسل سدر جبلي ملكي مختوم — محمصة حفصة',
+  heroFeaturedSubtitle: 'برطمان 500 جم صافي بشريط الضمان — 320 ج.م',
   heroStats: [
     { value: '30 دقيقة', label: 'توصيل فوري لبندر بني مزار' },
     { value: '5% كاش باك', label: 'محفظة حفصة VIP الموحدة' },
