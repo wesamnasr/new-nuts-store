@@ -1,10 +1,16 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import Link from 'next/link';
-import { Percent } from 'lucide-react';
+import { ArrowLeft, Coffee, Gift } from 'lucide-react';
 import { Category, Product } from '@/types/store';
-import { formatCategoryName, getSafeImageUrl } from '@/lib/defaults';
+import { useStore } from '@/context/StoreContext';
+import {
+  formatCategoryName,
+  getResolvedFeatureFlags,
+  getSafeImageUrl,
+} from '@/lib/defaults';
+import { sortCategoriesForStorefront } from '@/lib/storefront-order';
 import { SectionHeader } from '@/components/ui/StorePrimitives';
 
 interface CategoriesGridSectionProps {
@@ -31,38 +37,26 @@ export default function CategoriesGridSection({
   categories,
   products = [],
 }: CategoriesGridSectionProps) {
-  if (!categories || categories.length === 0) return null;
+  const { storeData } = useStore();
+  const featureFlags = getResolvedFeatureFlags(storeData?.settings);
+
+  const orderedCategories = useMemo(
+    () => sortCategoriesForStorefront(categories),
+    [categories]
+  );
+
+  if (orderedCategories.length === 0) return null;
 
   return (
-    <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-2">
+    <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6 sm:space-y-8">
       <SectionHeader
-        eyebrow="تصفح حسب التصنيف"
-        title="تسوق من الأقسام"
-        className="mb-5 sm:mb-8"
+        eyebrow="تصفح حسب القسم"
+        title="أقسام محمصة حفصة"
       />
 
-      {/* Circular Photographic Category Thumbnails (eager-loaded so RTL horizontal scrollers never paint blank) */}
-      <div className="flex items-start justify-start sm:justify-center gap-3.5 sm:gap-6 lg:gap-7 overflow-x-auto no-scrollbar py-2 px-1">
-        {/* 1. Harmonious "العروض والخصومات" Circle */}
-        <Link
-          href="/#special-offers"
-          className="group flex flex-col items-center text-center gap-2.5 shrink-0 w-[84px] sm:w-[112px] lg:w-[120px]"
-        >
-          <div className="relative w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full overflow-hidden bg-gradient-to-br from-[#231710] via-[#422C1E] to-[#9A6836] p-1.5 shadow-card ring-2 ring-[#E6DDD0] ring-offset-2 ring-offset-[#FAF6F0] group-hover:ring-[#D4AF37] transition-all duration-300 ease-out group-hover:-translate-y-1 flex items-center justify-center">
-            <div className="w-full h-full rounded-full border border-dashed border-[#D4AF37]/75 flex flex-col items-center justify-center text-[#FAF6F0] gap-0.5">
-              <Percent className="w-5 h-5 sm:w-6 sm:h-6 text-[#D4AF37] stroke-[2.4]" />
-              <span className="font-cairo text-xs font-extrabold text-[#FAF6F0]">
-                خصومات
-              </span>
-            </div>
-          </div>
-          <span className="font-cairo font-extrabold text-xs sm:text-sm text-[#231710] group-hover:text-[#9A6836] leading-snug line-clamp-2 transition-colors">
-            العروض والخصومات
-          </span>
-        </Link>
-
-        {/* 2. Dynamic Store Categories with Studio Photography */}
-        {categories.map((cat) => {
+      {/* Circular Photographic Category Thumbnails (lazy-loaded & WebP for village mobile data savings) */}
+      <div className="flex items-start justify-start sm:justify-center gap-4 sm:gap-7 lg:gap-8 overflow-x-auto no-scrollbar py-2 px-1">
+        {orderedCategories.map((cat) => {
           const sampleProductImg = products.find(
             (p) => p.categoryId === cat.id && p.image
           )?.image;
@@ -80,13 +74,13 @@ export default function CategoriesGridSection({
             <Link
               key={cat.id}
               href={targetHref}
-              className="group flex flex-col items-center text-center gap-2.5 shrink-0 w-[84px] sm:w-[112px] lg:w-[120px]"
+              className="group flex flex-col items-center text-center gap-2.5 shrink-0 w-[88px] sm:w-[116px] lg:w-[126px]"
             >
               <div className="w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full overflow-hidden bg-[#F3ECE1] ring-2 ring-[#E6DDD0] ring-offset-2 ring-offset-[#FAF6F0] group-hover:ring-[#D4AF37] shadow-card transition-all duration-300 ease-out group-hover:-translate-y-1">
                 <img
                   src={resolvedImg}
                   alt={cleanName}
-                  loading="eager"
+                  loading="lazy"
                   decoding="async"
                   onError={(e) => {
                     const img = e.currentTarget;
@@ -106,6 +100,55 @@ export default function CategoriesGridSection({
           );
         })}
       </div>
+
+      {/* Compact 2-Card Custom Experience Strip (Replaces heavy stacked banners) */}
+      {(featureFlags.enableCustomBoxes || featureFlags.enableCoffeeBlender) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {featureFlags.enableCoffeeBlender && (
+            <Link
+              href="/coffee-blender"
+              className="group bg-[#FFFDF9] rounded-card p-5 border border-[#E6DDD0] hover:border-[#C88A4B] shadow-subtle hover:shadow-card transition-all flex items-center justify-between gap-4"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <span className="w-11 h-11 rounded-control bg-[#F3ECE1] border border-[#E6DDD0] text-[#9A6836] flex items-center justify-center shrink-0">
+                  <Coffee className="w-5 h-5" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="font-cairo text-sm sm:text-base font-black text-[#231710] group-hover:text-[#9A6836] transition-colors">
+                    {featureFlags.blenderModuleLabel || 'معمل توليفة البن'}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#5C493C] mt-0.5">
+                    ركّب توليفة قهوتك بالجرام ودرجة التحميص والتحويجة اللي تحبها
+                  </p>
+                </div>
+              </div>
+              <ArrowLeft className="w-4 h-4 text-[#9A6836] shrink-0 group-hover:-translate-x-1 transition-transform" />
+            </Link>
+          )}
+
+          {featureFlags.enableCustomBoxes && (
+            <Link
+              href="/build-box"
+              className="group bg-[#FFFDF9] rounded-card p-5 border border-[#E6DDD0] hover:border-[#C88A4B] shadow-subtle hover:shadow-card transition-all flex items-center justify-between gap-4"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <span className="w-11 h-11 rounded-control bg-[#F3ECE1] border border-[#E6DDD0] text-[#9A6836] flex items-center justify-center shrink-0">
+                  <Gift className="w-5 h-5" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="font-cairo text-sm sm:text-base font-black text-[#231710] group-hover:text-[#9A6836] transition-colors">
+                    {featureFlags.boxesModuleLabel || 'صمّم بوكس السهرة'}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#5C493C] mt-0.5">
+                    اختار بوكس ٤ أو ٦ خانات واملاه بمكسراتك وتسالي السهرة على ذوقك
+                  </p>
+                </div>
+              </div>
+              <ArrowLeft className="w-4 h-4 text-[#9A6836] shrink-0 group-hover:-translate-x-1 transition-transform" />
+            </Link>
+          )}
+        </div>
+      )}
     </section>
   );
 }

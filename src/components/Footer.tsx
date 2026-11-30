@@ -55,10 +55,12 @@ export default function Footer() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 text-center space-y-3">
           <div className="inline-flex items-center gap-2.5">
             <img
-              src="/images/brand/hafsa-sticker-gold.png"
+              src="/images/brand/hafsa-sticker-gold.webp"
               alt={storeName}
               width={36}
               height={36}
+              loading="lazy"
+              decoding="async"
               className="w-9 h-9 rounded-full object-contain ring-1 ring-[#D4AF37]/50 shrink-0"
             />
             <span className="font-cairo text-base font-black text-[#231710]">
@@ -114,10 +116,12 @@ export default function Footer() {
         <div className="space-y-4">
           <div className="flex items-center gap-3">
             <img
-              src="/images/brand/hafsa-sticker-gold.png"
+              src="/images/brand/hafsa-sticker-gold.webp"
               alt={storeName}
               width={48}
               height={48}
+              loading="lazy"
+              decoding="async"
               className="w-12 h-12 rounded-full object-contain shadow-sm ring-1 ring-[#D4AF37]/50 shrink-0"
             />
             <div>
@@ -196,10 +200,10 @@ export default function Footer() {
             </li>
             <li>
               <Link
-                href="/#special-offers"
+                href="/#best-sellers"
                 className="hover:text-[#9A6836] transition"
               >
-                العروض والخصومات
+                الأكثر مبيعاً في المحمصة
               </Link>
             </li>
             {featureFlags.enableCustomBoxes && (

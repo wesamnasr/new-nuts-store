@@ -27,26 +27,15 @@ export function toAbsoluteUrl(pathOrUrl?: string | null): string {
 }
 
 export const CORE_SEO_KEYWORDS: string[] = [
-  // Brand + City + Spelling Variations (ة/ه & ي/ى & reversed word order)
+  // Clean Brand & Local Roastery Keywords (Arabic & English)
   'محمصة حفصة',
-  'محمصة حفصه',
-  'محمصه حفصه',
   'محمصة حفصة للبن والمكسرات',
   'حفصة بني مزار',
   'بني مزار حفصة',
-  'حفصة بنى مزار',
-  'بنى مزار حفصة',
-  'حفصه بني مزار',
-  'بني مزار حفصه',
   'حفصة المنيا',
-  'حفصه المنيا',
   'محمصة حفصة المنيا',
   'محمصة حفصة بني مزار',
-  'محمصة حفصه بني مزار',
   'مكسرات حفصة',
-  'مكسرات حفصه',
-  'حفصة مكسرات',
-  'حفصه مكسرات',
   'حفصة للمكسرات',
   'مكسرات حفصة بني مزار',
   'مكسرات حفصة المنيا',
@@ -59,17 +48,13 @@ export const CORE_SEO_KEYWORDS: string[] = [
   'Hafsa Roastery',
   'Hafsa Nuts',
   'Hafsa Bani Mazar',
-  'Hafsa Beni Mazar',
-  'Bani Mazar Hafsa',
   'Hafsa Minya',
   'Hafsa Nuts Bani Mazar',
   'Hafsa Coffee and Nuts',
-  'hafsahnuts',
   'hafsahnuts.com',
 
-  // Hyper-local geographic terms (Arabic & English)
+  // Local Geographic Terms (Arabic & English)
   'بني مزار',
-  'بنى مزار',
   'مركز بني مزار',
   'بندر بني مزار',
   'المنيا',
@@ -96,9 +81,7 @@ export const CORE_SEO_KEYWORDS: string[] = [
   'أبشاق بني مزار',
   'طمبو بني مزار',
   'Bani Mazar',
-  'Beni Mazar',
   'Minya Egypt',
-  'El Minya',
   'Bani Mazar nuts roastery',
   'Al Ziraayeen Complex Bani Mazar',
 
@@ -245,7 +228,6 @@ export function buildRootJsonLdGraph() {
           'مكسرات حفصة',
           'حفصة للمكسرات',
           'محمصة حفصة بني مزار',
-          'محمصة حفصه بني مزار',
           'مكسرات حفصة بني مزار',
           'محمصة حفصة المنيا',
           'محمصة حفصة أمام مسجد ومجمع الزراعيين',

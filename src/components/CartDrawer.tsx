@@ -16,13 +16,16 @@ import {
   Coffee,
   Gift,
   Wallet,
+  ShieldCheck,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import {
+  getCityName,
   getCurrencySymbol,
   getResolvedFeatureFlags,
   getSafeImageUrl,
 } from '@/lib/defaults';
+import { getFreeShippingThresholdForMethod } from '@/lib/egypt-shipping';
 import { formatWhatsAppPhone } from '@/lib/validation';
 import { calculateVipCashback } from '@/lib/pricing';
 
@@ -66,9 +69,14 @@ export default function CartDrawer() {
   const settings = storeData?.settings;
   const featureFlags = getResolvedFeatureFlags(settings);
   const currency = getCurrencySymbol(settings);
+  const cityName = getCityName(settings);
   const storeName = settings?.storeName || 'محمصة حفصة للبن والمكسرات';
   const vipMinThreshold = settings?.vipMinOrderForCashback || 150;
   const freeShippingThreshold = settings?.freeShippingThreshold || 300;
+  const govFreeThreshold = getFreeShippingThresholdForMethod('governorate_shipping', settings);
+  const bandarShippingFee = settings?.bandarShippingCost ?? 20;
+  const villagesShippingFee = settings?.villagesShippingCost ?? 25;
+  const minOrderVillages = settings?.minOrderVillages || 200;
   const netSubtotal = Math.max(0, cartSubtotal - discountAmount);
 
   const remainingForVip = Math.max(0, vipMinThreshold - cartSubtotal);
@@ -215,6 +223,8 @@ export default function CartDrawer() {
                     <img
                       src={getSafeImageUrl(item.productImage)}
                       alt={item.productName}
+                      loading="lazy"
+                      decoding="async"
                       className="w-16 h-16 rounded-control object-cover bg-[#F3ECE1] border border-[#E6DDD0]"
                     />
                   </div>
@@ -418,6 +428,38 @@ export default function CartDrawer() {
               <div className="flex justify-between text-[#231710] font-cairo font-black text-base pt-2 border-t border-[#EFE7DB]">
                 <span>الإجمالي قبل التوصيل</span>
                 <span>{netSubtotal} {currency}</span>
+              </div>
+            </div>
+
+            {/* Transparent Delivery Fees, Village Minimum & COD Reassurance BEFORE Checkout */}
+            <div className="bg-[#FAF6F0] border border-[#E6DDD0] rounded-control p-2.5 space-y-1.5 text-[11.5px] text-[#5C493C]">
+              <div className="flex items-start gap-1.5 leading-snug">
+                <Truck className="w-3.5 h-3.5 text-[#9A6836] shrink-0 mt-0.5" />
+                <div className="space-y-0.5 tabular-nums">
+                  <div>
+                    <strong className="text-[#231710]">بندر {cityName}:</strong>{' '}
+                    {cartSubtotal >= freeShippingThreshold
+                      ? 'مجاني'
+                      : `${bandarShippingFee} ${currency}`}{' '}
+                    (خلال ٣٠–٤٥ دقيقة)
+                  </div>
+                  {featureFlags.enableVillageBatches && (
+                    <div>
+                      <strong className="text-[#231710]">قرى المركز (دورتين يومياً):</strong>{' '}
+                      {cartSubtotal >= freeShippingThreshold
+                        ? 'مجاني'
+                        : `${villagesShippingFee} ${currency}`}{' '}
+                      • حد أدنى {minOrderVillages} {currency}
+                    </div>
+                  )}
+                  <div>
+                    <strong className="text-[#231710]">شحن المحافظات:</strong> يبدأ من ٤٥ {currency} (مجاني فوق {govFreeThreshold} {currency})
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 text-[#2F5D46] font-bold pt-1 border-t border-[#EFE7DB]">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>الدفع عند الاستلام متاح • طلب كضيف بدون تسجيل حساب</span>
               </div>
             </div>
 

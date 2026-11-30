@@ -282,6 +282,8 @@ export default function ProductAutoSlideshow({
                       <img
                         src={item.poster}
                         alt={`فيديو ${productName}`}
+                        loading="lazy"
+                        decoding="async"
                         className="absolute inset-0 w-full h-full object-cover opacity-45"
                       />
                     )}
@@ -460,6 +462,8 @@ export default function ProductAutoSlideshow({
                       <img
                         src={item.poster}
                         alt={`فيديو ${productName}`}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover opacity-55"
                       />
                     )}
@@ -489,6 +493,8 @@ export default function ProductAutoSlideshow({
                   <img
                     src={item.src}
                     alt={`${productName} مصغرة ${idx + 1}`}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover"
                   />
                 </button>

@@ -497,6 +497,8 @@ function BuildBoxStudioContent() {
                               <img
                                 src={getSafeImageUrl(slot.productImage)}
                                 alt={slot.productName}
+                                loading="lazy"
+                                decoding="async"
                                 className="w-9 h-9 rounded-lg object-cover border border-[#E8E0D5] shrink-0"
                               />
                               <div className="min-w-0">
@@ -667,6 +669,8 @@ function BuildBoxStudioContent() {
                           <img
                             src={getSafeImageUrl(product.image)}
                             alt={product.name}
+                            loading="lazy"
+                            decoding="async"
                             className="w-full h-full object-cover"
                           />
                           {isVip && (

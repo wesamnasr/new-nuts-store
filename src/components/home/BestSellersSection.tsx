@@ -3,9 +3,14 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { Product } from '@/types/store';
+import { Category, Product } from '@/types/store';
 import ProductCard from '@/components/ProductCard';
 import { SectionHeader } from '@/components/ui/StorePrimitives';
+import { formatCategoryName } from '@/lib/defaults';
+import {
+  sortCategoriesForStorefront,
+  sortProductsForStorefront,
+} from '@/lib/storefront-order';
 import {
   updateUrlQueryParams,
   useBrowserUrlSync,
@@ -14,27 +19,46 @@ import {
 
 interface BestSellersSectionProps {
   products: Product[];
+  categories?: Category[];
 }
-
-const FILTER_TABS = [
-  { id: 'all', label: 'الأكثر مبيعاً' },
-  { id: 'cat-luxury-nuts', label: 'المكسرات الفاخرة' },
-  { id: 'cat-coffee-bar', label: 'ركن القهوة والبار' },
-  { id: 'cat-snacks', label: 'اللب والتسالي' },
-  { id: 'cat-coffee-espresso', label: 'البن والمحمصة' },
-  { id: 'cat-quick-cups', label: 'كوبايات التسلية' },
-  { id: 'cat-honey-spices', label: 'العسل والتمور' },
-  { id: 'cat-choco-candy', label: 'الشوكولاتة والكاندي' },
-];
 
 export default function BestSellersSection({
   products,
+  categories = [],
 }: BestSellersSectionProps) {
   const [activeFilter, setActiveFilter] = useState<string>('all');
 
+  const onlineProducts = useMemo(
+    () => (products || []).filter((p) => p.showOnline !== false),
+    [products]
+  );
+
+  // Show only active categories that actually have online products, ordered Nuts -> Coffee -> Seeds -> Honey -> Candy
+  const filterTabs = useMemo(() => {
+    const productCountByCat = new Map<string, number>();
+    for (const p of onlineProducts) {
+      productCountByCat.set(
+        p.categoryId,
+        (productCountByCat.get(p.categoryId) || 0) + 1
+      );
+    }
+
+    const orderedCats = sortCategoriesForStorefront(categories).filter(
+      (c) => (productCountByCat.get(c.id) || 0) > 0
+    );
+
+    return [
+      { id: 'all', label: 'الأكثر مبيعاً' },
+      ...orderedCats.map((c) => ({
+        id: c.id,
+        label: formatCategoryName(c.name),
+      })),
+    ];
+  }, [categories, onlineProducts]);
+
   useBrowserUrlSync((params) => {
     const catParam = params.get('category') || params.get('cat');
-    if (catParam && FILTER_TABS.some((t) => t.id === catParam)) {
+    if (catParam && filterTabs.some((t) => t.id === catParam)) {
       setActiveFilter(catParam);
     } else {
       setActiveFilter('all');
@@ -42,36 +66,31 @@ export default function BestSellersSection({
   });
 
   const displayedProducts = useMemo(() => {
-    if (!products || products.length === 0) return [];
-    const onlineProds = products.filter((p) => p.showOnline !== false);
+    if (onlineProducts.length === 0) return [];
+    const prioritized = sortProductsForStorefront(onlineProducts, categories);
     if (activeFilter === 'all') {
-      const nutsFirst = onlineProds.filter(
-        (p) => p.categoryId === 'cat-luxury-nuts'
-      );
-      const featured = onlineProds.filter((p) => p.featured);
-      const merged = Array.from(new Set([...nutsFirst, ...featured, ...onlineProds]));
-      return merged.slice(0, 8);
+      return prioritized.slice(0, 8);
     }
-    return onlineProds
+    return prioritized
       .filter((p) => p.categoryId === activeFilter)
       .slice(0, 8);
-  }, [products, activeFilter]);
+  }, [onlineProducts, categories, activeFilter]);
 
-  if (!products || products.length === 0) return null;
+  if (onlineProducts.length === 0) return null;
 
   return (
     <section
       id="best-sellers"
-      className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-8"
+      className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-7"
     >
       <SectionHeader
-        title="المكسرات والأكثر مبيعاً"
-        subtitle="اختر الوزن المناسب لك مباشرة وأضف للسلة بضغطة واحدة"
+        title="المكسرات والتسالي والعسل الأكثر مبيعاً"
+        subtitle="اختار الوزن اللي يناسبك وضيفه للسلة بضغطة واحدة"
       />
 
       {/* Centered 44px Ergonomic Filter Pills */}
       <div className="flex items-center justify-start lg:justify-center gap-2 overflow-x-auto no-scrollbar pb-1">
-        {FILTER_TABS.map((tab) => {
+        {filterTabs.map((tab) => {
           const href = buildUrlWithParams('/', {
             category: tab.id === 'all' ? null : tab.id,
           });

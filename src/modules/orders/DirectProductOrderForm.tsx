@@ -772,6 +772,8 @@ export default function DirectProductOrderForm({
               <img
                 src={getSafeImageUrl(postUpsellCandidate.product.image)}
                 alt={postUpsellCandidate.product.name}
+                loading="lazy"
+                decoding="async"
                 className="w-14 h-14 rounded-xl object-cover border border-[#E8DFD3] shrink-0"
               />
               <div className="min-w-0 flex-1 space-y-1">
@@ -1157,6 +1159,8 @@ export default function DirectProductOrderForm({
             <img
               src={getSafeImageUrl(bumpCandidate.product.image)}
               alt={bumpCandidate.product.name}
+              loading="lazy"
+              decoding="async"
               className="w-11 h-11 rounded-lg object-cover border border-[#E8DFD3] shrink-0"
             />
             <div className="flex-1 min-w-0">

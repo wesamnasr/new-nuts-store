@@ -12,6 +12,7 @@ import {
   User,
   Lock,
   Wallet,
+  ShieldCheck,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import { calculateVipCashback } from '@/lib/pricing';
@@ -205,6 +206,13 @@ export default function VipWalletPage() {
                 {loading ? 'جاري التحقق...' : 'فتح المحفظة'}
               </button>
             </form>
+
+            <p className="flex items-center gap-1.5 text-xs text-[#2F5D46] font-medium max-w-xl">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>
+                رقم موبايلك بيُستخدم فقط لحفظ رصيد الكاش باك ومتابعة طلباتك ومش بيتشارك مع أي جهة تانية إطلاقاً.
+              </span>
+            </p>
 
             {feedback && (
               <div

@@ -434,7 +434,7 @@ export const DEFAULT_PAGE_CONTENT: StorePageContent = {
   floatingWhatsappMessage: 'مرحباً محمصة حفصة (بني مزار)، أرغب في الاستفسار أو الطلب السريع.',
 };
 
-export const DEFAULT_PRODUCT_IMAGE = '/images/products/royal-mix.jpg';
+export const DEFAULT_PRODUCT_IMAGE = '/images/products/royal-mix.webp';
 
 export const WEBP_ENHANCED_LOCAL_IMAGES: Record<string, string> = {
   '/images/branch/store-exterior.jpg': '/images/branch/store-exterior.webp',
@@ -457,6 +457,13 @@ export const WEBP_ENHANCED_LOCAL_IMAGES: Record<string, string> = {
   '/images/products/sidr-honey.jpg': '/images/products/sidr-honey.webp',
   '/images/products/stuffed-dates.jpg': '/images/products/stuffed-dates.webp',
   '/images/products/walnut.jpg': '/images/products/walnut.webp',
+  '/images/products/supplied/honey_01_sidr_500g.png': '/images/products/supplied/honey_01_sidr_500g.webp',
+  '/images/products/supplied/honey_02_citrus_golden_500g.png': '/images/products/supplied/honey_02_citrus_golden_500g.webp',
+  '/images/products/supplied/honey_03_black_seed_1kg.png': '/images/products/supplied/honey_03_black_seed_1kg.webp',
+  '/images/products/supplied/honey_04_clover_amber_1kg.png': '/images/products/supplied/honey_04_clover_amber_1kg.webp',
+  '/images/products/supplied/honey_05_clover_amber_500g.png': '/images/products/supplied/honey_05_clover_amber_500g.webp',
+  '/images/products/supplied/honey_06_black_seed_500g.png': '/images/products/supplied/honey_06_black_seed_500g.webp',
+  '/images/products/supplied/honey_07_collection_4jars.png': '/images/products/supplied/honey_07_collection_4jars.webp',
   '/images/brand/hafsa-logo-main.png': '/images/brand/hafsa-logo-main.webp',
   '/images/brand/hafsa-sticker-gold.png': '/images/brand/hafsa-sticker-gold.webp',
 };

@@ -14,6 +14,10 @@ import {
 import { useStore } from '@/context/StoreContext';
 import ProductCard from '@/components/ProductCard';
 import { formatCategoryName } from '@/lib/defaults';
+import {
+  sortCategoriesForStorefront,
+  sortProductsForStorefront,
+} from '@/lib/storefront-order';
 import { updateUrlQueryParams, useBrowserUrlSync, buildUrlWithParams } from '@/lib/url-sync';
 
 function normalizeSubCategoryLabel(raw: string): string {
@@ -50,10 +54,17 @@ function ShopCatalogContent() {
     setSortBy(s);
   });
 
-  const categories = storeData?.categories || [];
+  const categories = useMemo(
+    () => sortCategoriesForStorefront(storeData?.categories || []),
+    [storeData?.categories]
+  );
   const products = useMemo(
-    () => (storeData?.products || []).filter((p) => p.showOnline !== false),
-    [storeData?.products]
+    () =>
+      sortProductsForStorefront(
+        (storeData?.products || []).filter((p) => p.showOnline !== false),
+        categories
+      ),
+    [storeData?.products, categories]
   );
 
   // Clean UX: only display contextual sub-categories when a specific main category is selected
@@ -97,7 +108,8 @@ function ShopCatalogContent() {
         if (sortBy === 'price_asc') return priceA - priceB;
         if (sortBy === 'price_desc') return priceB - priceA;
         if (sortBy === 'rating') return (b.rating || 5) - (a.rating || 5);
-        return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
+        // 'popular' already preserves sortProductsForStorefront (Nuts -> Coffee -> Seeds -> Honey -> Candy)
+        return 0;
       });
   }, [products, selectedCategory, selectedSubCategory, searchQuery, sortBy]);
 

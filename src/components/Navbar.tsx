@@ -40,7 +40,6 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
-  const [announcementIdx, setAnnouncementIdx] = useState(0);
   const [searchInput, setSearchInput] = useState('');
   const [activeCatParam, setActiveCatParam] = useState<string | null>(null);
   const topBarsRef = useRef<HTMLDivElement | null>(null);
@@ -64,30 +63,13 @@ export default function Navbar() {
   const currency = getCurrencySymbol(settings);
   const freeShippingThreshold = settings?.freeShippingThreshold || 300;
   const cleanAnnouncement = stripUiEmojis(
-    settings?.announcementText ||
-      'تحميص يومي طازج وتوصيل سريع لجميع المحافظات بأعلى جودة تغليف'
+    `تحميص يومي طازج في بني مزار • توصيل ٣٠ دقيقة للبندر ودورتين للقرى • شحن مجاني فوق ${freeShippingThreshold} ${currency}`
   );
   const showAnnouncement = Boolean(
     pageContent.showAnnouncementBar &&
       cleanAnnouncement &&
       !announcementDismissed
   );
-
-  const announcementMessages = [
-    cleanAnnouncement,
-    `توصيل فوري 30 دقيقة داخل بندر بني مزار • شحن مجاني فوق ${freeShippingThreshold} ${currency}`,
-    '5% كاش باك تلقائي في محفظة حفصة VIP لكل الفواتير فوق 150 ج.م',
-    'دورية حفصة اليومية لقرى مركز بني مزار — دورتان يومياً (2 ظهراً و8 مساءً)',
-  ];
-
-  // Calm luxury cross-fade announcement rotation (replaces clipped scrolling marquee)
-  useEffect(() => {
-    if (!showAnnouncement || isStaffRoute || isProductLanding) return;
-    const id = window.setInterval(() => {
-      setAnnouncementIdx((prev) => (prev + 1) % announcementMessages.length);
-    }, 5200);
-    return () => window.clearInterval(id);
-  }, [showAnnouncement, isStaffRoute, isProductLanding, announcementMessages.length]);
 
   useEffect(() => {
     if (isStaffRoute || !topBarsRef.current) return;
@@ -277,13 +259,10 @@ export default function Navbar() {
           <div className="hidden lg:flex bg-[#231710] text-[#FAF6F0] border-b border-white/10 text-xs h-9 px-6 items-center justify-between gap-4">
             <span className="w-8 shrink-0" aria-hidden="true" />
             <div className="flex-1 flex items-center justify-center overflow-hidden">
-              <p
-                key={announcementIdx}
-                className="font-cairo font-semibold text-xs text-[#FAF6F0]/95 inline-flex items-center gap-2 truncate transition-opacity duration-300"
-              >
+              <p className="font-cairo font-semibold text-xs text-[#FAF6F0]/95 inline-flex items-center gap-2 truncate">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37] shrink-0" />
                 <span className="truncate">
-                  {announcementMessages[announcementIdx]}
+                  {cleanAnnouncement}
                 </span>
                 <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37] shrink-0" />
               </p>

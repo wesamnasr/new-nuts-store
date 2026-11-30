@@ -17,8 +17,10 @@ import {
   Image as ImageIcon,
   Globe2,
   Warehouse,
+  ShieldCheck,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
+import { sortProductsForStorefront } from '@/lib/storefront-order';
 import {
   DeliveryMethodType,
   Order,
@@ -625,6 +627,10 @@ export default function CheckoutPage() {
             <h1 className="font-cairo text-xl sm:text-2xl font-bold text-[#231710]">
               مراجعة الشحن والدفع
             </h1>
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2F5D46] mt-1">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>طلب كضيف بدون حساب (الاسم والموبايل والعنوان فقط) • الدفع عند الاستلام متاح</span>
+            </p>
           </div>
           {cart.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
@@ -780,7 +786,7 @@ export default function CheckoutPage() {
                         <div className="flex items-center gap-3">
                           <Clock className="w-4 h-4 shrink-0" />
                           <span className="font-cairo text-xs sm:text-sm font-bold">
-                            توصيل مجدول للمناطق والضواحي الخارجية
+                            توصيل قرى مركز {cityName} — دورتين يومياً (حد أدنى {minOrderVillages} {currency})
                           </span>
                         </div>
                         <span className="font-cairo text-xs font-bold shrink-0 tabular-nums">
@@ -874,8 +880,12 @@ export default function CheckoutPage() {
                           فقط لإكمال الطلب! أضف صنفاً سريعاً بضغطة واحدة:
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          {(storeData?.products || [])
-                            .filter((p) => p.inStock && p.showOnline !== false && p.weights?.length > 0)
+                          {sortProductsForStorefront(
+                            (storeData?.products || []).filter(
+                              (p) => p.inStock && p.showOnline !== false && p.weights?.length > 0
+                            ),
+                            storeData?.categories
+                          )
                             .slice(0, 4)
                             .map((quickProd) => {
                               const w = quickProd.weights[0];

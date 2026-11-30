@@ -94,6 +94,7 @@ export default function StoreBranchAndVipSection() {
                 src={getSafeImageUrl('/images/branch/store-exterior.webp')}
                 alt="واجهة محمصة حفصة للبن والمكسرات — بني مزار أمام مسجد ومجمع الزراعيين، المنيا"
                 loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover"
               />
             </div>

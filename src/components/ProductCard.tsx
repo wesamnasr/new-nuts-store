@@ -77,11 +77,12 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
         )
       : null;
 
-  const productDetailHref = `/product/${
-    product.slug || product.id
-  }?weight=${encodeURIComponent(
-    selectedWeight?.id || ''
-  )}&roast=${encodeURIComponent(defaultRoast)}`;
+  const baseProductHref = `/product/${product.slug || product.id}`;
+  const isCustomWeightSelected =
+    Boolean(selectedWeight?.id) && selectedWeight?.id !== defaultWeight?.id;
+  const productDetailHref = isCustomWeightSelected
+    ? `${baseProductHref}?weight=${encodeURIComponent(selectedWeight.id)}`
+    : baseProductHref;
 
   const secondaryGalleryImage =
     product.gallery && product.gallery.length > 0 && product.gallery[0]?.trim()

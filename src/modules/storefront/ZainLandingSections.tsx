@@ -32,7 +32,7 @@ export default function ZainLandingSections({
   const localFreeThreshold = getFreeShippingThresholdForMethod('bandar_fast', settings);
   const govFreeThreshold = getFreeShippingThresholdForMethod('governorate_shipping', settings);
 
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
 
   // Pull genuine customer reviews stored on products (zero fabricated testimonials)
   const realCustomerReviews = useMemo(() => {

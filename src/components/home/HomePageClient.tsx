@@ -11,7 +11,6 @@ import type {
 import HeroSection from '@/components/home/HeroSection';
 import CategoriesGridSection from '@/components/home/CategoriesGridSection';
 import BestSellersSection from '@/components/home/BestSellersSection';
-import SpecialOffersAndBoxesSection from '@/components/home/SpecialOffersAndBoxesSection';
 import StoreBranchAndVipSection from '@/components/home/StoreBranchAndVipSection';
 import ZainLandingSections from '@/modules/storefront/ZainLandingSections';
 
@@ -25,7 +24,6 @@ interface HomePageClientProps {
 export default function HomePageClient({
   initialCategories,
   initialProducts,
-  initialPromotions,
   initialSettings,
 }: HomePageClientProps) {
   const { storeData } = useStore();
@@ -42,23 +40,13 @@ export default function HomePageClient({
     [storeData?.products, initialProducts]
   );
 
-  const promotions = useMemo(
-    () =>
-      (storeData?.promotions?.length
-        ? storeData.promotions
-        : initialPromotions
-      ).filter((p) => p.active),
-    [storeData?.promotions, initialPromotions]
-  );
-
   return (
-    <div className="bg-[#FAF6F0] text-[#231710] space-y-10 sm:space-y-16 pb-10">
+    <div className="bg-[#FAF6F0] text-[#231710] space-y-10 sm:space-y-14 pb-10">
       <HeroSection initialSettings={initialSettings} />
+      <BestSellersSection products={products} categories={categories} />
       <CategoriesGridSection categories={categories} products={products} />
-      <SpecialOffersAndBoxesSection promotions={promotions} products={products} />
-      <BestSellersSection products={products} />
-      <ZainLandingSections products={products} />
       <StoreBranchAndVipSection />
+      <ZainLandingSections products={products} />
     </div>
   );
 }

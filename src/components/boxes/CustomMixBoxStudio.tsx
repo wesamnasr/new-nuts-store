@@ -483,6 +483,8 @@ export default function CustomMixBoxStudio({
                           <img
                             src={getSafeImageUrl(portion.product.image)}
                             alt={portion.product.name}
+                            loading="lazy"
+                            decoding="async"
                             className="w-10 h-10 rounded-lg object-cover border border-[#E8E0D5] shrink-0"
                           />
                           <div className="min-w-0">
@@ -739,6 +741,8 @@ export default function CustomMixBoxStudio({
                         <img
                           src={getSafeImageUrl(nut.image)}
                           alt={nut.name}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                         <span className="absolute top-2 right-2 bg-white/95 text-[#231710] border border-[#E8E0D5] text-[11px] font-bold px-2 py-0.5 rounded-md tabular-nums">

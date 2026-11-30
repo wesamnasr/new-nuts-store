@@ -55,10 +55,11 @@ export default function AboutPage() {
       <div className="bg-white border-b border-[#E8E0D5] py-10 px-4">
         <div className="max-w-4xl mx-auto text-center space-y-3">
           <img
-            src="/images/brand/hafsa-sticker-gold.png"
+            src="/images/brand/hafsa-sticker-gold.webp"
             alt={storeName}
             width={88}
             height={88}
+            decoding="async"
             className="w-20 h-20 sm:w-24 sm:h-24 mx-auto rounded-full object-contain shadow-sm ring-2 ring-[#D4AF37]/40"
           />
           <span className="text-xs font-bold text-[#9A6836] block">
@@ -78,8 +79,10 @@ export default function AboutPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div className="bg-white rounded-2xl overflow-hidden border border-[#E8E0D5] shadow-sm">
             <img
-              src="/images/branch/store-exterior.jpg"
+              src="/images/branch/store-exterior.webp"
               alt="الواجهة الخارجية لمحمصة حفصة — بني مزار أمام مسجد الزراعيين"
+              loading="lazy"
+              decoding="async"
               className="w-full h-60 sm:h-72 object-cover"
             />
             <div className="p-4 flex items-center justify-between gap-2">
@@ -96,8 +99,10 @@ export default function AboutPage() {
 
           <div className="bg-white rounded-2xl overflow-hidden border border-[#E8E0D5] shadow-sm">
             <img
-              src="/images/branch/store-interior.jpg"
+              src="/images/branch/store-interior.webp"
               alt="التصميم الداخلي لركن القهوة والبار وبنك المكسرات بمحمصة حفصة"
+              loading="lazy"
+              decoding="async"
               className="w-full h-60 sm:h-72 object-cover"
             />
             <div className="p-4 flex items-center justify-between gap-2">
