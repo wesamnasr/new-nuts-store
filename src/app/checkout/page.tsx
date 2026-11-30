@@ -18,6 +18,9 @@ import {
   Globe2,
   Warehouse,
   ShieldCheck,
+  Trash2,
+  Plus,
+  Minus,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import { sortProductsForStorefront } from '@/lib/storefront-order';
@@ -84,6 +87,8 @@ export default function CheckoutPage() {
     cart,
     cartSubtotal,
     addToCart,
+    updateQuantity,
+    removeFromCart,
     appliedCoupon,
     applyCouponCode,
     removeCoupon,
@@ -119,8 +124,8 @@ export default function CheckoutPage() {
   const [customerPhone, setCustomerPhone] = useState(activeVipMember?.phone || '');
   const [customerAltPhone] = useState('');
 
-  // 2. Dynamic Regional + All-Egypt Delivery Method Selector
-  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethodType>('governorate_shipping');
+  // 2. Dynamic Regional + All-Egypt Delivery Method Selector (default to local Bani Mazar Bandar!)
+  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethodType>('bandar_fast');
   const [selectedGovernorate, setSelectedGovernorate] = useState<string>(
     governorateRates[0]?.governorate || 'القاهرة'
   );
@@ -546,13 +551,18 @@ export default function CheckoutPage() {
               </span>
             </div>
             {featureFlags.enableVipWallet && (completedOrder.vipCashbackEarned || 0) > 0 && (
-              <div className="flex items-center justify-between bg-[#EEF5F0] p-2.5 rounded-xl border border-[#D4E8DA]">
-                <span className="font-bold text-[#2F5A3D]">
-                  كاش باك مضاف لمحفظة VIP:
-                </span>
-                <span className="font-bold text-[#2F5A3D]">
-                  +{completedOrder.vipCashbackEarned} {currency}
-                </span>
+              <div className="bg-[#EEF5F0] p-2.5 rounded-xl border border-[#D4E8DA] space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[#2F5A3D]">
+                    كاش باك مضاف لمحفظة VIP:
+                  </span>
+                  <span className="font-bold text-[#2F5A3D]">
+                    +{completedOrder.vipCashbackEarned} {currency}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#2F5A3D]/90">
+                  الرصيد محفوظ برقم موبايلك فقط ومش بيتشارك مع أي جهة تانية.
+                </p>
               </div>
             )}
           </div>
@@ -619,7 +629,7 @@ export default function CheckoutPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-16">
+    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-24 lg:pb-16">
       <div className="bg-white border-b border-[#E8E0D5] py-5 sm:py-6 px-4 mb-6">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
@@ -681,6 +691,67 @@ export default function CheckoutPage() {
           >
             {/* Right Form Column (7 cols) */}
             <div className="lg:col-span-7 space-y-5">
+              {/* Compact Cart Items Bar ABOVE Form (so mobile buyers immediately see & edit/empty piled-up items!) */}
+              <div className="lg:hidden bg-white rounded-2xl p-4 border border-[#E8E0D5] space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-[#F0EAE0] pb-2.5">
+                  <div className="font-cairo text-sm font-black text-[#231710] tabular-nums">
+                    أصناف السلة ({cart.length}) — {cartSubtotal} {currency}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearCart}
+                    className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FDF2F0] text-[#B83B2B] border border-[#F2D6D0] text-xs font-bold cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>تفريغ السلة</span>
+                  </button>
+                </div>
+                <div className="space-y-2 max-h-52 overflow-y-auto">
+                  {cart.map((item) => (
+                    <div
+                      key={item.cartItemId}
+                      className="flex items-center justify-between gap-2 bg-[#FAF6F0] p-2.5 rounded-xl border border-[#E8E0D5] text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="font-cairo font-bold text-[#231710] truncate">
+                          {item.productName}
+                        </div>
+                        <div className="text-[11px] text-[#6E5D4F] tabular-nums">
+                          {item.weightLabel} • {item.unitPrice * item.quantity} {currency}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.cartItemId, item.quantity - 1)}
+                          aria-label="تقليل الكمية"
+                          className="w-8 h-8 rounded-lg bg-white border border-[#E8E0D5] flex items-center justify-center text-[#231710] cursor-pointer"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-6 text-center font-bold tabular-nums">{item.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.cartItemId, item.quantity + 1)}
+                          aria-label="زيادة الكمية"
+                          className="w-8 h-8 rounded-lg bg-white border border-[#E8E0D5] flex items-center justify-center text-[#231710] cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeFromCart(item.cartItemId)}
+                          aria-label={`حذف ${item.productName}`}
+                          className="w-8 h-8 rounded-lg text-[#B83B2B] hover:bg-[#FDF2F0] flex items-center justify-center cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               {errorMsg && (
                 <div className="bg-red-50 border border-red-200 text-[#B83B2B] p-4 rounded-xl text-xs font-bold flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -723,34 +794,17 @@ export default function CheckoutPage() {
                       placeholder="01012345678"
                       className="w-full min-h-[44px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] focus:bg-white rounded-xl px-3.5 py-2.5 text-xs font-medium text-right tabular-nums focus:outline-none transition"
                     />
+                    <p className="text-[11px] text-[#2F5D46] mt-1 font-medium">
+                      رقم موبايلك لمتابعة الطلب وحفظ رصيد الكاش باك فقط ومش بيتشارك مع أي جهة تانية.
+                    </p>
                   </div>
                 </div>
 
                 <div className="pt-2 border-t border-[#F0EAE0] space-y-3">
-                  <span className="text-xs font-bold text-[#231710] block">طريقة الاستلام والتوصيل:</span>
+                  <span className="text-xs font-bold text-[#231710] block">
+                    مكان التوصيل فين؟ (داخل {cityName} ولا محافظة تانية؟)
+                  </span>
                   <div className="grid grid-cols-1 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setDeliveryMethod('governorate_shipping')}
-                      className={`min-h-[44px] p-3.5 rounded-xl border text-right transition cursor-pointer flex items-center justify-between gap-3 ${
-                        deliveryMethod === 'governorate_shipping'
-                          ? 'bg-[#231710] text-[#FAF6F0] border-[#231710]'
-                          : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <Globe2 className="w-4 h-4 shrink-0" />
-                        <span className="font-cairo text-xs sm:text-sm font-bold">
-                          شحن لجميع محافظات مصر (مخزن أكتوبر + مخزن المنيا)
-                        </span>
-                      </div>
-                      <span className="font-cairo text-xs font-bold shrink-0 tabular-nums">
-                        {cartSubtotal >= governoratesFreeThreshold
-                          ? 'مجاني'
-                          : `${selectedGovRate?.price ?? 65} ${currency}`}
-                      </span>
-                    </button>
-
                     <button
                       type="button"
                       onClick={() => setDeliveryMethod('bandar_fast')}
@@ -763,7 +817,7 @@ export default function CheckoutPage() {
                       <div className="flex items-center gap-3">
                         <Truck className="w-4 h-4 shrink-0" />
                         <span className="font-cairo text-xs sm:text-sm font-bold">
-                          توصيل محلي سريع داخل {cityName} (30–45 دقيقة)
+                          داخل بندر {cityName} — توصيل فوري (٣٠–٤٥ دقيقة)
                         </span>
                       </div>
                       <span className="font-cairo text-xs font-bold shrink-0 tabular-nums">
@@ -783,11 +837,24 @@ export default function CheckoutPage() {
                             : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5]'
                         }`}
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
                           <Clock className="w-4 h-4 shrink-0" />
-                          <span className="font-cairo text-xs sm:text-sm font-bold">
-                            توصيل قرى مركز {cityName} — دورتين يومياً (حد أدنى {minOrderVillages} {currency})
-                          </span>
+                          <div className="min-w-0">
+                            <span className="font-cairo text-xs sm:text-sm font-bold block">
+                              قرى مركز {cityName} — دورتين يومياً (حد أدنى {minOrderVillages} {currency})
+                            </span>
+                            {cartSubtotal < minOrderVillages && (
+                              <span
+                                className={`text-[11px] font-bold block mt-0.5 tabular-nums ${
+                                  deliveryMethod === 'villages_scheduled'
+                                    ? 'text-[#F4D393]'
+                                    : 'text-[#9A6836]'
+                                }`}
+                              >
+                                باقي {minOrderVillages - cartSubtotal} {currency} للوصول للحد الأدنى للقرى
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <span className="font-cairo text-xs font-bold shrink-0 tabular-nums">
                           {cartSubtotal >= freeShippingThreshold
@@ -814,6 +881,28 @@ export default function CheckoutPage() {
                       </div>
                       <span className="font-cairo text-xs font-bold shrink-0">
                         مجاناً
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryMethod('governorate_shipping')}
+                      className={`min-h-[44px] p-3.5 rounded-xl border text-right transition cursor-pointer flex items-center justify-between gap-3 ${
+                        deliveryMethod === 'governorate_shipping'
+                          ? 'bg-[#231710] text-[#FAF6F0] border-[#231710]'
+                          : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Globe2 className="w-4 h-4 shrink-0" />
+                        <span className="font-cairo text-xs sm:text-sm font-bold">
+                          شحن لباقي محافظات مصر (٢٧ محافظة)
+                        </span>
+                      </div>
+                      <span className="font-cairo text-xs font-bold shrink-0 tabular-nums">
+                        {cartSubtotal >= governoratesFreeThreshold
+                          ? 'مجاني'
+                          : `${selectedGovRate?.price ?? 55} ${currency}`}
                       </span>
                     </button>
                   </div>
@@ -1150,49 +1239,91 @@ export default function CheckoutPage() {
 
             {/* Step 3: Order Confirmation & Summary Column (5 cols) */}
             <div className="lg:col-span-5 lg:sticky lg:top-24 bg-white rounded-2xl p-5 sm:p-6 border border-[#E8E0D5] space-y-4">
-              <h3 className="font-cairo text-base font-bold text-[#231710] border-b border-[#F0EAE0] pb-3 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-[#231710] text-white text-xs flex items-center justify-center font-bold">3</span>
-                <span>مراجعة وتأكيد الطلب ({cart.length} أصناف)</span>
-              </h3>
+              <div className="border-b border-[#F0EAE0] pb-3 flex items-center justify-between gap-2">
+                <h3 className="font-cairo text-base font-bold text-[#231710] flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-full bg-[#231710] text-white text-xs flex items-center justify-center font-bold">3</span>
+                  <span>مراجعة وتأكيد الطلب ({cart.length} أصناف)</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={clearCart}
+                  className="text-[11px] font-bold text-[#B83B2B] hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>تفريغ السلة</span>
+                </button>
+              </div>
 
               <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
                 {cart.map((item) => (
                   <div
                     key={item.cartItemId}
-                    className="flex items-start justify-between gap-2 bg-[#FAF6F0] p-3 rounded-xl border border-[#E8E0D5] text-xs"
+                    className="flex flex-col gap-2 bg-[#FAF6F0] p-3 rounded-xl border border-[#E8E0D5] text-xs"
                   >
-                    <div className="min-w-0">
-                      <div className="font-cairo font-bold text-[#231710] truncate">
-                        {item.productName} × {item.quantity}
-                      </div>
-                      <div className="text-[11px] text-[#6E5D4F]">
-                        {item.weightLabel}
-                        {item.roastOption ? ` • ${item.roastOption}` : ''}
-                      </div>
-                      {item.isPartitionedBox && item.partitionedSlots && (
-                        <div className="text-[11px] text-[#5C4A3D] mt-0.5">
-                          الأقسام: {item.partitionedSlots.map((s) => s.productName).join(' + ')}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-cairo font-bold text-[#231710] truncate">
+                          {item.productName} × {item.quantity}
                         </div>
-                      )}
-                      {item.isCoffeeBlend && item.coffeeBlendSpec && (
-                        <div className="text-[11px] text-[#5C4A3D] mt-0.5">
-                          {item.coffeeBlendSpec.baristaLabel}
+                        <div className="text-[11px] text-[#6E5D4F]">
+                          {item.weightLabel}
+                          {item.roastOption ? ` • ${item.roastOption}` : ''}
                         </div>
-                      )}
-                      {item.isCustomMix && item.customBreakdown && item.customBreakdown.length > 0 && (
-                        <div className="text-[11px] text-[#5C4A3D] mt-0.5 space-y-0.5">
-                          <span className="block font-medium">مكونات العلبة المشكلة:</span>
-                          <div className="text-[11px] text-[#6E5D4F]">
-                            {item.customBreakdown
-                              .map((b) => `${b.productName} (${b.roastOption} • ${b.percentage}% • ${b.weightGrams}جم)`)
-                              .join(' + ')}
+                        {item.isPartitionedBox && item.partitionedSlots && (
+                          <div className="text-[11px] text-[#5C4A3D] mt-0.5">
+                            الأقسام: {item.partitionedSlots.map((s) => s.productName).join(' + ')}
                           </div>
-                        </div>
-                      )}
+                        )}
+                        {item.isCoffeeBlend && item.coffeeBlendSpec && (
+                          <div className="text-[11px] text-[#5C4A3D] mt-0.5">
+                            {item.coffeeBlendSpec.baristaLabel}
+                          </div>
+                        )}
+                        {item.isCustomMix && item.customBreakdown && item.customBreakdown.length > 0 && (
+                          <div className="text-[11px] text-[#5C4A3D] mt-0.5 space-y-0.5">
+                            <span className="block font-medium">مكونات العلبة المشكلة:</span>
+                            <div className="text-[11px] text-[#6E5D4F]">
+                              {item.customBreakdown
+                                .map((b) => `${b.productName} (${b.roastOption} • ${b.percentage}% • ${b.weightGrams}جم)`)
+                                .join(' + ')}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      <span className="font-bold text-[#231710] shrink-0 tabular-nums">
+                        {item.unitPrice * item.quantity} {currency}
+                      </span>
                     </div>
-                    <span className="font-bold text-[#231710] shrink-0 tabular-nums">
-                      {item.unitPrice * item.quantity} {currency}
-                    </span>
+
+                    <div className="flex items-center justify-between pt-1.5 border-t border-[#EFE7DB]">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.cartItemId, item.quantity - 1)}
+                          aria-label="تقليل الكمية"
+                          className="w-7 h-7 rounded-lg bg-white border border-[#E8E0D5] flex items-center justify-center text-[#231710] cursor-pointer"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="w-6 text-center font-bold tabular-nums">{item.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.cartItemId, item.quantity + 1)}
+                          aria-label="زيادة الكمية"
+                          className="w-7 h-7 rounded-lg bg-white border border-[#E8E0D5] flex items-center justify-center text-[#231710] cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(item.cartItemId)}
+                        className="text-[11px] font-bold text-[#B83B2B] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>حذف</span>
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1325,18 +1456,71 @@ export default function CheckoutPage() {
                 )}
               </div>
 
+              {isVillageBelowMinimum && (
+                <div className="bg-amber-50 border border-[#C88A4B]/70 rounded-xl p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-start gap-2 font-bold text-[#231710]">
+                    <AlertTriangle className="w-4 h-4 text-[#9A6836] shrink-0 mt-0.5" />
+                    <span className="tabular-nums leading-relaxed">
+                      الحد الأدنى لتوصيل القرى هو {minOrderVillages} {currency} — باقي{' '}
+                      <strong className="text-[#9A6836]">
+                        {minOrderVillages - cartSubtotal} {currency}
+                      </strong>{' '}
+                      فقط لإكمال الطلب.
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {sortProductsForStorefront(
+                      (storeData?.products || []).filter(
+                        (p) => p.inStock && p.showOnline !== false && p.weights?.length > 0
+                      ),
+                      storeData?.categories
+                    )
+                      .slice(0, 2)
+                      .map((quickProd) => {
+                        const w = quickProd.weights[0];
+                        return (
+                          <button
+                            key={quickProd.id}
+                            type="button"
+                            onClick={() =>
+                              addToCart(
+                                quickProd,
+                                w,
+                                quickProd.roastOptions?.[0] || 'محمص مملح',
+                                1
+                              )
+                            }
+                            className="min-h-[38px] bg-white hover:bg-[#231710] hover:text-white text-[#231710] border border-[#E8E0D5] rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer transition tabular-nums"
+                          >
+                            + {quickProd.name} ({w.price} {currency})
+                          </button>
+                        );
+                      })}
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryMethod('bandar_fast')}
+                      className="min-h-[38px] bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#5C493C] border border-[#E6DDD0] rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer transition"
+                    >
+                      تبديل لبندر {cityName}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={submitting || isVillageBelowMinimum}
-                className={`w-full min-h-[52px] py-3.5 px-5 rounded-control font-cairo font-black text-sm sm:text-[15px] flex items-center justify-center gap-2 transition cursor-pointer shadow-card ${
+                className={`w-full min-h-[52px] py-3.5 px-5 rounded-control font-cairo font-black text-sm sm:text-[15px] flex items-center justify-center gap-2 transition cursor-pointer shadow-card tabular-nums ${
                   submitting || isVillageBelowMinimum
-                    ? 'bg-[#F3ECE1] text-[#7A6859] cursor-not-allowed'
+                    ? 'bg-[#F3ECE1] text-[#7A6859] border border-[#E6DDD0] cursor-not-allowed'
                     : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710]'
                 }`}
               >
                 {submitting
                   ? 'جاري تسجيل الطلب...'
-                  : `تأكيد الطلب (${finalTotal} ${currency})`}
+                  : isVillageBelowMinimum
+                    ? `الحد الأدنى للقرى ${minOrderVillages} ${currency} (باقي ${minOrderVillages - cartSubtotal} ${currency})`
+                    : `تأكيد الطلب (${finalTotal} ${currency})`}
               </button>
             </div>
           </form>

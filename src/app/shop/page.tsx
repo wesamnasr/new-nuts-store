@@ -120,7 +120,7 @@ function ShopCatalogContent() {
   }, [categories, selectedCategory]);
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-16">
+    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-40 lg:pb-16">
       {/* Compact Editorial Page Header */}
       <div className="bg-[#FFFDF9] border-b border-[#E6DDD0] py-4 sm:py-6 px-3 sm:px-4">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">

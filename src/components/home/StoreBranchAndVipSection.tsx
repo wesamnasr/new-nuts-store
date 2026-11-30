@@ -148,7 +148,7 @@ export default function StoreBranchAndVipSection() {
               مكسرات فاخرة محمصة يومياً
             </h3>
             <p>
-              تشكيلة نخب أول من{' '}
+              أجود تشكيلة من{' '}
               <Link
                 href="/shop?cat=cat-luxury-nuts"
                 className="font-bold text-[#9A6836] hover:text-[#231710] underline decoration-[#D4AF37]/60 underline-offset-4"

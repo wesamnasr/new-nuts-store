@@ -414,7 +414,7 @@ export const DEFAULT_PAGE_CONTENT: StorePageContent = {
       id: 'ff-1',
       icon: 'Sparkles',
       title: 'تحميص وطحن فوري أمامك',
-      description: 'بن ومكسرات نخب أول تُجهّز وتُغلّف طازجة عند الطلب.',
+      description: 'أجود بن ومكسرات بتتجهز وتتقفل طازة وقت طلبك.',
     },
     {
       id: 'ff-2',

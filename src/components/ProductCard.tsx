@@ -110,6 +110,8 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
           <img
             src={imgSrc}
             alt={product.name}
+            width={400}
+            height={400}
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
@@ -249,7 +251,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
               href={productDetailHref}
               title="التفاصيل والطلب السريع"
               aria-label={`التفاصيل والطلب السريع لـ ${product.name}`}
-              className="min-h-[46px] min-w-[44px] px-2 rounded-control bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] hover:border-[#C88A4B] flex items-center justify-center transition-colors shrink-0"
+              className="hidden sm:flex min-h-[46px] min-w-[44px] px-2 rounded-control bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] hover:border-[#C88A4B] items-center justify-center transition-colors shrink-0"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
             </Link>

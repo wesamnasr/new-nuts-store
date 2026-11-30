@@ -44,10 +44,12 @@ export default function HeroSection({
   return (
     <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-6 space-y-4 sm:space-y-5">
       {/* Focused Single-Message Luxury Roastery Hero (No Distracting Carousel) */}
-      <div className="relative w-full min-h-[320px] sm:min-h-[420px] lg:min-h-[460px] rounded-card sm:rounded-[28px] overflow-hidden bg-[#231710] shadow-elevated">
+      <div className="relative w-full min-h-[275px] sm:min-h-[390px] lg:min-h-[430px] rounded-card sm:rounded-[28px] overflow-hidden bg-[#231710] shadow-elevated">
         <img
           src={heroImage}
           alt={`${storeName} — مكسرات وبن محمص طازج يومياً في بني مزار`}
+          width={1200}
+          height={640}
           loading="eager"
           fetchPriority="high"
           decoding="async"
@@ -56,19 +58,19 @@ export default function HeroSection({
         {/* Deep Cinematic Espresso Vignette for AAA Text Contrast */}
         <div className="absolute inset-0 bg-gradient-to-l from-[#170E09]/95 via-[#231710]/82 to-[#170E09]/40" />
 
-        <div className="relative z-10 px-5 sm:px-12 lg:px-16 min-h-[320px] sm:min-h-[420px] lg:min-h-[460px] flex items-center py-8 sm:py-12">
-          <div className="max-w-2xl space-y-3.5 sm:space-y-5 text-right text-[#FAF6F0]">
-            <div className="inline-flex items-center gap-1.5 bg-[#231710]/75 backdrop-blur-md text-[#F4D393] border border-[#D4AF37]/35 px-3.5 py-1.5 rounded-full text-xs font-cairo font-bold">
+        <div className="relative z-10 px-5 sm:px-12 lg:px-16 min-h-[275px] sm:min-h-[390px] lg:min-h-[430px] flex items-center py-6 sm:py-10">
+          <div className="max-w-xl space-y-3 sm:space-y-4 text-right text-[#FAF6F0]">
+            <div className="inline-flex items-center gap-1.5 bg-[#231710]/75 backdrop-blur-md text-[#F4D393] border border-[#D4AF37]/35 px-3 py-1 rounded-full text-xs font-cairo font-bold">
               <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#D4AF37]" />
-              <span>محمصة حفصة — بني مزار • تحميص يومي طازج</span>
+              <span>محمصة حفصة — بني مزار • تحميص يومي طازة</span>
             </div>
 
-            <h1 className="font-cairo text-[25px] sm:text-[38px] lg:text-[46px] font-black leading-[1.26] tracking-tight text-[#FAF6F0]">
-              مكسرات وبن محمّص يومياً قدام عينك.. في قلب بني مزار
+            <h1 className="font-cairo text-[24px] sm:text-[36px] lg:text-[44px] font-black leading-[1.24] tracking-tight text-[#FAF6F0]">
+              مكسرات وبن محمّص طازة يومياً في بني مزار
             </h1>
 
-            <p className="text-[13.5px] sm:text-base text-[#FAF6F0]/90 leading-[1.7] max-w-xl font-normal">
-              فستق ولوز وبندق وتسالي محمّصة طازة كل يوم، وبن مطحون على مزاجك، وعسل طبيعي مختوم — توصيل خلال ٣٠ دقيقة لبندر بني مزار ودورتين يومياً للقرى، مع الدفع عند الاستلام.
+            <p className="text-[13.5px] sm:text-base text-[#FAF6F0]/90 leading-[1.6] max-w-lg font-normal">
+              فستق ولوز وتسالي وبن مطحون وعسل طبيعي — توصيل ٣٠ دقيقة للبندر ودورتين للقرى والدفع عند الاستلام.
             </p>
 
             <div className="flex flex-wrap items-center gap-2.5 sm:gap-3.5 pt-1.5">

@@ -48,11 +48,6 @@ const nextConfig = {
         permanent: true,
       },
       {
-        source: '/cart',
-        destination: '/shop',
-        permanent: true,
-      },
-      {
         source: '/accountant',
         destination: '/admin',
         permanent: false,

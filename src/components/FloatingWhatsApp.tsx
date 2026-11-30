@@ -45,8 +45,8 @@ export default function FloatingWhatsApp() {
 
   return (
     <div
-      style={{ bottom: 'calc(var(--bottom-nav-h, 64px) + var(--safe-bottom, 0px) + 12px)' }}
-      className={`fixed left-3.5 sm:left-5 lg:!bottom-5 z-40 ${
+      style={{ bottom: 'calc(var(--bottom-nav-h, 64px) + var(--safe-bottom, 0px) + 18px)' }}
+      className={`fixed left-3 sm:left-5 lg:!bottom-5 z-40 ${
         hasStickyCart ? 'hidden lg:flex' : 'flex'
       } items-center gap-2.5 group print:hidden transition-all duration-200`}
     >
@@ -56,7 +56,7 @@ export default function FloatingWhatsApp() {
         rel="noreferrer"
         aria-label={tooltipText}
         title={tooltipText}
-        className="relative w-12 h-12 rounded-full bg-[#2F5D46] hover:bg-[#274E3A] text-[#FAF6F0] ring-2 ring-[#FAF6F0]/90 shadow-elevated flex items-center justify-center transition-transform duration-200 hover:scale-105 active:scale-95"
+        className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#2F5D46]/95 hover:bg-[#274E3A] text-[#FAF6F0] ring-2 ring-[#FAF6F0]/90 shadow-elevated flex items-center justify-center transition-transform duration-200 hover:scale-105 active:scale-95"
       >
         <svg
           viewBox="0 0 32 32"

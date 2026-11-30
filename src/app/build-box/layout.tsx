@@ -5,14 +5,6 @@ export const metadata: Metadata = {
   title: 'صمّم بوكس المكسرات والتسالي والهدايا على مزاجك | بني مزار والمنيا',
   description:
     'اختَر مكونات بوكس السهرة أو هدايا المناسبات على ذوقك من المكسرات الفاخرة (بندق، فستق، كاجو، لوز) والتسالي والكاندي المستورد بتغليف فاخر وتوصيل فوري في بني مزار والمنيا وجميع محافظات مصر | Custom Nuts Gift Box Egypt.',
-  keywords: [
-    'صمم بوكس مكسرات',
-    'بوكس السهرة المقسم',
-    'بوكس هدايا مكسرات',
-    'بوكس تسالي بني مزار',
-    'custom nuts gift box Egypt',
-    'Hafsa Roastery gift box',
-  ],
   alternates: {
     canonical: `${SITE_URL}/build-box`,
   },

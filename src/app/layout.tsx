@@ -13,7 +13,6 @@ import Footer from '@/components/Footer';
 import {
   BRAND_NAME_AR,
   BRAND_NAME_EN,
-  CORE_SEO_KEYWORDS,
   SITE_URL,
   STORE_GEO,
   buildRootJsonLdGraph,
@@ -50,7 +49,6 @@ export const metadata: Metadata = {
   },
   description:
     'الموقع الرسمي لمحمصة حفصة بني مزار (مكسرات حفصة — حفصة المنيا، أمام مسجد ومجمع الزراعيين بمركز بني مزار). مكسرات فاخرة محمصة يومياً (بندق، فستق، كاجو، لوز، عين جمل)، بن تركي ومحوج وإسبريسو، عسل سدر طبيعي، لب وتسالي وشوكولاتة مستوردة مع توصيل فوري لبني مزار والمنيا ومصر. للطلب والواتساب: 01107677672 — hafsahnuts.com.',
-  keywords: CORE_SEO_KEYWORDS,
   applicationName: BRAND_NAME_AR,
   authors: [{ name: BRAND_NAME_AR, url: SITE_URL }],
   creator: BRAND_NAME_AR,

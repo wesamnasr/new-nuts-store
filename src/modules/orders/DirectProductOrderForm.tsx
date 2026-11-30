@@ -107,7 +107,7 @@ export default function DirectProductOrderForm({
 
   const [customerName, setCustomerName] = useState(activeVipMember?.customerName || '');
   const [customerPhone, setCustomerPhone] = useState(activeVipMember?.phone || '');
-  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethodType>('governorate_shipping');
+  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethodType>('bandar_fast');
   const [selectedGovernorate, setSelectedGovernorate] = useState<string>(
     governorateRates[0]?.governorate || 'القاهرة'
   );
@@ -134,10 +134,10 @@ export default function DirectProductOrderForm({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
   const initiatedCheckoutRef = useRef(false);
-  const [showLocalDeliveryOptions, setShowLocalDeliveryOptions] = useState(false);
+  const [showLocalDeliveryOptions, setShowLocalDeliveryOptions] = useState(true);
   const [showElectronicPaymentOptions, setShowElectronicPaymentOptions] = useState(false);
   const [dispatchCutoffText, setDispatchCutoffText] = useState(
-    'طلبك بيتجهز ويتحمص طازج ويخرج من أقرب مخزن ليك (أكتوبر أو بني مزار)'
+    'تحميص وتجهيز طازة يومياً من فرع محمصة حفصة ببني مزار — توصيل ٣٠ دقيقة للبندر ودورتين للقرى وشحن لكل مصر'
   );
   const [upsellLoading, setUpsellLoading] = useState(false);
   const [upsellError, setUpsellError] = useState<string | null>(null);
@@ -153,11 +153,11 @@ export default function DirectProductOrderForm({
       const cairoHour = Number(hourStr);
       if (Number.isFinite(cairoHour) && cairoHour < 16) {
         setDispatchCutoffText(
-          'اطلب قبل الساعة ٤ عصراً ويخرج شحنك النهارده من مخزن أكتوبر أو بني مزار'
+          'تحميص وتجهيز طازة من فرعنا ببني مزار — اطلب قبل ٤ عصراً يخرج طلبك النهارده (٣٠ دقيقة للبندر وشحن لكل مصر)'
         );
       } else {
         setDispatchCutoffText(
-          'اطلب دلوقتي ويخرج طلبك طازج في أول شحنة الصبح من مخزن أكتوبر أو بني مزار'
+          'تحميص وتجهيز طازة من فرعنا ببني مزار — توصيل ٣٠ دقيقة للبندر ودورتين للقرى، وشحن المحافظات يخرج الصبح بدري'
         );
       }
     } catch {
@@ -881,9 +881,9 @@ export default function DirectProductOrderForm({
           </span>
         </div>
 
-        {/* Real Operational Dispatch Cutoff */}
-        <div className="flex items-center gap-1.5 rounded-xl bg-[#FAF7F2] border border-[#E8DFD3] px-2.5 py-1.5 text-[10px] sm:text-[11px] font-bold text-[#5E4D40]">
-          <Clock className="w-3.5 h-3.5 text-[#9A6836] shrink-0" />
+        {/* Clear Consistent Dispatch Note */}
+        <div className="flex items-start gap-2 rounded-xl bg-[#FBF3E4]/80 border border-[#E5C896] px-3 py-2 text-xs font-bold text-[#231710] leading-relaxed">
+          <Truck className="w-4 h-4 text-[#9A6836] shrink-0 mt-0.5" />
           <span>{dispatchCutoffText}</span>
         </div>
       </div>

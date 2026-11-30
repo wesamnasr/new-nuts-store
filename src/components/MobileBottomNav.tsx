@@ -17,7 +17,7 @@ import { useIsProductLanding } from '@/lib/ad-mode';
 export default function MobileBottomNav() {
   const pathname = usePathname();
   const isProductLanding = useIsProductLanding();
-  const { cartCount, setIsCartOpen } = useStore();
+  const { cartCount } = useStore();
 
   if (
     isProductLanding ||
@@ -70,14 +70,24 @@ export default function MobileBottomNav() {
           );
         })}
 
-        <button
-          type="button"
-          onClick={() => setIsCartOpen(true)}
-          className="min-h-[52px] flex flex-col items-center justify-center gap-1 rounded-xl text-[#231710] hover:bg-[#F3ECE1]/70 font-bold transition-colors cursor-pointer relative"
-          aria-label="فتح سلة المشتريات"
+        <Link
+          href="/cart"
+          className={`relative min-h-[52px] flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
+            pathname?.startsWith('/cart')
+              ? 'text-[#231710] font-extrabold bg-[#F3ECE1]/85'
+              : 'text-[#231710] hover:bg-[#F3ECE1]/70 font-bold'
+          }`}
+          aria-label="سلة المشتريات"
         >
+          {pathname?.startsWith('/cart') && (
+            <span className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#D4AF37]" />
+          )}
           <div className="relative">
-            <ShoppingBag className="w-5 h-5 text-[#231710]" />
+            <ShoppingBag
+              className={`w-5 h-5 ${
+                pathname?.startsWith('/cart') ? 'text-[#9A6836]' : 'text-[#231710]'
+              }`}
+            />
             {cartCount > 0 && (
               <span className="absolute -top-1.5 -right-2.5 min-w-[19px] h-[19px] px-1 rounded-full bg-[#D4AF37] text-[#231710] text-[10px] font-black flex items-center justify-center tabular-nums leading-none border border-white shadow-sm">
                 {cartCount}
@@ -85,7 +95,7 @@ export default function MobileBottomNav() {
             )}
           </div>
           <span className="font-cairo text-[11px] leading-none">السلة</span>
-        </button>
+        </Link>
       </div>
     </nav>
   );

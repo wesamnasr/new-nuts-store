@@ -36,6 +36,7 @@ export default function CartDrawer() {
     setIsCartOpen,
     updateQuantity,
     removeFromCart,
+    clearCart,
     cartSubtotal,
     appliedCoupon,
     applyCouponCode,
@@ -130,14 +131,25 @@ export default function CartDrawer() {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsCartOpen(false)}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-control text-[#5C493C] hover:bg-[#F3ECE1] border border-transparent hover:border-[#E6DDD0] transition cursor-pointer"
-            aria-label="إغلاق السلة"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            {cart.length > 0 && (
+              <button
+                type="button"
+                onClick={clearCart}
+                className="min-h-[40px] px-2.5 rounded-control text-xs font-cairo font-bold text-[#A8382B] hover:bg-[#FDF2F0] border border-transparent hover:border-[#F2D6D0] transition cursor-pointer"
+              >
+                تفريغ السلة
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsCartOpen(false)}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-control text-[#5C493C] hover:bg-[#F3ECE1] border border-transparent hover:border-[#E6DDD0] transition cursor-pointer"
+              aria-label="إغلاق السلة"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Calm Shipping & Cashback Progress Strip */}

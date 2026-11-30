@@ -80,6 +80,8 @@ export default function CategoriesGridSection({
                 <img
                   src={resolvedImg}
                   alt={cleanName}
+                  width={112}
+                  height={112}
                   loading="lazy"
                   decoding="async"
                   onError={(e) => {

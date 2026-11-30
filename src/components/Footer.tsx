@@ -129,7 +129,7 @@ export default function Footer() {
                 {storeName}
               </h3>
               <span className="text-xs font-bold text-[#9A6836]">
-                حفصة.. طزاجة تُرى ورائحة لا تُنسى
+                طازة كل يوم.. محمّصة قدام عينك
               </span>
             </div>
           </div>

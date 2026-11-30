@@ -41,7 +41,7 @@ export default function HomePageClient({
   );
 
   return (
-    <div className="bg-[#FAF6F0] text-[#231710] space-y-10 sm:space-y-14 pb-10">
+    <div className="bg-[#FAF6F0] text-[#231710] space-y-10 sm:space-y-14 pb-36 lg:pb-12">
       <HeroSection initialSettings={initialSettings} />
       <BestSellersSection products={products} categories={categories} />
       <CategoriesGridSection categories={categories} products={products} />

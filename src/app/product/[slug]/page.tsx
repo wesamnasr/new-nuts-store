@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { getDbAsync } from '@/lib/db';
 import { getOgSafeImageUrl, getSafeImageUrl } from '@/lib/defaults';
 import { resolveProductBySlug, getRelatedProducts } from '@/lib/slugs';
-import { SITE_URL, buildProductSeoKeywords, toAbsoluteUrl } from '@/lib/seo';
+import { SITE_URL, toAbsoluteUrl } from '@/lib/seo';
 import ProductDetailClient from '@/components/product/ProductDetailClient';
 
 interface ProductPageProps {
@@ -45,7 +45,6 @@ export async function generateMetadata({
     };
   }
 
-  const category = db.categories.find((c) => c.id === product.categoryId);
   const title = `${product.name} | ${storeName} — بني مزار`;
   const minPrice = Math.min(...product.weights.map((w) => w.price));
   const canonicalUrl = `${SITE_URL}/product/${product.slug || product.id}`;
@@ -54,12 +53,10 @@ export async function generateMetadata({
     120
   )}... السعر يبدأ من ${minPrice} ${currency} • محمصة حفصة بني مزار (أمام مسجد ومجمع الزراعيين، المنيا) — توصيل فوري وشحن لجميع محافظات مصر.`;
   const heroImageUrl = toAbsoluteUrl(getOgSafeImageUrl(product.image));
-  const keywords = buildProductSeoKeywords(product, category);
 
   return {
     title: { absolute: title },
     description,
-    keywords,
     alternates: {
       canonical: canonicalUrl,
     },
