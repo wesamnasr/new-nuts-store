@@ -110,11 +110,77 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   const minPrice = Math.min(...product.weights.map((w) => w.price));
   const maxPrice = Math.max(...product.weights.map((w) => w.price));
   const writtenReviews = Array.isArray(product.reviews) ? product.reviews : [];
+  const computedReviewAvg =
+    writtenReviews.length > 0
+      ? Math.round(
+          (writtenReviews.reduce((acc, r) => acc + (Number(r.rating) || 5), 0) /
+            writtenReviews.length) *
+            10
+        ) / 10
+      : product.rating;
   const productUrl = `${SITE_URL}/product/${product.slug || product.id}`;
   const productImages = [
     toAbsoluteUrl(getSafeImageUrl(product.image)),
     ...(product.gallery || []).map((u) => toAbsoluteUrl(getSafeImageUrl(u))),
   ];
+  const availabilityUrl = product.inStock
+    ? 'https://schema.org/InStock'
+    : 'https://schema.org/OutOfStock';
+  const sellerObj = {
+    '@type': 'Organization',
+    name: db.settings?.storeName || 'محمصة حفصة للبن والمكسرات',
+    url: SITE_URL,
+  };
+  const shippingDetailsObj = {
+    '@type': 'OfferShippingDetails',
+    shippingRate: {
+      '@type': 'MonetaryAmount',
+      value: 15,
+      currency: 'EGP',
+    },
+    shippingDestination: {
+      '@type': 'DefinedRegion',
+      addressCountry: 'EG',
+    },
+    deliveryTime: {
+      '@type': 'ShippingDeliveryTime',
+      handlingTime: {
+        '@type': 'QuantitativeValue',
+        minValue: 0,
+        maxValue: 1,
+        unitCode: 'DAY',
+      },
+      transitTime: {
+        '@type': 'QuantitativeValue',
+        minValue: 0,
+        maxValue: 3,
+        unitCode: 'DAY',
+      },
+    },
+  };
+  const returnPolicyObj = {
+    '@type': 'MerchantReturnPolicy',
+    applicableCountry: 'EG',
+    returnPolicyCategory:
+      'https://schema.org/MerchantReturnFiniteReturnWindow',
+    merchantReturnDays: 1,
+    returnMethod: 'https://schema.org/ReturnInStore',
+    returnFees: 'https://schema.org/FreeReturn',
+  };
+
+  const buildSingleOffer = (price: number, label?: string) => ({
+    '@type': 'Offer',
+    ...(label ? { name: `${product.name} — ${label}` } : {}),
+    url: productUrl,
+    priceCurrency: 'EGP',
+    price,
+    priceValidUntil: '2027-12-31',
+    itemCondition: 'https://schema.org/NewCondition',
+    availability: availabilityUrl,
+    shippingDetails: shippingDetailsObj,
+    hasMerchantReturnPolicy: returnPolicyObj,
+    seller: sellerObj,
+  });
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -131,33 +197,26 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
           '@type': 'Brand',
           name: db.settings?.storeName || 'محمصة حفصة للبن والمكسرات',
         },
-        offers: {
-          '@type': product.weights.length > 1 ? 'AggregateOffer' : 'Offer',
-          url: productUrl,
-          priceCurrency: 'EGP',
-          ...(product.weights.length > 1
+        offers:
+          product.weights.length > 1
             ? {
+                '@type': 'AggregateOffer',
+                url: productUrl,
+                priceCurrency: 'EGP',
                 lowPrice: minPrice,
                 highPrice: maxPrice,
                 offerCount: product.weights.length,
+                availability: availabilityUrl,
+                offers: product.weights.map((w) =>
+                  buildSingleOffer(w.price, w.label)
+                ),
               }
-            : { price: minPrice }),
-          priceValidUntil: '2027-12-31',
-          itemCondition: 'https://schema.org/NewCondition',
-          availability: product.inStock
-            ? 'https://schema.org/InStock'
-            : 'https://schema.org/OutOfStock',
-          seller: {
-            '@type': 'Organization',
-            name: db.settings?.storeName || 'محمصة حفصة للبن والمكسرات',
-            url: SITE_URL,
-          },
-        },
+            : buildSingleOffer(minPrice),
         ...(writtenReviews.length > 0
           ? {
               aggregateRating: {
                 '@type': 'AggregateRating',
-                ratingValue: product.rating,
+                ratingValue: computedReviewAvg,
                 reviewCount: writtenReviews.length,
                 bestRating: 5,
                 worstRating: 1,
@@ -168,7 +227,10 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
                   '@type': 'Person',
                   name: r.customerName,
                 },
-                datePublished: '2026-10-01',
+                datePublished:
+                  typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(r.date)
+                    ? r.date.slice(0, 10)
+                    : '2026-11-29',
                 reviewRating: {
                   '@type': 'Rating',
                   ratingValue: r.rating,
