@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDbAsync, withDbTransaction } from '@/lib/db';
 import { ProductReview, ReviewSubmissionResponse } from '@/types/store';
 import { validateReviewInput, recalculateProductRating } from '@/lib/reviews';
+import { checkMemoryRateLimit, getTrustedClientIp } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +30,7 @@ export async function GET(request: NextRequest) {
     const sanitizedProducts = db.products.map((p) => {
       const copy = { ...p };
       delete copy.costPerKg;
+      delete copy.unitCost;
       delete copy.packagingCost;
       return copy;
     });
@@ -44,6 +46,15 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const clientIp = getTrustedClientIp(request);
+    const rl = checkMemoryRateLimit('public-reviews', clientIp, 3, 10 * 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json<ReviewSubmissionResponse>(
+        { success: false, error: 'تم إرسال عدة تقييمات خلال دقائق، يرجى المحاولة لاحقاً' },
+        { status: 429 }
+      );
+    }
+
     let body: any;
     try {
       body = await request.json();
@@ -63,6 +74,8 @@ export async function POST(request: NextRequest) {
     }
 
     const { productId, customerName, rating, comment } = validation.sanitized;
+    const suppliedOrderNum =
+      typeof body.orderNumber === 'string' ? body.orderNumber.replace(/^#/, '').trim().toLowerCase() : '';
 
     return await withDbTransaction(async (db) => {
       const product = db.products.find((p) => p.id === productId);
@@ -72,6 +85,16 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
+
+      const isVerifiedBuyer =
+        Boolean(suppliedOrderNum) &&
+        (db.orders || []).some(
+          (o) =>
+            o.status !== 'cancelled' &&
+            o.orderNumber.toLowerCase() === suppliedOrderNum &&
+            Array.isArray(o.items) &&
+            o.items.some((it) => it.productId === productId)
+        );
 
       const { newRating, newCount } = recalculateProductRating(
         product.rating,
@@ -89,7 +112,7 @@ export async function POST(request: NextRequest) {
         rating: Math.round(rating),
         comment,
         date: dateFormatted,
-        verified: true,
+        verified: isVerifiedBuyer,
       };
 
       if (!Array.isArray(product.reviews)) {
@@ -114,7 +137,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json<ReviewSubmissionResponse>(
       {
         success: false,
-        error: error?.message || 'حدث خطأ غير متوقع أثناء معالجة التقييم',
+        error: 'حدث خطأ غير متوقع أثناء معالجة التقييم',
       },
       { status: 500 }
     );

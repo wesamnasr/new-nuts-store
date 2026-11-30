@@ -74,7 +74,7 @@ export function validateReviewInput(body: any): ReviewValidationResult {
   }
 
   const customerName =
-    typeof body.customerName === 'string' ? body.customerName.trim() : '';
+    typeof body.customerName === 'string' ? body.customerName.trim().slice(0, 60) : '';
   if (!customerName || customerName.length < 2) {
     return {
       isValid: false,
@@ -90,7 +90,7 @@ export function validateReviewInput(body: any): ReviewValidationResult {
     };
   }
 
-  const comment = typeof body.comment === 'string' ? body.comment.trim() : '';
+  const comment = typeof body.comment === 'string' ? body.comment.trim().slice(0, 500) : '';
   if (!comment || comment.length < 3) {
     return {
       isValid: false,

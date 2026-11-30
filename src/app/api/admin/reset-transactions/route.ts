@@ -174,7 +174,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error('Pre-launch reset transactions error:', error);
     return NextResponse.json(
-      { error: error?.message || 'حدث خطأ داخلي أثناء معالجة تصفير العمليات' },
+      { error: 'حدث خطأ داخلي أثناء معالجة تصفير العمليات' },
       { status: 500 }
     );
   }

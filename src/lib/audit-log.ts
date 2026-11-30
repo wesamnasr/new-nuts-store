@@ -29,6 +29,7 @@ export const AUDIT_ACTION_LABELS_AR: Record<AuditActionType, string> = {
   supply_invoice_edit: 'تعديل / حذف فاتورة مشتريات',
   order_edit: 'تعديل فاتورة مبيعات / طلب',
   expense_edit: 'تعديل / حذف مصروف تشغيلي',
+  vip_pin_failed: 'محاولة رمز محفظة VIP خاطئة',
 };
 
 const SENSITIVE_KEY_PATTERN = /password|secret|token|hash|pin/i;

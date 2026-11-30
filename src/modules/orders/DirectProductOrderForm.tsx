@@ -133,6 +133,7 @@ export default function DirectProductOrderForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
+  const [completedUpsellToken, setCompletedUpsellToken] = useState<string>('');
   const initiatedCheckoutRef = useRef(false);
   const [showLocalDeliveryOptions, setShowLocalDeliveryOptions] = useState(true);
   const [showElectronicPaymentOptions, setShowElectronicPaymentOptions] = useState(false);
@@ -622,6 +623,7 @@ export default function DirectProductOrderForm({
 
       const createdOrder: Order = data.order;
       setCompletedOrder(createdOrder);
+      setCompletedUpsellToken(typeof data.upsellToken === 'string' ? data.upsellToken : '');
       showToast(
         `تم تأكيد طلبك بنجاح #${createdOrder.orderNumber}`,
         `الإجمالي: ${createdOrder.total} ${currency}`
@@ -659,7 +661,7 @@ export default function DirectProductOrderForm({
           orderId: completedOrder.id,
           orderNumber: completedOrder.orderNumber,
           customerPhone: completedOrder.customerPhone,
-          metaEventId: completedOrder.metaEventId || '',
+          upsellToken: completedUpsellToken,
           productId: postUpsellCandidate.product.id,
           weightId: postUpsellCandidate.weight.id,
         }),
@@ -834,7 +836,7 @@ export default function DirectProductOrderForm({
           </a>
 
           <Link
-            href={`/track?q=${encodeURIComponent(completedOrder.orderNumber)}`}
+            href={`/track?q=${encodeURIComponent(completedOrder.orderNumber)}&p=${encodeURIComponent(completedOrder.customerPhone.slice(-4))}`}
             className="min-h-[46px] py-2.5 px-4 rounded-xl bg-white hover:bg-[#FAF7F2] text-[#261A13] border border-[#D4E8DA] font-cairo font-bold text-xs flex items-center justify-center gap-1.5 transition"
           >
             <PackageSearch className="w-4 h-4 text-[#9A6836]" />

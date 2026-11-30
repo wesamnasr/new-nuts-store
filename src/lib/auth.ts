@@ -17,6 +17,10 @@ import {
   verifyPasswordConstantTime,
 } from '@/lib/password-hash';
 import {
+  getServerSigningSecret,
+  verifySameOriginCsrf,
+} from '@/lib/security';
+import {
   ALL_DASHBOARD_PERMISSIONS,
   DEFAULT_ROLE_PERMISSIONS,
   DASHBOARD_PERMISSION_META,
@@ -46,11 +50,10 @@ const CONFIGURED_SESSION_SECRET =
   process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_JWT_SECRET;
 if (process.env.NODE_ENV === 'production' && !CONFIGURED_SESSION_SECRET) {
   console.warn(
-    '[Hafsa Security] ADMIN_SESSION_SECRET is not set in production; using fallback signing salt. Please set ADMIN_SESSION_SECRET in Vercel environment variables.'
+    '[Hafsa Security] ADMIN_SESSION_SECRET is not set in production; deriving runtime key from DATABASE_URL. Please set ADMIN_SESSION_SECRET in Vercel environment variables.'
   );
 }
-const SECRET_SALT =
-  CONFIGURED_SESSION_SECRET || 'golden-oasis-admin-secret-salt-v1';
+const SECRET_SALT = getServerSigningSecret();
 
 export interface StaffTokenMeta {
   staffId?: string;
@@ -412,6 +415,15 @@ export function verifyAdminRequest(
   statusCode?: number;
   error?: string;
 } {
+  const csrf = verifySameOriginCsrf(req);
+  if (!csrf.ok) {
+    return {
+      isAuthenticated: false,
+      statusCode: 403,
+      error: csrf.error || 'تم رفض الطلب لحماية الجلسة (403 CSRF)',
+    };
+  }
+
   const token = extractAdminToken(req);
   if (!token) {
     return {

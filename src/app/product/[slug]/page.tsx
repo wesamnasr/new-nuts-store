@@ -4,6 +4,7 @@ import { getDbAsync } from '@/lib/db';
 import { getOgSafeImageUrl, getSafeImageUrl } from '@/lib/defaults';
 import { resolveProductBySlug, getRelatedProducts } from '@/lib/slugs';
 import { SITE_URL, toAbsoluteUrl } from '@/lib/seo';
+import { safeJsonLdStringify } from '@/lib/security';
 import ProductDetailClient from '@/components/product/ProductDetailClient';
 
 interface ProductPageProps {
@@ -279,7 +280,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
       />
       <ProductDetailClient
         initialProduct={product}

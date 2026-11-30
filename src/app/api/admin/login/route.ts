@@ -15,18 +15,21 @@ import {
 } from '@/lib/auth';
 import { AdminPermissionId, AdminRole, StaffAccount, SystemRole } from '@/types/store';
 import { appendAuditLog } from '@/lib/audit-log';
+import {
+  countRecentAuditFailures,
+  getTrustedClientIp,
+  verifySameOriginCsrf,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
-const LOGIN_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
+const LOGIN_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const LOGIN_MAX_FAILED_ATTEMPTS = 8;
+const LOGIN_MAX_ACCOUNT_ATTEMPTS = 15;
 const loginFailuresMap = new Map<string, { count: number; resetAt: number }>();
 
 function getClientIp(request: NextRequest): string {
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0].trim();
-  const realIp = request.headers.get('x-real-ip');
-  return realIp ? realIp.trim() : 'local';
+  return getTrustedClientIp(request);
 }
 
 function getRateLimitKey(ip: string, username: string): string {
@@ -98,25 +101,36 @@ export async function GET(request: NextRequest) {
   const permissions = customRole
     ? getEffectiveRolePermissions(role, db.settings, customRole.id)
     : getPermissionsForRole(role, rolePermissions);
-  return NextResponse.json({
-    success: true,
-    authenticated: true,
-    token,
-    role,
-    customRoleId: customRole?.id,
-    customRoleName: customRole?.name,
-    staffId: auth.staffId,
-    username,
-    displayName: auth.displayName || username,
-    redirectTo: customRole ? '/admin' : getRoleRedirectPath(role),
-    unifiedDashboard: '/admin',
-    permissions,
-    rolePermissions,
-  });
+  return NextResponse.json(
+    {
+      success: true,
+      authenticated: true,
+      role,
+      customRoleId: customRole?.id,
+      customRoleName: customRole?.name,
+      staffId: auth.staffId,
+      username,
+      displayName: auth.displayName || username,
+      redirectTo: customRole ? '/admin' : getRoleRedirectPath(role),
+      unifiedDashboard: '/admin',
+      permissions,
+      rolePermissions,
+    },
+    {
+      headers: {
+        'Cache-Control': 'private, no-store, max-age=0',
+      },
+    }
+  );
 }
 
 export async function POST(request: NextRequest) {
   try {
+    const csrf = verifySameOriginCsrf(request);
+    if (!csrf.ok) {
+      return NextResponse.json({ error: csrf.error }, { status: 403 });
+    }
+
     const clientIp = getClientIp(request);
     const body = await request.json().catch(() => ({}));
     const {
@@ -138,7 +152,7 @@ export async function POST(request: NextRequest) {
         loginFailuresMap.delete(rateKey);
       } else if (existingFailure.count >= LOGIN_MAX_FAILED_ATTEMPTS) {
         return NextResponse.json(
-          { error: 'تم تجاوز الحد المسموح لمحاولات تسجيل الدخول لهذا الحساب، يرجى الانتظار 5 دقائق والمحاولة مجدداً' },
+          { error: 'تم تجاوز الحد المسموح لمحاولات تسجيل الدخول لهذا الحساب، يرجى الانتظار 10 دقائق والمحاولة مجدداً' },
           { status: 429 }
         );
       }
@@ -148,10 +162,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }, { status: 401 });
     }
 
-    const hasUsernameInput = typeof username === 'string';
+    const hasUsernameInput = typeof username === 'string' && username.trim().length > 0;
     const normalizedInputUser = hasUsernameInput ? username.trim().toLowerCase() : '';
 
-    if (hasUsernameInput && normalizedInputUser === '') {
+    if (!hasUsernameInput) {
       return NextResponse.json({ error: 'يرجى إدخال اسم المستخدم وكلمة المرور' }, { status: 401 });
     }
 
@@ -163,6 +177,31 @@ export async function POST(request: NextRequest) {
     }
 
     const db = await getDbAsync();
+
+    // Persistent DB-backed lockout (survives Vercel serverless cold starts)
+    const persistedIpFailures = countRecentAuditFailures(
+      db,
+      'auth_failed',
+      LOGIN_RATE_LIMIT_WINDOW_MS,
+      (log) =>
+        log.ipAddress === clientIp &&
+        String(log.actorUsername || '').toLowerCase() === normalizedInputUser
+    );
+    const persistedAccountFailures = countRecentAuditFailures(
+      db,
+      'auth_failed',
+      15 * 60 * 1000,
+      (log) => String(log.actorUsername || '').toLowerCase() === normalizedInputUser
+    );
+    if (
+      persistedIpFailures >= LOGIN_MAX_FAILED_ATTEMPTS ||
+      persistedAccountFailures >= LOGIN_MAX_ACCOUNT_ATTEMPTS
+    ) {
+      return NextResponse.json(
+        { error: 'تم إيقاف محاولات الدخول مؤقتاً لحماية الحساب — يرجى المحاولة بعد 10 دقائق' },
+        { status: 429 }
+      );
+    }
 
     // 1. Multi-Staff Directory Resolution (scrypt-hashed individual staff accounts)
     let matchedStaffAccount: StaffAccount | undefined;
@@ -285,42 +324,27 @@ export async function POST(request: NextRequest) {
       switch (targetRole) {
         case 'super_admin':
         case 'admin': {
-          const userOk =
-            !hasUsernameInput ||
-            normalizedInputUser === adminUser ||
-            normalizedInputUser === 'admin';
+          const userOk = normalizedInputUser === adminUser;
           const passOk = verifyPasswordConstantTime(password, configuredPassword);
           return userOk && passOk;
         }
         case 'supplier': {
-          const userOk =
-            !hasUsernameInput ||
-            normalizedInputUser === supplierUser ||
-            normalizedInputUser === 'sup';
+          const userOk = normalizedInputUser === supplierUser;
           const passOk = verifyPasswordConstantTime(password, supplierPass);
           return userOk && passOk;
         }
         case 'cashier': {
-          const userOk =
-            !hasUsernameInput ||
-            normalizedInputUser === cashierUser ||
-            normalizedInputUser === 'cash';
+          const userOk = normalizedInputUser === cashierUser;
           const passOk = verifyPasswordConstantTime(password, cashierPass);
           return userOk && passOk;
         }
         case 'accountant': {
-          const userOk =
-            !hasUsernameInput ||
-            normalizedInputUser === accountantUser ||
-            normalizedInputUser === 'acc';
+          const userOk = normalizedInputUser === accountantUser;
           const passOk = verifyPasswordConstantTime(password, accountantPass);
           return userOk && passOk;
         }
         case 'delivery_rider': {
-          const userOk =
-            !hasUsernameInput ||
-            normalizedInputUser === riderUser ||
-            normalizedInputUser === 'rider';
+          const userOk = normalizedInputUser === riderUser;
           const passOk = verifyPasswordConstantTime(password, riderPass);
           return userOk && passOk;
         }

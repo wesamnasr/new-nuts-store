@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbAsync, withDbTransaction } from '@/lib/db';
 import { extractAdminToken, verifyAdminRequest } from '@/lib/auth';
+import { appendAuditLog } from '@/lib/audit-log';
 import { Order, OrderStatus } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
@@ -243,7 +244,15 @@ export async function PATCH(request: NextRequest) {
       }
 
       if (cashCollected !== undefined) {
-        targetOrder.cashCollected = Number(cashCollected) || 0;
+        const numericCash = Number(cashCollected);
+        const maxReasonable = Math.max((Number(targetOrder.total) || 0) * 2, 10000);
+        if (!Number.isFinite(numericCash) || numericCash < 0 || numericCash > maxReasonable) {
+          return NextResponse.json(
+            { error: 'قيمة المبلغ المحصل غير صالحة (يجب أن تكون صفراً أو قيمة موجبة منطقية)' },
+            { status: 400 }
+          );
+        }
+        targetOrder.cashCollected = Math.round(numericCash * 100) / 100;
       } else if (status === 'delivered' && targetOrder.paymentMethod === 'cod') {
         targetOrder.cashCollected = targetOrder.total;
       }
@@ -253,6 +262,18 @@ export async function PATCH(request: NextRequest) {
         targetOrder.riderCodSettled === undefined
       ) {
         targetOrder.riderCodSettled = false;
+      }
+
+      if (status === 'delivered' || cashCollected !== undefined) {
+        appendAuditLog(db, {
+          action: 'order_edit',
+          actorUsername: auth.username || 'rider',
+          actorDisplayName: auth.displayName || auth.username || 'مندوب التوصيل',
+          actorRole: auth.role || 'delivery_rider',
+          targetType: 'order',
+          targetId: targetOrder.orderNumber,
+          summary: `تحديث مندوب للطلب #${targetOrder.orderNumber} (الحالة: ${targetOrder.status}، التحصيل: ${targetOrder.cashCollected ?? 0} من ${targetOrder.total} ج.م)`,
+        });
       }
 
       return NextResponse.json({

@@ -81,7 +81,7 @@ export async function GET(request: Request) {
   } catch (err: any) {
     console.error('Error in GET /api/supply-invoices:', err);
     return NextResponse.json(
-      { error: 'فشل في استرجاع فواتير التوريد', details: err?.message },
+      { error: 'فشل في استرجاع فواتير التوريد' },
       { status: 500 }
     );
   }

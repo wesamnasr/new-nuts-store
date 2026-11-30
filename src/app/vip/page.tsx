@@ -95,7 +95,9 @@ export default function VipWalletPage() {
         setFeedback({
           type: 'success',
           text: data.isNew
-            ? `تم تفعيل محفظة مكافآت VIP وإضافة ${data.member.pointsBalance} ${storeData?.settings?.currencySymbol || 'ج.م'} رصيد ترحيبي.`
+            ? data.member.pointsBalance > 0
+              ? `تم تفعيل محفظة مكافآت VIP وإضافة ${data.member.pointsBalance} ${storeData?.settings?.currencySymbol || 'ج.م'} رصيد ترحيبي.`
+              : 'تم تفعيل محفظة مكافآت VIP بنجاح! هتكسب 5% كاش باك تلقائياً مع كل طلب فوق 150 ج.م.'
             : `تم فتح محفظة ${data.member.customerName} (الرصيد المتاح: ${data.member.pointsBalance} ${storeData?.settings?.currencySymbol || 'ج.م'}).`,
         });
       }

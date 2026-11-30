@@ -978,7 +978,8 @@ export type AuditActionType =
   | 'pos_sell_by_amount'
   | 'supply_invoice_edit'
   | 'order_edit'
-  | 'expense_edit';
+  | 'expense_edit'
+  | 'vip_pin_failed';
 
 export interface AuditLogEntry {
   id: string;

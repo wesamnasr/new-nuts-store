@@ -4,19 +4,24 @@ import path from 'path';
 import crypto from 'crypto';
 import { getDbAsync } from '@/lib/db';
 import { verifyAdminRequest } from '@/lib/auth';
+import {
+  detectRasterMimeFromMagicBytes,
+  SAFE_RASTER_MIME_TYPES,
+  validateSafeImageDataUrl,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8MB limit
 const MAX_INLINE_DATAURL_BYTES = 350 * 1024; // 350KB max when falling back to DB dataUrl
-const ALLOWED_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/avif',
-  'image/svg+xml',
-];
+const ALLOWED_MIME_TYPES = Array.from(SAFE_RASTER_MIME_TYPES);
+
+const MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/avif': 'avif',
+};
 
 async function persistUploadedImage(
   buffer: Buffer,
@@ -83,44 +88,26 @@ export async function POST(request: NextRequest) {
   try {
     const contentType = request.headers.get('content-type') || '';
 
-    // A. JSON Payload containing base64 dataUrl
+    // A. JSON Payload containing base64 dataUrl (strict raster magic-byte verification, blocks SVG/XSS)
     if (contentType.includes('application/json')) {
       const body = await request.json().catch(() => ({}));
-      const rawDataUrl = typeof body.dataUrl === 'string' ? body.dataUrl.trim() : '';
-
-      if (!rawDataUrl.startsWith('data:image/')) {
+      const validated = validateSafeImageDataUrl(body.dataUrl, MAX_IMAGE_BYTES);
+      if (!validated.valid || !validated.buffer || !validated.mime || !validated.cleanDataUrl) {
         return NextResponse.json(
-          { error: 'تنسيق الصورة غير مدعوم. يجب أن تبدأ بـ data:image/' },
+          { error: validated.error || 'تنسيق الصورة غير مدعوم. الأنواع المسموحة فقط: WebP, JPEG, PNG, AVIF' },
           { status: 400 }
         );
       }
 
-      // Check size
-      const approxBytes = Math.round((rawDataUrl.length * 3) / 4);
-      if (approxBytes > MAX_IMAGE_BYTES) {
-        return NextResponse.json(
-          { error: 'حجم الصورة يتجاوز الحد الأقصى المسموح به (8 ميجابايت)' },
-          { status: 400 }
-        );
-      }
+      const mime = validated.mime;
+      const buffer = validated.buffer;
+      const ext = MIME_TO_EXT[mime] || 'webp';
+      const randomSuffix = crypto.randomBytes(6).toString('hex');
+      const filename = `hafsa-prod-${Date.now()}-${randomSuffix}.${ext}`;
 
-      const match = rawDataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
-      if (!match) {
-        return NextResponse.json(
-          { error: 'تنسيق Data URL غير صالح' },
-          { status: 400 }
-        );
-      }
-
-      const mime = match[1];
-      const base64Data = match[2];
-      const buffer = Buffer.from(base64Data, 'base64');
-      const randomSuffix = crypto.randomBytes(4).toString('hex');
-      const filename = `hafsa-prod-${Date.now()}-${randomSuffix}.webp`;
-
-      let finalUrl = rawDataUrl;
+      let finalUrl = validated.cleanDataUrl;
       try {
-        finalUrl = await persistUploadedImage(buffer, filename, mime, rawDataUrl);
+        finalUrl = await persistUploadedImage(buffer, filename, mime, validated.cleanDataUrl);
       } catch (persistErr: any) {
         return NextResponse.json(
           { error: persistErr?.message || 'تعذر حفظ الصورة' },
@@ -132,13 +119,13 @@ export async function POST(request: NextRequest) {
         success: true,
         url: finalUrl,
         filename,
-        format: mime.includes('webp') ? 'webp' : mime.replace('image/', ''),
+        format: ext,
         sizeBytes: buffer.length,
         message: 'تم استلام وتجهيز الصورة بنجاح ✅',
       });
     }
 
-    // B. Multipart/form-data upload
+    // B. Multipart/form-data upload (strict raster MIME + magic-byte verification)
     if (contentType.includes('multipart/form-data')) {
       const formData = await request.formData();
       const file = formData.get('file');
@@ -152,7 +139,7 @@ export async function POST(request: NextRequest) {
 
       if (!ALLOWED_MIME_TYPES.includes(file.type)) {
         return NextResponse.json(
-          { error: `نوع الملف (${file.type}) غير مدعوم. الأنواع المدعومة: WebP, JPEG, PNG, AVIF` },
+          { error: 'نوع الملف غير مدعوم. الأنواع المسموحة فقط: WebP, JPEG, PNG, AVIF' },
           { status: 400 }
         );
       }
@@ -166,16 +153,23 @@ export async function POST(request: NextRequest) {
 
       const arrayBuffer = await file.arrayBuffer();
       const buffer = Buffer.from(arrayBuffer);
-      const base64 = buffer.toString('base64');
-      const dataUrl = `data:${file.type};base64,${base64}`;
+      const detectedMime = detectRasterMimeFromMagicBytes(buffer);
+      if (!detectedMime || !SAFE_RASTER_MIME_TYPES.has(detectedMime)) {
+        return NextResponse.json(
+          { error: 'محتوى الملف ليس صورة صالحة (يجب أن يكون JPEG أو PNG أو WebP أو AVIF)' },
+          { status: 400 }
+        );
+      }
 
-      const randomSuffix = crypto.randomBytes(4).toString('hex');
-      const extension = file.type === 'image/webp' ? 'webp' : 'webp';
+      const base64 = buffer.toString('base64');
+      const dataUrl = `data:${detectedMime};base64,${base64}`;
+      const randomSuffix = crypto.randomBytes(6).toString('hex');
+      const extension = MIME_TO_EXT[detectedMime] || 'webp';
       const filename = `hafsa-prod-${Date.now()}-${randomSuffix}.${extension}`;
 
       let finalUrl = dataUrl;
       try {
-        finalUrl = await persistUploadedImage(buffer, filename, file.type, dataUrl);
+        finalUrl = await persistUploadedImage(buffer, filename, detectedMime, dataUrl);
       } catch (persistErr: any) {
         return NextResponse.json(
           { error: persistErr?.message || 'تعذر حفظ الصورة' },
@@ -187,10 +181,10 @@ export async function POST(request: NextRequest) {
         success: true,
         url: finalUrl,
         filename,
-        format: 'webp',
+        format: extension,
         originalSize: file.size,
         compressedSize: buffer.length,
-        message: 'تم رفع الصورة وضغطها بنجاح ✅',
+        message: 'تم رفع الصورة وتجهيزها بنجاح ✅',
       });
     }
 
@@ -201,7 +195,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     console.error('Error uploading product image:', err);
     return NextResponse.json(
-      { error: `فشل في رفع الصورة: ${err?.message || err}` },
+      { error: 'تعذر رفع الصورة حالياً، يرجى المحاولة مجدداً' },
       { status: 500 }
     );
   }

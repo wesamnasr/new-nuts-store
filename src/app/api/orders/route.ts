@@ -25,7 +25,7 @@ import { getSafeImageUrl } from '@/lib/defaults';
 import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import { reverseOrderEffects, reapplyOrderEffects } from '@/lib/order-reversal';
 import { calculateOrderCogs, roundCurrency } from '@/lib/financials';
-import { verifyVipPin, validateVipPinFormat, hashVipPin } from '@/lib/vip-pin';
+import { verifyVipPin } from '@/lib/vip-pin';
 import { sendStoreTelegramAlert, type LowStockAlertItem } from '@/lib/telegram';
 import { calculateOrderTaxBreakdown, generateEtaReceiptUuid } from '@/lib/tax';
 import {
@@ -36,6 +36,15 @@ import {
 import { sendMetaCapiPurchase } from '@/lib/meta-capi';
 import { stripOrderCosts } from '@/lib/order-sanitize';
 import { appendAuditLog } from '@/lib/audit-log';
+import {
+  checkMemoryRateLimit,
+  countRecentAuditFailures,
+  generateSecureOrderNumber,
+  getTrustedClientIp,
+  sanitizeOrderForPublicTracking,
+  signUpsellToken,
+  validateSafeImageDataUrl,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,25 +77,70 @@ function depleteProductStock(product: Product, consumedKg: number, crossedAlerts
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const query = searchParams.get('q')?.trim();
+  const phoneParam = (searchParams.get('phone') || searchParams.get('p') || '').trim();
 
   const db = await getDbAsync();
+  const auth = verifyAdminRequest(request);
+
   if (query) {
-    const normalized = query.toLowerCase();
-    const queryDigits = query.replace(/[\s\-\(\)\+]/g, '');
+    // Authenticated staff can search freely
+    if (auth.isAuthenticated && auth.role !== 'delivery_rider' && auth.role !== 'supplier') {
+      const normalized = query.toLowerCase();
+      const queryDigits = query.replace(/[\s\-\(\)\+]/g, '');
+      const matched = db.orders
+        .filter((o) => {
+          const orderNumMatch = o.orderNumber.toLowerCase() === normalized;
+          const orderPhoneDigits = o.customerPhone.replace(/[\s\-\(\)\+]/g, '');
+          const phoneMatch =
+            queryDigits.length >= 10 &&
+            (orderPhoneDigits.endsWith(queryDigits) || queryDigits.endsWith(orderPhoneDigits));
+          return orderNumMatch || phoneMatch;
+        })
+        .map((o) => (auth.role === 'cashier' ? stripOrderCosts(o) : o));
+      return NextResponse.json({ orders: matched });
+    }
+
+    // Public order tracking: rate-limited + requires BOTH orderNumber AND phone/last4 + masks PII
+    const clientIp = getTrustedClientIp(request);
+    const rl = checkMemoryRateLimit('public-order-track', clientIp, 15, 5 * 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'تم تجاوز عدد محاولات البحث المسموح بها، يرجى الانتظار قليلاً' },
+        { status: 429 }
+      );
+    }
+
+    const cleanOrderNum = query.replace(/^#/, '').trim().toLowerCase();
+    const phoneDigits = phoneParam.replace(/\D/g, '');
+    if (!cleanOrderNum || phoneDigits.length < 4) {
+      return NextResponse.json(
+        {
+          orders: [],
+          requiresPhoneVerification: true,
+          error: 'لحماية خصوصية طلبك، يرجى إدخال رقم الطلب مع آخر ٤ أرقام من الموبايل المسجل',
+        },
+        { status: 400 }
+      );
+    }
+
     const matched = db.orders
       .filter((o) => {
-        const orderNumMatch = o.orderNumber.toLowerCase() === normalized;
-        const orderPhoneDigits = o.customerPhone.replace(/[\s\-\(\)\+]/g, '');
-        const phoneMatch =
-          queryDigits.length >= 10 &&
-          (orderPhoneDigits.endsWith(queryDigits) || queryDigits.endsWith(orderPhoneDigits));
-        return orderNumMatch || phoneMatch;
+        const orderNumMatch = o.orderNumber.toLowerCase() === cleanOrderNum;
+        const orderPhoneDigits = String(o.customerPhone || '').replace(/\D/g, '');
+        const phoneMatches =
+          phoneDigits.length >= 10
+            ? orderPhoneDigits === phoneDigits || orderPhoneDigits.endsWith(phoneDigits.slice(-10))
+            : orderPhoneDigits.endsWith(phoneDigits);
+        return orderNumMatch && phoneMatches;
       })
-      .map(stripOrderCosts);
-    return NextResponse.json({ orders: matched });
+      .map(sanitizeOrderForPublicTracking);
+
+    return NextResponse.json(
+      { orders: matched },
+      { headers: { 'Cache-Control': 'private, no-store, max-age=0' } }
+    );
   }
 
-  const auth = verifyAdminRequest(request);
   if (auth.isAuthenticated) {
     // Role 2: Supplier is isolated from customer orders
     if (
@@ -112,10 +166,23 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const clientIp = getTrustedClientIp(request);
+    const ipLimit = checkMemoryRateLimit('order-create-ip', clientIp, 8, 15 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      return NextResponse.json(
+        { error: 'تم إرسال عدة طلبات متتالية، يرجى الانتظار بضع دقائق قبل إرسال طلب جديد' },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
 
-    // 1. Validate required basic fields
-    if (!body.customerName?.trim() || !body.customerPhone?.trim() || !body.address?.trim()) {
+    // 1. Validate required basic fields & enforce safe string length bounds
+    const cleanCustomerName = typeof body.customerName === 'string' ? body.customerName.trim().slice(0, 80) : '';
+    const cleanAddress = typeof body.address === 'string' ? body.address.trim().slice(0, 300) : '';
+    const cleanNotes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 300) : '';
+
+    if (!cleanCustomerName || !body.customerPhone?.trim() || !cleanAddress) {
       return NextResponse.json(
         { error: 'يرجى إكمال جميع بيانات الطلب (الاسم، رقم الهاتف، والعنوان)' },
         { status: 400 }
@@ -128,6 +195,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: phoneValidation.error || 'رقم الهاتف المصري غير صحيح' },
         { status: 400 }
+      );
+    }
+
+    const phoneLimit = checkMemoryRateLimit('order-create-phone', phoneValidation.normalized, 6, 15 * 60 * 1000);
+    if (!phoneLimit.allowed) {
+      return NextResponse.json(
+        { error: 'تم تسجيل عدة طلبات لهذا الرقم خلال دقائق، يرجى التواصل معنا عبر واتساب لأي تعديل' },
+        { status: 429 }
       );
     }
 
@@ -147,6 +222,12 @@ export async function POST(request: NextRequest) {
     if (rawItems.length === 0) {
       return NextResponse.json({ error: 'سلة المشتريات فارغة' }, { status: 400 });
     }
+    if (rawItems.length > 25) {
+      return NextResponse.json(
+        { error: 'الحد الأقصى للطلب الواحد عبر الموقع هو ٢٥ صنفاً — للكميات الأكبر تواصل معنا عبر واتساب' },
+        { status: 400 }
+      );
+    }
 
     return await withDbTransaction(async (db) => {
       // 3. Server-side subtotal recalculation & price integrity
@@ -154,7 +235,7 @@ export async function POST(request: NextRequest) {
     const verifiedItems: CartItem[] = [];
 
     for (const rawItem of rawItems) {
-      const quantity = Math.max(1, Math.floor(Number(rawItem.quantity) || 1));
+      const quantity = Math.min(20, Math.max(1, Math.floor(Number(rawItem.quantity) || 1)));
       let unitPrice = 0;
 
       // Channel check: direct product reference
@@ -185,36 +266,40 @@ export async function POST(request: NextRequest) {
           }
         }
 
-        const verifiedSlots: BoxSlotSelection[] = rawSlots.map((slot, idx) => {
+        const verifiedSlots: BoxSlotSelection[] = [];
+        for (let idx = 0; idx < rawSlots.length; idx++) {
+          const slot = rawSlots[idx];
           const dbProduct = db.products.find((p) => p.id === slot.productId);
-          if (dbProduct) {
-            const pricePerKg =
-              dbProduct.pricePerKg ||
-              dbProduct.weights.find((w) => w.grams === 1000)?.price ||
-              slot.pricePerKg ||
-              400;
-            const costPerKg = dbProduct.costPerKg || Math.round(pricePerKg * 0.68);
-            return {
-              slotIndex: slot.slotIndex || idx + 1,
-              productId: dbProduct.id,
-              productName: dbProduct.name,
-              productImage: getSafeImageUrl(dbProduct.image),
-              roastOption: slot.roastOption || dbProduct.roastOptions?.[0] || 'محمص مملح',
-              slotGrams: slot.slotGrams || (boxSize === 'roqan_4' ? 100 : 125),
-              pricePerKg,
-              costPerKg,
-              isSuperVipItem: Boolean(
-                dbProduct.isSuperVipItem ||
-                  pricePerKg >= 750 ||
-                  dbProduct.name.includes('فستق') ||
-                  dbProduct.name.includes('كاجو') ||
-                  dbProduct.name.includes('بندق') ||
-                  dbProduct.name.includes('عين جمل')
-              ),
-            };
+          if (!dbProduct) {
+            return NextResponse.json(
+              { error: 'أحد أصناف البوكس المقسم غير موجود في المتجر' },
+              { status: 400 }
+            );
           }
-          return slot;
-        });
+          const pricePerKg =
+            dbProduct.pricePerKg ||
+            dbProduct.weights.find((w) => w.grams === 1000)?.price ||
+            400;
+          const costPerKg = dbProduct.costPerKg || Math.round(pricePerKg * 0.68);
+          verifiedSlots.push({
+            slotIndex: slot.slotIndex || idx + 1,
+            productId: dbProduct.id,
+            productName: dbProduct.name,
+            productImage: getSafeImageUrl(dbProduct.image),
+            roastOption: slot.roastOption || dbProduct.roastOptions?.[0] || 'محمص مملح',
+            slotGrams: boxSize === 'roqan_4' ? 100 : 125,
+            pricePerKg,
+            costPerKg,
+            isSuperVipItem: Boolean(
+              dbProduct.isSuperVipItem ||
+                pricePerKg >= 750 ||
+                dbProduct.name.includes('فستق') ||
+                dbProduct.name.includes('كاجو') ||
+                dbProduct.name.includes('بندق') ||
+                dbProduct.name.includes('عين جمل')
+            ),
+          });
+        }
 
         const boxCalc = calculatePartitionedBox(boxSize, verifiedSlots);
         if (!boxCalc.isValid) {
@@ -277,17 +362,17 @@ export async function POST(request: NextRequest) {
         const promoId = rawItem.productId.replace('flash-promo-', '');
         const promoPool = db.flashPromotions || db.promotions || [];
         const matchedPromo = promoPool.find((p) => p.id === promoId);
-        if (matchedPromo && matchedPromo.active === false) {
+        if (!matchedPromo || matchedPromo.active === false) {
           return NextResponse.json(
-            { error: 'هذا العرض الفوري غير نشط أو انتهت صلاحيته' },
+            { error: 'هذا العرض الفوري غير موجود أو انتهت صلاحيته' },
             { status: 400 }
           );
         }
-        unitPrice = matchedPromo ? matchedPromo.promoPrice : Math.max(20, Number(rawItem.unitPrice) || 125);
+        unitPrice = matchedPromo.promoPrice;
         verifiedItems.push({
           ...rawItem,
-          productName: matchedPromo ? matchedPromo.title : rawItem.productName,
-          productImage: getSafeImageUrl(matchedPromo?.image || rawItem.productImage),
+          productName: matchedPromo.title,
+          productImage: getSafeImageUrl(matchedPromo.image || rawItem.productImage),
           unitPrice,
           quantity,
         });
@@ -511,8 +596,16 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 4. Enforce Scheduled Outskirts/Village Minimum Order when deliveryMethod === 'villages_scheduled'
-    const deliveryMethod: DeliveryMethodType | undefined = body.deliveryMethod;
+    // 4. Enforce Strict Delivery Method Allowlist & Village Minimum Order
+    const ALLOWED_DELIVERY_METHODS: ReadonlySet<DeliveryMethodType> = new Set([
+      'bandar_fast',
+      'villages_scheduled',
+      'store_pickup',
+      'governorate_shipping',
+    ]);
+    const deliveryMethod: DeliveryMethodType = ALLOWED_DELIVERY_METHODS.has(body.deliveryMethod)
+      ? body.deliveryMethod
+      : 'governorate_shipping';
     const minOrderVillages = db.settings.minOrderVillages || 200;
     const currencySym = db.settings.currencySymbol?.trim() || 'ج.م';
 
@@ -545,7 +638,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 6. Server-side shipping calculation & dual-warehouse fulfillment hub routing
+    // 6. Server-side shipping calculation (NEVER trust client-supplied shippingCost)
     const effectiveFreeShippingThreshold = getFreeShippingThresholdForMethod(
       deliveryMethod,
       db.settings
@@ -560,18 +653,10 @@ export async function POST(request: NextRequest) {
     } else if (deliveryMethod === 'villages_scheduled') {
       serverShippingCost =
         serverSubtotal >= effectiveFreeShippingThreshold ? 0 : (db.settings.villagesShippingCost ?? 25);
-    } else if (deliveryMethod === 'governorate_shipping') {
+    } else {
       if (serverSubtotal < effectiveFreeShippingThreshold) {
         const matchedGov = findGovernorateRate(body.governorate, db.shippingRates);
         serverShippingCost = matchedGov ? matchedGov.price : 65;
-      }
-    } else {
-      // Legacy governorate fallback
-      if (serverSubtotal < effectiveFreeShippingThreshold) {
-        const matchedShipping = findGovernorateRate(body.governorate, db.shippingRates);
-        serverShippingCost = matchedShipping
-          ? matchedShipping.price
-          : Number(body.shippingCost) || 55;
       }
     }
 
@@ -613,8 +698,33 @@ export async function POST(request: NextRequest) {
         targetMember.pointsBalance ?? targetMember.walletBalance ?? 0;
 
       if (targetMember.pinHash) {
+        const recentPinFailures = countRecentAuditFailures(
+          db,
+          'vip_pin_failed',
+          15 * 60 * 1000,
+          (log) => log.targetId === normalizedPhone
+        );
+        if (recentPinFailures >= 5) {
+          return NextResponse.json(
+            {
+              error: 'تم إيقاف محاولات التحقق من رمز محفظة VIP لمدة 15 دقيقة لحماية رصيدك',
+              vipPinRequired: true,
+            },
+            { status: 429 }
+          );
+        }
+
         const candidatePin = typeof body.vipPin === 'string' ? body.vipPin.trim() : '';
         if (!candidatePin || !verifyVipPin(candidatePin, targetMember.pinHash)) {
+          appendAuditLog(db, {
+            action: 'vip_pin_failed',
+            actorUsername: normalizedPhone,
+            actorRole: 'customer',
+            targetType: 'vip_wallet',
+            targetId: normalizedPhone,
+            summary: `محاولة رمز PIN خاطئ لمحفظة VIP (${normalizedPhone}) أثناء الدفع`,
+            ipAddress: clientIp,
+          });
           return NextResponse.json(
             {
               error: 'الرمز السري (PIN) لمحفظة VIP غير صحيح، يرجى إدخال الرمز المكون من 4 أرقام لحماية رصيدك',
@@ -623,8 +733,15 @@ export async function POST(request: NextRequest) {
             { status: 400 }
           );
         }
-      } else if (body.vipPin && validateVipPinFormat(String(body.vipPin).trim())) {
-        targetMember.pinHash = hashVipPin(String(body.vipPin).trim());
+      } else {
+        return NextResponse.json(
+          {
+            error:
+              'لحماية رصيدك في محفظة VIP، يرجى تفعيل رمز سري من 4 أرقام أولاً من كاشير الفرع أو عبر صفحة محفظة VIP برقم آخر طلب لك',
+            vipPinRequired: true,
+          },
+          { status: 400 }
+        );
       }
 
       vipWalletRedeemed = Math.min(availableWallet, totalBeforeWallet);
@@ -640,13 +757,15 @@ export async function POST(request: NextRequest) {
       db.settings.vipCashbackPercentage || 5
     );
 
-    // Update or auto-enroll VIP member
-    const randomNum = Math.floor(1000 + Math.random() * 9000);
-    const configuredPrefix = (db.settings.orderPrefix || 'NUT')
+    // Update or auto-enroll VIP member (high-entropy 6-char order number via crypto.randomBytes)
+    const configuredPrefix = (db.settings.orderPrefix || 'HFS')
       .trim()
       .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '') || 'NUT';
-    const orderNumber = `${configuredPrefix}-${randomNum}`;
+      .replace(/[^A-Z0-9]/g, '') || 'HFS';
+    let orderNumber = generateSecureOrderNumber(configuredPrefix);
+    while (db.orders.some((o) => o.orderNumber === orderNumber)) {
+      orderNumber = generateSecureOrderNumber(configuredPrefix);
+    }
     const nowIso = new Date().toISOString();
 
     if (vipMemberIndex === -1) {
@@ -708,12 +827,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const receiptValidation =
+      typeof body.paymentReceiptImage === 'string' && body.paymentReceiptImage.trim()
+        ? validateSafeImageDataUrl(body.paymentReceiptImage, 650_000)
+        : null;
     const sanitizedReceiptImage =
-      typeof body.paymentReceiptImage === 'string' &&
-      body.paymentReceiptImage.startsWith('data:image/') &&
-      body.paymentReceiptImage.length <= 650_000
-        ? body.paymentReceiptImage
-        : undefined;
+      receiptValidation?.valid ? receiptValidation.cleanDataUrl : undefined;
 
     const etaReceiptUuid = taxBreakdown.taxEnabled
       ? generateEtaReceiptUuid(orderNumber, db.settings.taxRegistrationNumber, serverTotal, nowIso)
@@ -728,17 +847,17 @@ export async function POST(request: NextRequest) {
     const newOrder: Order = {
       id: `ord-${Date.now()}`,
       orderNumber,
-      customerName: String(body.customerName || '').trim(),
+      customerName: cleanCustomerName,
       customerPhone: normalizedPhone,
       customerAltPhone: normalizedAltPhone,
-      governorate: String(body.governorate || db.settings.cityName || 'المدينة الرئيسية').trim(),
+      governorate: String(body.governorate || db.settings.cityName || 'المدينة الرئيسية').trim().slice(0, 80),
       deliveryMethod,
       fulfillmentHub,
       metaEventId,
-      villageName: body.villageName ? String(body.villageName).trim() : undefined,
-      deliveryBatchSlot: body.deliveryBatchSlot ? String(body.deliveryBatchSlot).trim() : undefined,
-      address: String(body.address || '').trim(),
-      notes: String(body.notes || '').trim(),
+      villageName: body.villageName ? String(body.villageName).trim().slice(0, 80) : undefined,
+      deliveryBatchSlot: body.deliveryBatchSlot ? String(body.deliveryBatchSlot).trim().slice(0, 120) : undefined,
+      address: cleanAddress,
+      notes: cleanNotes,
       items: verifiedItems,
       subtotal: serverSubtotal,
       shippingCost: serverShippingCost,
@@ -830,8 +949,6 @@ export async function POST(request: NextRequest) {
     );
 
     // Server-side Meta Conversions API (CAPI) Purchase event (non-blocking, deduplicated via metaEventId)
-    const forwardedFor = request.headers.get('x-forwarded-for') || '';
-    const clientIp = forwardedFor.split(',')[0]?.trim() || request.headers.get('x-real-ip') || undefined;
     const clientUa = request.headers.get('user-agent') || undefined;
     const refererUrl = request.headers.get('referer') || process.env.NEXT_PUBLIC_SITE_URL || 'https://hafsahnuts.com';
     sendMetaCapiPurchase(db.settings, newOrder, {
@@ -839,7 +956,7 @@ export async function POST(request: NextRequest) {
       eventSourceUrl: typeof body.eventSourceUrl === 'string' && body.eventSourceUrl.trim()
         ? body.eventSourceUrl.trim()
         : refererUrl,
-      clientIpAddress: clientIp,
+      clientIpAddress: clientIp !== 'local' ? clientIp : undefined,
       clientUserAgent: clientUa,
       fbp: typeof body.fbp === 'string' && body.fbp.trim() ? body.fbp.trim() : undefined,
       fbc: typeof body.fbc === 'string' && body.fbc.trim() ? body.fbc.trim() : undefined,
@@ -852,7 +969,17 @@ export async function POST(request: NextRequest) {
       }).catch((e) => console.error('Telegram low-stock alert error:', e));
     }
 
-    return NextResponse.json({ order: stripOrderCosts(newOrder) }, { status: 201 });
+    const upsellToken = signUpsellToken(
+      newOrder.id,
+      newOrder.orderNumber,
+      normalizedPhone,
+      nowIso
+    );
+
+    return NextResponse.json(
+      { order: stripOrderCosts(newOrder), upsellToken },
+      { status: 201 }
+    );
     });
   } catch (error) {
     console.error('Error creating order:', error);

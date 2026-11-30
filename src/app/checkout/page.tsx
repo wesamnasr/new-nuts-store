@@ -589,7 +589,7 @@ export default function CheckoutPage() {
 
             <div className={`grid ${featureFlags.enableVipWallet ? 'grid-cols-2' : 'grid-cols-1'} gap-2.5`}>
               <Link
-                href={`/track?q=${completedOrder.orderNumber}`}
+                href={`/track?q=${encodeURIComponent(completedOrder.orderNumber)}&p=${encodeURIComponent((completedOrder.customerPhone || '').slice(-4))}`}
                 className="py-2.5 px-3 rounded-xl bg-[#FAF6F0] hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-xs flex items-center justify-center gap-1.5 transition"
               >
                 <PackageSearch className="w-3.5 h-3.5" />

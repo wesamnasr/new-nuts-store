@@ -12,6 +12,11 @@ import { calculateOrderTaxBreakdown } from '@/lib/tax';
 import { calculateOrderCogs, roundCurrency } from '@/lib/financials';
 import { sendStoreTelegramAlert, type LowStockAlertItem } from '@/lib/telegram';
 import { stripOrderCosts } from '@/lib/order-sanitize';
+import {
+  checkMemoryRateLimit,
+  getTrustedClientIp,
+  verifyUpsellToken,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,17 +45,26 @@ function depleteStockAtomic(
 
 export async function POST(request: NextRequest) {
   try {
+    const clientIp = getTrustedClientIp(request);
+    const rl = checkMemoryRateLimit('order-upsell', clientIp, 10, 5 * 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'تم تجاوز عدد المحاولات المسموح بها، يرجى الانتظار قليلاً' },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
     const orderId = String(body.orderId || '').trim();
     const orderNumber = String(body.orderNumber || '').trim();
     const rawPhone = String(body.customerPhone || '').trim();
-    const metaEventId = String(body.metaEventId || '').trim();
+    const upsellToken = String(body.upsellToken || '').trim();
     const productId = String(body.productId || '').trim();
     const requestedWeightId = String(body.weightId || '').trim();
 
-    if (!orderId || !orderNumber || !rawPhone || !metaEventId || !productId) {
+    if (!orderId || !orderNumber || !rawPhone || !upsellToken || !productId) {
       return NextResponse.json(
-        { error: 'بيانات العرض الإضافي غير مكتملة' },
+        { error: 'بيانات التحقق للعرض الإضافي غير مكتملة' },
         { status: 400 }
       );
     }
@@ -68,8 +82,7 @@ export async function POST(request: NextRequest) {
         (o) =>
           o.id === orderId &&
           o.orderNumber === orderNumber &&
-          o.customerPhone === phoneValidation.normalized &&
-          o.metaEventId === metaEventId
+          o.customerPhone === phoneValidation.normalized
       );
 
       if (orderIndex === -1) {
@@ -80,6 +93,21 @@ export async function POST(request: NextRequest) {
       }
 
       const order = db.orders[orderIndex];
+
+      if (
+        !verifyUpsellToken(
+          upsellToken,
+          order.id,
+          order.orderNumber,
+          order.customerPhone,
+          order.createdAt
+        )
+      ) {
+        return NextResponse.json(
+          { error: 'رمز التحقق للعرض الإضافي غير صالح أو منتهي الصلاحية' },
+          { status: 403 }
+        );
+      }
 
       if (order.status !== 'pending') {
         return NextResponse.json(

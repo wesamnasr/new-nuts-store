@@ -53,24 +53,40 @@ function TrackContent() {
   } = useStore();
   const searchParams = useSearchParams();
   const initialQ = searchParams.get('q') || '';
+  const initialPhone = searchParams.get('p') || searchParams.get('phone') || '';
   const autoReorderFlag = searchParams.get('reorder') === '1';
 
   const [query, setQuery] = useState(initialQ);
+  const [phoneVerify, setPhoneVerify] = useState(initialPhone);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [autoReordered, setAutoReordered] = useState(false);
   const [recentOrderNumbers, setRecentOrderNumbers] = useState<string[]>([]);
 
-  const performSearch = async (searchVal: string, pushUrl = true) => {
-    if (pushUrl && searchVal.trim()) updateUrlQueryParams({ q: searchVal.trim() });
-    if (!searchVal.trim()) return;
+  const performSearch = async (searchVal: string, phoneVal: string, pushUrl = true) => {
+    const cleanQ = searchVal.trim();
+    const cleanP = phoneVal.replace(/\D/g, '');
+    if (!cleanQ) return;
+    if (cleanP.length < 4) {
+      setSearchError('لحماية خصوصية طلبك، أدخل آخر ٤ أرقام من رقم الموبايل المسجل مع رقم الطلب.');
+      setSearched(false);
+      return;
+    }
+    setSearchError(null);
+    if (pushUrl) updateUrlQueryParams({ q: cleanQ, p: cleanP.slice(-4) });
     setLoading(true);
     try {
-      const res = await fetch(`/api/orders?q=${encodeURIComponent(searchVal.trim())}`);
+      const res = await fetch(
+        `/api/orders?q=${encodeURIComponent(cleanQ)}&phone=${encodeURIComponent(cleanP)}`
+      );
+      const data = await res.json();
       if (res.ok) {
-        const data = await res.json();
         setOrders(data.orders || []);
+      } else {
+        setOrders([]);
+        if (data.error) setSearchError(data.error);
       }
     } catch (e) {
       console.error(e);
@@ -89,20 +105,24 @@ function TrackContent() {
           setRecentOrderNumbers(parsed);
           if (!initialQ && parsed.length > 0) {
             setQuery(parsed[0]);
-            performSearch(parsed[0]);
+            if (initialPhone) {
+              performSearch(parsed[0], initialPhone);
+            }
           }
         }
       }
     } catch {
       // Ignore storage error
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQ]);
 
   useEffect(() => {
-    if (initialQ) {
-      performSearch(initialQ);
+    if (initialQ && initialPhone) {
+      performSearch(initialQ, initialPhone, false);
     }
-  }, [initialQ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQ, initialPhone]);
 
   const handleReorder = (order: Order) => {
     const products = storeData?.products || [];
@@ -144,9 +164,11 @@ function TrackContent() {
 
   useBrowserUrlSync((params) => {
     const qParam = params.get('q');
-    if (qParam && qParam !== query) {
+    const pParam = params.get('p') || params.get('phone') || '';
+    if (qParam && (qParam !== query || pParam !== phoneVerify)) {
       setQuery(qParam);
-      performSearch(qParam, false);
+      if (pParam) setPhoneVerify(pParam);
+      if (pParam) performSearch(qParam, pParam, false);
     }
   });
 
@@ -171,14 +193,14 @@ function TrackContent() {
               تتبع حالة طلبك
             </h1>
             <p className="text-xs sm:text-sm text-[#5C4A3D]">
-              أدخل رقم الطلب أو رقم الموبايل المسجل لمعرفة مرحلة التجهيز والتوصيل.
+              لحماية خصوصية بياناتك، أدخل رقم الطلب مع آخر ٤ أرقام من الموبايل المسجل لمعرفة مرحلة التجهيز والتوصيل.
             </p>
           </div>
 
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              performSearch(query);
+              performSearch(query, phoneVerify);
             }}
             className="flex flex-col sm:flex-row gap-2.5"
           >
@@ -187,19 +209,37 @@ function TrackContent() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="رقم الطلب أو رقم الموبايل..."
-                className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] focus:bg-white text-[#231710] rounded-xl py-3 pr-10 pl-4 text-xs sm:text-sm font-medium focus:outline-none transition"
+                placeholder="رقم الطلب (مثال: HFS-7K4M9P)"
+                className="w-full min-h-[44px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] focus:bg-white text-[#231710] rounded-xl py-3 pr-10 pl-4 text-xs sm:text-sm font-medium focus:outline-none transition"
+                required
               />
               <Search className="w-4 h-4 text-[#8A7968] absolute right-3.5 top-3.5" />
+            </div>
+            <div className="relative sm:w-52">
+              <input
+                type="tel"
+                dir="ltr"
+                value={phoneVerify}
+                onChange={(e) => setPhoneVerify(e.target.value.replace(/[^\d]/g, '').slice(0, 11))}
+                placeholder="آخر 4 أرقام من الموبايل"
+                className="w-full min-h-[44px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] focus:bg-white text-[#231710] rounded-xl py-3 px-3.5 text-xs sm:text-sm font-medium text-right tabular-nums focus:outline-none transition"
+                required
+              />
             </div>
             <button
               type="submit"
               disabled={loading}
-              className="bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] font-cairo font-bold text-xs sm:text-sm px-6 py-3 rounded-xl transition cursor-pointer shrink-0"
+              className="min-h-[44px] bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] font-cairo font-bold text-xs sm:text-sm px-6 py-3 rounded-xl transition cursor-pointer shrink-0"
             >
               {loading ? 'جاري البحث...' : 'بحث وتتبع'}
             </button>
           </form>
+
+          {searchError && (
+            <div className="bg-amber-50 border border-[#C88A4B]/60 text-[#231710] rounded-xl px-3.5 py-2.5 text-xs font-bold">
+              {searchError}
+            </div>
+          )}
 
           {recentOrderNumbers.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -210,7 +250,9 @@ function TrackContent() {
                   type="button"
                   onClick={() => {
                     setQuery(num);
-                    performSearch(num);
+                    if (phoneVerify.replace(/\D/g, '').length >= 4) {
+                      performSearch(num, phoneVerify);
+                    }
                   }}
                   className="bg-[#FAF6F0] hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold cursor-pointer transition"
                 >

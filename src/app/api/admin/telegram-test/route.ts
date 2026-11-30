@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminRequest } from '@/lib/auth';
 import { getDbAsync } from '@/lib/db';
-import { sendRawTelegramMessage } from '@/lib/telegram';
+import { sendRawTelegramMessage, escapeTelegramHtml } from '@/lib/telegram';
 
 export async function POST(request: NextRequest) {
   // 1. Hydrate DB on cold start & enforce strict Admin authentication
@@ -35,8 +35,8 @@ export async function POST(request: NextRequest) {
     const cityName = settings.cityName || 'الفرع الرئيسي';
     const testMessage = `🎉 <b>تجربة ربط بوت تلجرام بنجاح!</b>
 ━━━━━━━━━━━━━━━━━━━━
-🏪 <b>المصدر:</b> ${storeName} — ${cityName}
-👑 <b>المرسل:</b> المدير العام (${auth.displayName || auth.username || 'admin'})
+🏪 <b>المصدر:</b> ${escapeTelegramHtml(storeName)} — ${escapeTelegramHtml(cityName)}
+👑 <b>المرسل:</b> المدير العام (${escapeTelegramHtml(auth.displayName || auth.username || 'admin')})
 ⚡ <b>حالة الاتصال:</b> نشط ويعمل بنسبة 100%
 ⏰ <b>التوقيت:</b> ${new Date().toLocaleString('ar-EG')}`;
 
@@ -58,10 +58,11 @@ export async function POST(request: NextRequest) {
       );
     }
   } catch (err: any) {
+    console.error('Telegram test error:', err);
     return NextResponse.json(
       {
         success: false,
-        error: `خطأ في معالجة طلب الاختبار: ${err?.message || err}`,
+        error: 'تعذر إرسال رسالة الاختبار، يرجى التحقق من إعدادات البوت والمحاولة مجدداً',
       },
       { status: 500 }
     );

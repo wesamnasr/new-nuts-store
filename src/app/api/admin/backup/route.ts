@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDbAsync, withDbTransaction } from '@/lib/db';
 import { verifyAdminRequest } from '@/lib/auth';
 import { appendAuditLog } from '@/lib/audit-log';
+import { stripPrototypePollutionKeys } from '@/lib/security';
 import { DatabaseSchema } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
@@ -54,7 +55,7 @@ export async function GET(request: NextRequest) {
   } catch (error: any) {
     console.error('GET /api/admin/backup error:', error);
     return NextResponse.json(
-      { error: `فشل تصدير النسخة الاحتياطية: ${error?.message || error}` },
+      { error: 'فشل تصدير النسخة الاحتياطية، يرجى المحاولة لاحقاً' },
       { status: 500 }
     );
   }
@@ -84,8 +85,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const sanitizedBody = stripPrototypePollutionKeys(rawBody);
     const candidate: Partial<DatabaseSchema> =
-      rawBody.data && typeof rawBody.data === 'object' ? rawBody.data : rawBody;
+      sanitizedBody.data && typeof sanitizedBody.data === 'object' ? sanitizedBody.data : sanitizedBody;
 
     if (
       !candidate.settings ||
@@ -170,7 +172,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error('POST /api/admin/backup error:', error);
     return NextResponse.json(
-      { error: `تعذر استعادة النسخة الاحتياطية: ${error?.message || error}` },
+      { error: 'تعذر استعادة النسخة الاحتياطية، يرجى التحقق من سلامة الملف والمحاولة مجدداً' },
       { status: 500 }
     );
   }

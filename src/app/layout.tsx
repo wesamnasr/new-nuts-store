@@ -18,6 +18,7 @@ import {
   buildRootJsonLdGraph,
   toAbsoluteUrl,
 } from '@/lib/seo';
+import { safeJsonLdStringify } from '@/lib/security';
 
 const cairo = Cairo({
   subsets: ['arabic', 'latin'],
@@ -148,7 +149,7 @@ export default function RootLayout({
       <head>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(rootJsonLdGraph) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(rootJsonLdGraph) }}
         />
         <script
           dangerouslySetInnerHTML={{
