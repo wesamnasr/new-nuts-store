@@ -57,7 +57,7 @@ export function upsertRapidScannedProduct(
 } {
   const cleanBarcode = normalizeBarcodeScanInput(input.barcode || '').trim();
   const cleanName = (input.name || '').trim();
-  const safeRetail = Math.max(1, Math.round(Number(input.retailPrice) * 100) / 100 || 1);
+  const safeRetail = Math.max(0.01, Math.round(Number(input.retailPrice) * 100) / 100 || 1);
   const safeCost = Math.max(
     0,
     Math.round((Number(input.costPrice) >= 0 ? Number(input.costPrice) : safeRetail * 0.75) * 100) /

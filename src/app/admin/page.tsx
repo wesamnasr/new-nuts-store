@@ -1992,14 +1992,15 @@ export default function AdminDashboardPage() {
       kiloVariant?.price ||
       (cleanedWeights[0] && (cleanedWeights[0].weightGrams || cleanedWeights[0].grams || 0) > 0
         ? Math.round(
-            (cleanedWeights[0].price * 1000) /
-              (cleanedWeights[0].weightGrams || cleanedWeights[0].grams || 250)
-          )
+            ((cleanedWeights[0].price * 1000) /
+              (cleanedWeights[0].weightGrams || cleanedWeights[0].grams || 250)) *
+              100
+          ) / 100
         : editingProduct.pricePerKg || 680);
     const derivedWeightCostPerKg =
       typeof editingProduct.costPerKg === 'number' && editingProduct.costPerKg > 0
-        ? editingProduct.costPerKg
-        : Math.round(derivedWeightPricePerKg * 0.65);
+        ? Math.round(editingProduct.costPerKg * 100) / 100
+        : Math.round(derivedWeightPricePerKg * 0.65 * 100) / 100;
 
     const cleanPrimaryImg = (editingProduct.image || '').trim();
     const cleanedGallery = Array.from(
@@ -4855,6 +4856,7 @@ export default function AdminDashboardPage() {
                         <label className="block text-xs font-bold mb-1 text-[#231710]">السعرات (لكل 100 جم)</label>
                         <input
                           type="number"
+                          step="any"
                           value={editingProduct.caloriesPer100g}
                           onChange={(e) =>
                             setEditingProduct({
@@ -4984,7 +4986,8 @@ export default function AdminDashboardPage() {
                             </label>
                             <input
                               type="number"
-                              min={1}
+                              step="any"
+                              min={0.01}
                               value={editingProduct.unitPrice ?? editingProduct.weights[0]?.price ?? 150}
                               onChange={(e) => {
                                 const nextPrice = Number(e.target.value);
@@ -5008,6 +5011,7 @@ export default function AdminDashboardPage() {
                             </label>
                             <input
                               type="number"
+                              step="any"
                               min={0}
                               value={editingProduct.unitCost ?? editingProduct.costPerKg ?? 100}
                               onChange={(e) => {
@@ -5030,7 +5034,8 @@ export default function AdminDashboardPage() {
                             </label>
                             <input
                               type="number"
-                              min={1}
+                              step="any"
+                              min={0.01}
                               value={
                                 editingProduct.weights.find(
                                   (w) => (w.weightGrams || w.grams) === 1000
@@ -5045,7 +5050,10 @@ export default function AdminDashboardPage() {
                                   if (g > 0 && nextKilo > 0) {
                                     return {
                                       ...w,
-                                      price: Math.round((nextKilo * g) / 1000),
+                                      price:
+                                        g === 1000
+                                          ? Math.round(nextKilo * 100) / 100
+                                          : Math.round((nextKilo * g) / 1000),
                                     };
                                   }
                                   return w;
@@ -5065,6 +5073,7 @@ export default function AdminDashboardPage() {
                             </label>
                             <input
                               type="number"
+                              step="any"
                               min={0}
                               value={editingProduct.costPerKg ?? 0}
                               onChange={(e) => {
@@ -5226,6 +5235,7 @@ export default function AdminDashboardPage() {
                                 ) : (
                                   <input
                                     type="number"
+                                    step="any"
                                     value={w.weightGrams}
                                     onChange={(e) => {
                                       const updated = [...editingProduct.weights];
@@ -5242,6 +5252,8 @@ export default function AdminDashboardPage() {
                                 </label>
                                 <input
                                   type="number"
+                                  step="any"
+                                  min={0}
                                   value={w.price}
                                   onChange={(e) => {
                                     const updated = [...editingProduct.weights];
@@ -5255,6 +5267,8 @@ export default function AdminDashboardPage() {
                                 <label className="block text-[11px] font-bold mb-0.5">قبل الخصم</label>
                                 <input
                                   type="number"
+                                  step="any"
+                                  min={0}
                                   value={w.originalPrice || ''}
                                   onChange={(e) => {
                                     const updated = [...editingProduct.weights];
@@ -5285,7 +5299,7 @@ export default function AdminDashboardPage() {
                           </label>
                           <input
                             type="number"
-                            step={editingProduct.sellingMode === 'unit' ? '1' : '0.01'}
+                            step={editingProduct.sellingMode === 'unit' ? '1' : 'any'}
                             min="0"
                             value={editingProduct.stockKg ?? 50}
                             onChange={(e) =>

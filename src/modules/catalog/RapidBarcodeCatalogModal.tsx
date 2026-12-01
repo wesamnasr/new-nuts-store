@@ -703,8 +703,8 @@ export default function RapidBarcodeCatalogModal({
                     <input
                       ref={priceInputRef}
                       type="number"
-                      step="0.25"
-                      min="0.5"
+                      step="any"
+                      min="0.01"
                       value={retailPrice}
                       onChange={(e) => setRetailPrice(e.target.value)}
                       placeholder="0.00"
@@ -718,7 +718,7 @@ export default function RapidBarcodeCatalogModal({
                     </label>
                     <input
                       type="number"
-                      step="0.25"
+                      step="any"
                       min="0"
                       value={costPrice}
                       onChange={(e) => setCostPrice(e.target.value)}
@@ -733,7 +733,7 @@ export default function RapidBarcodeCatalogModal({
                     </label>
                     <input
                       type="number"
-                      step="0.25"
+                      step="any"
                       min="0"
                       value={stockQty}
                       onChange={(e) => setStockQty(e.target.value)}

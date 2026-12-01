@@ -493,7 +493,7 @@ export default function SalesInvoiceEditModal({
                         <td className="p-2 text-center">
                           <input
                             type="number"
-                            step="0.5"
+                            step="any"
                             min="0"
                             value={row.unitPrice}
                             onChange={(e) =>

@@ -498,8 +498,8 @@ export default function InternalProcurementStudio({
                     </label>
                     <input
                       type="number"
-                      step={ln.unit ? '1' : '0.1'}
-                      min="0.1"
+                      step={ln.unit ? '1' : 'any'}
+                      min="0.001"
                       value={ln.quantity}
                       onChange={(e) =>
                         setLines((prev) =>
@@ -518,7 +518,7 @@ export default function InternalProcurementStudio({
                     </label>
                     <input
                       type="number"
-                      step={ln.unit ? '1' : '0.05'}
+                      step={ln.unit ? '1' : 'any'}
                       min="0"
                       value={ln.actualScaleQty}
                       onChange={(e) =>
@@ -539,8 +539,8 @@ export default function InternalProcurementStudio({
                     </label>
                     <input
                       type="number"
-                      step="0.5"
-                      min="1"
+                      step="any"
+                      min="0.01"
                       value={ln.unitCost}
                       onChange={(e) =>
                         setLines((prev) =>

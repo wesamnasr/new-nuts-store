@@ -374,8 +374,8 @@ export default function SupplyInvoiceEditModal({
                         <td className="p-2 text-center">
                           <input
                             type="number"
-                            step={row.sellingMode === 'unit' ? '1' : '0.05'}
-                            min="0.01"
+                            step={row.sellingMode === 'unit' ? '1' : 'any'}
+                            min="0.001"
                             value={row.qty}
                             onChange={(e) =>
                               handleUpdateRow(row.key, { qty: Number(e.target.value) || 0 })
@@ -386,7 +386,7 @@ export default function SupplyInvoiceEditModal({
                         <td className="p-2 text-center">
                           <input
                             type="number"
-                            step="0.01"
+                            step="any"
                             min="0"
                             value={row.unitCost}
                             onChange={(e) =>

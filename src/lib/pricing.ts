@@ -72,8 +72,8 @@ export function generateWeightsFromKiloPrice(
       label: 'كيلو 1000 جم',
       weightGrams: 1000,
       grams: 1000,
-      price: Math.round(safeKilo),
-      originalPrice: safeOrig ? Math.round(safeOrig) : undefined,
+      price: Math.round(safeKilo * 100) / 100,
+      originalPrice: safeOrig ? Math.round(safeOrig * 100) / 100 : undefined,
     },
   ];
 
@@ -83,8 +83,8 @@ export function generateWeightsFromKiloPrice(
       label: '2 كجم (2000 جم)',
       weightGrams: 2000,
       grams: 2000,
-      price: Math.round(safeKilo * 2),
-      originalPrice: safeOrig ? Math.round(safeOrig * 2) : undefined,
+      price: Math.round(safeKilo * 2 * 100) / 100,
+      originalPrice: safeOrig ? Math.round(safeOrig * 2 * 100) / 100 : undefined,
     });
   }
 
@@ -152,7 +152,7 @@ export function getProductPriceForWeight(product: Product, weightGrams: number):
       product.weights?.[0]?.price ??
       0;
     const units = Math.max(1, (weightGrams || 1000) / 1000);
-    return Math.round(baseUnitPrice * units);
+    return Math.round(baseUnitPrice * units * 100) / 100;
   }
 
   const matchedVariant = product.weights?.find(
@@ -187,17 +187,17 @@ export function getProductCostForWeight(product: Product, weightGrams: number): 
     const baseUnitCost =
       product.unitCost ??
       product.costPerKg ??
-      Math.round(baseUnitPrice * 0.72);
+      Math.round(baseUnitPrice * 0.72 * 100) / 100;
     const units = Math.max(1, (weightGrams || 1000) / 1000);
-    return Math.round(baseUnitCost * units);
+    return Math.round(baseUnitCost * units * 100) / 100;
   }
 
   const kiloPrice =
     product.pricePerKg ||
     product.weights?.find((w) => (w.weightGrams || w.grams) === 1000)?.price ||
     400;
-  const costPerKg = product.costPerKg || Math.round(kiloPrice * 0.72);
-  return Math.round((costPerKg * weightGrams) / 1000);
+  const costPerKg = product.costPerKg || Math.round(kiloPrice * 0.72 * 100) / 100;
+  return Math.round(((costPerKg * weightGrams) / 1000) * 100) / 100;
 }
 
 /**
