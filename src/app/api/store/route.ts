@@ -140,11 +140,19 @@ export async function PUT(request: NextRequest) {
       const preservedStaffAccounts = db.staffAccounts;
 
       // Non-admin role permission checks for PUT /api/store (respects customRoleId!)
+      const hasSettingsPerm =
+        role === 'super_admin' ||
+        hasRolePermission(role, 'settings', db.settings, auth.customRoleId);
+      const hasStorefrontCmsPerm =
+        role === 'super_admin' ||
+        hasRolePermission(role, 'storefront_cms', db.settings, auth.customRoleId);
+
       if (role !== 'super_admin' || auth.customRoleId) {
         if (
           (role === 'accountant' || role === 'cashier' || role === 'supplier' || role === 'admin') &&
           body.settings &&
-          !hasRolePermission(role, 'settings', db.settings, auth.customRoleId)
+          !hasSettingsPerm &&
+          !hasStorefrontCmsPerm
         ) {
           return NextResponse.json(
             {
@@ -280,7 +288,49 @@ export async function PUT(request: NextRequest) {
         };
       }
 
-      if (body.settings && (role === 'super_admin' || hasRolePermission(role, 'settings', db.settings))) {
+      if (body.settings && !hasSettingsPerm && hasStorefrontCmsPerm) {
+        const STOREFRONT_CMS_KEYS = [
+          'announcementText',
+          'allowOutOfStockSale',
+          'storefrontShowOutOfStock',
+          'storefrontDefaultSort',
+          'storefrontRequireAltPhone',
+          'storefrontRequireAddress',
+          'storefrontMinOnlineOrder',
+          'storefrontCheckoutSuccessNote',
+          'freeShippingThreshold',
+          'governoratesFreeShippingThreshold',
+          'whatsappNumber',
+          'enableInstapay',
+          'instapayAccount',
+          'enableVodafoneCash',
+          'vodafoneCashNumber',
+        ] as const;
+        const safePatch: Record<string, unknown> = {};
+        for (const k of STOREFRONT_CMS_KEYS) {
+          if (Object.prototype.hasOwnProperty.call(body.settings, k)) {
+            safePatch[k] = body.settings[k];
+          }
+        }
+        if (body.settings.pageContent) {
+          safePatch.pageContent = {
+            ...getResolvedPageContent(db.settings),
+            ...body.settings.pageContent,
+          };
+        }
+        db.settings = {
+          ...db.settings,
+          ...safePatch,
+        };
+        appendAuditLog(db, {
+          action: 'settings_update',
+          actorUsername: auth.username || 'staff',
+          actorDisplayName: auth.displayName || auth.username || 'إدارة المتجر',
+          actorRole: role,
+          targetType: 'settings',
+          summary: `تحديث إعدادات المتجر الإلكتروني (${db.settings.storeName})`,
+        });
+      } else if (body.settings && hasSettingsPerm) {
         const incomingPageContent = body.settings.pageContent
           ? {
               ...getResolvedPageContent(db.settings),

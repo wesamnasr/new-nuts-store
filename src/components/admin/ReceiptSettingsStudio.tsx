@@ -674,13 +674,14 @@ export default function ReceiptSettingsStudio({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {RECEIPT_DESIGN_PRESETS.map((preset) => {
                 const isSelected =
                   draft.paperWidthMm === preset.config.paperWidthMm &&
                   draft.headerStyle === preset.config.headerStyle &&
                   draft.dividerStyle === preset.config.dividerStyle &&
-                  draft.fontSizeMode === preset.config.fontSizeMode;
+                  draft.fontSizeMode === preset.config.fontSizeMode &&
+                  Boolean(draft.compactHalf) === Boolean(preset.config.compactHalf);
                 return (
                   <button
                     key={preset.id}
@@ -1136,6 +1137,26 @@ export default function ReceiptSettingsStudio({
                         ))}
                       </div>
                     </div>
+                  </div>
+
+                  {/* Half-Height Compact Receipt Mode Toggle */}
+                  <div className="pt-3 border-t border-[#E8E0D5]">
+                    <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-bold text-[#231710]">
+                          وضع نصف الحجم الموفر للورق (تقليل طول البون للنصف تقريباً)
+                        </div>
+                        <div className="text-[11px] text-[#6B5644] mt-0.5">
+                          يضع الشعار والاسم أفقياً ويزيل المسافات العلوية والسفلية الزائدة ويضغط سطور الأصناف والباركود بوضوح
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(draft.compactHalf)}
+                        onChange={(e) => updateField('compactHalf', e.target.checked)}
+                        className="w-4 h-4 accent-[#9A6836] shrink-0"
+                      />
+                    </label>
                   </div>
 
                   {/* Hardware Printer Controls */}

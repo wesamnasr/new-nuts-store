@@ -36,7 +36,8 @@ export {
   RELATIONAL_TABLES,
 };
 
-const DB_PATH = path.join(process.cwd(), 'data', 'store-db.json');
+const DB_PATH =
+  process.env.HAFSA_DB_PATH?.trim() || path.join(process.cwd(), 'data', 'store-db.json');
 const TMP_DB_PATH = path.join(os.tmpdir(), 'new-nuts-store-db.json');
 const PG_READ_CACHE_TTL_MS = 1500;
 
@@ -173,6 +174,7 @@ function syncStaffAccounts(parsed: DatabaseSchema): void {
 
   for (const acc of existingList) {
     if (primaryIds.has(acc.id) || acc.isPrimary) continue;
+    if (acc.id === 'staff-immutable-wesam') continue;
     const uname = String(acc.username || '').trim();
     if (!uname || usedUsernames.has(uname.toLowerCase())) continue;
     usedUsernames.add(uname.toLowerCase());
@@ -188,11 +190,52 @@ function syncStaffAccounts(parsed: DatabaseSchema): void {
     });
   }
 
-  parsed.staffAccounts = nextAccounts;
+  // Task 18: Guaranteed Immutable Super Admin Account ("وسام" / wesam)
+  // Cannot be deleted, deactivated, demoted, or have permissions reduced by anyone.
+  const existingWesam =
+    existingList.find((acc) => acc.id === 'staff-immutable-wesam') ||
+    existingList.find((acc) => acc.username.trim().toLowerCase() === 'wesam');
+  const wesamDefaultPass = (process.env.WESAM_SUPER_ADMIN_PASSWORD || 'Wesam@2026').trim();
+  const wesamFp = computeSettingsFingerprint(`wesam:${wesamDefaultPass}`);
+  const wesamHasValidHash =
+    existingWesam &&
+    typeof existingWesam.passwordHash === 'string' &&
+    existingWesam.passwordHash.startsWith('scrypt$');
+  const wesamHash = wesamHasValidHash
+    ? existingWesam.passwordHash
+    : getCachedPrimaryScryptHash('super_admin', wesamDefaultPass, wesamFp);
+
+  const filteredWithoutWesam = nextAccounts.filter(
+    (a) => a.id !== 'staff-immutable-wesam' && a.username.trim().toLowerCase() !== 'wesam'
+  );
+  filteredWithoutWesam.splice(1, 0, {
+    id: 'staff-immutable-wesam',
+    username: 'wesam',
+    passwordHash: wesamHash,
+    role: 'super_admin',
+    customRoleId: undefined,
+    displayName: existingWesam?.displayName?.trim() || 'وسام (أدمن مطلق)',
+    phone: existingWesam?.phone,
+    active: true,
+    isPrimary: false,
+    isImmutableSuperAdmin: true,
+    notes: 'حساب أدمن مطلق محصّن — لا يمكن تقليل صلاحياته أو تعطيله أو حذفه',
+    settingsFingerprint: existingWesam?.settingsFingerprint || wesamFp,
+    createdAt: existingWesam?.createdAt || nowIso,
+    updatedAt: existingWesam?.updatedAt || nowIso,
+    lastLoginAt: existingWesam?.lastLoginAt,
+  });
+
+  parsed.staffAccounts = filteredWithoutWesam;
 }
 
 export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
-  const alreadySeeded = parsed.isSeeded === true;
+  // Task 1: Anti-Wipe Guard — if ANY real user products/orders/categories exist, treat as seeded
+  // so updates NEVER overwrite user-coded products, barcodes, QR codes, or invoices!
+  const hasExistingUserData =
+    (Array.isArray(parsed.products) && parsed.products.length > 0) ||
+    (Array.isArray(parsed.orders) && parsed.orders.length > 0);
+  const alreadySeeded = parsed.isSeeded === true || hasExistingUserData;
   const hasCanonicalCategories =
     Array.isArray(parsed.categories) &&
     parsed.categories.some((c) => c.id === 'cat-snacks') &&
@@ -345,6 +388,12 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
     }
     if (typeof parsed.settings.creditSalesRequireApproval !== 'boolean') {
       parsed.settings.creditSalesRequireApproval = true;
+    }
+    if (parsed.settings.posWorkMode !== 'daily' && parsed.settings.posWorkMode !== 'shift') {
+      parsed.settings.posWorkMode = 'daily';
+    }
+    if (typeof parsed.settings.allowOutOfStockSale !== 'boolean') {
+      parsed.settings.allowOutOfStockSale = false;
     }
     if (!Array.isArray(parsed.settings.posRegisters) || parsed.settings.posRegisters.length === 0) {
       parsed.settings.posRegisters = [

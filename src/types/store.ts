@@ -569,6 +569,9 @@ export interface StorePageContent {
 }
 
 export type StoreThemeId =
+  | 'default_blue'
+  | 'hafsa_gold'
+  | 'dark_contrast'
   | 'royal_roastery'
   | 'modern_minimal'
   | 'emerald_palace'
@@ -586,6 +589,9 @@ export interface StoreFeatureFlags {
   enableVipWallet?: boolean;
   enableHallsAndTables?: boolean;
   enableBlindShiftClose?: boolean;
+  showCustomerDisplayBtn?: boolean;
+  showWhatsappPosChannel?: boolean;
+  showGlassBarPosChannel?: boolean;
 }
 export type HeroLayoutStyle = 'split' | 'centered' | 'showcase';
 export type NavbarStyle = 'classic' | 'floating' | 'dark_royal';
@@ -608,6 +614,7 @@ export type AdminPermissionId =
   | 'orders'
   | 'products'
   | 'categories'
+  | 'storefront_cms'
   | 'supply_portal'
   | 'supply_invoices'
   | 'accounting_portal'
@@ -827,11 +834,28 @@ export interface StoreSettings {
 
   // Multi-Register POS & Hardware Configuration
   posRegisters?: PosRegisterConfig[];
+  posWorkMode?: 'daily' | 'shift';   // 'daily' = direct daily sales | 'shift' = mandatory shift open with employee credentials
+  allowOutOfStockSale?: boolean;     // Allow selling items with 0/negative stock in both POS & Online Store
   enableDirectEscPosPrint?: boolean;
   autoOpenCashDrawer?: boolean;
   thermalPaperWidthMm?: 58 | 80;
   requireElectronicPaymentRef?: boolean;
   receiptConfig?: ReceiptConfig;
+
+  // Online Desktop Auto-Update Manifest (managed from Admin Settings)
+  desktopUpdateVersion?: string;
+  desktopUpdateUrl?: string;
+  desktopUpdateNotes?: string;
+  desktopUpdateSha256?: string;
+  desktopUpdatePublishedAt?: string;
+
+  // Storefront Shop & Checkout Controls
+  storefrontShowOutOfStock?: boolean;
+  storefrontDefaultSort?: 'featured' | 'price_asc' | 'price_desc' | 'newest';
+  storefrontRequireAltPhone?: boolean;
+  storefrontRequireAddress?: boolean;
+  storefrontMinOnlineOrder?: number;
+  storefrontCheckoutSuccessNote?: string;
 
   // Credit Sales (البيع الآجل) Master Admin Controls
   enableCreditSales?: boolean;       // Master Admin switch: false = completely locked/disabled
@@ -859,6 +883,7 @@ export interface ReceiptConfig {
   headerStyle?: ReceiptHeaderStyle;
   dividerStyle?: ReceiptDividerStyle;
   fontSizeMode?: ReceiptFontSizeMode;
+  compactHalf?: boolean;
 
   // Header lines
   showLogo?: boolean;
@@ -1265,6 +1290,7 @@ export interface StaffAccount {
   phone?: string;
   active: boolean;
   isPrimary?: boolean;
+  isImmutableSuperAdmin?: boolean;
   notes?: string;
   settingsFingerprint?: string;
   createdAt: string;

@@ -38,6 +38,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
   const { addToCart, storeData } = useStore();
   const currency = getCurrencySymbol(storeData?.settings);
   const unitMode = isUnitProduct(product);
+  const canBuyNow = Boolean(product.inStock) || storeData?.settings?.allowOutOfStockSale === true;
 
   const resolvedWeights: WeightVariant[] = React.useMemo(
     () => getResolvedProductWeights(product),
@@ -61,7 +62,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
   }, [product.image]);
 
   const handleAdd = () => {
-    if (!product.inStock) return;
+    if (!canBuyNow) return;
     addToCart(product, selectedWeight, defaultRoast, 1);
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1300);
@@ -98,7 +99,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
   return (
     <article
       className={`theme-product-card group bg-[#FFFDF9] rounded-card border border-[#E6DDD0] flex flex-col overflow-hidden ${
-        !product.inStock ? 'opacity-75' : ''
+        !canBuyNow ? 'opacity-75' : ''
       }`}
     >
       {/* Unified 1:1 Editorial Product Frame across Mobile & Desktop */}
@@ -140,7 +141,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
         {/* RTL-Safe Discount & Stock Badges */}
         <div className="absolute top-2.5 right-2.5 z-10 flex flex-col items-end gap-1.5 pointer-events-none">
           {discountPercent && <DiscountBadge percent={discountPercent} />}
-          {!product.inStock && (
+          {!canBuyNow && (
             <span className="bg-[#231710]/90 text-[#FAF6F0] font-cairo text-[11px] font-extrabold px-2.5 py-1 rounded-full shadow-sm">
               نفد المخزون
             </span>
@@ -222,17 +223,17 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              disabled={!product.inStock}
+              disabled={!canBuyNow}
               onClick={handleAdd}
               className={`flex-1 min-h-[46px] px-2.5 sm:px-3.5 py-2 rounded-control font-cairo font-black text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-[0.98] cursor-pointer whitespace-nowrap ${
-                !product.inStock
+                !canBuyNow
                   ? 'bg-[#F3ECE1] text-[#7A6859] border border-[#E6DDD0] cursor-not-allowed'
                   : justAdded
                     ? 'bg-[#2F5D46] text-white shadow-subtle'
                     : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] shadow-subtle'
               }`}
             >
-              {!product.inStock ? (
+              {!canBuyNow ? (
                 <span>نفد المخزون</span>
               ) : justAdded ? (
                 <>

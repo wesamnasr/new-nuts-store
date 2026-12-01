@@ -23,9 +23,9 @@ import {
   Minimize2,
   GripVertical,
   Plus,
-  Users,
   X,
   Monitor,
+  Lock,
 } from 'lucide-react';
 import { playOrderAlertChime, isAudioMuted, toggleAudioMuted } from '@/lib/audio-chime';
 import { useStore } from '@/context/StoreContext';
@@ -61,7 +61,6 @@ import {
   getCityName,
   getCurrencySymbol,
   getResolvedFeatureFlags,
-  getResolvedPartners,
   getSafeImageUrl,
 } from '@/lib/defaults';
 import { validateCoupon, validateEgyptianPhone } from '@/lib/validation';
@@ -81,8 +80,8 @@ import PosCoffeeBlendPage from '@/components/pos/PosCoffeeBlendPage';
 import PosInvoicesTablePage from '@/components/pos/PosInvoicesTablePage';
 import PosShiftSummaryPage from '@/components/pos/PosShiftSummaryPage';
 import PosOnlineOrdersPage from '@/components/pos/PosOnlineOrdersPage';
-import PartnerWithdrawalModal from '@/components/pos/PartnerWithdrawalModal';
 import ManagerPinModal from '@/components/pos/ManagerPinModal';
+import DesktopTopRightMenus from '@/components/desktop/DesktopTopRightMenus';
 import { openCashDrawerDirect } from '@/lib/escpos-printer';
 import {
   CUSTOMER_DISPLAY_CHANNEL,
@@ -164,10 +163,22 @@ export default function HafsaPosCashierPage() {
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [offlineQueueCount, setOfflineQueueCount] = useState<number>(0);
   const [isSyncingOffline, setIsSyncingOffline] = useState<boolean>(false);
+  const [offlineBannerDismissed, setOfflineBannerDismissed] = useState<boolean>(false);
+
+  // Task 7: Daily Work Mode vs Mandatory Shift Mode Gate State
+  const [posWorkMode, setPosWorkMode] = useState<'daily' | 'shift'>('daily');
+  const [allowOutOfStockSale, setAllowOutOfStockSale] = useState<boolean>(false);
+  const [gateEmpName, setGateEmpName] = useState<string>('');
+  const [gateEmpUsername, setGateEmpUsername] = useState<string>('');
+  const [gateEmpPassword, setGateEmpPassword] = useState<string>('');
+  const [gateOpeningCash, setGateOpeningCash] = useState<string>('0');
+  const [gateShiftPeriod, setGateShiftPeriod] = useState<
+    'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل'
+  >('الوردية الصباحية');
+  const [gateError, setGateError] = useState<string>('');
 
   // 6-Page POS Navigation State + Internal Sub-Sections State
   const [activePage, setActivePage] = useState<PosPageId>('direct_sales');
-  const [partnerWithdrawalModalOpen, setPartnerWithdrawalModalOpen] = useState<boolean>(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [boxTab, setBoxTab] = useState<'ready' | 'touch_builder'>('ready');
   const [coffeeTab, setCoffeeTab] = useState<'ready' | 'custom_bag'>('ready');
@@ -664,8 +675,15 @@ export default function HafsaPosCashierPage() {
           if (typeof data.blindCloseActive === 'boolean') {
             setBlindCloseActive(data.blindCloseActive);
           }
+          if (data.posWorkMode === 'shift' || data.posWorkMode === 'daily') {
+            setPosWorkMode(data.posWorkMode);
+          }
+          if (typeof data.allowOutOfStockSale === 'boolean') {
+            setAllowOutOfStockSale(data.allowOutOfStockSale);
+          }
           if (typeof data.suggestedOpeningFloat === 'number') {
             setSuggestedOpeningFloat(data.suggestedOpeningFloat);
+            setGateOpeningCash((prev) => (prev === '0' ? String(data.suggestedOpeningFloat) : prev));
           }
           if (typeof data.maxCashierExpenseWithoutPin === 'number') {
             setMaxCashierExpenseWithoutPin(data.maxCashierExpenseWithoutPin);
@@ -818,7 +836,8 @@ export default function HafsaPosCashierPage() {
   // Listen for desktop shortcut manual drawer requests so they always go through Manager PIN + audit
   useEffect(() => {
     if (!posAuthenticated || typeof window === 'undefined') return;
-    const onDesktopDrawerReq = () => {
+    const onDesktopDrawerReq = (ev: Event) => {
+      ev.preventDefault();
       setManualDrawerReason('');
       setShowManualDrawerReasonModal(true);
     };
@@ -971,11 +990,15 @@ export default function HafsaPosCashierPage() {
       sessionStorage.setItem('hafsa_pos_token_v1', data.token);
       sessionStorage.setItem('hafsa_pos_role_v1', role);
       if (role === 'supplier') {
-        window.location.href = '/supplier';
+        window.location.href = '/admin?tab=supply_invoices';
         return;
       }
       if (role === 'accountant') {
         window.location.href = '/admin';
+        return;
+      }
+      if ((role === 'super_admin' || role === 'admin') && !isEmbeddedInAdmin) {
+        window.location.href = '/admin?tab=overview';
         return;
       }
       if (role === 'delivery_rider') {
@@ -1898,8 +1921,9 @@ export default function HafsaPosCashierPage() {
     shiftPeriod: 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل',
     openingCash: number,
     cupsOpeningCount?: number,
-    packagingOpeningCounts?: Record<string, number>
-  ) => {
+    packagingOpeningCounts?: Record<string, number>,
+    credentials?: { employeeUsername?: string; employeePassword?: string }
+  ): Promise<{ ok: boolean; error?: string }> => {
     setPosLoading(true);
     try {
       const selectedRegObj = posRegisters.find((r) => r.id === selectedRegisterId);
@@ -1915,14 +1939,18 @@ export default function HafsaPosCashierPage() {
           openingCash,
           cupsOpeningCount,
           packagingOpeningCounts,
+          employeeUsername: credentials?.employeeUsername,
+          employeePassword: credentials?.employeePassword,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         await fetchPosData();
         showToast('تم فتح وردية الكاشير الجديدة بنجاح');
+        return { ok: true };
       } else {
         showToast('تعذر فتح الوردية', data.error);
+        return { ok: false, error: data.error || 'تعذر فتح الوردية' };
       }
     } finally {
       setPosLoading(false);
@@ -2602,6 +2630,16 @@ export default function HafsaPosCashierPage() {
   const isBoxesOrCoffeeActive = activePage === 'boxes' || activePage === 'coffee_blend';
   const isInvoicesOrOnlineActive = activePage === 'invoices_table' || activePage === 'online_orders';
   const showBoxesOrCoffeeChoice = featureFlags.enableCustomBoxes || featureFlags.enableCoffeeBlender;
+  const effectivePosWorkMode: 'daily' | 'shift' =
+    settings?.posWorkMode === 'shift' || settings?.posWorkMode === 'daily'
+      ? settings.posWorkMode
+      : posWorkMode;
+  const effectiveAllowOutOfStockSale =
+    typeof settings?.allowOutOfStockSale === 'boolean'
+      ? settings.allowOutOfStockSale
+      : allowOutOfStockSale;
+  const showOfflineBanner = (!isOnline || offlineQueueCount > 0) && !offlineBannerDismissed;
+  const isShiftGateLocked = effectivePosWorkMode === 'shift' && !activeShift;
 
   return (
     <div className={isEmbeddedInAdmin ? 'bg-[#F1F5F9] text-slate-900 pb-4' : 'min-h-screen bg-[#F1F5F9] text-slate-900 pb-6'}>
@@ -2613,21 +2651,22 @@ export default function HafsaPosCashierPage() {
           ref={topBarRef}
           className={
             isEmbeddedInAdmin
-              ? 'bg-white text-slate-900 border-b border-slate-200 px-2.5 sm:px-3 py-2 relative z-30 rounded-t-xl'
-              : 'sticky top-0 z-30 bg-white text-slate-900 border-b border-slate-200 px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
+              ? 'bg-white text-slate-900 border-b border-slate-200 px-2 sm:px-3 py-1.5 relative z-30 rounded-t-xl'
+              : 'sticky top-0 z-30 bg-white text-slate-900 border-b border-slate-200 px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
           }
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {/* Right Side: Compact Brand + 4 Primary Navigation Choices */}
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-1.5">
+            {/* Right Side: Compact Brand + Desktop RTL Menus + 4 Primary Navigation Choices */}
+            <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
               {!isEmbeddedInAdmin && (
-                <div className="hidden sm:flex items-center gap-2 pl-2.5 border-l border-slate-200">
-                  <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
-                    <Scale className="w-4 h-4" />
+                <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-slate-200">
+                  <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+                    <Scale className="w-3.5 h-3.5" />
                   </div>
-                  <span className="font-cairo font-extrabold text-xs text-slate-900 max-w-[150px] truncate">
+                  <span className="font-cairo font-extrabold text-xs text-slate-900 max-w-[115px] truncate hidden 2xl:inline">
                     كاشير {storeName}
                   </span>
+                  <DesktopTopRightMenus compact onNotify={showToast} />
                 </div>
               )}
 
@@ -2869,31 +2908,35 @@ export default function HafsaPosCashierPage() {
                 <span>الوردية والدرج</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setPartnerWithdrawalModalOpen(true)}
-                title="تسجيل مسحوب شخصي لأحد الشركاء بسعر التكلفة (يتطلب كود المدير)"
-                className="min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-cairo font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:text-slate-900 flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <Users className="w-4 h-4 shrink-0 text-slate-500" />
-                <span className="hidden lg:inline">مسحوب شريك</span>
-              </button>
+              {featureFlags.showCustomerDisplayBtn !== false && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.open(
+                      '/pos/customer-display',
+                      'mizan_customer_display',
+                      'width=1024,height=720,menubar=no,toolbar=no,location=no,status=no'
+                    );
+                  }}
+                  title="فتح شاشة عرض العميل اللحظية على شاشة ثانية أو تابلت"
+                  className="min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-cairo font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:text-slate-900 flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <Monitor className="w-4 h-4 shrink-0 text-slate-500" />
+                  <span className="hidden xl:inline">شاشة العميل</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  window.open(
-                    '/pos/customer-display',
-                    'mizan_customer_display',
-                    'width=1024,height=720,menubar=no,toolbar=no,location=no,status=no'
-                  );
-                }}
-                title="فتح شاشة عرض العميل اللحظية على شاشة ثانية أو تابلت"
-                className="min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-cairo font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:text-slate-900 flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <Monitor className="w-4 h-4 shrink-0 text-slate-500" />
-                <span className="hidden xl:inline">شاشة العميل</span>
-              </button>
+              {(!isOnline || offlineQueueCount > 0) && offlineBannerDismissed && (
+                <button
+                  type="button"
+                  onClick={() => setOfflineBannerDismissed(false)}
+                  title="إظهار تفاصيل وضع الأوفلاين والمزامنة"
+                  className="min-h-[36px] px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <WifiOff className="w-3.5 h-3.5 text-amber-700" />
+                  <span>{offlineQueueCount > 0 ? `أوفلاين (${offlineQueueCount})` : 'أوفلاين'}</span>
+                </button>
+              )}
             </div>
 
             {/* Left Side: Width Presets, Add Product, Single Bell, Auto-Print, Shift Cash, Focus Mode */}
@@ -3106,10 +3149,10 @@ export default function HafsaPosCashierPage() {
         {/* =================================================================== */}
         {/* MAIN WORKSPACE CONTENT: SELLING PAGES (WITH RESIZABLE CART)         */}
         {/* =================================================================== */}
-        <main className="flex-1 min-w-0 w-full px-3 sm:px-4 pt-3 space-y-3">
-          {/* POS EMERGENCY OFFLINE QUEUE STATUS BANNER (COMPACT 1-LINE STRIP) */}
-          {(!isOnline || offlineQueueCount > 0) && (
-            <div className="bg-amber-50/95 text-amber-950 rounded-xl px-3 py-1.5 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
+        <main className="flex-1 min-w-0 w-full px-3 sm:px-4 pt-2 space-y-2">
+          {/* POS EMERGENCY OFFLINE QUEUE STATUS BANNER (DISMISSIBLE — Task 6) */}
+          {showOfflineBanner && (
+            <div className="bg-amber-50/95 text-amber-950 rounded-xl px-3 py-1.5 border border-amber-200 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
                 <span className="font-cairo font-bold text-[11px] sm:text-xs text-amber-950 truncate">
@@ -3119,20 +3162,160 @@ export default function HafsaPosCashierPage() {
                 </span>
               </div>
 
-              {offlineQueueCount > 0 && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {offlineQueueCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={isSyncingOffline}
+                    onClick={handleSyncOfflineQueue}
+                    className="min-h-[28px] bg-[#231710] text-white hover:bg-[#3A271C] font-cairo font-bold text-[11px] px-2.5 py-1 rounded-lg transition cursor-pointer flex items-center gap-1.5"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isSyncingOffline ? 'animate-spin' : ''}`} />
+                    <span>{isSyncingOffline ? 'جارٍ المزامنة...' : `مزامنة الآن (${offlineQueueCount})`}</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  disabled={isSyncingOffline}
-                  onClick={handleSyncOfflineQueue}
-                  className="min-h-[30px] bg-[#231710] text-white hover:bg-[#3A271C] font-cairo font-bold text-[11px] px-3 py-1 rounded-lg transition cursor-pointer flex items-center gap-1.5 shrink-0"
+                  onClick={() => setOfflineBannerDismissed(true)}
+                  title="إخفاء شريط وضع الأوفلاين لتوسيع مساحة الشاشة"
+                  className="p-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 cursor-pointer transition"
+                  aria-label="إغلاق تنبيه الأوفلاين"
                 >
-                  <RefreshCw className={`w-3 h-3 ${isSyncingOffline ? 'animate-spin' : ''}`} />
-                  <span>{isSyncingOffline ? 'جارٍ المزامنة...' : `مزامنة الآن (${offlineQueueCount})`}</span>
+                  <X className="w-3.5 h-3.5" />
                 </button>
-              )}
+              </div>
             </div>
           )}
-          {isSellingPage ? (
+
+          {/* Task 7: Mandatory Shift-Open Gate when Shift Mode is enabled & no open shift exists */}
+          {isShiftGateLocked ? (
+            <div className="max-w-md mx-auto my-8 bg-white rounded-2xl border border-slate-200 shadow-lg p-6 space-y-4">
+              <div className="text-center space-y-1.5">
+                <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center mx-auto">
+                  <Lock className="w-6 h-6" />
+                </div>
+                <h2 className="font-cairo font-black text-lg text-slate-900">
+                  نظام الورديات مفعّل — افتح وردية للبدء
+                </h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  لا يمكن فتح الكاشير أو إصدار أي فاتورة إلا بعد فتح وردية باسم الموظف والمبلغ الافتتاحي بالدرج وكلمة المرور الخاصة به.
+                </p>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setGateError('');
+                  if (!gateEmpName.trim() && !gateEmpUsername.trim()) {
+                    setGateError('يرجى إدخال اسم الموظف أو اسم المستخدم');
+                    return;
+                  }
+                  if (!gateEmpPassword.trim()) {
+                    setGateError('يرجى إدخال كلمة مرور الموظف للتحقق');
+                    return;
+                  }
+                  const res = await handleOpenNewShift(
+                    gateEmpName.trim() || posStaffDisplayName || gateEmpUsername.trim(),
+                    gateShiftPeriod,
+                    Math.max(0, Number(gateOpeningCash) || 0),
+                    0,
+                    undefined,
+                    {
+                      employeeUsername: gateEmpUsername.trim() || gateEmpName.trim(),
+                      employeePassword: gateEmpPassword,
+                    }
+                  );
+                  if (res?.ok) {
+                    setGateEmpPassword('');
+                    setGateError('');
+                  } else if (res?.error) {
+                    setGateError(res.error);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">اسم الموظف في الوردية</label>
+                  <input
+                    type="text"
+                    value={gateEmpName}
+                    onChange={(e) => setGateEmpName(e.target.value)}
+                    placeholder={posStaffDisplayName || 'اكتب اسم الموظف...'}
+                    className="w-full min-h-[40px] bg-slate-50 border border-slate-300 focus:border-blue-600 rounded-xl px-3 py-2 text-xs font-bold outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">اسم المستخدم / الكود</label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={gateEmpUsername}
+                      onChange={(e) => setGateEmpUsername(e.target.value)}
+                      placeholder="مثال: cash"
+                      className="w-full min-h-[40px] bg-slate-50 border border-slate-300 focus:border-blue-600 rounded-xl px-3 py-2 text-xs font-bold outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">كلمة مرور الموظف</label>
+                    <input
+                      type="password"
+                      dir="ltr"
+                      value={gateEmpPassword}
+                      onChange={(e) => setGateEmpPassword(e.target.value)}
+                      placeholder="••••••"
+                      className="w-full min-h-[40px] bg-slate-50 border border-slate-300 focus:border-blue-600 rounded-xl px-3 py-2 text-xs font-bold outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">
+                      المبلغ الافتتاحي بالدرج ({currency})
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={gateOpeningCash}
+                      onChange={(e) => setGateOpeningCash(e.target.value)}
+                      className="w-full min-h-[40px] bg-slate-50 border border-slate-300 focus:border-blue-600 rounded-xl px-3 py-2 text-xs font-bold tabular-nums outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-800 mb-1">فترة الوردية</label>
+                    <select
+                      value={gateShiftPeriod}
+                      onChange={(e) =>
+                        setGateShiftPeriod(
+                          e.target.value as 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل'
+                        )
+                      }
+                      className="w-full min-h-[40px] bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold outline-none"
+                    >
+                      <option value="الوردية الصباحية">الوردية الصباحية</option>
+                      <option value="الوردية المسائية">الوردية المسائية</option>
+                      <option value="وردية اليوم الكامل">وردية اليوم الكامل</option>
+                    </select>
+                  </div>
+                </div>
+
+                {gateError && (
+                  <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-3 py-2 text-xs font-bold">
+                    {gateError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={posLoading}
+                  className="w-full min-h-[44px] bg-blue-700 hover:bg-blue-800 text-white font-cairo font-extrabold text-sm rounded-xl cursor-pointer transition disabled:opacity-50"
+                >
+                  {posLoading ? 'جارٍ التحقق وفتح الوردية...' : 'فتح الوردية والبدء في الكاشير'}
+                </button>
+              </form>
+            </div>
+          ) : isSellingPage ? (
             activePage === 'direct_sales' ? (
               /* RESIZABLE SPLIT: PRODUCTS CATALOG (RIGHT) + DRAG HANDLE + STICKY INVOICE PANEL (LEFT) */
               <div
@@ -3162,6 +3345,7 @@ export default function HafsaPosCashierPage() {
                     productAddons={posProductAddons}
                     canAddProduct={posRole === 'super_admin' || posRole === 'admin'}
                     onOpenQuickAddProduct={handleOpenQuickAddProductModal}
+                    allowOutOfStockSale={effectiveAllowOutOfStockSale}
                   />
                 </div>
 
@@ -3253,6 +3437,10 @@ export default function HafsaPosCashierPage() {
                     cartWidth={cartWidth}
                     onChangeCartWidth={handleChangeCartWidth}
                     embeddedInAdmin={isEmbeddedInAdmin && !isAdminFocusMode}
+                    hasOfflineBanner={showOfflineBanner}
+                    showWhatsappChannel={featureFlags.showWhatsappPosChannel !== false}
+                    showGlassBarChannel={featureFlags.showGlassBarPosChannel !== false}
+                    showVipClub={featureFlags.enableVipWallet !== false}
                     onScanCode={handleManualOrInputScan}
                     lastScanNotice={lastScanNotice}
                     currencySymbol={currency}
@@ -3365,6 +3553,10 @@ export default function HafsaPosCashierPage() {
                     cartWidth={cartWidth}
                     onChangeCartWidth={handleChangeCartWidth}
                     embeddedInAdmin={isEmbeddedInAdmin && !isAdminFocusMode}
+                    hasOfflineBanner={showOfflineBanner}
+                    showWhatsappChannel={featureFlags.showWhatsappPosChannel !== false}
+                    showGlassBarChannel={featureFlags.showGlassBarPosChannel !== false}
+                    showVipClub={featureFlags.enableVipWallet !== false}
                     onScanCode={handleManualOrInputScan}
                     lastScanNotice={lastScanNotice}
                     currencySymbol={currency}
@@ -3426,6 +3618,7 @@ export default function HafsaPosCashierPage() {
                   expenseCategories={posExpenseCategories}
                   posLoading={posLoading}
                   defaultCashierName={posStaffDisplayName || undefined}
+                  requireEmployeeCredentials={effectivePosWorkMode === 'shift'}
                   onOpenNewShift={handleOpenNewShift}
                   onCloseShift={handleCloseShift}
                   onAddExpense={async (title, amount, category) => {
@@ -3640,42 +3833,6 @@ export default function HafsaPosCashierPage() {
           </form>
         </div>
       )}
-
-      {/* PARTNER WITHDRAWAL AT WHOLESALE COST MODAL (Protected by Manager PIN) */}
-      <PartnerWithdrawalModal
-        isOpen={partnerWithdrawalModalOpen}
-        products={products}
-        partners={getResolvedPartners(settings)}
-        currencySymbol={currency}
-        onClose={() => setPartnerWithdrawalModalOpen(false)}
-        onSubmitWithdrawal={async (payload) => {
-          try {
-            const res = await fetch('/api/pos', {
-              method: 'POST',
-              headers: getPosAuthHeaders(),
-              body: JSON.stringify({
-                action: 'record_partner_withdrawal',
-                ...payload,
-              }),
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || !data.success) {
-              return { ok: false, error: data.error || 'تعذر تسجيل مسحوب الشريك' };
-            }
-            playCashierBeep(700, 0.15);
-            await refreshStore();
-            showToast(
-              `تم تسجيل مسحوب الشريك ${data.withdrawal?.withdrawalNumber || ''}`,
-              canSeeProfits && typeof data.withdrawal?.totalCostEgp === 'number'
-                ? `${payload.partnerName} • بقيمة تكلفة ${data.withdrawal.totalCostEgp} ${currency}`
-                : `${payload.partnerName} • تم خصم الكمية من المخزون وتوثيقها بالرقابة`
-            );
-            return { ok: true };
-          } catch {
-            return { ok: false, error: 'تعذر الاتصال بالخادم أثناء حفظ مسحوب الشريك' };
-          }
-        }}
-      />
 
       {/* MANUAL CASHIER DISCOUNT MODAL (REQUIRES MANAGER PIN FOR CASHIERS) */}
       {showManualDiscountModal && (
@@ -3904,6 +4061,10 @@ export default function HafsaPosCashierPage() {
             setStickerPreviewItem(null);
             setPrintedShift(null);
             if (printMode === 'zreport' || printMode === 'return') setPrintMode('receipt');
+            setTimeout(() => {
+              const input = document.getElementById('pos-barcode-input') as HTMLInputElement | null;
+              if (input) input.focus();
+            }, 60);
           }}
         />
       )}

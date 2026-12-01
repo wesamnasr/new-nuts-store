@@ -379,6 +379,16 @@ export default function CheckoutPage() {
       return;
     }
 
+    const minOnlineOrder = Number(settings?.storefrontMinOnlineOrder) || 0;
+    if (minOnlineOrder > 0 && cartSubtotal < minOnlineOrder) {
+      setErrorMsg(
+        `الحد الأدنى للطلب الأونلاين هو ${minOnlineOrder} ${currency} (متبقي ${
+          minOnlineOrder - cartSubtotal
+        } ${currency}).`
+      );
+      return;
+    }
+
     if (isVillageBelowMinimum) {
       setErrorMsg(
         `الحد الأدنى لطلبات المناطق الخارجية المجدولة هو ${minOrderVillages} ${currency} (متبقي ${
@@ -531,6 +541,11 @@ export default function CheckoutPage() {
             <p className="text-xs text-[#6E5D4F]">
               وصل طلبك لشاشة التجهيز في {storeName} ({storeAddress})
             </p>
+            {settings?.storefrontCheckoutSuccessNote && (
+              <div className="mt-2 bg-amber-50 border border-amber-200 text-amber-950 rounded-xl px-3.5 py-2 text-xs font-bold">
+                {settings.storefrontCheckoutSuccessNote}
+              </div>
+            )}
           </div>
 
           <div className="bg-[#FAF6F0] p-4 rounded-xl border border-[#E8E0D5] space-y-2.5 text-right text-xs tabular-nums">
@@ -971,7 +986,7 @@ export default function CheckoutPage() {
                         <div className="flex flex-wrap gap-2">
                           {sortProductsForStorefront(
                             (storeData?.products || []).filter(
-                              (p) => p.inStock && p.showOnline !== false && p.weights?.length > 0
+                              (p) => (p.inStock || settings?.allowOutOfStockSale === true) && p.showOnline !== false && p.weights?.length > 0
                             ),
                             storeData?.categories
                           )
@@ -1471,7 +1486,7 @@ export default function CheckoutPage() {
                   <div className="flex flex-wrap gap-1.5">
                     {sortProductsForStorefront(
                       (storeData?.products || []).filter(
-                        (p) => p.inStock && p.showOnline !== false && p.weights?.length > 0
+                        (p) => (p.inStock || settings?.allowOutOfStockSale === true) && p.showOnline !== false && p.weights?.length > 0
                       ),
                       storeData?.categories
                     )

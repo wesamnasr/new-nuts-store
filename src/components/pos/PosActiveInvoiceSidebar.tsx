@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Barcode,
   CheckCircle2,
@@ -122,6 +122,10 @@ interface PosActiveInvoiceSidebarProps {
   cartWidth?: number;
   onChangeCartWidth?: (newWidth: number) => void;
   embeddedInAdmin?: boolean;
+  hasOfflineBanner?: boolean;
+  showWhatsappChannel?: boolean;
+  showGlassBarChannel?: boolean;
+  showVipClub?: boolean;
   onScanCode?: (rawCode: string) => boolean;
   lastScanNotice?: { ok: boolean; title: string; subtitle: string } | null;
   currencySymbol?: string;
@@ -190,6 +194,10 @@ export default function PosActiveInvoiceSidebar({
   onRestoreHeldInvoice,
   onDeleteHeldInvoice,
   embeddedInAdmin = false,
+  hasOfflineBanner = false,
+  showWhatsappChannel = true,
+  showGlassBarChannel = true,
+  showVipClub = true,
   onScanCode,
   lastScanNotice,
   currencySymbol = 'ج.م',
@@ -248,7 +256,7 @@ export default function PosActiveInvoiceSidebar({
     ? Math.max(0, Math.round((posNetTotal - Number(cashTenderedInput || 0)) * 100) / 100)
     : 0;
   const showVip150Prompt =
-    posItems.length > 0 && posNetTotal >= vipMinOrder && !customerPhone.trim();
+    showVipClub && posItems.length > 0 && posNetTotal >= vipMinOrder && !customerPhone.trim();
 
   const handleScanSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -284,13 +292,63 @@ export default function PosActiveInvoiceSidebar({
                 ? `تسجيل فاتورة آجل وطباعة (${fmtNum(posNetTotal)} ${currencySymbol})`
                 : `تأكيد وطباعة الفاتورة (${fmtNum(posNetTotal)} ${currencySymbol})`;
 
+  const sectionRef = useRef<HTMLElement>(null);
+  const [desktopHeightPx, setDesktopHeightPx] = useState<number | null>(null);
+
+  // Task 4 (Bulletproof Viewport Fit): Measure exact vertical top offset dynamically so
+  // Grand Total & Cash Collect CTA NEVER clip below the viewport at 1366x768, 1280x720,
+  // 125% Windows zoom, or with/without offline banner & 2-row headers!
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const measure = () => {
+      if (window.innerWidth < 1024) {
+        setDesktopHeightPx(null);
+        return;
+      }
+      const el = sectionRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      // When user scrolls down, sticky top keeps sidebar near ~52-64px; at scroll=0 use actual top
+      const effectiveTop = Math.max(embeddedInAdmin ? 52 : 48, rect.top);
+      const nextH = Math.max(430, Math.floor(window.innerHeight - effectiveTop - 10));
+      setDesktopHeightPx((prev) => (prev !== null && Math.abs(prev - nextH) <= 2 ? prev : nextH));
+    };
+
+    const rafId = window.requestAnimationFrame(measure);
+    const t1 = window.setTimeout(measure, 120);
+    const t2 = window.setTimeout(measure, 350);
+    window.addEventListener('resize', measure);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measure);
+      ro.observe(document.body);
+    }
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.removeEventListener('resize', measure);
+      if (ro) ro.disconnect();
+    };
+  }, [embeddedInAdmin, hasOfflineBanner]);
+
+  const sidebarHeightClass = embeddedInAdmin
+    ? hasOfflineBanner
+      ? 'lg:h-[calc(100dvh-190px)] lg:max-h-[calc(100dvh-190px)]'
+      : 'lg:h-[calc(100dvh-146px)] lg:max-h-[calc(100dvh-146px)]'
+    : hasOfflineBanner
+      ? 'lg:h-[calc(100dvh-146px)] lg:max-h-[calc(100dvh-146px)]'
+      : 'lg:h-[calc(100dvh-100px)] lg:max-h-[calc(100dvh-100px)]';
+
   return (
     <section
-      className={`w-full bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden ${
-        embeddedInAdmin
-          ? 'lg:h-[calc(100vh-6.2rem)]'
-          : 'lg:h-[calc(100vh-5.6rem)]'
-      }`}
+      ref={sectionRef}
+      style={
+        desktopHeightPx
+          ? { height: `${desktopHeightPx}px`, maxHeight: `${desktopHeightPx}px` }
+          : undefined
+      }
+      className={`w-full bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden ${sidebarHeightClass}`}
     >
       {/* ================================================================= */}
       {/* 1. PINNED SMART SCANNER BAR (CLEAN EXECUTIVE BLUE FOCUS ZONE)     */}
@@ -356,9 +414,9 @@ export default function PosActiveInvoiceSidebar({
             {(
               [
                 { id: 'counter_takeaway', label: 'بيع فرع' },
-                { id: 'whatsapp_online', label: 'واتساب' },
+                ...(showWhatsappChannel ? [{ id: 'whatsapp_online', label: 'واتساب' }] : []),
                 { id: 'phone_delivery', label: 'دليفري' },
-                { id: 'glass_bar_dine_in', label: 'البار' },
+                ...(showGlassBarChannel ? [{ id: 'glass_bar_dine_in', label: 'البار' }] : []),
               ] as Array<{ id: PosOrderType; label: string }>
             ).map((ch) => (
               <button
@@ -478,9 +536,9 @@ export default function PosActiveInvoiceSidebar({
       {/* ================================================================= */}
       {/* 2. PROFESSIONAL LIVE INVOICE TABLE (SCROLLABLE CORE AREA)         */}
       {/* ================================================================= */}
-      <div className="flex-1 overflow-y-auto min-h-[190px] bg-white">
+      <div className="flex-1 overflow-y-auto min-h-[96px] bg-white">
         {posItems.length === 0 ? (
-          <div className="h-full min-h-[210px] flex flex-col items-center justify-center text-center p-6">
+          <div className="h-full min-h-[110px] flex flex-col items-center justify-center text-center p-4">
             <div className="w-12 h-12 rounded-2xl bg-[#FAF6F0] border border-[#E8E0D5] flex items-center justify-center mb-3">
               <ShoppingBag className="w-6 h-6 text-[#9A6836]" />
             </div>
@@ -627,7 +685,7 @@ export default function PosActiveInvoiceSidebar({
       {/* ================================================================= */}
       {/* 3. SMART DIRECT CHECKOUT DOCK (PAYMENT + CASH BILLS + EXTRAS)     */}
       {/* ================================================================= */}
-      <div className="border-t border-[#E8E0D5] bg-[#FAF6F0]/80 p-2.5 space-y-2 shrink-0">
+      <div className="border-t border-[#E8E0D5] bg-[#FAF6F0]/80 p-2 space-y-1.5 shrink-0">
         {/* Collapsible Extras Drawer (Customer / VIP / Discount / Coupon / Delivery / Chair) */}
         <div className="bg-white rounded-xl border border-[#E8E0D5] overflow-hidden">
           <button
@@ -1251,8 +1309,8 @@ export default function PosActiveInvoiceSidebar({
         )}
 
         {/* HIGH-CONTRAST GRAND TOTAL BANNER + SINGLE STANDOUT EMERALD CHECKOUT CTA */}
-        <div className="bg-slate-900 text-white rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 border border-slate-800">
-          <div className="flex items-center gap-2.5 text-[11px] text-slate-300 tabular-nums flex-wrap font-semibold">
+        <div className="bg-slate-900 text-white rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 border border-slate-800">
+          <div className="flex items-center gap-2 text-[11px] text-slate-300 tabular-nums flex-wrap font-semibold">
             <span>المجموع: <strong className="text-white">{fmtNum(posSubtotal)}</strong></span>
             {posShipping > 0 && <span className="text-slate-200">توصيل: +{fmtNum(posShipping)}</span>}
             {totalDiscounts > 0 && (
@@ -1266,8 +1324,8 @@ export default function PosActiveInvoiceSidebar({
             )}
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="text-xs font-bold text-slate-300">الإجمالي المطلوب:</span>
-            <span className="font-cairo font-black text-2xl sm:text-3xl text-white tabular-nums leading-none">
+            <span className="text-xs font-bold text-slate-300">الإجمالي:</span>
+            <span className="font-cairo font-black text-xl sm:text-2xl text-white tabular-nums leading-none">
               {fmtNum(posNetTotal)}
             </span>
             <span className="text-xs font-bold text-slate-300">{currencySymbol}</span>
@@ -1278,7 +1336,7 @@ export default function PosActiveInvoiceSidebar({
           type="button"
           disabled={posItems.length === 0 || posLoading || isSplitMismatch || isCashShort}
           onClick={() => onCompleteInvoice()}
-          className="w-full min-h-[48px] disabled:opacity-40 disabled:cursor-not-allowed bg-[#047857] hover:bg-[#065F46] border border-[#065F46] text-white font-cairo font-black text-sm sm:text-base py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer shadow-sm"
+          className="w-full min-h-[42px] disabled:opacity-40 disabled:cursor-not-allowed bg-[#047857] hover:bg-[#065F46] border border-[#065F46] text-white font-cairo font-black text-sm py-2 px-3 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer shadow-sm"
         >
           {paymentMethod === 'cod' ? (
             <Zap className="w-5 h-5 shrink-0" />

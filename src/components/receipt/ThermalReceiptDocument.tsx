@@ -25,13 +25,14 @@ export function getReceiptPaperMetrics(
   const paperWidthMm: 58 | 80 = isSticker || config.paperWidthMm === 58 ? 58 : 80;
   const is58 = paperWidthMm === 58;
 
+  const isCompactHalf = Boolean(config.compactHalf);
   const fontDelta =
-    config.fontSizeMode === 'compact' ? -1 : config.fontSizeMode === 'large' ? 1.5 : 0;
+    isCompactHalf ? -1.5 : config.fontSizeMode === 'compact' ? -1 : config.fontSizeMode === 'large' ? 1.5 : 0;
 
-  const baseFontPx = Math.max(9, Math.round((is58 ? 10 : 11) + fontDelta));
-  const subFontPx = Math.max(8.5, baseFontPx - 1);
-  const titleFontPx = Math.round(baseFontPx + 3.5);
-  const totalFontPx = Math.round(baseFontPx + 2);
+  const baseFontPx = Math.max(8.5, Math.round((is58 ? 10 : 11) + fontDelta));
+  const subFontPx = Math.max(8, baseFontPx - 1);
+  const titleFontPx = Math.round(baseFontPx + (isCompactHalf ? 2 : 3.5));
+  const totalFontPx = Math.round(baseFontPx + (isCompactHalf ? 1.5 : 2));
 
   const dividerBorderCss =
     config.dividerStyle === 'solid'
@@ -101,12 +102,12 @@ export function buildThermalReceiptPrintHtml(params: {
       margin: 0 !important;
       margin-left: 0 !important;
       margin-right: auto !important;
-      padding: 1.5mm 1.5mm 4mm 1.5mm !important;
+      padding: ${config.compactHalf ? '0.2mm 1mm 0.5mm 1mm' : '0.4mm 1.2mm 1mm 1.2mm'} !important;
       background: #ffffff !important;
       color: #000000 !important;
       font-family: 'Tahoma', 'Segoe UI', 'Arial', sans-serif;
       font-size: ${m.baseFontPx}px;
-      line-height: 1.3;
+      line-height: ${config.compactHalf ? '1.14' : '1.24'};
       overflow: hidden !important;
       page-break-inside: avoid;
       break-inside: avoid;
@@ -301,14 +302,19 @@ export function ThermalReceiptOrderContent({
   const paymentLabel = formatReceiptPaymentLabel(order.paymentMethod);
   const vipRedeemed = order.vipWalletRedeemed ?? order.vipRedeemedAmount ?? 0;
 
+  const isCompactHalf = Boolean(cfg.compactHalf);
+  const resolvedLogoUrl = (cfg.logoUrl || '').trim() || '/images/brand/hafsa-logo-icon.png';
+
   const dividerStyleObj: React.CSSProperties = {
     border: 0,
     borderTop: metrics.dividerBorderCss,
-    margin: '5px 0',
+    margin: isCompactHalf ? '1px 0' : '3px 0',
   };
 
-  const qrSize = cfg.paperWidthMm === 58 ? 64 : isTaxReceipt ? 82 : 72;
-  const barcodeHeight = cfg.paperWidthMm === 58 ? 28 : 34;
+  const qrSize = isCompactHalf ? 42 : cfg.paperWidthMm === 58 ? 60 : isTaxReceipt ? 76 : 64;
+  const barcodeHeight = isCompactHalf ? 15 : cfg.paperWidthMm === 58 ? 24 : 28;
+  const rowMargin = isCompactHalf ? '0.5px 0' : '1.5px 0';
+  const cellPad = isCompactHalf ? '1px 1px' : '2.5px 1px';
 
   const formatNum = (val: number) =>
     Number.isFinite(val)
@@ -316,7 +322,7 @@ export function ThermalReceiptOrderContent({
       : '0';
 
   const hasHeaderContent = Boolean(
-    (cfg.showLogo && cfg.logoUrl && cfg.headerStyle !== 'minimal') ||
+    (cfg.showLogo && resolvedLogoUrl) ||
       cfg.showStoreName ||
       (cfg.showHeaderSubtitle && cfg.headerSubtitle.trim()) ||
       (cfg.showAddress && storeAddress) ||
@@ -367,38 +373,83 @@ export function ThermalReceiptOrderContent({
       style={{
         fontFamily: "'Tahoma', 'Arial', sans-serif",
         fontSize: `${metrics.baseFontPx}px`,
-        lineHeight: 1.32,
+        lineHeight: isCompactHalf ? 1.12 : 1.32,
         color: '#000000',
       }}
     >
       {/* 1. Receipt Header */}
-      {hasHeaderContent && (
+      {hasHeaderContent && isCompactHalf ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '5px',
+            borderBottom: '1px solid #000000',
+            paddingBottom: '2px',
+            marginBottom: '2px',
+          }}
+        >
+          {cfg.showLogo && resolvedLogoUrl && (
+            <img
+              src={resolvedLogoUrl}
+              alt=""
+              aria-hidden="true"
+              style={{
+                width: `${Math.min(34, cfg.logoSizePx)}px`,
+                height: `${Math.min(34, cfg.logoSizePx)}px`,
+                objectFit: 'contain',
+                margin: 0,
+                flexShrink: 0,
+                filter: 'grayscale(100%) contrast(135%)',
+              }}
+            />
+          )}
+          <div style={{ flex: 1, textAlign: cfg.showLogo ? 'right' : 'center', lineHeight: 1.15 }}>
+            {cfg.showStoreName && (
+              <div className="sr-black" style={{ fontSize: `${metrics.titleFontPx}px`, fontWeight: 900 }}>
+                {storeName}
+              </div>
+            )}
+            <div style={{ fontSize: `${metrics.subFontPx}px` }}>
+              {cfg.showPhone && storePhone ? `ت: ${storePhone}` : ''}
+              {cfg.showPhone && storePhone && cfg.showAddress && storeAddress ? ' • ' : ''}
+              {cfg.showAddress && storeAddress ? storeAddress : ''}
+            </div>
+            {isTaxReceipt && cfg.showTaxDetails && effectiveTaxReg && (
+              <div style={{ fontSize: `${metrics.subFontPx}px`, fontWeight: 900 }}>
+                ضريبي • ر.ت.ض: {effectiveTaxReg}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : hasHeaderContent ? (
         <div
           className={`sr-center ${cfg.headerStyle === 'boxed' ? 'sr-header-boxed' : ''}`}
           style={
             cfg.headerStyle === 'boxed'
               ? {
                   border: '1.5px solid #000000',
-                  padding: '6px 5px',
-                  marginBottom: '5px',
+                  padding: '3px 4px',
+                  marginBottom: '3px',
                   borderRadius: '3px',
                 }
               : cfg.headerStyle === 'minimal'
-                ? { paddingBottom: '2px' }
+                ? { paddingBottom: '1px' }
                 : undefined
           }
         >
-          {cfg.showLogo && cfg.logoUrl && cfg.headerStyle !== 'minimal' && (
+          {cfg.showLogo && resolvedLogoUrl && (
             <img
-              src={cfg.logoUrl}
+              src={resolvedLogoUrl}
               alt=""
               aria-hidden="true"
               style={{
                 width: `${cfg.logoSizePx}px`,
                 height: `${cfg.logoSizePx}px`,
                 objectFit: 'contain',
-                margin: '0 auto 4px auto',
-                filter: 'grayscale(100%) contrast(125%)',
+                margin: '0 auto 2px auto',
+                filter: 'grayscale(100%) contrast(135%)',
               }}
             />
           )}
@@ -470,7 +521,7 @@ export function ThermalReceiptOrderContent({
               style={{
                 fontSize: `${metrics.subFontPx}px`,
                 fontWeight: 900,
-                marginTop: '3px',
+                marginTop: '2px',
               }}
             >
               إيصال ضريبي مبسط • ر.ت.ض: {effectiveTaxReg}
@@ -478,9 +529,9 @@ export function ThermalReceiptOrderContent({
             </div>
           )}
         </div>
-      )}
+      ) : null}
 
-      {hasHeaderContent && hasMetaContent && <hr className="sr-divider" style={dividerStyleObj} />}
+      {hasHeaderContent && hasMetaContent && !isCompactHalf && <hr className="sr-divider" style={dividerStyleObj} />}
 
       {/* 2. Receipt & Customer Meta Lines */}
       {hasMetaContent && (
@@ -488,7 +539,7 @@ export function ThermalReceiptOrderContent({
           {(cfg.showOrderNumber || cfg.showOrderTime) && (
             <div
               className="sr-row"
-              style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', margin: '1.5px 0' }}
+              style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', margin: rowMargin }}
             >
               {cfg.showOrderNumber ? (
                 <span className="sr-black" style={{ fontWeight: 900 }}>
@@ -551,7 +602,7 @@ export function ThermalReceiptOrderContent({
         style={{
           width: '100%',
           borderCollapse: 'collapse',
-          margin: '4px 0',
+          margin: isCompactHalf ? '2px 0' : '4px 0',
           fontSize: `${metrics.baseFontPx}px`,
         }}
       >
@@ -562,7 +613,7 @@ export function ThermalReceiptOrderContent({
                 width: nameColWidth,
                 borderTop: metrics.dividerBorderCss,
                 borderBottom: metrics.dividerBorderCss,
-                padding: '3px 1px',
+                padding: cellPad,
                 fontWeight: 900,
                 textAlign: 'right',
               }}
@@ -575,7 +626,7 @@ export function ThermalReceiptOrderContent({
                   width: cfg.showUnitPriceColumn ? '12%' : '14%',
                   borderTop: metrics.dividerBorderCss,
                   borderBottom: metrics.dividerBorderCss,
-                  padding: '3px 1px',
+                  padding: cellPad,
                   fontWeight: 900,
                   textAlign: 'center',
                 }}
@@ -589,7 +640,7 @@ export function ThermalReceiptOrderContent({
                   width: '17%',
                   borderTop: metrics.dividerBorderCss,
                   borderBottom: metrics.dividerBorderCss,
-                  padding: '3px 1px',
+                  padding: cellPad,
                   fontWeight: 900,
                   textAlign: 'left',
                 }}
@@ -602,7 +653,7 @@ export function ThermalReceiptOrderContent({
                 width: cfg.showUnitPriceColumn ? '19%' : '22%',
                 borderTop: metrics.dividerBorderCss,
                 borderBottom: metrics.dividerBorderCss,
-                padding: '3px 1px',
+                padding: cellPad,
                 fontWeight: 900,
                 textAlign: 'left',
               }}
@@ -616,7 +667,7 @@ export function ThermalReceiptOrderContent({
             const lineTotal = Math.round(it.unitPrice * it.quantity * 10) / 10;
             const isLast = idx === order.items.length - 1;
             const cellStyle: React.CSSProperties = {
-              padding: '3px 1px',
+              padding: cellPad,
               verticalAlign: 'top',
               borderBottom: isLast ? 'none' : '1px dotted #bbbbbb',
             };
@@ -789,8 +840,8 @@ export function ThermalReceiptOrderContent({
             alignItems: 'baseline',
             borderTop: '1.5px solid #000000',
             borderBottom: '1.5px solid #000000',
-            padding: '4px 0',
-            margin: '5px 0',
+            padding: isCompactHalf ? '2px 0' : '4px 0',
+            margin: isCompactHalf ? '2px 0' : '5px 0',
             fontSize: `${metrics.totalFontPx}px`,
             fontWeight: 900,
           }}
@@ -907,11 +958,14 @@ export function ThermalReceiptOrderContent({
 
       {/* 6. Scannable 1D Barcode */}
       {cfg.showBarcode && (
-        <div className="sr-barcode" style={{ textAlign: 'center', margin: '4px 0 2px 0' }}>
+        <div
+          className="sr-barcode"
+          style={{ textAlign: 'center', margin: isCompactHalf ? '2px 0 1px 0' : '4px 0 2px 0' }}
+        >
           <Code128BarcodeSvg
             value={order.orderNumber}
             height={barcodeHeight}
-            showText={true}
+            showText={!isCompactHalf}
           />
         </div>
       )}

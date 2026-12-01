@@ -29,13 +29,15 @@ interface PosShiftSummaryPageProps {
   expenseCategories?: Array<{ key: string; label: string }>;
   posLoading: boolean;
   defaultCashierName?: string;
+  requireEmployeeCredentials?: boolean;
   onOpenNewShift: (
     cashierName: string,
     shiftPeriod: 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل',
     openingCash: number,
     cupsOpeningCount?: number,
-    packagingOpeningCounts?: Record<string, number>
-  ) => Promise<void>;
+    packagingOpeningCounts?: Record<string, number>,
+    credentials?: { employeeUsername?: string; employeePassword?: string }
+  ) => Promise<void | { ok: boolean; error?: string }>;
   onCloseShift: (
     actualClosingCash: number,
     notes?: string,
@@ -71,6 +73,7 @@ export default function PosShiftSummaryPage({
   expenseCategories = [],
   posLoading,
   defaultCashierName,
+  requireEmployeeCredentials = false,
   onOpenNewShift,
   onCloseShift,
   onAddExpense,
@@ -81,6 +84,8 @@ export default function PosShiftSummaryPage({
   const [newShiftCashier, setNewShiftCashier] = useState<string>(
     defaultCashierName || 'كاشير الفرع الرئيسي'
   );
+  const [newShiftEmpUsername, setNewShiftEmpUsername] = useState<string>('');
+  const [newShiftEmpPassword, setNewShiftEmpPassword] = useState<string>('');
 
   React.useEffect(() => {
     if (defaultCashierName && defaultCashierName.trim()) {
@@ -736,8 +741,15 @@ export default function PosShiftSummaryPage({
               newShiftPeriod,
               newShiftOpeningCash,
               effectiveCups > 0 ? effectiveCups : undefined,
-              hasPkgOpening ? newShiftPkgOpening : undefined
+              hasPkgOpening ? newShiftPkgOpening : undefined,
+              requireEmployeeCredentials || newShiftEmpPassword.trim()
+                ? {
+                    employeeUsername: newShiftEmpUsername.trim() || newShiftCashier.trim(),
+                    employeePassword: newShiftEmpPassword,
+                  }
+                : undefined
             );
+            setNewShiftEmpPassword('');
             setNewShiftCupsOpening(0);
             setNewShiftPkgOpening({
               turkish_cup: 0,
@@ -768,6 +780,39 @@ export default function PosShiftSummaryPage({
                 className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-medium outline-none"
               />
             </div>
+
+            {requireEmployeeCredentials && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs font-bold block mb-1 text-[#231710]">
+                    اسم المستخدم (للموظف):
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    required
+                    value={newShiftEmpUsername}
+                    onChange={(e) => setNewShiftEmpUsername(e.target.value)}
+                    placeholder="cash"
+                    className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-bold outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold block mb-1 text-[#231710]">
+                    كلمة مرور الموظف:
+                  </label>
+                  <input
+                    type="password"
+                    dir="ltr"
+                    required
+                    value={newShiftEmpPassword}
+                    onChange={(e) => setNewShiftEmpPassword(e.target.value)}
+                    placeholder="••••••"
+                    className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-bold outline-none"
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2">
               <div>

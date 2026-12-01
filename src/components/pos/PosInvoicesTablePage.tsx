@@ -1214,9 +1214,10 @@ export default function PosInvoicesTablePage({
                   </div>
                   <input
                     type="text"
+                    required
                     value={returnReason}
                     onChange={(e) => setReturnReason(e.target.value)}
-                    placeholder="أو اكتب تفصيلاً إضافياً..."
+                    placeholder="اكتب سبب الارتجاع (إلزامي قبل التأكيد)..."
                     className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-medium outline-none"
                   />
                 </div>
@@ -1255,8 +1256,9 @@ export default function PosInvoicesTablePage({
 
               <button
                 type="button"
-                disabled={returnSubmitting || effectiveRefund <= 0}
+                disabled={returnSubmitting || effectiveRefund <= 0 || returnReason.trim().length < 2}
                 onClick={async () => {
+                  if (returnReason.trim().length < 2) return;
                   const netOrderGoods = Math.max(
                     0,
                     (returnTargetOrder.total || 0) - (returnTargetOrder.shippingCost || 0)
@@ -1284,7 +1286,7 @@ export default function PosInvoicesTablePage({
                     orderId: returnTargetOrder.id,
                     items: selectedItems,
                     refundMethod: returnRefundMethod,
-                    reason: returnReason.trim() || 'استبدال صنف',
+                    reason: returnReason.trim(),
                     customerPhone: returnCustomerPhone.trim() || undefined,
                   };
 

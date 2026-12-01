@@ -50,6 +50,7 @@ interface PosDirectSalesPageProps {
   productAddons?: ProductAddonOption[];
   canAddProduct?: boolean;
   onOpenQuickAddProduct?: () => void;
+  allowOutOfStockSale?: boolean;
 }
 
 const LOW_STOCK_THRESHOLD_KG = 5;
@@ -108,6 +109,7 @@ export default function PosDirectSalesPage({
   productAddons = [],
   canAddProduct = false,
   onOpenQuickAddProduct,
+  allowOutOfStockSale = false,
 }: PosDirectSalesPageProps) {
   const weightProducts = useMemo(() => products.filter((p) => !isUnitProduct(p)), [products]);
   const unitProductsCount = useMemo(() => products.filter((p) => isUnitProduct(p)).length, [products]);
@@ -505,6 +507,7 @@ export default function PosDirectSalesPage({
             const activeRoast = cardRoasts[prod.id] || prod.roastOptions?.[0] || '';
             const stockKg = typeof prod.stockKg === 'number' ? Math.max(0, prod.stockKg) : 50;
             const isOutOfStock = !prod.inStock || stockKg <= 0;
+            const isBlockedOutOfStock = isOutOfStock && !allowOutOfStockSale;
             const isLowStock = !isOutOfStock && stockKg <= LOW_STOCK_THRESHOLD_KG;
 
             const activeWeightCalc =
@@ -519,9 +522,9 @@ export default function PosDirectSalesPage({
               <div
                 key={prod.id}
                 className={`group/card rounded-xl border overflow-hidden flex flex-col justify-between transition ${
-                  isOutOfStock
+                  isBlockedOutOfStock
                     ? 'bg-rose-50/40 border-rose-200 opacity-75'
-                    : isLowStock
+                    : isOutOfStock || isLowStock
                       ? 'bg-white border-amber-300 hover:border-amber-400 shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
                       : 'bg-white border-slate-200 hover:border-blue-400 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:shadow-sm'
                 }`}
@@ -534,7 +537,7 @@ export default function PosDirectSalesPage({
                       alt={prod.name}
                       loading="lazy"
                       className={`w-full h-full object-cover transition-transform duration-300 group-hover/card:scale-105 ${
-                        isOutOfStock ? 'grayscale opacity-80' : ''
+                        isBlockedOutOfStock ? 'grayscale opacity-80' : ''
                       }`}
                     />
                     {/* Clean Corner Mode / Price Badge */}
@@ -553,10 +556,14 @@ export default function PosDirectSalesPage({
                     </div>
                     {/* Clean Corner Stock Badge */}
                     <div className="absolute top-2 left-2 z-10">
-                      {isOutOfStock ? (
+                      {isBlockedOutOfStock ? (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-rose-600 text-white px-2 py-0.5 rounded-md shadow-xs">
                           <AlertCircle className="w-3 h-3" />
                           <span>نفد</span>
+                        </span>
+                      ) : isOutOfStock ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-100 text-amber-950 border border-amber-300 px-2 py-0.5 rounded-md shadow-xs">
+                          <span>رصيد 0 • متاح</span>
                         </span>
                       ) : (
                         <span
@@ -618,9 +625,9 @@ export default function PosDirectSalesPage({
                         <button
                           key={uv.id}
                           type="button"
-                          disabled={isOutOfStock}
+                          disabled={isBlockedOutOfStock}
                           onClick={() => {
-                            if (isOutOfStock) {
+                            if (isBlockedOutOfStock) {
                               playCashierBeep(300, 0.2);
                               showToast('نفد المخزون', `صنف "${prod.name}" غير متوفر حالياً`);
                               return;
@@ -628,7 +635,7 @@ export default function PosDirectSalesPage({
                             handleQuickAddUnitVariant(prod, uv);
                           }}
                           className={`w-full min-h-[40px] rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 text-right transition group ${
-                            isOutOfStock
+                            isBlockedOutOfStock
                               ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
                               : 'bg-slate-50 hover:bg-blue-700 text-slate-900 hover:text-white border border-slate-200 hover:border-blue-700 cursor-pointer'
                           }`}
@@ -639,7 +646,7 @@ export default function PosDirectSalesPage({
                           </span>
                           <span
                             className={`text-xs font-extrabold tabular-nums shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md ${
-                              isOutOfStock
+                              isBlockedOutOfStock
                                 ? 'text-slate-400'
                                 : 'bg-slate-900 text-white group-hover:bg-white group-hover:text-blue-700'
                             }`}
@@ -653,9 +660,9 @@ export default function PosDirectSalesPage({
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        disabled={isOutOfStock}
+                        disabled={isBlockedOutOfStock}
                         onClick={() => {
-                          if (isOutOfStock) {
+                          if (isBlockedOutOfStock) {
                             playCashierBeep(300, 0.2);
                             showToast('نفد المخزون', `صنف "${prod.name}" غير متوفر حالياً`);
                             return;
@@ -667,7 +674,7 @@ export default function PosDirectSalesPage({
                           }
                         }}
                         className={`flex-1 min-w-0 min-h-[40px] rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-1.5 transition group ${
-                          isOutOfStock
+                          isBlockedOutOfStock
                             ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
                             : 'bg-slate-50 hover:bg-blue-700 text-slate-900 hover:text-white border border-slate-200 hover:border-blue-700 cursor-pointer'
                         }`}

@@ -1550,6 +1550,13 @@ export default function AccountsAndPermissionsWorkspace({
                                     <span className="font-bold text-[#231710]">
                                       {acc.displayName}
                                     </span>
+                                    {(acc.isImmutableSuperAdmin ||
+                                      acc.id === 'staff-immutable-wesam') && (
+                                      <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-extrabold text-blue-800">
+                                        <ShieldCheck className="w-3 h-3" />
+                                        أدمن مطلق محصّن
+                                      </span>
+                                    )}
                                     {acc.isPrimary && (
                                       <span className="rounded-md bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[11px] font-bold text-[#9A6836]">
                                         تأسيسي
@@ -1623,6 +1630,24 @@ export default function AccountsAndPermissionsWorkspace({
                                 </td>
 
                                 <td>
+                                  {acc.isImmutableSuperAdmin ||
+                                  acc.id === 'staff-immutable-wesam' ? (
+                                    <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                      <span className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold text-blue-900">
+                                        <ShieldCheck className="h-3.5 w-3.5" />
+                                        <span>محصّن ضد الحذف أو الإيقاف</span>
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditModal(acc)}
+                                        className="min-h-[30px] inline-flex items-center gap-1 rounded-lg border border-[#E8E0D5] bg-white hover:bg-[#FAF6F0] px-2.5 py-1 text-[11px] font-bold text-[#231710] transition cursor-pointer"
+                                        title="تغيير كلمة المرور (متاح لصاحب الحساب فقط)"
+                                      >
+                                        <Edit3 className="h-3 w-3 text-[#9A6836]" />
+                                        <span>كلمة المرور</span>
+                                      </button>
+                                    </div>
+                                  ) : (
                                   <div className="flex items-center justify-end gap-1.5">
                                     <button
                                       type="button"
@@ -1668,6 +1693,7 @@ export default function AccountsAndPermissionsWorkspace({
                                       </button>
                                     )}
                                   </div>
+                                  )}
                                 </td>
                               </tr>
                             );

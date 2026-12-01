@@ -89,6 +89,8 @@ export default function ProductDetailClient({
   const [isOrderBoxVisible, setIsOrderBoxVisible] = useState<boolean>(false);
 
   const [product, setProduct] = useState<Product>(initialProduct);
+  const canBuyProduct =
+    Boolean(product.inStock) || storeData?.settings?.allowOutOfStockSale === true;
   const unitMode = isUnitProduct(product);
   const showNutritionSection =
     !unitMode || Boolean(product.caloriesPer100g && product.caloriesPer100g > 0);
@@ -258,7 +260,7 @@ export default function ProductDetailClient({
   };
 
   const handleAddCurrentToCart = () => {
-    if (!product.inStock) return;
+    if (!canBuyProduct) return;
     addToCart(product, selectedWeight, selectedRoast, quantity);
     setJustAddedToCart(true);
     window.setTimeout(() => setJustAddedToCart(false), 1500);
@@ -393,12 +395,12 @@ export default function ProductDetailClient({
                   )}
                   <span
                     className={`text-[11px] sm:text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                      product.inStock
+                      canBuyProduct
                         ? 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]'
                         : 'bg-[#FDF2F0] text-[#B84A39] border border-[#F2D6D0]'
                     }`}
                   >
-                    {product.inStock ? 'متوفر طازج وجاهز للشحن النهارده' : 'نفدت الكمية مؤقتاً'}
+                    {canBuyProduct ? 'متوفر طازج وجاهز للشحن النهارده' : 'نفدت الكمية مؤقتاً'}
                   </span>
                 </div>
 
@@ -517,7 +519,7 @@ export default function ProductDetailClient({
 
                   <button
                     type="button"
-                    disabled={!product.inStock}
+                    disabled={!canBuyProduct}
                     onClick={scrollToDirectOrder}
                     className="flex-1 min-h-[50px] py-3 px-4 rounded-control font-cairo font-black text-xs sm:text-[15px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] flex items-center justify-center gap-2 shadow-card transition-all duration-200 active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed tabular-nums"
                   >
@@ -530,7 +532,7 @@ export default function ProductDetailClient({
 
                 <button
                   type="button"
-                  disabled={!product.inStock}
+                  disabled={!canBuyProduct}
                   onClick={handleAddCurrentToCart}
                   className={`w-full min-h-[48px] py-2.5 px-4 rounded-control font-cairo font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 border transition-all duration-200 active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                     justAddedToCart

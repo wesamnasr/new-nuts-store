@@ -81,6 +81,9 @@ export const DEFAULT_FEATURE_FLAGS: Required<StoreFeatureFlags> = {
   enableVipWallet: true,
   enableHallsAndTables: false,
   enableBlindShiftClose: true,
+  showCustomerDisplayBtn: true,
+  showWhatsappPosChannel: true,
+  showGlassBarPosChannel: true,
 };
 
 export const DEFAULT_PARTNERS = [
@@ -126,6 +129,12 @@ export function getResolvedFeatureFlags(
       raw?.enableHallsAndTables ?? DEFAULT_FEATURE_FLAGS.enableHallsAndTables,
     enableBlindShiftClose:
       raw?.enableBlindShiftClose ?? DEFAULT_FEATURE_FLAGS.enableBlindShiftClose,
+    showCustomerDisplayBtn:
+      raw?.showCustomerDisplayBtn ?? DEFAULT_FEATURE_FLAGS.showCustomerDisplayBtn,
+    showWhatsappPosChannel:
+      raw?.showWhatsappPosChannel ?? DEFAULT_FEATURE_FLAGS.showWhatsappPosChannel,
+    showGlassBarPosChannel:
+      raw?.showGlassBarPosChannel ?? DEFAULT_FEATURE_FLAGS.showGlassBarPosChannel,
   };
 }
 
@@ -184,18 +193,18 @@ export function getResolvedDeliveryBatches(settings?: StoreSettings | null): str
 
 export const STORE_THEMES: StoreThemePresetMeta[] = [
   {
-    id: 'royal_roastery',
-    name: 'إسبريسو وذهبي ملكي (فاتح — للمحامص والبن والتمور)',
-    subtitle: 'رخامي دافئ (#FAF6F0) • إسبريسو (#231710) • أوك عسلي (#C88A4B) • ذهبي (#D4AF37)',
+    id: 'default_blue',
+    name: 'التصميم الافتراضي العام (أزرق هادئ وشامل)',
+    subtitle: 'أبيض ثلجي مريح (#F4F8FD) • كحلي واضح (#0F172A) • أزرق متوازن (#2563EB)',
     description:
-      'ثيم دافئ وفاخر يناسب المحامص، القهوة المختصة، المكسرات، التمور، والمخابز الحرفية.',
-    badge: 'ثيم المحامص والأغذية',
+      'تصميم عام وشامل ومريح للعين يناسب جميع الأنشطة التجارية بنفس قواعد التخطيط الافتراضي.',
+    badge: 'الافتراضي العام',
     isDark: false,
     swatches: {
-      primary: '#231710',
-      secondary: '#C88A4B',
-      accent: '#D4AF37',
-      bg: '#FAF6F0',
+      primary: '#0F172A',
+      secondary: '#2563EB',
+      accent: '#1D4ED8',
+      bg: '#F4F8FD',
       card: '#FFFFFF',
     },
     defaults: {
@@ -206,75 +215,53 @@ export const STORE_THEMES: StoreThemePresetMeta[] = [
     },
   },
   {
-    id: 'modern_minimal',
-    name: 'أزرق سماوي عصري (فاتح — للماركت والتجزئة العامة)',
-    subtitle: 'أبيض ثلجي (#F8FBFF) • كحلي داكن (#07132E) • أزرق ملكي (#2563EB)',
+    id: 'hafsa_gold',
+    name: 'تصميم محمصة حفصة المخصص (بيج وذهبي هادئ)',
+    subtitle: 'بيج دافئ هادئ (#FAF6F0) • بني إسبريسو (#231710) • ذهبي هادئ (#C88A4B / #D4AF37)',
     description:
-      'ثيم مشرق ونظيف يناسب السوبر ماركت، منتجات الألبان والجبن، المجمدات، ومحلات التجزئة العامة.',
-    badge: 'ثيم الماركت والتجزئة',
+      'تصميم مخصص لمحمصة حفصة بألوان بيج وذهبي هادئة وفخمة بنفس قواعد التصميم الافتراضي المريح للعين.',
+    badge: 'مخصص لحفصة',
     isDark: false,
     swatches: {
-      primary: '#07132E',
-      secondary: '#2563EB',
-      accent: '#0284C7',
-      bg: '#E2EEFC',
-      card: '#F8FBFF',
+      primary: '#231710',
+      secondary: '#C88A4B',
+      accent: '#D4AF37',
+      bg: '#FAF6F0',
+      card: '#FFFDF9',
     },
     defaults: {
       heroLayout: 'split',
       navbarStyle: 'classic',
-      cardStyle: 'soft_elevated',
+      cardStyle: 'classic',
       borderRadius: 'rounded',
     },
   },
   {
-    id: 'emerald_palace',
-    name: 'الزمرد الطبيعي العميق (داكن — للعطارة والأورجانيك)',
-    subtitle: 'زمردي داكن (#041A13) • بطاقات غابية (#092B20) • نعناعي مشرق (#34D399)',
+    id: 'dark_contrast',
+    name: 'التصميم الغامق عالي التباين (ليلي مريح)',
+    subtitle: 'داكن عميق (#0A0D14) • نص أبيض ناصع (#FFFFFF) • ذهبي مشرق (#FACC15)',
     description:
-      'ثيم زمردي فخم بوضع ليلي مريح يناسب العطارة، الأعشاب الطبيعية، العسل، والمنتجات العضوية.',
-    badge: 'ثيم العطارة والطبيعة',
+      'وضع ليلي بتباين عالٍ جداً لوضوح قراءة ممتاز وراحة للعين بنفس قواعد التصميم الافتراضي.',
+    badge: 'غامق عالي التباين',
     isDark: true,
     swatches: {
-      primary: '#041A13',
-      secondary: '#10B981',
-      accent: '#34D399',
-      bg: '#041A13',
-      card: '#092B20',
+      primary: '#0A0D14',
+      secondary: '#E2E8F0',
+      accent: '#FACC15',
+      bg: '#0A0D14',
+      card: '#141925',
     },
     defaults: {
       heroLayout: 'split',
       navbarStyle: 'dark_royal',
-      cardStyle: 'editorial',
+      cardStyle: 'classic',
       borderRadius: 'rounded',
-    },
-  },
-  {
-    id: 'saffron_velvet',
-    name: 'المخمل البنفسجي والكهرمان (داكن — للحلويات والعطور)',
-    subtitle: 'بنفسجي ملكي (#130722) • مخملي (#210E38) • ذهبي كهرماني (#F59E0B)',
-    description:
-      'ثيم ملكي فاخر يناسب محلات الحلويات الشرقية، الشوكولاتة المستوردة، الهدايا، وتركيب العطور.',
-    badge: 'ثيم الحلويات والعطور',
-    isDark: true,
-    swatches: {
-      primary: '#130722',
-      secondary: '#E879F9',
-      accent: '#F59E0B',
-      bg: '#130722',
-      card: '#210E38',
-    },
-    defaults: {
-      heroLayout: 'showcase',
-      navbarStyle: 'dark_royal',
-      cardStyle: 'editorial',
-      borderRadius: 'pill',
     },
   },
 ];
 
 export const DEFAULT_THEME_CONFIG: StoreThemeConfig = {
-  themeId: 'royal_roastery',
+  themeId: 'hafsa_gold',
   heroLayout: 'split',
   navbarStyle: 'classic',
   cardStyle: 'classic',
@@ -287,9 +274,18 @@ export function getResolvedThemeConfig(settings?: StoreSettings | null): StoreTh
   if (!raw) {
     return { ...DEFAULT_THEME_CONFIG };
   }
+  const legacyMap: Partial<Record<StoreThemeId, StoreThemeId>> = {
+    royal_roastery: 'hafsa_gold',
+    levant_heritage: 'hafsa_gold',
+    modern_minimal: 'default_blue',
+    midnight_obsidian: 'dark_contrast',
+    emerald_palace: 'dark_contrast',
+    saffron_velvet: 'dark_contrast',
+  };
+  const mappedId = legacyMap[raw.themeId] || raw.themeId;
   const validIds = new Set<StoreThemeId>(STORE_THEMES.map((t) => t.id));
-  const themeId: StoreThemeId = validIds.has(raw.themeId)
-    ? raw.themeId
+  const themeId: StoreThemeId = validIds.has(mappedId)
+    ? mappedId
     : DEFAULT_THEME_CONFIG.themeId;
 
   return {
@@ -671,6 +667,7 @@ export const DEFAULT_RECEIPT_CONFIG: Required<ReceiptConfig> = {
   headerStyle: 'classic',
   dividerStyle: 'dashed',
   fontSizeMode: 'normal',
+  compactHalf: false,
 
   // Header lines
   showLogo: true,
@@ -730,7 +727,7 @@ export const DEFAULT_RECEIPT_CONFIG: Required<ReceiptConfig> = {
 };
 
 export interface ReceiptDesignPreset {
-  id: 'supermarket_classic' | 'boutique_framed' | 'compact_express_58';
+  id: 'compact_half_80' | 'supermarket_classic' | 'boutique_framed' | 'compact_express_58';
   name: string;
   description: string;
   badge: string;
@@ -739,17 +736,52 @@ export interface ReceiptDesignPreset {
 
 export const RECEIPT_DESIGN_PRESETS: ReceiptDesignPreset[] = [
   {
+    id: 'compact_half_80',
+    name: 'مضغوط اقتصادي — نصف الحجم (80 مم)',
+    description:
+      'تصميم مضغوط بنصف الطول الحالي بدون فراغات علوية أو سفلية، بشعار مدمج بجانب الاسم وجدول نظيف ومختصر لتوفير الورق.',
+    badge: '80 مم • نصف الطول (موصى به)',
+    config: {
+      paperWidthMm: 80,
+      headerStyle: 'minimal',
+      dividerStyle: 'dashed',
+      fontSizeMode: 'compact',
+      compactHalf: true,
+      showLogo: true,
+      logoSizePx: 34,
+      showHeaderSubtitle: false,
+      showInvoiceTitle: false,
+      showAddress: false,
+      showPhone: true,
+      showCustomerName: false,
+      showCustomerPhone: false,
+      showCustomerGovernorate: false,
+      showCustomerAddress: false,
+      showItemDetails: false,
+      showUnitPriceColumn: false,
+      showQuantityColumn: true,
+      showItemCount: false,
+      showSubtotal: false,
+      showReturnPolicy: false,
+      showBarcode: true,
+      showQrCode: false,
+      showPromoLine: false,
+      showFooterMessage: true,
+    },
+  },
+  {
     id: 'supermarket_classic',
     name: 'سوبرماركت كلاسيكي',
-    description: 'رول 80 مم قياسي بشعار المتجر وجدول 4 أعمدة وباركود ورمز QR.',
+    description: 'رول 80 مم قياسي بشعار المتجر وجدول 4 أعمدة وباركود ورمز QR بدون فراغات زائدة.',
     badge: '80 مم • متوازن',
     config: {
       paperWidthMm: 80,
       headerStyle: 'classic',
       dividerStyle: 'dashed',
       fontSizeMode: 'normal',
+      compactHalf: false,
       showLogo: true,
-      logoSizePx: 48,
+      logoSizePx: 44,
       showInvoiceTitle: false,
       showReturnPolicy: false,
       showUnitPriceColumn: true,
@@ -762,15 +794,16 @@ export const RECEIPT_DESIGN_PRESETS: ReceiptDesignPreset[] = [
   {
     id: 'boutique_framed',
     name: 'إطار فاخر مميز',
-    description: 'ترويسة مؤطرة بوضوح مع فواصل مزدوجة وخط أكبر وسياسة استبدال واضحة.',
+    description: 'ترويسة مؤطرة بوضوح مع الشعار وفواصل مزدوجة وخط أكبر وسياسة استبدال واضحة.',
     badge: '80 مم • رسمي',
     config: {
       paperWidthMm: 80,
       headerStyle: 'boxed',
       dividerStyle: 'double',
       fontSizeMode: 'large',
+      compactHalf: false,
       showLogo: true,
-      logoSizePx: 56,
+      logoSizePx: 50,
       showInvoiceTitle: true,
       invoiceTitle: 'فاتورة مبيعات معتمدة',
       showReturnPolicy: true,
@@ -792,14 +825,14 @@ export const RECEIPT_DESIGN_PRESETS: ReceiptDesignPreset[] = [
       headerStyle: 'minimal',
       dividerStyle: 'dashed',
       fontSizeMode: 'compact',
-      showLogo: false,
-      logoSizePx: 38,
-      showInvoiceTitle: true,
-      invoiceTitle: 'بون مبيعات',
+      compactHalf: true,
+      showLogo: true,
+      logoSizePx: 32,
+      showInvoiceTitle: false,
       showReturnPolicy: false,
       showUnitPriceColumn: false,
       showQuantityColumn: true,
-      showItemDetails: true,
+      showItemDetails: false,
       showBarcode: true,
       showQrCode: false,
     },
@@ -855,6 +888,8 @@ export function getResolvedReceiptConfig(
     headerStyle,
     dividerStyle,
     fontSizeMode,
+    compactHalf:
+      typeof raw?.compactHalf === 'boolean' ? raw.compactHalf : DEFAULT_RECEIPT_CONFIG.compactHalf,
     showLogo: typeof raw?.showLogo === 'boolean' ? raw.showLogo : DEFAULT_RECEIPT_CONFIG.showLogo,
     logoUrl:
       typeof raw?.logoUrl === 'string' && raw.logoUrl.trim()

@@ -378,19 +378,23 @@ export default function HafsaOperationsStudio({
           },
           {
             id: 'erp_modules',
-            label: 'المخازن والـ BOM والإضافات والموظفين والصالات',
+            label: 'المخازن والإضافات والموظفين',
           },
           {
             id: 'partner4_promos',
             label: 'حاسبة العروض والأرباح',
           },
-          {
-            id: 'vip_cashier',
-            label: 'أعضاء نادي VIP',
-          },
+          ...(featureFlags.enableVipWallet !== false
+            ? [
+                {
+                  id: 'vip_cashier',
+                  label: 'أعضاء نادي VIP (الولاء والكاش باك)',
+                },
+              ]
+            : []),
           {
             id: 'qr_codes',
-            label: 'رموز الـ QR',
+            label: 'رموز الـ QR والباركود',
           },
           {
             id: 'wesam_marketing',

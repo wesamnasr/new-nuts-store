@@ -3,7 +3,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('mizanDesktop', {
   isDesktop: true,
   printSilent: (payload) => ipcRenderer.invoke('mizan:print-silent', payload),
-  openCashDrawer: (printerName) => ipcRenderer.invoke('mizan:open-drawer', printerName),
+  openCashDrawer: (printerName, profileId) =>
+    ipcRenderer.invoke('mizan:open-drawer', printerName, profileId),
   printTestReceipt: (printerName) => ipcRenderer.invoke('mizan:print-test-receipt', printerName),
   getPrinters: () => ipcRenderer.invoke('mizan:get-printers'),
   setPrinter: (printerName) => ipcRenderer.invoke('mizan:set-printer', printerName),
@@ -15,4 +16,21 @@ contextBridge.exposeInMainWorld('mizanDesktop', {
   runBackupNow: () => ipcRenderer.invoke('mizan:run-backup-now'),
   chooseBackupDir: () => ipcRenderer.invoke('mizan:choose-backup-dir'),
   openBackupDir: () => ipcRenderer.invoke('mizan:open-backup-dir'),
+  // Online Auto-Updater & Persistent Data Info
+  getAppVersion: () => ipcRenderer.invoke('mizan:get-app-version'),
+  checkForUpdates: () => ipcRenderer.invoke('mizan:check-updates'),
+  installUpdate: (payload) => ipcRenderer.invoke('mizan:install-update', payload),
+  onUpdateEvent: (callback) => {
+    const handler = (_event, payload) => {
+      if (typeof callback === 'function') callback(payload);
+    };
+    ipcRenderer.on('mizan:update-event', handler);
+    return () => ipcRenderer.removeListener('mizan:update-event', handler);
+  },
+  // Integrated RTL Top-Right Desktop Menu Controls
+  navigate: (routePath) => ipcRenderer.invoke('mizan:navigate', routePath),
+  reloadWindow: () => ipcRenderer.invoke('mizan:reload-window'),
+  toggleFullScreen: () => ipcRenderer.invoke('mizan:toggle-fullscreen'),
+  quitApp: () => ipcRenderer.invoke('mizan:quit-app'),
+  switchConnectionMode: (mode) => ipcRenderer.invoke('mizan:switch-mode', mode),
 });

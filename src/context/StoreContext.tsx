@@ -117,6 +117,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState<boolean>(true);
   const lastFetchTimeRef = React.useRef<number>(0);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartHydrated, setCartHydrated] = useState<boolean>(false);
   const [isCartOpen, setIsCartOpenState] = useState<boolean>(false);
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [activeVipPhone, setActiveVipPhoneState] = useState<string>('');
@@ -329,8 +330,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       sessionStorage.removeItem(THEME_OVERRIDE_KEY);
       const savedCart = localStorage.getItem(CART_STORAGE_KEY);
       if (savedCart) {
-        setCart(JSON.parse(savedCart));
+        const parsedCart = JSON.parse(savedCart);
+        if (Array.isArray(parsedCart)) {
+          setCart(parsedCart);
+        }
       }
+      setCartHydrated(true);
       const savedVipPhone = localStorage.getItem(VIP_PHONE_STORAGE_KEY);
       if (savedVipPhone) {
         setActiveVipPhoneState(savedVipPhone);
@@ -341,6 +346,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (e) {
       console.error('Failed to load state from storage', e);
+    } finally {
+      setCartHydrated(true);
     }
 
     const handleStorageSync = (e: StorageEvent) => {
@@ -460,12 +467,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [themeConfig]);
 
   useEffect(() => {
+    if (!cartHydrated) return;
     try {
       localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
     } catch (e) {
       console.error('Failed to save cart', e);
     }
-  }, [cart]);
+  }, [cart, cartHydrated]);
 
   const addToCart = (
     product: Product,

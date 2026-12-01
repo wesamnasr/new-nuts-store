@@ -16,11 +16,22 @@ const {
   getBackupStatus,
   runLocalBackupNow,
 } = require('./backup-manager');
+const {
+  checkForDesktopUpdate,
+  downloadAndLaunchUpdate,
+} = require('./updater');
 
 const LOCAL_PORT = Number(process.env.MIZAN_DESKTOP_PORT || 3456);
 const DEFAULT_CLOUD_URL = 'https://hafsahnuts.com';
 const APP_ROOT = app.isPackaged ? path.join(process.resourcesPath, 'app') : path.resolve(__dirname, '..');
-const LOCAL_DB_PATH = path.join(APP_ROOT, 'data', 'store-db.json');
+const PUBLIC_ROOT = path.join(APP_ROOT, 'public');
+const BUNDLED_SEED_DB_PATH = path.join(APP_ROOT, 'data', 'store-db.json');
+
+// CRITICAL DATA-PROTECTION FIX (Task 1):
+// Store live local DB in Electron's persistent userData folder (%APPDATA%\Hafsa Roastery POS\data\store-db.json)
+// so NSIS updates/reinstalls NEVER wipe user products, QR codes, barcodes, or invoices!
+const PERSISTENT_DATA_DIR = path.join(app.getPath('userData'), 'data');
+const PERSISTENT_DB_PATH = path.join(PERSISTENT_DATA_DIR, 'store-db.json');
 const CONFIG_PATH = path.join(app.getPath('userData'), 'desktop-config.json');
 const APP_ICON = path.join(APP_ROOT, 'public', 'images', 'brand', 'hafsa-sticker-gold-512.png');
 
@@ -30,8 +41,55 @@ let wizardWindow = null;
 let serverProcess = null;
 let backupTimer = null;
 let backupBootTimer = null;
+let updateCheckTimer = null;
 let activeBaseUrl = DEFAULT_CLOUD_URL;
 let activeConnectionKind = 'remote'; // 'remote' | 'local'
+let lastUpdateInfo = null;
+
+function ensurePersistentLocalDb() {
+  try {
+    fs.mkdirSync(PERSISTENT_DATA_DIR, { recursive: true });
+    if (fs.existsSync(PERSISTENT_DB_PATH)) {
+      // Never overwrite existing user data! Take an automatic pre-upgrade safety copy if version changed.
+      const cfg = readConfig();
+      const currentVer = app.getVersion();
+      if (cfg.lastAppVersion && cfg.lastAppVersion !== currentVer) {
+        try {
+          const preUpgradePath = path.join(
+            PERSISTENT_DATA_DIR,
+            `store-db.pre-upgrade-v${cfg.lastAppVersion}-${Date.now()}.json`
+          );
+          fs.copyFileSync(PERSISTENT_DB_PATH, preUpgradePath);
+          // Keep at most 5 pre-upgrade copies
+          const oldCopies = fs
+            .readdirSync(PERSISTENT_DATA_DIR)
+            .filter((f) => f.startsWith('store-db.pre-upgrade-') && f.endsWith('.json'))
+            .sort()
+            .reverse();
+          for (const extra of oldCopies.slice(5)) {
+            try {
+              fs.unlinkSync(path.join(PERSISTENT_DATA_DIR, extra));
+            } catch {}
+          }
+        } catch {}
+      }
+      if (cfg.lastAppVersion !== currentVer) {
+        saveConfig({ ...cfg, lastAppVersion: currentVer });
+      }
+      return PERSISTENT_DB_PATH;
+    }
+
+    // First-time migration / fresh install ONLY: copy bundled seed once
+    if (fs.existsSync(BUNDLED_SEED_DB_PATH)) {
+      fs.copyFileSync(BUNDLED_SEED_DB_PATH, PERSISTENT_DB_PATH);
+    }
+    const cfg = readConfig();
+    saveConfig({ ...cfg, lastAppVersion: app.getVersion() });
+  } catch (err) {
+    console.error('ensurePersistentLocalDb failed:', err);
+  }
+  return PERSISTENT_DB_PATH;
+}
 
 function resolveBackupDir(cfg) {
   if (cfg && typeof cfg.backupDir === 'string' && cfg.backupDir.trim()) {
@@ -44,8 +102,9 @@ function readConfig() {
   const defaults = {
     mode: 'remote', // Cloud-first live sync with explicit user-confirmed local fallback
     remoteUrl: DEFAULT_CLOUD_URL,
-    startRoute: '/pos', // Opens directly on Cashier POS screen
+    startRoute: '/admin?tab=overview', // Default admin route; cashiers auto-route to /pos on login
     printerName: '',
+    drawerProfile: 'strong_100ms', // Stronger 100ms default works with far more cash drawers
     localDbOnly: false,
     openAtLogin: false,
     autoBackupEnabled: true,
@@ -53,6 +112,9 @@ function readConfig() {
     backupSecret: '',
     lastAutoBackupAt: '',
     lastAutoBackupStatus: '',
+    updateManifestUrl: '', // Empty => auto-uses ${remoteUrl}/api/desktop-update
+    autoCheckUpdates: true,
+    lastAppVersion: '',
   };
   try {
     if (fs.existsSync(CONFIG_PATH)) {
@@ -61,6 +123,41 @@ function readConfig() {
     }
   } catch {}
   return defaults;
+}
+
+function saveConfig(next) {
+  try {
+    fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
+    fs.writeFileSync(CONFIG_PATH, JSON.stringify(next, null, 2), 'utf-8');
+  } catch {}
+}
+
+function sendUpdateEvent(payload) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('mizan:update-event', payload);
+    }
+    if (wizardWindow && !wizardWindow.isDestroyed()) {
+      wizardWindow.webContents.send('mizan:update-event', payload);
+    }
+  } catch {}
+}
+
+async function runDesktopUpdateCheck(silent = true) {
+  const cfg = readConfig();
+  const baseCloud = (cfg.remoteUrl || DEFAULT_CLOUD_URL).trim().replace(/\/+$/, '');
+  const manifestUrl = (cfg.updateManifestUrl || '').trim() || `${baseCloud}/api/desktop-update`;
+  const res = await checkForDesktopUpdate({
+    currentVersion: app.getVersion(),
+    manifestUrl,
+  });
+  lastUpdateInfo = res;
+  if (res.ok && res.updateAvailable) {
+    sendUpdateEvent({ type: 'available', ...res });
+  } else if (!silent) {
+    sendUpdateEvent({ type: res.ok ? 'up-to-date' : 'error', ...res });
+  }
+  return res;
 }
 
 async function triggerLocalAutoBackup(force = false) {
@@ -74,7 +171,7 @@ async function triggerLocalAutoBackup(force = false) {
     backupSecret: cfg.backupSecret,
     activeBaseUrl,
     activeConnectionKind,
-    localDbPath: LOCAL_DB_PATH,
+    localDbPath: PERSISTENT_DB_PATH,
     force,
   });
   const nextStatus = res.ok
@@ -87,16 +184,12 @@ async function triggerLocalAutoBackup(force = false) {
     ...(res.ok && res.savedAt ? { lastAutoBackupAt: res.savedAt } : {}),
     lastAutoBackupStatus: nextStatus,
   });
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    buildAppMenu(activeBaseUrl).catch(() => {});
-  }
   return res;
 }
 
 function startBackupScheduler() {
   if (backupBootTimer) clearTimeout(backupBootTimer);
   if (backupTimer) clearInterval(backupTimer);
-  // First daily check 15s after app launch, then every 6 hours while desktop PC stays open
   backupBootTimer = setTimeout(() => {
     triggerLocalAutoBackup(false).catch(() => {});
   }, 15000);
@@ -105,11 +198,13 @@ function startBackupScheduler() {
   }, 6 * 60 * 60 * 1000);
 }
 
-function saveConfig(next) {
-  try {
-    fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
-    fs.writeFileSync(CONFIG_PATH, JSON.stringify(next, null, 2), 'utf-8');
-  } catch {}
+function startAutoUpdateChecker() {
+  if (updateCheckTimer) clearTimeout(updateCheckTimer);
+  const cfg = readConfig();
+  if (cfg.autoCheckUpdates === false) return;
+  updateCheckTimer = setTimeout(() => {
+    runDesktopUpdateCheck(true).catch(() => {});
+  }, 8000);
 }
 
 function applyAutoLaunch(enabled) {
@@ -149,6 +244,7 @@ async function waitForServer(url, maxMs = 30000) {
 }
 
 async function ensureLocalServer(config) {
+  const persistentDbPath = ensurePersistentLocalDb();
   const localUrl = `http://127.0.0.1:${LOCAL_PORT}`;
   if (await checkUrlReachable(`${localUrl}/pos`, 1200)) {
     return localUrl;
@@ -164,6 +260,7 @@ async function ensureLocalServer(config) {
     NODE_ENV: 'production',
     PORT: String(LOCAL_PORT),
     HOSTNAME: '127.0.0.1',
+    HAFSA_DB_PATH: persistentDbPath,
     ...(config.localDbOnly ? { HAFSA_LOCAL_DB_ONLY: '1' } : {}),
   };
 
@@ -204,12 +301,11 @@ async function resolveTargetBaseUrl(cfg) {
         activeConnectionKind = 'remote';
         return cloudUrl;
       }
-      // Prevent silent split-brain writes into local store-db.json when Cloud mode is configured!
       const choice = dialog.showMessageBoxSync(mainWindow || splashWindow || undefined, {
         type: 'warning',
         buttons: [
           'إعادة محاولة الاتصال بالسحابة (موصى به)',
-          'تشغيل الوضع المحلي الطارئ (بيانات منفصلة)',
+          'تشغيل الوضع المحلي الطارئ (بيانات دائمة محمية)',
           'إغلاق البرنامج',
         ],
         defaultId: 0,
@@ -218,7 +314,7 @@ async function resolveTargetBaseUrl(cfg) {
         title: 'تعذر الوصول للخادم السحابي',
         message: 'لا يوجد اتصال بالإنترنت أو تعذر الوصول للخادم السحابي حالياً.',
         detail:
-          'لحماية بيانات الفرع من التضارب بين قاعدة البيانات السحابية والمحلية، يُنصح بإعادة المحاولة فور عودة الإنترنت. اختر الوضع المحلي الطارئ فقط إذا كنت ترغب في العمل على قاعدة البيانات المحلية مؤقتاً.',
+          'لحماية بيانات الفرع من التضارب بين قاعدة البيانات السحابية والمحلية، يُنصح بإعادة المحاولة فور عودة الإنترنت. اختر الوضع المحلي الطارئ فقط إذا كنت ترغب في العمل محلياً مؤقتاً.',
       });
       if (choice === 0) {
         continue;
@@ -255,15 +351,15 @@ function openHardwareWizardWindow() {
     return;
   }
   wizardWindow = new BrowserWindow({
-    width: 780,
-    height: 760,
-    minWidth: 640,
-    minHeight: 620,
+    width: 820,
+    height: 820,
+    minWidth: 660,
+    minHeight: 640,
     parent: mainWindow || undefined,
     modal: false,
     center: true,
     icon: fs.existsSync(APP_ICON) ? APP_ICON : undefined,
-    title: 'معالج اختبار وتوصيل أجهزة الكاشير — محمصة حفصة',
+    title: 'معالج اختبار وتوصيل أجهزة الكاشير والتحديثات — محمصة حفصة',
     backgroundColor: '#FAF6F0',
     autoHideMenuBar: true,
     webPreferences: {
@@ -280,7 +376,8 @@ function openHardwareWizardWindow() {
 
 function navigateTo(baseUrl, routePath) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.loadURL(`${baseUrl}${routePath}`);
+  const cleanRoute = routePath.startsWith('/') ? routePath : `/${routePath}`;
+  mainWindow.loadURL(`${baseUrl}${cleanRoute}`);
 }
 
 async function switchConnectionMode(nextMode) {
@@ -289,184 +386,17 @@ async function switchConnectionMode(nextMode) {
   try {
     const nextUrl = await resolveTargetBaseUrl(cfg);
     activeBaseUrl = nextUrl;
-    const targetRoute = cfg.startRoute === '/admin' ? '/admin' : '/pos';
+    const targetRoute = cfg.startRoute || '/admin?tab=overview';
     navigateTo(activeBaseUrl, targetRoute);
-    await buildAppMenu(activeBaseUrl);
+    return { ok: true, activeBaseUrl, activeConnectionKind };
   } catch (err) {
     dialog.showErrorBox('تعذر تبديل وضع الاتصال', err.message || String(err));
+    return { ok: false, error: err.message || String(err) };
   }
 }
 
-async function buildAppMenu(baseUrl) {
-  const cfg = readConfig();
-  let printers = [];
-  try {
-    if (mainWindow) printers = await mainWindow.webContents.getPrintersAsync();
-  } catch {}
-
-  const printerSubmenu = [
-    {
-      label: 'معالج اختبار وتوصيل الأجهزة (الطابعة + الدرج + الماسح + الميزان)',
-      accelerator: 'CmdOrCtrl+H',
-      click: () => openHardwareWizardWindow(),
-    },
-    { type: 'separator' },
-    {
-      label: `الطابعة الافتراضية للويندوز${!cfg.printerName ? ' ✓' : ''}`,
-      click: () => {
-        saveConfig({ ...readConfig(), printerName: '' });
-        buildAppMenu(baseUrl);
-      },
-    },
-    ...printers.map((p) => ({
-      label: `${p.displayName || p.name}${cfg.printerName === p.name ? ' ✓' : ''}`,
-      click: () => {
-        saveConfig({ ...readConfig(), printerName: p.name });
-        buildAppMenu(baseUrl);
-      },
-    })),
-    { type: 'separator' },
-    {
-      label: 'طباعة بون اختبار 80mm صامت الآن',
-      click: async () => {
-        const res = await printTestReceipt(readConfig().printerName || '');
-        if (!res.ok) {
-          dialog.showErrorBox('فشل طباعة بون الاختبار', res.error || 'تأكد من توصيل الطابعة الحرارية وتشغيلها.');
-        }
-      },
-    },
-    {
-      label: 'طلب فتح درج النقدية يدوياً (بكود المدير والتوثيق)',
-      accelerator: 'CmdOrCtrl+D',
-      click: async () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          await mainWindow.webContents
-            .executeJavaScript(
-              "window.dispatchEvent(new CustomEvent('mizan:request-manual-drawer-open'))"
-            )
-            .catch(() => {});
-        }
-      },
-    },
-  ];
-
-  const startRoute = cfg.startRoute === '/admin' ? '/admin' : '/pos';
-
-  const menu = Menu.buildFromTemplate([
-    {
-      label: 'محمصة حفصة — التنقل',
-      submenu: [
-        { label: 'شاشة الكاشير المباشرة (POS)', accelerator: 'CmdOrCtrl+Shift+2', click: () => navigateTo(baseUrl, '/pos') },
-        { label: 'لوحة الإدارة الكاملة (الرئيسية)', accelerator: 'CmdOrCtrl+Shift+1', click: () => navigateTo(baseUrl, '/admin?tab=overview') },
-        { label: 'نقطة البيع داخل لوحة الإدارة', accelerator: 'CmdOrCtrl+Shift+P', click: () => navigateTo(baseUrl, '/admin?tab=cashier_portal') },
-        { type: 'separator' },
-        { label: 'الطلبات والفواتير', accelerator: 'CmdOrCtrl+Shift+3', click: () => navigateTo(baseUrl, '/admin?tab=orders') },
-        { label: 'المنتجات والأسعار والمخزون', accelerator: 'CmdOrCtrl+Shift+4', click: () => navigateTo(baseUrl, '/admin?tab=products') },
-        { label: 'أدوات التشغيل والورديات والعروض', accelerator: 'CmdOrCtrl+Shift+6', click: () => navigateTo(baseUrl, '/admin?tab=operations') },
-        { label: 'التقارير والمحاسبة وتوزيع الـ 25%', accelerator: 'CmdOrCtrl+Shift+7', click: () => navigateTo(baseUrl, '/admin?tab=accounting_portal') },
-        { label: 'التوريدات الداخلية والطزاجة', accelerator: 'CmdOrCtrl+Shift+8', click: () => navigateTo(baseUrl, '/admin?tab=supply_invoices') },
-        { label: 'الإعدادات وتصميم الفاتورة', accelerator: 'CmdOrCtrl+Shift+9', click: () => navigateTo(baseUrl, '/admin?tab=settings') },
-        { type: 'separator' },
-        { label: 'معاينة المتجر الإلكتروني', accelerator: 'CmdOrCtrl+Shift+0', click: () => navigateTo(baseUrl, '/') },
-        { type: 'separator' },
-        { label: 'تحديث الشاشة', accelerator: 'CmdOrCtrl+R', click: () => mainWindow?.reload() },
-        { label: 'ملء الشاشة', accelerator: 'F11', click: () => mainWindow?.setFullScreen(!mainWindow.isFullScreen()) },
-        { type: 'separator' },
-        { label: 'إغلاق البرنامج', accelerator: 'Alt+F4', role: 'quit' },
-      ],
-    },
-    {
-      label: 'الأجهزة والطابعة والدرج',
-      submenu: printerSubmenu,
-    },
-    {
-      label: 'الربط والتشغيل والنسخ الاحتياطي',
-      submenu: [
-        {
-          label: `الوضع السحابي المباشر (hafsahnuts.com)${cfg.mode === 'remote' ? ' ✓' : ''}${
-            cfg.mode === 'remote' && activeConnectionKind === 'local' ? ' [احتياطي محلي]' : ''
-          }`,
-          click: () => switchConnectionMode('remote'),
-        },
-        {
-          label: `الوضع المحلي الاحتياطي المدمج (127.0.0.1)${cfg.mode === 'local' ? ' ✓' : ''}`,
-          click: () => switchConnectionMode('local'),
-        },
-        { type: 'separator' },
-        {
-          label: `شاشة البداية: شاشة الكاشير السريعة (/pos)${startRoute === '/pos' ? ' ✓' : ''}`,
-          click: () => {
-            saveConfig({ ...readConfig(), startRoute: '/pos' });
-            buildAppMenu(baseUrl);
-          },
-        },
-        {
-          label: `شاشة البداية: لوحة الإدارة الكاملة (/admin)${startRoute === '/admin' ? ' ✓' : ''}`,
-          click: () => {
-            saveConfig({ ...readConfig(), startRoute: '/admin' });
-            buildAppMenu(baseUrl);
-          },
-        },
-        { type: 'separator' },
-        {
-          label: `تشغيل البرنامج تلقائياً مع فتح ويندوز${cfg.openAtLogin ? ' ✓' : ''}`,
-          click: () => {
-            const nextVal = !readConfig().openAtLogin;
-            saveConfig({ ...readConfig(), openAtLogin: nextVal });
-            applyAutoLaunch(nextVal);
-            buildAppMenu(baseUrl);
-          },
-        },
-        { type: 'separator' },
-        {
-          label: (() => {
-            const bStatus = getBackupStatus(resolveBackupDir(cfg));
-            return bStatus.latestDate
-              ? `آخر نسخة محلية: ${new Date(bStatus.latestDate).toLocaleDateString('ar-EG')} (${bStatus.totalFiles}/30)`
-              : 'النسخ المحلي التلقائي: لم تُحفظ نسخة بعد (0/30)';
-          })(),
-          enabled: false,
-        },
-        {
-          label: 'أخذ نسخة احتياطية محلية الآن (على هارد الجهاز)',
-          click: async () => {
-            const res = await triggerLocalAutoBackup(true);
-            if (res.ok) {
-              dialog.showMessageBox(mainWindow || undefined, {
-                type: 'info',
-                title: 'النسخ الاحتياطي المحلي',
-                message: 'تم حفظ النسخة الاحتياطية المحلية بنجاح',
-                detail: `الملف: ${res.filePath}\nالنسخ المحفوظة: ${res.totalFiles} من 30`,
-              });
-            } else {
-              dialog.showErrorBox(
-                'تعذر أخذ النسخة الاحتياطية المحلية',
-                res.error || 'تأكد من ضبط رمز النسخ الاحتياطي في معالج الأجهزة (Ctrl+H).'
-              );
-            }
-          },
-        },
-        {
-          label: 'فتح مجلد النسخ الاحتياطي المحلي',
-          click: () => {
-            const dir = resolveBackupDir(readConfig());
-            try {
-              fs.mkdirSync(dir, { recursive: true });
-            } catch {}
-            shell.openPath(dir);
-          },
-        },
-        {
-          label: 'إعدادات النسخ الاحتياطي والرمز (لوحة الإدارة)',
-          click: () => navigateTo(baseUrl, '/admin?tab=settings'),
-        },
-      ],
-    },
-  ]);
-  Menu.setApplicationMenu(menu);
-}
-
 async function createMainWindow() {
+  ensurePersistentLocalDb();
   createSplashWindow();
   const cfg = readConfig();
   applyAutoLaunch(Boolean(cfg.openAtLogin));
@@ -480,12 +410,17 @@ async function createMainWindow() {
     return;
   }
 
+  // Hide the native LTR Windows menu bar (Task 15) — the 3 Arabic desktop menus are now integrated
+  // inside the app's RTL top-right header bar aligned with "لوحة إدارة محمصة حفصة"!
+  Menu.setApplicationMenu(null);
+
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 860,
-    minWidth: 1080,
-    minHeight: 700,
+    minWidth: 1024,
+    minHeight: 680,
     show: false,
+    autoHideMenuBar: true,
     icon: fs.existsSync(APP_ICON) ? APP_ICON : undefined,
     title: 'محمصة حفصة للبن والمكسرات — نظام الكاشير والإدارة',
     backgroundColor: '#FAF6F0',
@@ -496,12 +431,45 @@ async function createMainWindow() {
     },
   });
 
-  // Internal routes stay inside Electron; external links (e.g. WhatsApp PO) open in default browser
+  mainWindow.setMenuBarVisibility(false);
+
+  // Preserve essential keyboard shortcuts even without the native LTR menu bar
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F11') {
+      event.preventDefault();
+      mainWindow.setFullScreen(!mainWindow.isFullScreen());
+      return;
+    }
+    if ((input.control || input.meta) && !input.alt) {
+      const k = String(input.key || '').toLowerCase();
+      if (k === 'h' && !input.shift) {
+        event.preventDefault();
+        openHardwareWizardWindow();
+      } else if (k === 'd' && !input.shift) {
+        event.preventDefault();
+        mainWindow.webContents
+          .executeJavaScript(
+            "(() => { const ev = new CustomEvent('mizan:request-manual-drawer-open', { cancelable: true }); window.dispatchEvent(ev); if (!ev.defaultPrevented && window.mizanDesktop?.openCashDrawer) { window.mizanDesktop.openCashDrawer(); } })()"
+          )
+          .catch(() => {});
+      } else if (k === 'r' && !input.shift) {
+        event.preventDefault();
+        mainWindow.reload();
+      }
+    }
+  });
+
+  // Internal routes stay inside Electron; external links open in default browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (!url || url === 'about:blank') {
       return { action: 'allow' };
     }
     if (url.startsWith(activeBaseUrl)) {
+      // Allow customer display to open as a second window on second monitor!
+      if (url.includes('/pos/customer-display')) {
+        return { action: 'allow' };
+      }
       mainWindow.loadURL(url);
       return { action: 'deny' };
     }
@@ -512,17 +480,16 @@ async function createMainWindow() {
     return { action: 'deny' };
   });
 
-  const initialRoute = cfg.startRoute === '/admin' ? '/admin' : '/pos';
+  const initialRoute = cfg.startRoute || '/admin?tab=overview';
   await mainWindow.loadURL(`${activeBaseUrl}${initialRoute}`);
-  await buildAppMenu(activeBaseUrl);
   splashWindow?.close();
   splashWindow = null;
   mainWindow.maximize();
   mainWindow.show();
-  // Pre-compile the persistent PowerShell ESC/POS drawer worker once in the background
+
   warmupDrawerWorker();
-  // Start local 30-day rolling daily backup scheduler (zero Telegram traffic)
   startBackupScheduler();
+  startAutoUpdateChecker();
 }
 
 app.whenReady().then(() => {
@@ -535,27 +502,29 @@ app.whenReady().then(() => {
       html: payload.html,
       printerName: targetPrinter,
       paperWidthMm: payload.paperWidthMm || 80,
+      publicRootDir: PUBLIC_ROOT,
     });
-    // Decoupled Cash-Only Automatic Raw ESC/POS Drawer Kick:
-    // Fires EVEN IF printRes.ok is false (e.g. paper roll ran out!) so cash is never locked inside drawer.
     let drawerKicked = false;
     let drawerError = null;
     if (payload?.openDrawer === true) {
-      const kickRes = await openCashDrawer(targetPrinter);
+      const kickRes = await openCashDrawer(targetPrinter, cfg.drawerProfile || 'strong_100ms');
       drawerKicked = Boolean(kickRes.ok);
       drawerError = kickRes.error || null;
     }
     return { ...printRes, drawerKicked, drawerError };
   });
 
-  ipcMain.handle('mizan:open-drawer', async (_event, printerName) => {
+  ipcMain.handle('mizan:open-drawer', async (_event, printerName, profileId) => {
     const cfg = readConfig();
-    return openCashDrawer(printerName || cfg.printerName || '');
+    return openCashDrawer(
+      printerName || cfg.printerName || '',
+      profileId || cfg.drawerProfile || 'strong_100ms'
+    );
   });
 
   ipcMain.handle('mizan:print-test-receipt', async (_event, printerName) => {
     const cfg = readConfig();
-    return printTestReceipt(printerName || cfg.printerName || '');
+    return printTestReceipt(printerName || cfg.printerName || '', PUBLIC_ROOT);
   });
 
   ipcMain.handle('mizan:get-printers', async () => {
@@ -565,8 +534,62 @@ app.whenReady().then(() => {
 
   ipcMain.handle('mizan:set-printer', async (_event, printerName) => {
     saveConfig({ ...readConfig(), printerName: printerName || '' });
-    await buildAppMenu(activeBaseUrl);
     return { ok: true };
+  });
+
+  ipcMain.handle('mizan:get-app-version', async () => {
+    return {
+      version: app.getVersion(),
+      persistentDbPath: PERSISTENT_DB_PATH,
+      lastUpdateInfo,
+    };
+  });
+
+  ipcMain.handle('mizan:check-updates', async () => {
+    return runDesktopUpdateCheck(false);
+  });
+
+  ipcMain.handle('mizan:install-update', async (_event, payload) => {
+    const targetUrl = payload?.downloadUrl || lastUpdateInfo?.downloadUrl || '';
+    const latestVersion = payload?.latestVersion || lastUpdateInfo?.latestVersion || '';
+    const sha256 = payload?.sha256 || lastUpdateInfo?.sha256 || '';
+    return downloadAndLaunchUpdate({
+      downloadUrl: targetUrl,
+      latestVersion,
+      sha256,
+      onProgress: (prog) => sendUpdateEvent({ type: 'progress', ...prog }),
+      onBeforeQuit: () => {
+        killChildServer();
+        app.quit();
+      },
+    });
+  });
+
+  ipcMain.handle('mizan:navigate', async (_event, routePath) => {
+    navigateTo(activeBaseUrl, String(routePath || '/admin?tab=overview'));
+    return { ok: true };
+  });
+
+  ipcMain.handle('mizan:reload-window', async () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.reload();
+    return { ok: true };
+  });
+
+  ipcMain.handle('mizan:toggle-fullscreen', async () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setFullScreen(!mainWindow.isFullScreen());
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('mizan:quit-app', async () => {
+    killChildServer();
+    app.quit();
+    return { ok: true };
+  });
+
+  ipcMain.handle('mizan:switch-mode', async (_event, mode) => {
+    return switchConnectionMode(mode === 'local' ? 'local' : 'remote');
   });
 
   ipcMain.handle('mizan:get-config', async () => {
@@ -575,18 +598,20 @@ app.whenReady().then(() => {
     const backupDir = resolveBackupDir(cfg);
     return {
       ...safeCfg,
+      appVersion: app.getVersion(),
+      persistentDbPath: PERSISTENT_DB_PATH,
       backupDir,
       backupSecretConfigured: Boolean(backupSecret && backupSecret.trim().length >= 24),
       backupStatus: getBackupStatus(backupDir),
       activeBaseUrl,
       activeConnectionKind,
+      lastUpdateInfo,
     };
   });
 
   ipcMain.handle('mizan:update-config', async (_event, partial) => {
     const prev = readConfig();
     const cleanPartial = partial && typeof partial === 'object' ? { ...partial } : {};
-    // Only overwrite stored backupSecret when a new non-empty value is explicitly supplied
     if (cleanPartial.backupSecret !== undefined && String(cleanPartial.backupSecret).trim() === '') {
       delete cleanPartial.backupSecret;
     }
@@ -602,14 +627,15 @@ app.whenReady().then(() => {
     const urlChanged = cleanPartial.remoteUrl && cleanPartial.remoteUrl !== prev.remoteUrl;
     if (modeChanged || urlChanged) {
       activeBaseUrl = await resolveTargetBaseUrl(next);
-      navigateTo(activeBaseUrl, next.startRoute === '/admin' ? '/admin' : '/pos');
+      navigateTo(activeBaseUrl, next.startRoute || '/admin?tab=overview');
     }
-    await buildAppMenu(activeBaseUrl);
     const { backupSecret: _hidden, ...safeNext } = next;
     return {
       ok: true,
       config: {
         ...safeNext,
+        appVersion: app.getVersion(),
+        persistentDbPath: PERSISTENT_DB_PATH,
         backupDir: resolveBackupDir(next),
         backupSecretConfigured: Boolean(next.backupSecret && next.backupSecret.trim().length >= 24),
         backupStatus: getBackupStatus(resolveBackupDir(next)),
@@ -646,7 +672,6 @@ app.whenReady().then(() => {
     }
     const chosen = res.filePaths[0];
     saveConfig({ ...readConfig(), backupDir: chosen });
-    await buildAppMenu(activeBaseUrl);
     return { ok: true, backupDir: chosen, backupStatus: getBackupStatus(chosen) };
   });
 
@@ -684,6 +709,10 @@ function killChildServer() {
   if (backupTimer) {
     clearInterval(backupTimer);
     backupTimer = null;
+  }
+  if (updateCheckTimer) {
+    clearTimeout(updateCheckTimer);
+    updateCheckTimer = null;
   }
   shutdownDrawerWorker();
   if (serverProcess && !serverProcess.killed) {

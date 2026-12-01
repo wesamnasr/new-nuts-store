@@ -32,16 +32,35 @@ function ShopCatalogContent() {
   const { storeData } = useStore();
   const searchParams = useSearchParams();
 
+  const settingsDefaultSort = storeData?.settings?.storefrontDefaultSort;
+  const mappedSettingsSort: 'popular' | 'price_asc' | 'price_desc' | 'rating' =
+    settingsDefaultSort === 'price_asc'
+      ? 'price_asc'
+      : settingsDefaultSort === 'price_desc'
+        ? 'price_desc'
+        : 'popular';
+
   const initialCat = searchParams.get('cat') || searchParams.get('category') || 'all';
   const initialSub = searchParams.get('sub') || 'all';
   const initialQuery = searchParams.get('q') || '';
-  const initialSort =
-    (searchParams.get('sort') as 'popular' | 'price_asc' | 'price_desc' | 'rating') || 'popular';
+  const urlSortParam = searchParams.get('sort') as
+    | 'popular'
+    | 'price_asc'
+    | 'price_desc'
+    | 'rating'
+    | null;
+  const initialSort = urlSortParam || mappedSettingsSort;
 
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
   const [selectedSubCategory, setSelectedSubCategory] = useState<string>(initialSub);
   const [searchQuery, setSearchQuery] = useState<string>(initialQuery);
   const [sortBy, setSortBy] = useState<'popular' | 'price_asc' | 'price_desc' | 'rating'>(initialSort);
+
+  React.useEffect(() => {
+    if (!urlSortParam && settingsDefaultSort) {
+      setSortBy(mappedSettingsSort);
+    }
+  }, [urlSortParam, settingsDefaultSort, mappedSettingsSort]);
 
   useBrowserUrlSync((params) => {
     const c = params.get('cat') || params.get('category') || 'all';
@@ -84,9 +103,15 @@ function ShopCatalogContent() {
     return Array.from(seen.values());
   }, [products, selectedCategory]);
 
+  const showOutOfStockOnStore = storeData?.settings?.storefrontShowOutOfStock !== false;
+  const allowOutOfStockSale = storeData?.settings?.allowOutOfStockSale === true;
+
   const filteredProducts = useMemo(() => {
     return products
       .filter((p) => {
+        if (!showOutOfStockOnStore && !allowOutOfStockSale && (!p.inStock || (p.stockKg ?? 1) <= 0)) {
+          return false;
+        }
         if (selectedCategory !== 'all' && p.categoryId !== selectedCategory) return false;
         if (selectedSubCategory !== 'all') {
           const prodSub = p.subCategory ? normalizeSubCategoryLabel(p.subCategory) : '';
@@ -111,7 +136,7 @@ function ShopCatalogContent() {
         // 'popular' already preserves sortProductsForStorefront (Nuts -> Coffee -> Seeds -> Honey -> Candy)
         return 0;
       });
-  }, [products, selectedCategory, selectedSubCategory, searchQuery, sortBy]);
+  }, [products, selectedCategory, selectedSubCategory, searchQuery, sortBy, showOutOfStockOnStore, allowOutOfStockSale]);
 
   const activeCategoryName = useMemo(() => {
     if (selectedCategory === 'all') return 'جميع الأصناف الطازجة';

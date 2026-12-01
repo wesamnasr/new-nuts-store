@@ -123,13 +123,22 @@
       </select>
       <button class="btn-soft" id="btnRefreshPrinters">تحديث الطابعات</button>
     </div>
+    <div class="row" style="margin-top: 8px;">
+      <select id="drawerProfileSelect" style="flex:1;">
+        <option value="strong_100ms">نبضة قوية 100ms (موصى به لدروج XPrinter / Rongta)</option>
+        <option value="standard">نبضة قياسية 50ms (ESC/POS Pin 2 + Pin 5)</option>
+        <option value="max_200ms">نبضة ممتدة شاملة 200ms (Epson + Star)</option>
+        <option value="driver_blank_job">عبر تعريف ويندوز مباشرة (للطابعات غير الداعمة لـ RAW)</option>
+      </select>
+    </div>
     <div class="row" style="margin-top: 10px;">
       <button class="btn-primary" id="btnTestPrint">طباعة بون اختبار 80mm صامت</button>
-      <button class="btn-gold" id="btnTestDrawer">اختبار فتح درج النقدية (ESC/POS بدون ورق)</button>
+      <button class="btn-gold" id="btnTestDrawer">اختبار فتح درج النقدية الآن</button>
+      <button class="btn-soft" id="btnAutoTestDrawer">تشخيص وجرب كل الأنماط</button>
     </div>
     <div id="printerStatus" class="status"></div>
     <p class="hint">
-      ملاحظة هامة للدرج: وصّل سلك RJ11 خلف الطابعة الحرارية، واجعل خيار فتح الدرج في تعريف ويندوز «معطّلاً» حتى يتحكم نظام حفصة في فتح الدرج للفواتير النقدية فقط (ولا يفتح أبداً مع فيزا أو إنستاباي).
+      فحص سريع للدرج: (١) مفتاح قفل الدرج على الوضع الرأسي المفتوح، (٢) كابل RJ11 راكب في منفذ DK خلف الطابعة الحرارية، (٣) اختر الطابعة الحرارية الحقيقية من القائمة أعلاه ثم جرّب «تشخيص وجرب كل الأنماط».
     </p>
   </div>
 
@@ -165,8 +174,8 @@
       <div>
         <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">شاشة البداية عند فتح البرنامج:</label>
         <select id="startRouteSelect" style="width:100%;min-width:0;">
+          <option value="/admin?tab=overview">لوحة الإدارة — النظرة العامة (افتراضي)</option>
           <option value="/pos">شاشة الكاشير السريعة (/pos)</option>
-          <option value="/admin">لوحة الإدارة الكاملة (/admin)</option>
         </select>
       </div>
     </div>
@@ -220,9 +229,33 @@
     </p>
   </div>
 
+  <!-- 5. Online Auto-Updater & Persistent Data Protection -->
+  <div class="card">
+    <h2>٥. التحديثات الأونلاين وحماية البيانات (لا تُمسح البيانات عند التحديث أبداً)</h2>
+    <div class="row" style="margin-bottom: 8px;">
+      <span style="font-size:12px;font-weight:800;">الإصدار الحالي: <span id="appVersionBadge">1.1.0</span></span>
+      <button class="btn-primary" id="btnCheckUpdates">التحقق من وجود تحديثات أونلاين الآن</button>
+      <button class="btn-green" id="btnInstallUpdate" style="display:none;">تحميل وتثبيت التحديث الجديد</button>
+    </div>
+    <div style="margin-top: 6px;">
+      <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">مسار قاعدة البيانات الدائم المحمي من المسح عند التحديث:</label>
+      <input id="persistentDbPathInput" type="text" dir="ltr" readonly style="width:100%;font-size:11px;" />
+    </div>
+    <div style="margin-top: 8px;">
+      <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">رابط فحص التحديثات المخصص (اختياري — اتركه فارغاً للفحص التلقائي من hafsahnuts.com أو ضع رابط GitHub Releases API):</label>
+      <input id="updateManifestInput" type="text" dir="ltr" style="width:100%;" placeholder="https://hafsahnuts.com/api/desktop-update" />
+    </div>
+    <label class="check-row">
+      <input type="checkbox" id="autoCheckUpdatesCheck" checked />
+      <span>فحص التحديثات الأونلاين تلقائياً في الخلفية عند كل فتح للبرنامج</span>
+    </label>
+    <div id="updateStatusBox" class="status"></div>
+  </div>
+
   <script>
     const bridge = window.mizanDesktop;
     const printerSelect = document.getElementById('printerSelect');
+    const drawerProfileSelect = document.getElementById('drawerProfileSelect');
     const printerStatus = document.getElementById('printerStatus');
     const scanTester = document.getElementById('scanTester');
     const scanStatus = document.getElementById('scanStatus');
@@ -236,6 +269,13 @@
     const backupStatusBox = document.getElementById('backupStatusBox');
     const configStatus = document.getElementById('configStatus');
     const connBadge = document.getElementById('connBadge');
+    const appVersionBadge = document.getElementById('appVersionBadge');
+    const persistentDbPathInput = document.getElementById('persistentDbPathInput');
+    const updateManifestInput = document.getElementById('updateManifestInput');
+    const autoCheckUpdatesCheck = document.getElementById('autoCheckUpdatesCheck');
+    const updateStatusBox = document.getElementById('updateStatusBox');
+    const btnInstallUpdate = document.getElementById('btnInstallUpdate');
+    let latestUpdatePayload = null;
 
     function showStatus(el, type, msg) {
       el.className = 'status ' + type;
@@ -267,11 +307,16 @@
         printerSelect.appendChild(opt);
       });
       modeSelect.value = cfg.mode === 'local' ? 'local' : 'remote';
-      startRouteSelect.value = cfg.startRoute === '/admin' ? '/admin' : '/pos';
+      startRouteSelect.value = cfg.startRoute === '/pos' ? '/pos' : '/admin?tab=overview';
       remoteUrlInput.value = cfg.remoteUrl || 'https://hafsahnuts.com';
+      drawerProfileSelect.value = cfg.drawerProfile || 'strong_100ms';
       openAtLoginCheck.checked = Boolean(cfg.openAtLogin);
       autoBackupCheck.checked = cfg.autoBackupEnabled !== false;
       backupDirInput.value = cfg.backupDir || '';
+      appVersionBadge.textContent = 'v' + (cfg.appVersion || '1.1.0');
+      persistentDbPathInput.value = cfg.persistentDbPath || '';
+      updateManifestInput.value = cfg.updateManifestUrl || '';
+      autoCheckUpdatesCheck.checked = cfg.autoCheckUpdates !== false;
       backupSecretInput.placeholder = cfg.backupSecretConfigured
         ? 'تم حفظ رمز النسخ الاحتياطي ✓ (اتركه فارغاً للإبقاء عليه أو الصق رمزاً جديداً للتغيير)'
         : 'الصق رمز HFSB-... هنا ثم اضغط حفظ وتطبيق';
@@ -332,9 +377,14 @@
       }
     });
 
+    drawerProfileSelect.addEventListener('change', async () => {
+      await bridge.updateConfig({ drawerProfile: drawerProfileSelect.value });
+      showStatus(printerStatus, 'ok', 'تم حفظ نمط نبضة فتح درج النقدية المختار بنجاح.');
+    });
+
     document.getElementById('btnTestDrawer').addEventListener('click', async () => {
-      showStatus(printerStatus, 'info', 'جاري إرسال نبضة ESC/POS المباشرة لفتح الدرج بدون ورق...');
-      const res = await bridge.openCashDrawer(printerSelect.value);
+      showStatus(printerStatus, 'info', 'جاري إرسال نبضة فتح الدرج بالنمط المحدد...');
+      const res = await bridge.openCashDrawer(printerSelect.value, drawerProfileSelect.value);
       if (res && res.ok) {
         showStatus(
           printerStatus,
@@ -345,6 +395,68 @@
         showStatus(printerStatus, 'err', 'فشل فتح الدرج: ' + (res?.error || 'تأكد من توصيل RJ11 بالطابعة'));
       }
     });
+
+    document.getElementById('btnAutoTestDrawer').addEventListener('click', async () => {
+      const profiles = ['strong_100ms', 'standard', 'max_200ms', 'driver_blank_job'];
+      const results = [];
+      for (const prof of profiles) {
+        showStatus(printerStatus, 'info', 'جاري اختبار نمط الدرج: ' + prof + ' ...');
+        const res = await bridge.openCashDrawer(printerSelect.value, prof);
+        results.push(prof + ': ' + (res && res.ok ? 'تم الإرسال ✓' : (res?.error || 'فشل')));
+        await new Promise((r) => setTimeout(r, 450));
+      }
+      showStatus(
+        printerStatus,
+        'info',
+        'نتيجة التشخيص الشامل — ' + results.join(' | ') + ' — إذا لم يفتح الدرج مع أي نمط: افحص قفل الدرج وكابل RJ11 في منفذ DK خلف الطابعة.'
+      );
+    });
+
+    document.getElementById('btnCheckUpdates').addEventListener('click', async () => {
+      showStatus(updateStatusBox, 'info', 'جاري فحص التحديثات الأونلاين...');
+      btnInstallUpdate.style.display = 'none';
+      const res = await bridge.checkForUpdates();
+      if (!res || !res.ok) {
+        showStatus(updateStatusBox, 'err', res?.error || 'تعذر فحص التحديثات حالياً');
+        return;
+      }
+      if (res.updateAvailable) {
+        latestUpdatePayload = res;
+        btnInstallUpdate.style.display = 'inline-block';
+        showStatus(
+          updateStatusBox,
+          'ok',
+          `يتوفر إصدار جديد v${res.latestVersion} (الحالي v${res.currentVersion})! ${res.releaseNotes || ''}`
+        );
+      } else {
+        showStatus(
+          updateStatusBox,
+          'ok',
+          `أنت تستخدم أحدث إصدار بالفعل (v${res.currentVersion}) — لا توجد تحديثات جديدة.`
+        );
+      }
+    });
+
+    btnInstallUpdate.addEventListener('click', async () => {
+      if (!latestUpdatePayload) return;
+      btnInstallUpdate.disabled = true;
+      showStatus(updateStatusBox, 'info', 'جاري تحميل التحديث... بياناتك وأكواد المنتجات محمية بالكامل.');
+      const res = await bridge.installUpdate(latestUpdatePayload);
+      if (!res || !res.ok) {
+        btnInstallUpdate.disabled = false;
+        showStatus(updateStatusBox, 'err', res?.error || 'تعذر تحميل التحديث');
+      } else {
+        showStatus(updateStatusBox, 'ok', 'تم تشغيل مثبت التحديث — سيتم إغلاق البرنامج وتحديثه مع الحفاظ على جميع بياناتك.');
+      }
+    });
+
+    if (bridge && bridge.onUpdateEvent) {
+      bridge.onUpdateEvent((ev) => {
+        if (ev && ev.type === 'progress') {
+          showStatus(updateStatusBox, 'info', `جاري تحميل التحديث: ${ev.percent || 0}% ...`);
+        }
+      });
+    }
 
     function inspectBarcode(raw, gotEnter) {
       const clean = String(raw || '').trim();
@@ -407,8 +519,11 @@
         startRoute: startRouteSelect.value,
         remoteUrl: remoteUrlInput.value.trim() || 'https://hafsahnuts.com',
         printerName: printerSelect.value,
+        drawerProfile: drawerProfileSelect.value,
         openAtLogin: openAtLoginCheck.checked,
         autoBackupEnabled: autoBackupCheck.checked,
+        updateManifestUrl: updateManifestInput.value.trim(),
+        autoCheckUpdates: autoCheckUpdatesCheck.checked,
       };
       if (backupSecretInput.value.trim()) {
         payload.backupSecret = backupSecretInput.value.trim();

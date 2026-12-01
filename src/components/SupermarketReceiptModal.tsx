@@ -99,17 +99,55 @@ export default function SupermarketReceiptModal({
   const configuredPaperWidthMm = receiptConfig.paperWidthMm;
   const isNarrow58 = mode === 'sticker' || configuredPaperWidthMm === 58;
 
+  // Task 5: True Silent Auto-Print — when auto-print is active on a fresh sale (not reprint),
+  // NEVER show the preview modal backdrop; print immediately in the background & auto-close!
+  const isSilentAutoPrintMode = Boolean(
+    autoPrintOnMount && !isReprint && effectiveMode === 'receipt' && Boolean(order)
+  );
+
+  // Convert any <img> logos inside receipt element to inline base64 data URIs so logos ALWAYS print
+  const buildInlinedReceiptHtml = async (el: HTMLElement): Promise<string> => {
+    const clone = el.cloneNode(true) as HTMLElement;
+    const imgs = Array.from(clone.querySelectorAll('img'));
+    await Promise.all(
+      imgs.map(async (img) => {
+        const src = img.getAttribute('src') || '';
+        if (!src || src.startsWith('data:')) return;
+        try {
+          const absUrl = src.startsWith('http')
+            ? src
+            : `${window.location.origin}${src.startsWith('/') ? '' : '/'}${src}`;
+          const resp = await fetch(absUrl);
+          if (!resp.ok) return;
+          const blob = await resp.blob();
+          const dataUrl = await new Promise<string | null>((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () =>
+              resolve(typeof reader.result === 'string' ? reader.result : null);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(blob);
+          });
+          if (dataUrl) {
+            img.setAttribute('src', dataUrl);
+          }
+        } catch {}
+      })
+    );
+    return clone.innerHTML;
+  };
+
   // Print strictly the receipt/sticker/Z-report HTML in an isolated 80mm/58mm auto-height frame
   // so the paper length matches ONLY the items on the receipt (like any supermarket POS).
   // When running inside MizanPOS Desktop (.exe), prints SILENTLY directly to the configured Windows thermal printer!
-  const handlePrintReceipt = () => {
+  const handlePrintReceipt = async (closeAfterPrint: boolean | unknown = false) => {
+    const shouldCloseAfterPrint = closeAfterPrint === true;
     if (!receiptRef.current) return;
 
     if (mode === 'receipt' && isReprint && order && onReprintPrinted) {
       onReprintPrinted(order);
     }
 
-    const receiptHtml = receiptRef.current.innerHTML;
+    const receiptHtml = await buildInlinedReceiptHtml(receiptRef.current);
     const isSticker = mode === 'sticker';
     const fullHtml = buildThermalReceiptPrintHtml({
       receiptHtml,
@@ -138,24 +176,24 @@ export default function SupermarketReceiptModal({
     if (desktopBridge?.isDesktop && desktopBridge.printSilent) {
       const kickNow = shouldAutoKickDrawer && !hasAutoKickedDrawerRef.current;
       if (kickNow) hasAutoKickedDrawerRef.current = true;
-      desktopBridge
-        .printSilent({
-          html: fullHtml,
-          paperWidthMm: isNarrow58 ? 58 : 80,
-          openDrawer: kickNow,
-        })
-        .then((res) => {
-          if (!res?.ok && kickNow) {
-            hasAutoKickedDrawerRef.current = false;
-          }
-          setEscPosStatus(
-            res?.ok
-              ? res.drawerKicked
-                ? 'تمت الطباعة الحرارية الصامتة وفتح درج النقدية (كاش) بنجاح'
-                : 'تمت الطباعة الحرارية الصامتة مباشرة عبر نسخة الديسك توب'
-              : res?.error || 'تعذر الطباعة الصامتة'
-          );
-        });
+      const res = await desktopBridge.printSilent({
+        html: fullHtml,
+        paperWidthMm: isNarrow58 ? 58 : 80,
+        openDrawer: kickNow,
+      });
+      if (!res?.ok && kickNow) {
+        hasAutoKickedDrawerRef.current = false;
+      }
+      setEscPosStatus(
+        res?.ok
+          ? res.drawerKicked
+            ? 'تمت الطباعة الحرارية الصامتة وفتح درج النقدية (كاش) بنجاح'
+            : 'تمت الطباعة الحرارية الصامتة مباشرة عبر نسخة الديسك توب'
+          : res?.error || 'تعذر الطباعة الصامتة'
+      );
+      if (shouldCloseAfterPrint) {
+        onClose();
+      }
       return;
     }
 
@@ -171,6 +209,7 @@ export default function SupermarketReceiptModal({
     const doc = iframe.contentWindow?.document;
     if (!doc) {
       window.print();
+      if (shouldCloseAfterPrint) onClose();
       return;
     }
 
@@ -181,6 +220,9 @@ export default function SupermarketReceiptModal({
     setTimeout(() => {
       iframe.contentWindow?.focus();
       iframe.contentWindow?.print();
+      if (shouldCloseAfterPrint) {
+        onClose();
+      }
       setTimeout(() => {
         if (document.body.contains(iframe)) {
           document.body.removeChild(iframe);
@@ -268,14 +310,17 @@ export default function SupermarketReceiptModal({
           });
           if (res.success) {
             setEscPosStatus('تمت الطباعة الصامتة (ESC/POS) تلقائياً');
+            if (isSilentAutoPrintMode) {
+              onClose();
+            }
             return;
           }
         }
-        handlePrintReceipt();
-      }, 180);
+        await handlePrintReceipt(isSilentAutoPrintMode);
+      }, 100);
       return () => clearTimeout(timer);
     }
-  }, [mounted, autoPrintOnMount, order, sticker, shift, returnRecord]);
+  }, [mounted, autoPrintOnMount, isSilentAutoPrintMode, order, sticker, shift, returnRecord]);
 
   if (!mounted || (!order && !sticker && !shift && !returnRecord)) return null;
 
@@ -293,7 +338,11 @@ export default function SupermarketReceiptModal({
   const modalContent = (
     <div
       id="supermarket-receipt-portal"
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto print:static print:bg-white print:p-0 print:block"
+      className={
+        isSilentAutoPrintMode
+          ? 'fixed -left-[9999px] top-0 w-[340px] opacity-0 pointer-events-none overflow-hidden'
+          : 'fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto print:static print:bg-white print:p-0 print:block'
+      }
     >
       <style
         dangerouslySetInnerHTML={{

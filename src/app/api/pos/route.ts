@@ -8,7 +8,6 @@ import {
   InventoryAdjustment,
   Order,
   OrderStatus,
-  PartnerWithdrawal,
   PartitionedBoxSize,
   PaymentMethod,
   PosExpense,
@@ -33,7 +32,12 @@ import {
 } from '@/lib/pricing';
 import { validateCoupon, validateEgyptianPhone } from '@/lib/validation';
 import { getSafeImageUrl } from '@/lib/defaults';
-import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
+import {
+  getRolePasswordFromSettings,
+  hasRolePermission,
+  verifyAdminRequest,
+  verifyPasswordConstantTime,
+} from '@/lib/auth';
 import { sendStoreTelegramAlert, type LowStockAlertItem } from '@/lib/telegram';
 import {
   awardPendingVipCashback,
@@ -621,6 +625,8 @@ export async function GET(request: Request) {
         .filter((s) => s.role === 'delivery_rider' && s.active !== false)
         .map((s) => ({ id: s.id, displayName: s.displayName || 'مندوب التوصيل' })),
       blindCloseActive: !canSeeProfits && isBlindCloseEnabled,
+      posWorkMode: db.settings?.posWorkMode === 'shift' ? 'shift' : 'daily',
+      allowOutOfStockSale: db.settings?.allowOutOfStockSale === true,
       suggestedOpeningFloat: lastClosedShift?.floatCarriedForward ?? 0,
       maxCashierExpenseWithoutPin: db.settings?.maxCashierExpenseWithoutPin ?? 100,
       requireElectronicPaymentRef: db.settings?.requireElectronicPaymentRef !== false,
@@ -708,8 +714,72 @@ export async function POST(request: Request) {
 
       const posRegisters = getConfiguredRegisters(db.settings?.posRegisters);
 
-      // 1. OPEN NEW SHIFT (STRICT ANTI-AUTO-CLOSE GUARD: NEVER SILENTLY CLOSE OPEN SHIFT WITH 0 VARIANCE)
+      // 1. OPEN NEW SHIFT (STRICT ANTI-AUTO-CLOSE GUARD + MANDATORY EMPLOYEE CREDENTIALS IN SHIFT MODE)
       if (action === 'open_shift') {
+        const isMandatoryShiftMode = db.settings?.posWorkMode === 'shift';
+        let verifiedShiftCashierName = (
+          body.cashierName ||
+          auth.displayName ||
+          auth.username ||
+          'كاشير نقطة البيع'
+        ).trim();
+        let verifiedShiftCashierId = (
+          body.cashierId ||
+          auth.username ||
+          auth.staffId ||
+          'cash'
+        ).trim();
+
+        // Task 7: When Shift Mode is active (or employee credentials are supplied),
+        // verify the employee's username + password against active staff accounts!
+        const suppliedEmpUser = String(body.employeeUsername || '').trim().toLowerCase();
+        const suppliedEmpPass = String(body.employeePassword || '');
+        if (isMandatoryShiftMode || suppliedEmpPass.length > 0) {
+          if (!suppliedEmpPass.trim()) {
+            return NextResponse.json(
+              { error: 'يرجى إدخال كلمة مرور الموظف لفتح الوردية.' },
+              { status: 400 }
+            );
+          }
+          const staffList = Array.isArray(db.staffAccounts) ? db.staffAccounts : [];
+          const lookupUser = suppliedEmpUser || String(auth.username || '').trim().toLowerCase();
+          // Always prioritize exact username match before displayName fallback so typing
+          // a cashier's username works even if cashierName defaulted to the logged-in admin.
+          const matchedStaff =
+            staffList.find((acc) => acc.username.trim().toLowerCase() === lookupUser) ||
+            staffList.find(
+              (acc) => acc.displayName.trim().toLowerCase() === verifiedShiftCashierName.toLowerCase()
+            );
+          if (!matchedStaff) {
+            return NextResponse.json(
+              { error: 'اسم المستخدم / الموظف غير مسجل في حسابات النظام — يرجى التحقق من البيانات.' },
+              { status: 401 }
+            );
+          }
+          if (matchedStaff.active === false) {
+            return NextResponse.json(
+              { error: 'تم إيقاف حساب هذا الموظف من قِبل الإدارة ولا يمكنه فتح وردية.' },
+              { status: 403 }
+            );
+          }
+          const passOk =
+            verifyPasswordConstantTime(suppliedEmpPass, matchedStaff.passwordHash) ||
+            (Boolean(matchedStaff.isPrimary) &&
+              verifyPasswordConstantTime(
+                suppliedEmpPass,
+                getRolePasswordFromSettings(db.settings, matchedStaff.role)
+              ));
+          if (!passOk) {
+            return NextResponse.json(
+              { error: 'كلمة مرور الموظف غير صحيحة — تعذر فتح الوردية.' },
+              { status: 401 }
+            );
+          }
+          verifiedShiftCashierName =
+            String(body.cashierName || '').trim() || matchedStaff.displayName || matchedStaff.username;
+          verifiedShiftCashierId = matchedStaff.username;
+        }
+
         const registerId =
           typeof body.registerId === 'string' && body.registerId.trim()
             ? body.registerId.trim()
@@ -732,18 +802,8 @@ export async function POST(request: Request) {
           );
         }
 
-        const cashierName = (
-          body.cashierName ||
-          auth.displayName ||
-          auth.username ||
-          'كاشير نقطة البيع'
-        ).trim();
-        const cashierId = (
-          body.cashierId ||
-          auth.username ||
-          auth.staffId ||
-          'cash'
-        ).trim();
+        const cashierName = verifiedShiftCashierName;
+        const cashierId = verifiedShiftCashierId;
         const shiftPeriod = body.shiftPeriod || 'الوردية الصباحية';
         const prevClosedOnReg = db.posShifts.find(
           (s) => s.status === 'closed' && (s.registerId || 'reg-1') === registerId
@@ -1743,91 +1803,15 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: true, valid: true });
       }
 
-      // 4.2.6 RECORD PARTNER WITHDRAWAL AT WHOLESALE COST (مسحوبات الشركاء بالتكلفة — بدون كشف التكلفة للكاشير)
+      // 4.2.6 PARTNER WITHDRAWAL PERMANENTLY REMOVED (Task 8 — Single-owner policy)
       if (action === 'record_partner_withdrawal') {
-        const pinCheck = verifyManagerPinWithLockout(db, body.managerPin, {
-          username: auth.username || 'cashier',
-          displayName: auth.displayName,
-          role: auth.role,
-          ipAddress: clientIp,
-          contextLabel: 'تسجيل مسحوب شريك بالتكلفة',
-        });
-        if (!pinCheck.ok) {
-          return NextResponse.json(
-            {
-              error:
-                pinCheck.error ||
-                'كود المدير السري غير صحيح — لا يمكن تسجيل مسحوب الشريك بدون اعتماد المدير',
-            },
-            { status: pinCheck.status || 403 }
-          );
-        }
-
-        const partnerId = String(body.partnerId || '').trim();
-        const partnerName = String(body.partnerName || '').trim() || 'شريك';
-        const productId = String(body.productId || '').trim();
-        const qty = Math.max(0, Number(body.quantityKgOrUnits) || 0);
-        const prod = db.products.find((p) => p.id === productId);
-        if (!prod || qty <= 0) {
-          return NextResponse.json(
-            { error: 'يرجى اختيار صنف وإدخال كمية مسحوبة صحيحة أكبر من صفر' },
-            { status: 400 }
-          );
-        }
-
-        const unitMode = isUnitProduct(prod);
-        const unitLabel = unitMode ? (prod.unitLabel?.trim() || 'قطعة') : 'كجم';
-        const unitCostEgp =
-          typeof prod.costPerKg === 'number' && prod.costPerKg > 0
-            ? prod.costPerKg
-            : prod.pricePerKg
-              ? Math.round(prod.pricePerKg * 0.68)
-              : 200;
-        const totalCostEgp = Math.round(qty * unitCostEgp * 100) / 100;
-
-        const currStock = typeof prod.stockKg === 'number' ? prod.stockKg : 0;
-        prod.stockKg = Math.max(0, Math.round((currStock - qty) * 1000) / 1000);
-        prod.inStock = prod.stockKg > 0;
-
-        if (!Array.isArray(db.partnerWithdrawals)) db.partnerWithdrawals = [];
-        const withdrawal: PartnerWithdrawal = {
-          id: `pw-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          withdrawalNumber: `PW-${1001 + db.partnerWithdrawals.length}`,
-          partnerId: partnerId || 'partner-1',
-          partnerName,
-          productId: prod.id,
-          productName: prod.name,
-          quantityKgOrUnits: Math.round(qty * 1000) / 1000,
-          unitLabel,
-          unitCostEgp,
-          totalCostEgp,
-          notes: typeof body.notes === 'string' && body.notes.trim() ? body.notes.trim() : undefined,
-          recordedBy: auth.displayName || auth.username || 'إدارة الفرع',
-          createdAt: new Date().toISOString(),
-        };
-        db.partnerWithdrawals.unshift(withdrawal);
-
-        appendAuditLog(db, {
-          actorUsername: auth.username || 'admin',
-          actorDisplayName: auth.displayName || auth.username || 'إدارة الفرع',
-          actorRole: auth.role || 'super_admin',
-          action: 'partner_withdrawal',
-          targetType: 'partner_withdrawal',
-          targetId: withdrawal.withdrawalNumber,
-          summary: `مسحوب شريك بالتكلفة (${partnerName}): ${withdrawal.quantityKgOrUnits} ${unitLabel} ${prod.name} بقيمة تكلفة ${totalCostEgp} ج.م`,
-          afterValue: withdrawal,
-          ipAddress: clientIp,
-        });
-
-        const safeWithdrawal = canSeeProfits
-          ? withdrawal
-          : {
-              ...withdrawal,
-              unitCostEgp: undefined,
-              totalCostEgp: undefined,
-            };
-
-        return NextResponse.json({ success: true, withdrawal: safeWithdrawal }, { status: 201 });
+        return NextResponse.json(
+          {
+            error:
+              'تم إلغاء ميزة مسحوبات الشركاء نهائياً — النظام لمالك واحد فقط ولا يُسمح بأي سحب بدون دفع أو بسعر مخفض.',
+          },
+          { status: 410 }
+        );
       }
 
       // 4.3 PARTIAL & FULL POS RETURNS (مرتجع جزئي أو كلي للفواتير مع حماية السعر والكاش باك والمكونات)
@@ -1873,6 +1857,14 @@ export async function POST(request: Request) {
         if (order.status === 'cancelled') {
           return NextResponse.json(
             { error: 'هذه الفاتورة ملغاة بالفعل ولا يمكن إجراء مرتجع إضافي عليها' },
+            { status: 400 }
+          );
+        }
+
+        const returnReasonStr = String(body.reason || '').trim();
+        if (returnReasonStr.length < 2) {
+          return NextResponse.json(
+            { error: 'يرجى إدخال سبب الارتجاع (إلزامي قبل إتمام عملية الاسترجاع)' },
             { status: 400 }
           );
         }
@@ -1990,7 +1982,12 @@ export async function POST(request: Request) {
           auth.username || auth.staffId
         );
 
-        if (refundMethod === 'cash' && !activeShift && body.allowNoShiftRefund !== true) {
+        if (
+          refundMethod === 'cash' &&
+          !activeShift &&
+          db.settings?.posWorkMode === 'shift' &&
+          body.allowNoShiftRefund !== true
+        ) {
           return NextResponse.json(
             { error: 'يجب فتح وردية كاشير أولاً لرد المبلغ نقداً من الدرج، أو اختيار الرد لمحفظة العميل' },
             { status: 400 }
@@ -2698,22 +2695,71 @@ export async function POST(request: Request) {
         }
       }
 
-      // Require an open shift before accepting any POS sale (prevents unattributed orphan drawer cash!)
-      const activeShift = resolveActiveShift(
+      // Task 7: Daily Work Mode vs Mandatory Shift Mode
+      const posWorkMode = db.settings?.posWorkMode === 'shift' ? 'shift' : 'daily';
+      let activeShift = resolveActiveShift(
         db.posShifts,
         body.registerId,
         body.shiftId,
         auth.username || auth.staffId
       );
-      if (!activeShift && !(canSeeProfits && body.allowNoShift === true)) {
-        return NextResponse.json(
-          {
-            error:
-              'لا توجد وردية كاشير مفتوحة على هذه الماكينة — يجب فتح وردية وإدخال العهدة الافتتاحية قبل إصدار أي فاتورة.',
-            requiresOpenShift: true,
-          },
-          { status: 400 }
-        );
+      if (!activeShift) {
+        if (posWorkMode === 'shift') {
+          return NextResponse.json(
+            {
+              error:
+                'نظام الورديات مفعّل — لا يمكن البيع قبل فتح وردية باسم الموظف والمبلغ الافتتاحي وكلمة المرور.',
+              requiresOpenShift: true,
+            },
+            { status: 400 }
+          );
+        }
+        // In Daily Work Mode: automatically open today's daily ledger shift seamlessly so sales never stall
+        const regId =
+          typeof body.registerId === 'string' && body.registerId.trim()
+            ? body.registerId.trim()
+            : 'reg-1';
+        const matchedReg = posRegisters.find((r) => r.id === regId);
+        const nowIso = new Date().toISOString();
+        const autoDailyShift: PosShift = {
+          id: `shift-daily-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          shiftNumber: `DAY-${101 + db.posShifts.length}`,
+          registerId: regId,
+          registerName: matchedReg?.name || 'ماكينة كاشير 1 (الرئيسية)',
+          cashierId: auth.username || auth.staffId || 'daily',
+          cashierName: auth.displayName || auth.username || 'العمل اليومي المباشر',
+          shiftPeriod: 'وردية اليوم الكامل',
+          status: 'open',
+          startingCash: 0,
+          openingCash: 0,
+          cashSales: 0,
+          cashSalesTotal: 0,
+          cashReturnsTotal: 0,
+          creditSalesTotal: 0,
+          debtCollectionsCashTotal: 0,
+          riderCodSettledTotal: 0,
+          cashDropTotal: 0,
+          cashTopupTotal: 0,
+          cashMovements: [],
+          cardSales: 0,
+          cardSalesTotal: 0,
+          vodafoneCashTotal: 0,
+          instapayTotal: 0,
+          vipRedeemedTotal: 0,
+          vipCashbackIssuedTotal: 0,
+          expenses: 0,
+          expensesTotal: 0,
+          expectedCash: 0,
+          expectedCashInDrawer: 0,
+          ordersCount: 0,
+          totalRevenue: 0,
+          totalRawCost: 0,
+          totalNetProfit: 0,
+          startTime: nowIso,
+          openedAt: nowIso,
+        };
+        db.posShifts.unshift(autoDailyShift);
+        activeShift = autoDailyShift;
       }
 
       const rawItems: CartItem[] = Array.isArray(body.items) ? body.items : [];
@@ -2759,8 +2805,10 @@ export async function POST(request: Request) {
         }
       }
 
-      // POS In-Store Physical Stock Availability & Oversell Guard (checks BOTH 0 stock AND requested > available!)
-      const outOfStockOverrideRequested = body.allowOutOfStockOverride === true;
+      // POS In-Store Physical Stock Availability & Oversell Guard (Task 14: bypassed cleanly if allowOutOfStockSale is ON)
+      const globalAllowOutOfStockSale = db.settings?.allowOutOfStockSale === true;
+      const outOfStockOverrideRequested =
+        globalAllowOutOfStockSale || body.allowOutOfStockOverride === true;
       const depletedItemsNames: string[] = [];
       const requestedStockByProduct = new Map<string, number>();
 
@@ -2804,7 +2852,7 @@ export async function POST(request: Request) {
         const isInsufficient = requestedQty > availableStock + 0.001;
         if (isOut || isInsufficient) {
           depletedItemsNames.push(prod.name);
-          if (body.allowOutOfStockOverride !== true) {
+          if (!globalAllowOutOfStockSale && body.allowOutOfStockOverride !== true) {
             const unitTxt = isUnitProduct(prod) ? (prod.unitLabel?.trim() || 'قطعة') : 'كجم';
             const errorMsg = isOut
               ? `عذراً، الصنف «${prod.name}» نافد تماماً من المخزون (الرصيد: 0 ${unitTxt}). يرجى مراجعة الرف أو تفعيل التجاوز الإداري.`
@@ -2823,8 +2871,13 @@ export async function POST(request: Request) {
         }
       }
 
-      // Require Manager PIN for cashier to override depleted stock
-      if (outOfStockOverrideRequested && depletedItemsNames.length > 0 && !canSeeProfits) {
+      // Require Manager PIN for cashier to override depleted stock (skipped when globalAllowOutOfStockSale is enabled)
+      if (
+        !globalAllowOutOfStockSale &&
+        outOfStockOverrideRequested &&
+        depletedItemsNames.length > 0 &&
+        !canSeeProfits
+      ) {
         const pinCheck = verifyManagerPinWithLockout(db, body.managerPin, {
           username: auth.username || 'cashier',
           displayName: auth.displayName,
@@ -2920,6 +2973,7 @@ export async function POST(request: Request) {
                 error:
                   pinCheck.error ||
                   'تطبيق خصم يدوي استثنائي على الفاتورة يتطلب اعتماد كود المدير السري',
+                requiresManagerPin: true,
                 requiresManagerPinForDiscount: true,
               },
               { status: pinCheck.status || 403 }

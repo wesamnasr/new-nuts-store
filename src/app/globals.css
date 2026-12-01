@@ -6,33 +6,34 @@
    GROUP 1: 3 LIGHT THEMES WITH DARK FONTS (ثيمات فاتحة بخطوط غامقة)
    ========================================================================== */
 
-/* 1. كلاسيك المحامص والذواقة — عاجي دافئ وإسبريسو (Warm Calacatta Ivory #FAF6F0 & Deep Espresso #231710) */
+/* 1. التصميم المخصص لمحمصة حفصة (بيج وذهبي هادئ — نفس قواعد التصميم الافتراضي المريح) */
 :root,
+[data-theme="hafsa_gold"],
 [data-theme="royal_roastery"],
 [data-theme="levant_heritage"] {
-  --brand-50: 250 246 240;   /* #FAF6F0 Warm Calacatta Ivory (Primary BG) */
-  --brand-100: 243 236 225;  /* #F3ECE1 Soft Almond Cream (Surface / Cards) */
-  --brand-200: 230 221 208;  /* #E6DDD0 Warm Marble Border */
-  --brand-300: 214 194 166;  /* #D6C2A6 Soft Oak Tint */
-  --brand-400: 200 138 75;   /* #C88A4B Warm Honey Oak (Secondary Warm) */
-  --brand-500: 200 138 75;   /* #C88A4B Warm Honey Oak */
-  --brand-600: 166 108 52;   /* #A66C34 Deep Oak */
+  --brand-50: 250 246 240;   /* #FAF6F0 Calm Warm Beige (Primary BG) */
+  --brand-100: 243 236 225;  /* #F3ECE1 Soft Cream (Surface / Cards) */
+  --brand-200: 230 221 208;  /* #E6DDD0 Warm Sand Border */
+  --brand-300: 214 194 166;  /* #D6C2A6 Soft Gold Tint */
+  --brand-400: 200 138 75;   /* #C88A4B Calm Honey Gold */
+  --brand-500: 200 138 75;   /* #C88A4B Calm Honey Gold */
+  --brand-600: 166 108 52;   /* #A66C34 Deep Gold Ochre */
   --brand-700: 112 75 46;    /* #704B2E Roasted Cinnamon */
-  --brand-800: 66 44 30;     /* #422C1E Medium Roast */
+  --brand-800: 66 44 30;     /* #422C1E Warm Coffee */
   --brand-900: 46 30 21;     /* #2E1E15 Dark Espresso */
-  --brand-950: 35 23 16;     /* #231710 Deep Espresso Roast (Primary Brand) */
+  --brand-950: 35 23 16;     /* #231710 Deep Espresso (Primary Ink) */
 
   --pistachio-50: 238 245 240;  /* #EEF5F0 Soft Pistachio Tint */
   --pistachio-100: 212 232 218; /* #D4E8DA Light Pistachio */
-  --pistachio-500: 47 93 70;    /* #2F5D46 Refined Pistachio Green (Success / Fresh) */
+  --pistachio-500: 47 93 70;    /* #2F5D46 Refined Pistachio Green */
   --pistachio-600: 39 78 58;    /* #274E3A Deep Pistachio */
   --pistachio-700: 30 62 46;    /* #1E3E2E Forest Pistachio */
 
   --gold-400: 229 184 105;   /* #E5B869 Soft Champagne Gold */
-  --gold-500: 212 175 55;    /* #D4AF37 Royal Champagne Gold (Primary CTA — ALWAYS #231710 ink) */
+  --gold-500: 212 175 55;    /* #D4AF37 Calm Gold (Primary CTA — ALWAYS #231710 ink) */
   --gold-600: 195 154 36;    /* #C39A24 Rich Gold Hover */
 
-  --cherry-500: 168 56 43;   /* #A8382B Roasted Coffee Cherry (Promo / Urgency) */
+  --cherry-500: 168 56 43;   /* #A8382B Warm Accent */
 
   --surface-bg: #FAF6F0;
   --surface-card: #FFFDF9;
@@ -50,144 +51,76 @@
   --shadow-card-hover: 0 14px 32px -10px rgba(35, 23, 16, 0.13), 0 4px 12px -4px rgba(212, 175, 55, 0.14);
 }
 
-/* 2. أزرق سماوي ملكي (فاتح • خط كحلي غامق) */
+/* 2. التصميم الافتراضي العام الشامل — أزرق هادئ ونظيف (نفس قواعد التصميم الافتراضي المريح) */
+[data-theme="default_blue"],
 [data-theme="modern_minimal"] {
-  --brand-50: 226 238 252;
-  --brand-100: 204 225 249;
-  --brand-200: 169 204 244;
-  --brand-300: 122 174 235;
-  --brand-400: 74 139 220;
-  --brand-500: 37 99 235;
-  --brand-600: 29 78 216;
-  --brand-700: 23 58 148;
-  --brand-800: 17 42 102;
-  --brand-900: 12 29 69;
-  --brand-950: 7 19 46;
+  --brand-50: 244 248 253;   /* #F4F8FD Clean Calm Ice Blue BG */
+  --brand-100: 232 241 251;  /* #E8F1FB Soft Blue Surface */
+  --brand-200: 203 221 243;  /* #CBDDF3 Crisp Calm Border */
+  --brand-300: 147 185 234;  /* #93B9EA Sky Tint */
+  --brand-400: 59 130 246;   /* #3B82F6 Balanced Blue */
+  --brand-500: 37 99 235;    /* #2563EB Primary Blue */
+  --brand-600: 29 78 216;    /* #1D4ED8 Deep Royal Blue */
+  --brand-700: 30 64 175;    /* #1E40AF Navy Blue */
+  --brand-800: 23 37 84;     /* #172554 Deep Navy */
+  --brand-900: 15 23 42;     /* #0F172A Slate Navy */
+  --brand-950: 11 19 43;     /* #0B132B Ink Navy */
 
-  --pistachio-50: 224 247 244;
-  --pistachio-100: 186 237 230;
-  --pistachio-500: 13 148 136;
-  --pistachio-600: 15 118 110;
-  --pistachio-700: 17 94 89;
+  --pistachio-50: 236 253 245;
+  --pistachio-100: 209 250 229;
+  --pistachio-500: 16 185 129;
+  --pistachio-600: 5 150 105;
+  --pistachio-700: 4 120 87;
 
-  --gold-400: 56 189 248;
-  --gold-500: 2 132 199;
-  --gold-600: 3 105 161;
+  --gold-400: 96 165 250;
+  --gold-500: 37 99 235;
+  --gold-600: 29 78 216;
 
-  --surface-bg: #e2eefc;
-  --surface-card: #f8fbff;
-  --surface-card-alpha: rgba(248, 251, 255, 0.95);
-  --surface-input: #eef5fd;
-  --text-strong: #07132e;
-  --text-body: #173a6a;
-  --text-accent: #1d4ed8;
-  --border-main: #a9ccf4;
+  --surface-bg: #F4F8FD;
+  --surface-card: #FFFFFF;
+  --surface-card-alpha: rgba(255, 255, 255, 0.96);
+  --surface-input: #FFFFFF;
+  --text-strong: #0F172A;
+  --text-body: #334155;
+  --text-accent: #1D4ED8;
+  --border-main: #CBDDF3;
 }
 
-/* ==========================================================================
-   GROUP 2: 3 DARK THEMES WITH LIGHT FONTS (ثيمات غامقة بخطوط فاتحة)
-   ========================================================================== */
-
-/* 4. الفحم الملكي والذهب (غامق • خط أبيض وذهبي فاتح) */
-[data-theme="midnight_obsidian"] {
-  --brand-50: 24 29 42;
-  --brand-100: 34 41 58;
-  --brand-200: 51 61 84;
-  --brand-300: 75 89 120;
+/* 3. التصميم الغامق عالي التباين (ليلي مريح وواضح القراءة — بنفس قواعد التصميم الافتراضي) */
+[data-theme="dark_contrast"],
+[data-theme="midnight_obsidian"],
+[data-theme="emerald_palace"],
+[data-theme="saffron_velvet"] {
+  --brand-50: 22 27 38;
+  --brand-100: 31 39 54;
+  --brand-200: 56 68 92;
+  --brand-300: 100 116 139;
   --brand-400: 148 163 184;
-  --brand-500: 203 213 225;
+  --brand-500: 226 232 240;
   --brand-600: 251 191 36;
-  --brand-700: 217 119 6;
-  --brand-800: 30 36 51;
-  --brand-900: 21 25 36;
-  --brand-950: 11 13 19;
+  --brand-700: 245 158 11;
+  --brand-800: 26 32 46;
+  --brand-900: 17 22 33;
+  --brand-950: 10 13 20;
 
-  --pistachio-50: 20 38 32;
-  --pistachio-100: 29 56 46;
+  --pistachio-50: 18 44 36;
+  --pistachio-100: 24 64 51;
   --pistachio-500: 52 211 153;
   --pistachio-600: 16 185 129;
   --pistachio-700: 110 231 183;
 
-  --gold-400: 252 211 77;
-  --gold-500: 245 158 11;
-  --gold-600: 217 119 6;
+  --gold-400: 253 224 71;
+  --gold-500: 250 204 21;
+  --gold-600: 234 179 8;
 
-  --surface-bg: #0b0d13;
-  --surface-card: #151924;
-  --surface-card-alpha: rgba(21, 25, 36, 0.95);
-  --surface-input: #0f131c;
-  --text-strong: #f8fafc;
-  --text-body: #cbd5e1;
-  --text-accent: #fbbf24;
-  --border-main: rgba(251, 191, 36, 0.25);
-}
-
-/* 5. الزمرد الليلي العميق (غامق • خط نعناعي وعاجي فاتح) */
-[data-theme="emerald_palace"] {
-  --brand-50: 11 54 40;
-  --brand-100: 16 74 55;
-  --brand-200: 25 102 76;
-  --brand-300: 42 138 105;
-  --brand-400: 110 231 183;
-  --brand-500: 52 211 153;
-  --brand-600: 16 185 129;
-  --brand-700: 5 150 105;
-  --brand-800: 13 61 45;
-  --brand-900: 8 43 32;
-  --brand-950: 4 26 19;
-
-  --pistachio-50: 12 61 44;
-  --pistachio-100: 19 84 61;
-  --pistachio-500: 52 211 153;
-  --pistachio-600: 16 185 129;
-  --pistachio-700: 167 243 208;
-
-  --gold-400: 110 231 183;
-  --gold-500: 16 185 129;
-  --gold-600: 5 150 105;
-
-  --surface-bg: #041a13;
-  --surface-card: #092b20;
-  --surface-card-alpha: rgba(9, 43, 32, 0.95);
-  --surface-input: #062118;
-  --text-strong: #ecfdf5;
-  --text-body: #a7f3d0;
-  --text-accent: #34d399;
-  --border-main: rgba(52, 211, 153, 0.28);
-}
-
-/* 6. المخمل البنفسجي الملكي (غامق • خط لؤلؤي وكهرماني فاتح) */
-[data-theme="saffron_velvet"] {
-  --brand-50: 45 19 74;
-  --brand-100: 62 27 102;
-  --brand-200: 88 39 140;
-  --brand-300: 126 58 194;
-  --brand-400: 216 180 254;
-  --brand-500: 232 121 249;
-  --brand-600: 245 158 11;
-  --brand-700: 192 38 211;
-  --brand-800: 56 22 92;
-  --brand-900: 36 14 61;
-  --brand-950: 19 7 34;
-
-  --pistachio-50: 54 22 77;
-  --pistachio-100: 76 31 107;
-  --pistachio-500: 232 121 249;
-  --pistachio-600: 192 38 211;
-  --pistachio-700: 245 208 254;
-
-  --gold-400: 251 191 36;
-  --gold-500: 245 158 11;
-  --gold-600: 217 119 6;
-
-  --surface-bg: #130722;
-  --surface-card: #210e38;
-  --surface-card-alpha: rgba(33, 14, 56, 0.95);
-  --surface-input: #18092b;
-  --text-strong: #fdf4ff;
-  --text-body: #f5d0fe;
-  --text-accent: #fbbf24;
-  --border-main: rgba(232, 121, 249, 0.28);
+  --surface-bg: #0A0D14;
+  --surface-card: #141925;
+  --surface-card-alpha: rgba(20, 25, 37, 0.96);
+  --surface-input: #0E131D;
+  --text-strong: #FFFFFF;
+  --text-body: #E2E8F0;
+  --text-accent: #FACC15;
+  --border-main: rgba(226, 232, 240, 0.22);
 }
 
 :root,
@@ -397,18 +330,56 @@ body {
   color: var(--text-body);
 }
 
-/* Multi-Theme Dynamic Surface & Card Rules */
+/* Multi-Theme Dynamic Surface & Card Rules (Task 21: default_blue + dark_contrast + legacy fallbacks) */
+[data-theme="default_blue"] .bg-\[\#FAF6F0\],
+[data-theme="default_blue"] .bg-\[\#FAF7F2\],
+[data-theme="default_blue"] .bg-\[\#FBF8F3\],
+[data-theme="default_blue"] .bg-\[\#FDFBF7\],
 [data-theme="modern_minimal"] .bg-\[\#FAF6F0\],
 [data-theme="modern_minimal"] .bg-\[\#FAF7F2\],
+[data-theme="dark_contrast"] .bg-\[\#FAF6F0\],
+[data-theme="dark_contrast"] .bg-\[\#FAF7F2\],
+[data-theme="dark_contrast"] .bg-\[\#FBF8F3\],
+[data-theme="dark_contrast"] .bg-\[\#FDFBF7\],
 [data-theme="emerald_palace"] .bg-\[\#FAF6F0\],
 [data-theme="emerald_palace"] .bg-\[\#FAF7F2\],
 [data-theme="saffron_velvet"] .bg-\[\#FAF6F0\],
 [data-theme="saffron_velvet"] .bg-\[\#FAF7F2\],
 [data-theme="midnight_obsidian"] .bg-\[\#FAF6F0\],
 [data-theme="midnight_obsidian"] .bg-\[\#FAF7F2\] { background-color: var(--surface-bg) !important; }
+
+[data-theme="default_blue"] .bg-\[\#FAF6F0\]\/95,
+[data-theme="default_blue"] .bg-\[\#FAF6F0\]\/90,
+[data-theme="default_blue"] .bg-\[\#FAF6F0\]\/80,
+[data-theme="default_blue"] .bg-\[\#FAF6F0\]\/70,
+[data-theme="dark_contrast"] .bg-\[\#FAF6F0\]\/95,
+[data-theme="dark_contrast"] .bg-\[\#FAF6F0\]\/90,
+[data-theme="dark_contrast"] .bg-\[\#FAF6F0\]\/80,
+[data-theme="dark_contrast"] .bg-\[\#FAF6F0\]\/70 { background-color: var(--surface-card-alpha) !important; }
+
+[data-theme="default_blue"] .bg-\[\#FFFDF9\],
+[data-theme="default_blue"] .bg-\[\#FFFDF9\]\/95,
+[data-theme="dark_contrast"] .bg-\[\#FFFDF9\],
+[data-theme="dark_contrast"] .bg-\[\#FFFDF9\]\/95 { background-color: var(--surface-card) !important; color: var(--text-strong); }
+
+[data-theme="default_blue"] .bg-\[\#F3ECE1\],
+[data-theme="default_blue"] .bg-\[\#F4EFE6\],
+[data-theme="default_blue"] .bg-\[\#F5EFE6\],
+[data-theme="default_blue"] .bg-\[\#F6F1EA\],
+[data-theme="default_blue"] .bg-\[\#EFE6D8\],
+[data-theme="default_blue"] .bg-\[\#EEF5F0\],
+[data-theme="default_blue"] .bg-\[\#FBF3E4\],
 [data-theme="modern_minimal"] .bg-\[\#F4EFE6\],
 [data-theme="modern_minimal"] .bg-\[\#F5EFE6\],
 [data-theme="modern_minimal"] .bg-\[\#F6F1EA\],
+[data-theme="dark_contrast"] .bg-\[\#F3ECE1\],
+[data-theme="dark_contrast"] .bg-\[\#F4EFE6\],
+[data-theme="dark_contrast"] .bg-\[\#F5EFE6\],
+[data-theme="dark_contrast"] .bg-\[\#F6F1EA\],
+[data-theme="dark_contrast"] .bg-\[\#EFE6D8\],
+[data-theme="dark_contrast"] .bg-\[\#EEF5F0\],
+[data-theme="dark_contrast"] .bg-\[\#FBF3E4\],
+[data-theme="dark_contrast"] .bg-\[\#FDF2F0\],
 [data-theme="emerald_palace"] .bg-\[\#F4EFE6\],
 [data-theme="emerald_palace"] .bg-\[\#F5EFE6\],
 [data-theme="emerald_palace"] .bg-\[\#F6F1EA\],
@@ -418,13 +389,25 @@ body {
 [data-theme="midnight_obsidian"] .bg-\[\#F4EFE6\],
 [data-theme="midnight_obsidian"] .bg-\[\#F5EFE6\],
 [data-theme="midnight_obsidian"] .bg-\[\#F6F1EA\] { background-color: rgb(var(--brand-100)) !important; }
+
+[data-theme="default_blue"] .theme-product-card,
 [data-theme="modern_minimal"] .theme-product-card,
+[data-theme="dark_contrast"] .theme-product-card,
 [data-theme="emerald_palace"] .theme-product-card,
 [data-theme="saffron_velvet"] .theme-product-card,
 [data-theme="midnight_obsidian"] .theme-product-card { background-color: var(--surface-card) !important; border-color: var(--border-main) !important; }
+
+[data-theme="default_blue"] .text-\[\#231710\],
+[data-theme="default_blue"] .text-\[\#261A13\],
+[data-theme="default_blue"] .text-\[\#2C1D14\],
+[data-theme="default_blue"] .text-\[\#3A271C\],
 [data-theme="modern_minimal"] .text-\[\#231710\],
 [data-theme="modern_minimal"] .text-\[\#261A13\],
 [data-theme="modern_minimal"] .text-\[\#2C1D14\],
+[data-theme="dark_contrast"] .text-\[\#231710\],
+[data-theme="dark_contrast"] .text-\[\#261A13\],
+[data-theme="dark_contrast"] .text-\[\#2C1D14\],
+[data-theme="dark_contrast"] .text-\[\#3A271C\],
 [data-theme="emerald_palace"] .text-\[\#231710\],
 [data-theme="emerald_palace"] .text-\[\#261A13\],
 [data-theme="emerald_palace"] .text-\[\#2C1D14\],
@@ -434,10 +417,25 @@ body {
 [data-theme="midnight_obsidian"] .text-\[\#231710\],
 [data-theme="midnight_obsidian"] .text-\[\#261A13\],
 [data-theme="midnight_obsidian"] .text-\[\#2C1D14\] { color: var(--text-strong) !important; }
+
+[data-theme="default_blue"] .text-\[\#5C493C\],
+[data-theme="default_blue"] .text-\[\#5C4A3D\],
+[data-theme="default_blue"] .text-\[\#5E4D40\],
+[data-theme="default_blue"] .text-\[\#6E5D4F\],
+[data-theme="default_blue"] .text-\[\#6B5644\],
+[data-theme="default_blue"] .text-\[\#6B5A4E\],
+[data-theme="default_blue"] .text-\[\#78685A\],
 [data-theme="modern_minimal"] .text-\[\#5C4A3D\],
 [data-theme="modern_minimal"] .text-\[\#5E4D40\],
 [data-theme="modern_minimal"] .text-\[\#6E5D4F\],
 [data-theme="modern_minimal"] .text-\[\#78685A\],
+[data-theme="dark_contrast"] .text-\[\#5C493C\],
+[data-theme="dark_contrast"] .text-\[\#5C4A3D\],
+[data-theme="dark_contrast"] .text-\[\#5E4D40\],
+[data-theme="dark_contrast"] .text-\[\#6E5D4F\],
+[data-theme="dark_contrast"] .text-\[\#6B5644\],
+[data-theme="dark_contrast"] .text-\[\#6B5A4E\],
+[data-theme="dark_contrast"] .text-\[\#78685A\],
 [data-theme="emerald_palace"] .text-\[\#5C4A3D\],
 [data-theme="emerald_palace"] .text-\[\#5E4D40\],
 [data-theme="emerald_palace"] .text-\[\#6E5D4F\],
@@ -450,15 +448,37 @@ body {
 [data-theme="midnight_obsidian"] .text-\[\#5E4D40\],
 [data-theme="midnight_obsidian"] .text-\[\#6E5D4F\],
 [data-theme="midnight_obsidian"] .text-\[\#78685A\] { color: var(--text-body) !important; }
+
+[data-theme="default_blue"] .text-\[\#9A6836\],
+[data-theme="default_blue"] .text-\[\#C88A4B\],
+[data-theme="default_blue"] .text-\[\#2F5D46\],
 [data-theme="modern_minimal"] .text-\[\#9A6836\],
+[data-theme="dark_contrast"] .text-\[\#9A6836\],
+[data-theme="dark_contrast"] .text-\[\#C88A4B\],
+[data-theme="dark_contrast"] .text-\[\#2F5D46\],
 [data-theme="emerald_palace"] .text-\[\#9A6836\],
 [data-theme="saffron_velvet"] .text-\[\#9A6836\],
 [data-theme="midnight_obsidian"] .text-\[\#9A6836\] { color: var(--text-accent) !important; }
+
+[data-theme="default_blue"] .border-\[\#E6DDD0\],
+[data-theme="default_blue"] .border-\[\#E8E0D5\],
+[data-theme="default_blue"] .border-\[\#E8DFD3\],
+[data-theme="default_blue"] .border-\[\#EAE0D3\],
+[data-theme="default_blue"] .border-\[\#EAE3DC\],
+[data-theme="default_blue"] .border-\[\#F0EAE0\],
+[data-theme="default_blue"] .border-\[\#D4E8DA\],
 [data-theme="modern_minimal"] .border-\[\#E8E0D5\],
 [data-theme="modern_minimal"] .border-\[\#E8DFD3\],
 [data-theme="modern_minimal"] .border-\[\#EAE0D3\],
 [data-theme="modern_minimal"] .border-\[\#EAE3DC\],
 [data-theme="modern_minimal"] .border-\[\#F0EAE0\],
+[data-theme="dark_contrast"] .border-\[\#E6DDD0\],
+[data-theme="dark_contrast"] .border-\[\#E8E0D5\],
+[data-theme="dark_contrast"] .border-\[\#E8DFD3\],
+[data-theme="dark_contrast"] .border-\[\#EAE0D3\],
+[data-theme="dark_contrast"] .border-\[\#EAE3DC\],
+[data-theme="dark_contrast"] .border-\[\#F0EAE0\],
+[data-theme="dark_contrast"] .border-\[\#D4E8DA\],
 [data-theme="emerald_palace"] .border-\[\#E8E0D5\],
 [data-theme="emerald_palace"] .border-\[\#E8DFD3\],
 [data-theme="emerald_palace"] .border-\[\#EAE0D3\],
@@ -474,13 +494,38 @@ body {
 [data-theme="midnight_obsidian"] .border-\[\#EAE0D3\],
 [data-theme="midnight_obsidian"] .border-\[\#EAE3DC\],
 [data-theme="midnight_obsidian"] .border-\[\#F0EAE0\] { border-color: var(--border-main) !important; }
-[data-theme="modern_minimal"] .bg-\[\#231710\],
-[data-theme="modern_minimal"] .bg-\[\#261A13\],
-[data-theme="modern_minimal"] .bg-\[\#2C1D14\] { background-color: rgb(var(--brand-600)) !important; color: #ffffff !important; }
-[data-mode="dark"] .bg-\[\#231710\],
-[data-mode="dark"] .bg-\[\#261A13\],
-[data-mode="dark"] .bg-\[\#2C1D14\] { background-color: rgb(var(--gold-500)) !important; color: #0b0d13 !important; }
+
+[data-theme="default_blue"] button.bg-\[\#231710\],
+[data-theme="default_blue"] a.bg-\[\#231710\],
+[data-theme="default_blue"] span.bg-\[\#231710\],
+[data-theme="default_blue"] button.bg-\[\#D4AF37\],
+[data-theme="default_blue"] a.bg-\[\#D4AF37\],
+[data-theme="modern_minimal"] button.bg-\[\#231710\],
+[data-theme="modern_minimal"] a.bg-\[\#231710\] { background-color: rgb(var(--brand-600)) !important; color: #ffffff !important; }
+[data-theme="default_blue"] button.bg-\[\#D4AF37\] *,
+[data-theme="default_blue"] a.bg-\[\#D4AF37\] *,
+[data-theme="default_blue"] button.bg-\[\#231710\] *,
+[data-theme="default_blue"] a.bg-\[\#231710\] * { color: #ffffff !important; }
+[data-theme="default_blue"] div.bg-\[\#231710\] { background-color: #0F172A !important; }
+
+[data-mode="dark"] button.bg-\[\#231710\],
+[data-mode="dark"] a.bg-\[\#231710\],
+[data-mode="dark"] span.bg-\[\#231710\],
+[data-mode="dark"] button.bg-\[\#D4AF37\],
+[data-mode="dark"] a.bg-\[\#D4AF37\] { background-color: rgb(var(--gold-500)) !important; color: #0b0d13 !important; }
+[data-mode="dark"] button.bg-\[\#231710\] *,
+[data-mode="dark"] a.bg-\[\#231710\] *,
+[data-mode="dark"] button.bg-\[\#D4AF37\] *,
+[data-mode="dark"] a.bg-\[\#D4AF37\] * { color: #0b0d13 !important; }
+[data-mode="dark"] div.bg-\[\#231710\] { background-color: #0A0D14 !important; }
+[data-mode="dark"] .ring-offset-\[\#FAF6F0\],
+[data-theme="default_blue"] .ring-offset-\[\#FAF6F0\] { --tw-ring-offset-color: var(--surface-bg) !important; }
+[data-mode="dark"] .text-\[\#8C5828\],
+[data-theme="default_blue"] .text-\[\#8C5828\] { color: var(--text-accent) !important; }
 body,
+[data-theme="hafsa_gold"],
+[data-theme="default_blue"],
+[data-theme="dark_contrast"],
 [data-theme="royal_roastery"],
 [data-theme="levant_heritage"] {
   font-variant-numeric: tabular-nums;

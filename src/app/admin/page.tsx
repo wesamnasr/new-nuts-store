@@ -50,6 +50,8 @@ import {
   VolumeX,
   Send,
   MoreHorizontal,
+  Globe,
+  ShieldAlert,
 } from 'lucide-react';
 import StatCard from '@/components/ui/StatCard';
 import SlideOverDrawer from '@/components/ui/SlideOverDrawer';
@@ -131,6 +133,9 @@ import AccountsAndPermissionsWorkspace from '@/components/admin/AccountsAndPermi
 import ReceiptSettingsStudio from '@/components/admin/ReceiptSettingsStudio';
 import SupplyInvoicesApprovalModule from '@/components/admin/SupplyInvoicesApprovalModule';
 import SalesInvoiceEditModal from '@/components/admin/SalesInvoiceEditModal';
+import DesktopTopRightMenus from '@/components/desktop/DesktopTopRightMenus';
+import StorefrontCmsWorkspace from '@/components/admin/StorefrontCmsWorkspace';
+import OrderReturnModal from '@/components/admin/OrderReturnModal';
 import { preventEnterFormSubmit } from '@/lib/form-guards';
 import dynamic from 'next/dynamic';
 import {
@@ -205,6 +210,7 @@ type AdminTab =
   | 'orders'
   | 'products'
   | 'categories'
+  | 'storefront_cms'
   | 'supply_invoices'
   | 'supply_portal'
   | 'accounting_portal'
@@ -221,6 +227,7 @@ const ALL_ADMIN_TABS: AdminTab[] = [
   'orders',
   'products',
   'categories',
+  'storefront_cms',
   'supply_invoices',
   'supply_portal',
   'accounting_portal',
@@ -517,6 +524,31 @@ export default function AdminDashboardPage() {
 
 
   const [showPasswordText, setShowPasswordText] = useState(false);
+  const [unauthorizedAccess, setUnauthorizedAccess] = useState<{
+    role: AdminRole;
+    message: string;
+    returnHref: string;
+    returnLabel: string;
+  } | null>(null);
+  const [quickRestockProduct, setQuickRestockProduct] = useState<Product | null>(null);
+  const [quickRestockQty, setQuickRestockQty] = useState<string>('10');
+  const [returningOrder, setReturningOrder] = useState<Order | null>(null);
+  const [detailProductId, setDetailProductId] = useState<string | null>(null);
+  const [posWorkModeDraft, setPosWorkModeDraft] = useState<'daily' | 'shift'>(
+    storeData?.settings?.posWorkMode === 'shift' ? 'shift' : 'daily'
+  );
+  const [allowOutOfStockSaleDraft, setAllowOutOfStockSaleDraft] = useState<boolean>(
+    Boolean(storeData?.settings?.allowOutOfStockSale)
+  );
+  const [desktopUpdateVersionDraft, setDesktopUpdateVersionDraft] = useState<string>(
+    storeData?.settings?.desktopUpdateVersion || ''
+  );
+  const [desktopUpdateUrlDraft, setDesktopUpdateUrlDraft] = useState<string>(
+    storeData?.settings?.desktopUpdateUrl || ''
+  );
+  const [desktopUpdateNotesDraft, setDesktopUpdateNotesDraft] = useState<string>(
+    storeData?.settings?.desktopUpdateNotes || ''
+  );
   const lastSyncedSettingsSigRef = useRef<string>('');
 
   // Sync CMS, Theme & Blueprint drafts ONLY when storeData.settings content actually changes
@@ -544,6 +576,11 @@ export default function AdminDashboardPage() {
       getResolvedDeliveryBatches(storeData.settings).join('\n')
     );
     setAnnouncementDraft(storeData.settings.announcementText || '');
+    setPosWorkModeDraft(storeData.settings.posWorkMode === 'shift' ? 'shift' : 'daily');
+    setAllowOutOfStockSaleDraft(Boolean(storeData.settings.allowOutOfStockSale));
+    setDesktopUpdateVersionDraft(storeData.settings.desktopUpdateVersion || '');
+    setDesktopUpdateUrlDraft(storeData.settings.desktopUpdateUrl || '');
+    setDesktopUpdateNotesDraft(storeData.settings.desktopUpdateNotes || '');
     setNewAdminUsername(storeData.settings.adminUsername || '');
     setNewSupplierUsername(storeData.settings.supplierUsername || '');
     setNewCashierUsername(storeData.settings.cashierUsername || '');
@@ -601,11 +638,28 @@ export default function AdminDashboardPage() {
             const resolvedCustomRoleId = typeof data.customRoleId === 'string' ? data.customRoleId : '';
             const resolvedCustomRoleName = typeof data.customRoleName === 'string' ? data.customRoleName : '';
             if (!resolvedCustomRoleId && resolvedRole === 'cashier') {
-              window.location.replace('/pos');
+              // Task 16: Never silently redirect a cashier — show clear "ليس لديك صلاحيات" notice!
+              setCurrentRole(resolvedRole);
+              setUnauthorizedAccess({
+                role: resolvedRole,
+                message: 'عذراً، ليس لديك صلاحيات للوصول إلى لوحة الإدارة — حسابك مخصص لشاشة الكاشير (نقطة البيع) فقط.',
+                returnHref: '/pos',
+                returnLabel: 'العودة إلى شاشة الكاشير (POS)',
+              });
+              setIsAuthenticated(true);
+              setAuthLoading(false);
               return;
             }
             if (!resolvedCustomRoleId && resolvedRole === 'delivery_rider') {
-              window.location.replace('/rider');
+              setCurrentRole(resolvedRole);
+              setUnauthorizedAccess({
+                role: resolvedRole,
+                message: 'عذراً، ليس لديك صلاحيات للوصول إلى لوحة الإدارة — حسابك مخصص لبوابة التوصيل فقط.',
+                returnHref: '/rider',
+                returnLabel: 'العودة إلى بوابة التوصيل',
+              });
+              setIsAuthenticated(true);
+              setAuthLoading(false);
               return;
             }
             setCurrentRole(resolvedRole);
@@ -687,6 +741,7 @@ export default function AdminDashboardPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
+    setUnauthorizedAccess(null);
     if (!loginUsername.trim() || !loginPassword.trim()) {
       setLoginError('يرجى إدخال اسم المستخدم وكلمة المرور');
       return;
@@ -794,6 +849,7 @@ export default function AdminDashboardPage() {
     localStorage.removeItem('admin_token');
     localStorage.removeItem('customer_auth_session');
     setAdminToken('');
+    setUnauthorizedAccess(null);
     setIsAuthenticated(false);
     await refreshStore();
     showToast('تم تسجيل الخروج بنجاح');
@@ -915,7 +971,11 @@ export default function AdminDashboardPage() {
   };
 
   useEffect(() => {
-    if (activeTab === 'supply_invoices' && isAuthenticated && adminToken) {
+    if (
+      (activeTab === 'supply_invoices' || activeTab === 'accounting_portal') &&
+      isAuthenticated &&
+      adminToken
+    ) {
       fetchSupplyInvoices();
     }
   }, [activeTab, isAuthenticated, adminToken, fetchSupplyInvoices]);
@@ -1561,12 +1621,14 @@ export default function AdminDashboardPage() {
       return;
     }
     if (activeTab === 'permissions') {
+      showToast('ليس لديك صلاحيات للوصول إلى صفحة الحسابات والصلاحيات');
       const fallbackTab = getDefaultTabForRole(currentRole);
       setActiveTab(fallbackTab);
       updateUrlQueryParams({ tab: fallbackTab }, { replace: true });
       return;
     }
-    if (!hasRolePermission(currentRole, activeTab as AdminPermissionId, settings)) {
+    if (!hasRolePermission(currentRole, activeTab as AdminPermissionId, settings, currentCustomRoleId || undefined)) {
+      showToast('عذراً، ليس لديك صلاحيات للوصول إلى هذه الصفحة');
       const resolved = getResolvedRolePermissions(settings);
       const allowedList =
         currentRole === 'supplier' || currentRole === 'accountant' || currentRole === 'cashier'
@@ -1578,7 +1640,43 @@ export default function AdminDashboardPage() {
         updateUrlQueryParams({ tab: nextAllowedTab }, { replace: true });
       }
     }
-  }, [currentRole, activeTab, settings]);
+  }, [currentRole, currentCustomRoleId, activeTab, settings]);
+
+  // Task 16: Explicit Unauthorized Page Screen (No Silent Redirects)
+  if (!authLoading && unauthorizedAccess) {
+    return (
+      <div className="min-h-screen bg-[#F1F5F9] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-rose-200 shadow-lg p-7 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="font-cairo font-black text-xl text-slate-900">
+              ليس لديك صلاحيات للوصول إلى هذه الصفحة
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-medium">
+              {unauthorizedAccess.message}
+            </p>
+          </div>
+          <div className="pt-2 flex flex-col gap-2">
+            <Link
+              href={unauthorizedAccess.returnHref}
+              className="w-full min-h-[44px] bg-blue-700 hover:bg-blue-800 text-white font-cairo font-extrabold text-sm rounded-xl flex items-center justify-center transition"
+            >
+              {unauthorizedAccess.returnLabel}
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full min-h-[40px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-cairo font-bold text-xs rounded-xl cursor-pointer transition"
+            >
+              تسجيل الخروج والدخول بحساب آخر
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Authentication gate rendering
   if (authLoading) {
@@ -2094,8 +2192,43 @@ export default function AdminDashboardPage() {
   };
 
   const handleToggleProductStock = async (prodId: string) => {
-    const updated = products.map((p) => (p.id === prodId ? { ...p, inStock: !p.inStock } : p));
-    await updateStorePayload({ products: updated }, 'تم تحديث حالة توفر المنتج');
+    const target = products.find((p) => p.id === prodId);
+    if (!target) return;
+    // Task 10: If item is currently out-of-stock (inStock false OR stockKg <= 0), open Quick Restock modal
+    // so the admin sets a real stock quantity instead of silently toggling inStock while stockKg stays 0!
+    if (!target.inStock || (typeof target.stockKg === 'number' && target.stockKg <= 0)) {
+      setQuickRestockProduct(target);
+      setQuickRestockQty('10');
+      return;
+    }
+    const updated = products.map((p) => (p.id === prodId ? { ...p, inStock: false } : p));
+    await updateStorePayload({ products: updated }, `تم تعيين «${target.name}» كنافد مؤقتاً`);
+  };
+
+  const handleConfirmQuickRestock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickRestockProduct) return;
+    const qty = Number(quickRestockQty);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      showToast('يرجى إدخال كمية صحيحة أكبر من صفر');
+      return;
+    }
+    const updated = products.map((p) =>
+      p.id === quickRestockProduct.id
+        ? {
+            ...p,
+            stockKg: Math.round(qty * 1000) / 1000,
+            inStock: true,
+            lastRestockedAt: new Date().toISOString(),
+          }
+        : p
+    );
+    const unitLbl = getProductStockUnitLabel(quickRestockProduct);
+    await updateStorePayload(
+      { products: updated },
+      `تمت إعادة توفير «${quickRestockProduct.name}» برصيد ${qty} ${unitLbl}`
+    );
+    setQuickRestockProduct(null);
   };
 
   const handleToggleProductFeatured = async (prodId: string) => {
@@ -2449,6 +2582,13 @@ export default function AdminDashboardPage() {
 
     // Group 4: الإدارة والإعدادات
     {
+      id: 'storefront_cms',
+      group: 'management',
+      label: 'إدارة المتجر الإلكتروني',
+      icon: <Globe className="w-4 h-4" />,
+      roles: ['super_admin', 'admin'],
+    },
+    {
       id: 'shipping',
       group: 'management',
       label: 'الشحن والمناطق',
@@ -2669,30 +2809,31 @@ export default function AdminDashboardPage() {
 
       {/* MAIN WORKSPACE CONTENT AREA */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky Clean Executive Topbar (Single Primary Action Hierarchy) */}
+        {/* Sticky Clean Executive Topbar (Tasks 13 & 15: RTL Desktop Menus Top-Right + Removed Clutter Buttons) */}
         <header
           className={`${
             activeTab === 'cashier_portal' && posFocusMode ? 'hidden' : 'block'
           } sticky top-0 z-30 bg-white border-b border-slate-200`}
         >
-          <div className="px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="px-4 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <button
                 onClick={() => setSidebarOpen(true)}
-                className="lg:hidden p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 shrink-0 cursor-pointer"
+                className="lg:hidden p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 shrink-0 cursor-pointer"
                 aria-label="فتح القائمة الجانبية"
               >
                 <Menu className="w-4 h-4" />
               </button>
-              <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                <span className="font-cairo text-xs font-black text-slate-500 hidden xl:inline">
+                  لوحة إدارة {settings.storeName}
+                </span>
+                <span className="text-slate-300 hidden xl:inline">|</span>
                 <h1 className="font-cairo text-sm sm:text-base font-extrabold text-slate-900 truncate">
                   {currentNav?.label}
                 </h1>
-                <span
-                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md border ${roleHeaderBadge.cls}`}
-                >
-                  {roleHeaderBadge.label}
-                </span>
+                {/* Task 15: Integrated Arabic RTL Desktop Menus aligned top-right on the exact same row */}
+                <DesktopTopRightMenus compact onNotify={showToast} />
                 {saving && (
                   <span className="inline-flex items-center gap-1.5 text-[11px] bg-blue-50 text-blue-700 border border-blue-200 font-bold px-2.5 py-0.5 rounded-full shrink-0">
                     <RotateCcw className="w-3 h-3 animate-spin" />
@@ -2703,10 +2844,15 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              <span
+                className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border ${roleHeaderBadge.cls}`}
+              >
+                {roleHeaderBadge.label}
+              </span>
               <button
                 type="button"
                 onClick={() => setIsSoundMuted(toggleAudioMuted())}
-                className={`p-2 rounded-lg border transition cursor-pointer ${
+                className={`p-1.5 rounded-lg border transition cursor-pointer ${
                   isSoundMuted
                     ? 'bg-rose-50 text-rose-700 border-rose-200'
                     : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
@@ -2719,29 +2865,6 @@ export default function AdminDashboardPage() {
                   <Volume2 className="w-4 h-4 text-slate-700" />
                 )}
               </button>
-
-              {(isFullAdmin || currentRole === 'cashier') && (
-                <Link
-                  href="/pos"
-                  className="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition"
-                >
-                  <Scale className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                  <span>الكاشير POS</span>
-                </Link>
-              )}
-
-              {isFullAdmin && (
-                <button
-                  onClick={() => {
-                    selectTab('products', { productModal: 'new' });
-                    openCreateProductModal();
-                  }}
-                  className="bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition cursor-pointer shadow-[0_1px_2px_rgba(29,78,216,0.2)]"
-                >
-                  <Plus className="w-3.5 h-3.5 shrink-0" />
-                  <span>إضافة منتج</span>
-                </button>
-              )}
             </div>
           </div>
 
@@ -3577,6 +3700,101 @@ export default function AdminDashboardPage() {
           {/* ================================================================= */}
           {activeTab === 'orders' && (
             <div className="space-y-4">
+              {/* Task 11: Clear Split Between Cashier (POS) Invoices vs Online Store Invoices */}
+              {(() => {
+                const posOrdersList = orders.filter(
+                  (o) => o.orderSource === 'pos' || o.orderNumber?.startsWith('POS-')
+                );
+                const onlineOrdersList = orders.filter(
+                  (o) => o.orderSource !== 'pos' && !o.orderNumber?.startsWith('POS-')
+                );
+                const posTotalSum = Math.round(
+                  posOrdersList
+                    .filter((o) => o.status !== 'cancelled')
+                    .reduce(
+                      (s, o) => s + Math.max(0, (o.total || 0) - (o.returnedAmountTotal || 0)),
+                      0
+                    )
+                );
+                const onlineTotalSum = Math.round(
+                  onlineOrdersList
+                    .filter((o) => o.status !== 'cancelled')
+                    .reduce(
+                      (s, o) => s + Math.max(0, (o.total || 0) - (o.returnedAmountTotal || 0)),
+                      0
+                    )
+                );
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setOrderChannelFilter('pos')}
+                      className={`p-3.5 rounded-2xl border-2 text-right transition cursor-pointer flex items-center justify-between gap-2 ${
+                        orderChannelFilter === 'pos'
+                          ? 'bg-blue-50 border-blue-700 shadow-xs'
+                          : 'bg-white border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div>
+                        <div className="text-xs font-extrabold text-slate-900">فواتير الكاشير (الفرع)</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                          {posOrdersList.length} فاتورة • {posTotalSum.toLocaleString('en-US')} ج.م
+                        </div>
+                      </div>
+                      <Scale
+                        className={`w-5 h-5 shrink-0 ${
+                          orderChannelFilter === 'pos' ? 'text-blue-700' : 'text-slate-400'
+                        }`}
+                      />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setOrderChannelFilter('online')}
+                      className={`p-3.5 rounded-2xl border-2 text-right transition cursor-pointer flex items-center justify-between gap-2 ${
+                        orderChannelFilter === 'online'
+                          ? 'bg-emerald-50 border-emerald-700 shadow-xs'
+                          : 'bg-white border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div>
+                        <div className="text-xs font-extrabold text-slate-900">فواتير وطلبات الأونلاين</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                          {onlineOrdersList.length} طلب • {onlineTotalSum.toLocaleString('en-US')} ج.م
+                        </div>
+                      </div>
+                      <Globe
+                        className={`w-5 h-5 shrink-0 ${
+                          orderChannelFilter === 'online' ? 'text-emerald-700' : 'text-slate-400'
+                        }`}
+                      />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setOrderChannelFilter('all')}
+                      className={`p-3.5 rounded-2xl border-2 text-right transition cursor-pointer flex items-center justify-between gap-2 ${
+                        orderChannelFilter === 'all'
+                          ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                          : 'bg-white border-slate-200 hover:border-slate-300 text-slate-900'
+                      }`}
+                    >
+                      <div>
+                        <div className="text-xs font-extrabold">جميع الفواتير والطلبات</div>
+                        <div
+                          className={`text-[11px] mt-0.5 tabular-nums ${
+                            orderChannelFilter === 'all' ? 'text-slate-300' : 'text-slate-500'
+                          }`}
+                        >
+                          {orders.length} إجمالي • متاح ارتجاع بالسبب لكل فاتورة
+                        </div>
+                      </div>
+                      <Package className="w-5 h-5 shrink-0 opacity-75" />
+                    </button>
+                  </div>
+                );
+              })()}
+
               {/* Shopify Polaris-style FilterToolbar */}
               <FilterToolbar
                 searchValue={orderSearch}
@@ -4087,6 +4305,18 @@ export default function AdminDashboardPage() {
                                     <span>تعديل</span>
                                   </button>
                                 )}
+                                {order.status !== 'cancelled' &&
+                                  (order.returnedAmountTotal || 0) < (order.total || 0) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setReturningOrder(order)}
+                                      className="min-h-[38px] px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 rounded-lg text-[11px] font-bold transition inline-flex items-center gap-1 cursor-pointer"
+                                      title="عمل ارتجاع للفاتورة مع إدخال السبب"
+                                    >
+                                      <RotateCcw className="w-3.5 h-3.5" />
+                                      <span>ارتجاع</span>
+                                    </button>
+                                  )}
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -4109,6 +4339,16 @@ export default function AdminDashboardPage() {
               </DataTableShell>
 
               {/* Order Details SlideOverDrawer */}
+              <OrderReturnModal
+                order={returningOrder}
+                adminToken={adminToken}
+                onClose={() => setReturningOrder(null)}
+                onSuccess={(msg) => {
+                  refreshStore({ force: true });
+                  showToast(msg);
+                }}
+              />
+
               <SalesInvoiceEditModal
                 order={editingSalesOrder}
                 products={products}
@@ -5552,9 +5792,10 @@ export default function AdminDashboardPage() {
                   </div>
                 }
               >
+                {/* Task 12: Clean De-cluttered Products Table (Detailed data lives inside Product Details Drawer) */}
                 <table className="w-full text-right border-collapse text-xs">
                   <thead>
-                    <tr className="bg-[#FAF6F0] text-[#231710] font-bold border-b border-[#E8E0D5]">
+                    <tr className="bg-slate-50 text-slate-800 font-bold border-b border-slate-200">
                       {isFullAdmin && (
                         <th className="p-3 w-10 text-center">
                           <input
@@ -5576,33 +5817,41 @@ export default function AdminDashboardPage() {
                                 );
                               }
                             }}
-                            className="w-4 h-4 accent-brand-700 cursor-pointer rounded"
+                            className="w-4 h-4 accent-blue-700 cursor-pointer rounded"
                           />
                         </th>
                       )}
-                      <th className="p-3 whitespace-nowrap">الصنف والرابط</th>
-                      <th className="p-3 whitespace-nowrap">القسم والمنشأ</th>
-                      <th className="p-3">الأوزان والأسعار (ج.م)</th>
-                      {(isFullAdmin || currentRole === 'accountant') && (
-                        <th className="p-3 whitespace-nowrap">التكلفة وهامش الربح (للكيلو)</th>
-                      )}
-                      <th className="p-3">خيارات التحميص</th>
-                      <th className="p-3 whitespace-nowrap">التقييم والقيم</th>
-                      <th className="p-3 whitespace-nowrap text-center">المخزون والقنوات والتمييز</th>
+                      <th className="p-3 whitespace-nowrap">الصنف والباركود</th>
+                      <th className="p-3 whitespace-nowrap">القسم</th>
+                      <th className="p-3 whitespace-nowrap">السعر الأساسي</th>
+                      <th className="p-3 whitespace-nowrap text-center">المخزون والحالة</th>
                       <th className="p-3 whitespace-nowrap text-center">إجراءات</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-brand-100 align-top">
+                  <tbody className="divide-y divide-slate-100 align-middle">
                     {paginatedProducts.map((prod) => {
                       const catName = formatCategoryName(
                         categories.find((c) => c.id === prod.categoryId)?.name || prod.categoryId
                       );
                       const isSelected = selectedProductIds.includes(prod.id);
+                      const cleanBc = normalizeBarcodeScanInput(prod.barcode || '');
+                      const unitMode = isUnitProduct(prod);
+                      const w1000 = prod.weights.find(
+                        (w) => w.weightGrams === 1000 || w.grams === 1000
+                      );
+                      const basePrice =
+                        typeof prod.pricePerKg === 'number' && prod.pricePerKg > 0
+                          ? prod.pricePerKg
+                          : w1000?.price || prod.weights[0]?.price || 0;
+                      const stockQty = prod.stockKg ?? 0;
+                      const stockUnit = getProductStockUnitLabel(prod);
+                      const isOut = !prod.inStock || stockQty <= 0;
+
                       return (
                         <tr
                           key={prod.id}
                           className={`transition ${
-                            isSelected ? 'bg-amber-50/50' : 'hover:bg-[#FAF6F0]/60'
+                            isSelected ? 'bg-blue-50/50' : 'hover:bg-slate-50/80'
                           }`}
                         >
                           {isFullAdmin && (
@@ -5622,318 +5871,120 @@ export default function AdminDashboardPage() {
                                     );
                                   }
                                 }}
-                                className="w-4 h-4 accent-brand-700 cursor-pointer rounded"
+                                className="w-4 h-4 accent-blue-700 cursor-pointer rounded"
                               />
                             </td>
                           )}
-                          {/* Product Image (Enlarged), Name, Barcode Badge & Slug */}
-                          <td className="p-3 min-w-[260px]">
-                            <div className="flex items-start gap-3">
+
+                          {/* Product Image, Name & Barcode */}
+                          <td className="p-3 min-w-[230px]">
+                            <button
+                              type="button"
+                              onClick={() => setDetailProductId(prod.id)}
+                              className="flex items-center gap-3 text-right w-full group cursor-pointer"
+                            >
                               <img
                                 src={getSafeImageUrl(prod.image)}
                                 alt={prod.name}
-                                className="w-20 h-20 rounded-xl object-cover shrink-0 bg-[#FAF6F0] border border-[#E8E0D5] shadow-subtle"
+                                className="w-12 h-12 rounded-xl object-cover shrink-0 bg-slate-100 border border-slate-200"
                               />
                               <div className="min-w-0 space-y-1">
-                                <div className="font-bold text-[#231710] text-sm leading-snug flex items-center gap-1.5 flex-wrap">
-                                  <span>{prod.name}</span>
-                                  <span
-                                    className={`text-[11px] px-1.5 py-0.5 rounded font-bold border ${
-                                      isUnitProduct(prod)
-                                        ? 'bg-sky-50 text-sky-800 border-sky-200'
-                                        : 'bg-amber-50 text-amber-900 border-amber-200'
-                                    }`}
-                                  >
-                                    {isUnitProduct(prod)
-                                      ? `بالقطعة (${getProductStockUnitLabel(prod)})`
-                                      : 'بالوزن'}
-                                  </span>
+                                <div className="font-bold text-slate-900 group-hover:text-blue-700 text-sm leading-snug truncate transition">
+                                  {prod.name}
                                 </div>
-                                {(() => {
-                                  const cleanBc = normalizeBarcodeScanInput(prod.barcode || '');
-                                  const isRealPrinted =
-                                    Boolean(cleanBc) && !/^(20|29)\d{4}$/.test(cleanBc);
-                                  return (
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                      <span
-                                        dir="ltr"
-                                        className={`inline-flex items-center gap-1 text-[11px] font-mono font-bold px-2 py-0.5 rounded-md border ${
-                                          isRealPrinted
-                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                            : 'bg-amber-50 text-amber-900 border-amber-200'
-                                        }`}
-                                      >
-                                        <Barcode className="w-3 h-3" />
-                                        <span>{cleanBc || 'بدون باركود'}</span>
-                                      </span>
-                                      {!isRealPrinted && (
-                                        <span className="text-[10px] font-bold text-amber-800">
-                                          كود مؤقت
-                                        </span>
-                                      )}
-                                      {typeof prod.pluCode === 'number' && (
-                                        <span className="text-[10px] font-mono font-bold bg-[#FAF6F0] text-[#6B5644] border border-[#E8E0D5] px-1.5 py-0.5 rounded">
-                                          PLU #{prod.pluCode}
-                                        </span>
-                                      )}
-                                    </div>
-                                  );
-                                })()}
-                                {prod.badge && stripUiEmojis(prod.badge) && (
-                                  <span className="inline-block text-[11px] bg-[#FAF6F0] border border-[#E8E0D5] text-[#9A6836] px-1.5 py-0.5 rounded font-bold">
-                                    {stripUiEmojis(prod.badge)}
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                                    {unitMode ? `قطعة (${stockUnit})` : 'بالوزن'}
                                   </span>
-                                )}
+                                  {cleanBc && (
+                                    <span
+                                      dir="ltr"
+                                      className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                    >
+                                      <Barcode className="w-3 h-3" />
+                                      <span>{cleanBc}</span>
+                                    </span>
+                                  )}
+                                </div>
                               </div>
-                            </div>
+                            </button>
                           </td>
 
-                          {/* Category & Origin */}
+                          {/* Category */}
                           <td className="p-3 whitespace-nowrap">
-                            <span className="inline-block text-xs font-bold bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710] px-2 py-0.5 rounded-md">
+                            <span className="inline-block text-xs font-bold bg-slate-100 border border-slate-200 text-slate-800 px-2.5 py-1 rounded-lg">
                               {catName}
                             </span>
-                            <div className="text-xs text-[#6B5A4E] font-medium mt-1">
-                              {prod.origin}
+                          </td>
+
+                          {/* Clean Base Price */}
+                          <td className="p-3 whitespace-nowrap tabular-nums">
+                            <div className="font-black text-sm text-slate-900">
+                              {basePrice} {currencySymbolDraft}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {unitMode ? `للـ ${stockUnit}` : `للكيلو (${prod.weights.length} أوزان)`}
                             </div>
                           </td>
 
-                          {/* Weights & Prices */}
-                          <td className="p-3 min-w-[200px]">
-                            <div className="space-y-1">
-                              {prod.weights.map((w) => (
-                                <div
-                                  key={w.id}
-                                  className="flex items-center justify-between gap-2 bg-[#FAF6F0] px-2 py-1 rounded-lg border border-[#E8E0D5] text-[11px]"
-                                >
-                                  <span className="font-bold text-[#231710]">{w.label}</span>
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    <strong className="text-pistachio-700 font-bold">
-                                      {w.price} ج.م
-                                    </strong>
-                                    {w.originalPrice && (
-                                      <span className="line-through text-[#6E5D4F]">
-                                        {w.originalPrice}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </td>
-
-                          {/* Cost & Profit Margin per Kg (Admin & Accountant) */}
-                          {(isFullAdmin || currentRole === 'accountant') &&
-                            (() => {
-                              const w1000 = prod.weights.find(
-                                (w) => w.weightGrams === 1000 || w.grams === 1000
-                              );
-                              const retailKg =
-                                typeof prod.pricePerKg === 'number' && prod.pricePerKg > 0
-                                  ? prod.pricePerKg
-                                  : w1000?.price ||
-                                    (prod.weights[0]?.price ? prod.weights[0].price * 4 : 400);
-                              const rawCostKg =
-                                typeof prod.costPerKg === 'number' && prod.costPerKg > 0
-                                  ? prod.costPerKg
-                                  : Math.round(retailKg * 0.68);
-                              const packCostKg =
-                                typeof prod.packagingCost === 'number' ? prod.packagingCost : 0;
-                              const totalCostKg = rawCostKg + packCostKg;
-                              const profitKg = Math.round((retailKg - totalCostKg) * 100) / 100;
-                              const marginPct =
-                                retailKg > 0 ? Math.round((profitKg / retailKg) * 1000) / 10 : 0;
-                              return (
-                                <td className="p-3 whitespace-nowrap">
-                                  <div className="space-y-1 text-[11px]">
-                                    <div className="text-[#9A6836] font-bold">
-                                      تكلفة جملة: {rawCostKg} ج.م
-                                      {packCostKg > 0 ? ` (+${packCostKg} تغليف)` : ''}
-                                    </div>
-                                    <div className="text-[#231710] font-bold">
-                                      {isUnitProduct(prod)
-                                        ? `بيع ${getProductStockUnitLabel(prod)}: ${retailKg} ${currencySymbolDraft}`
-                                        : `بيع الكيلو: ${retailKg} ${currencySymbolDraft}`}
-                                    </div>
-                                    <div className="flex items-center gap-1.5 pt-0.5">
-                                      <span
-                                        className={`font-bold ${
-                                          profitKg >= 0 ? 'text-pistachio-700' : 'text-red-700'
-                                        }`}
-                                      >
-                                        ربح: +{profitKg} ج.م
-                                      </span>
-                                      <span
-                                        className={`px-1.5 py-0.5 rounded font-bold text-[11px] ${
-                                          marginPct < 15
-                                            ? 'bg-red-100 text-red-700'
-                                            : 'bg-pistachio-100 text-pistachio-900'
-                                        }`}
-                                      >
-                                        {marginPct}%
-                                      </span>
-                                    </div>
-                                  </div>
-                                </td>
-                              );
-                            })()}
-
-                          {/* Roast Options */}
-                          <td className="p-3 min-w-[150px]">
-                            <div className="flex flex-wrap gap-1">
-                              {prod.roastOptions.length > 0 ? (
-                                prod.roastOptions.map((r) => (
-                                  <span
-                                    key={r}
-                                    className="text-[11px] bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710] px-2 py-0.5 rounded font-medium"
-                                  >
-                                    {r}
-                                  </span>
-                                ))
-                              ) : (
-                                <span className="text-[11px] text-[#6E5D4F]">بدون تحميص</span>
-                              )}
-                            </div>
-                          </td>
-
-                          {/* Rating & Nutrition */}
-                          <td className="p-3 whitespace-nowrap">
-                            <div className="font-bold text-[#231710] flex items-center gap-1">
-                              <Star className="w-3.5 h-3.5 text-[#9A6836] fill-[#9A6836]" />
-                              <span>{prod.rating || 5.0}</span>
-                              <span className="text-[11px] text-[#6B5A4E] font-normal">
-                                ({prod.reviewsCount || 0})
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-[#6B5A4E] mt-1">
-                              {prod.caloriesPer100g} سعرة • {prod.proteinPer100g}
-                            </div>
-                          </td>
-
-                          {/* Stock, Channels & Featured Toggles */}
-                          <td className="p-3 whitespace-nowrap text-center space-y-1.5">
-                            <div className="flex items-center justify-center gap-1">
+                          {/* Stock & Status */}
+                          <td className="p-3 whitespace-nowrap text-center">
+                            <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
                                 disabled={!isFullAdmin}
                                 onClick={() => isFullAdmin && handleToggleProductStock(prod.id)}
-                                className={`min-h-[32px] text-[11px] font-bold px-2.5 py-1 rounded-lg border transition ${
-                                  prod.inStock
-                                    ? 'bg-pistachio-50 text-pistachio-700 border-pistachio-200 hover:bg-pistachio-100'
-                                    : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+                                className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer transition ${
+                                  !isOut
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                                    : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
                                 }`}
-                                title="حالة التوفر"
                               >
-                                {prod.inStock ? 'متوفر' : 'نافد'}
+                                {!isOut ? 'متوفر' : 'نافد'}
                               </button>
                               <span
-                                className={`text-[11px] font-mono font-bold px-2 py-1 rounded border ${
-                                  (prod.stockKg ?? 0) <= 5
+                                className={`text-[11px] font-mono font-bold px-2 py-1 rounded-lg border tabular-nums ${
+                                  stockQty <= 5
                                     ? 'bg-amber-50 text-amber-800 border-amber-300'
-                                    : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5]'
+                                    : 'bg-slate-50 text-slate-800 border-slate-200'
                                 }`}
-                                title="المخزون الفعلي المتوفر"
                               >
-                                {prod.stockKg !== undefined
-                                  ? `${prod.stockKg} ${getProductStockUnitLabel(prod)}`
-                                  : `50 ${getProductStockUnitLabel(prod)}`}
+                                {stockQty} {stockUnit}
                               </span>
-                            </div>
-
-                            {/* Channel Badges & Toggles */}
-                            <div className="flex items-center justify-center gap-1">
-                              <button
-                                type="button"
-                                disabled={!isFullAdmin}
-                                onClick={() =>
-                                  isFullAdmin && handleToggleProductShowOnline(prod.id)
-                                }
-                                className={`min-h-[32px] text-[11px] font-bold px-2 py-1 rounded-md border transition ${
-                                  prod.showOnline !== false
-                                    ? 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5] hover:bg-[#F2EAE0]'
-                                    : 'bg-zinc-100 text-zinc-500 border-zinc-200 line-through'
-                                }`}
-                                title="قناة المتجر الإلكتروني"
-                              >
-                                {prod.showOnline !== false ? 'أونلاين' : 'أونلاين معطل'}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={!isFullAdmin}
-                                onClick={() =>
-                                  isFullAdmin && handleToggleProductShowInPos(prod.id)
-                                }
-                                className={`min-h-[32px] text-[11px] font-bold px-2 py-1 rounded-md border transition ${
-                                  prod.showInPos !== false
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                                    : 'bg-zinc-100 text-zinc-500 border-zinc-200 line-through'
-                                }`}
-                                title="قناة الكاشير"
-                              >
-                                {prod.showInPos !== false ? 'كاشير' : 'كاشير معطل'}
-                              </button>
-                            </div>
-
-                            <div>
-                              <button
-                                type="button"
-                                disabled={!isFullAdmin}
-                                onClick={() => isFullAdmin && handleToggleProductFeatured(prod.id)}
-                                className={`min-h-[32px] text-[11px] font-bold px-2.5 py-1 rounded-lg border transition ${
-                                  prod.featured
-                                    ? 'bg-[#FAF6F0] text-[#9A6836] border-[#E8E0D5]'
-                                    : 'bg-white text-[#6B5A4E] border-[#E8E0D5]'
-                                }`}
-                              >
-                                {prod.featured ? 'مميز بالرئيسية' : 'غير مميز'}
-                              </button>
                             </div>
                           </td>
 
-                          {/* Actions */}
+                          {/* Clean Actions */}
                           <td className="p-3 whitespace-nowrap text-center">
-                            <div className="flex items-center justify-center gap-1">
-                              {isFullAdmin && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setIsCreatingProduct(false);
-                                      setEditingProduct(prod);
-                                      updateUrlQueryParams({ productModal: prod.slug });
-                                    }}
-                                    className="min-h-[40px] bg-[#FAF6F0] hover:bg-[#F2EAE0] border border-[#E8E0D5] text-[#231710] text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1"
-                                    title="تحرير المنتج"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                    <span>تحرير</span>
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDuplicateProduct(prod)}
-                                    className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center p-2 text-[#6B5A4E] hover:bg-[#FAF6F0] rounded-lg"
-                                    title="نسخ المنتج"
-                                  >
-                                    <Copy className="w-4 h-4" />
-                                  </button>
-                                </>
-                              )}
-
-                              <Link
-                                href={`/product/${prod.slug}`}
-                                target="_blank"
-                                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center p-2 text-pistachio-700 hover:bg-pistachio-50 rounded-lg"
-                                title="معاينة صفحة المنتج"
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setDetailProductId(prod.id)}
+                                className="min-h-[36px] bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-bold px-3 py-1 rounded-lg flex items-center gap-1 cursor-pointer transition"
                               >
-                                <ExternalLink className="w-4 h-4" />
-                              </Link>
-
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>التفاصيل</span>
+                              </button>
+                              {isFullAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setIsCreatingProduct(false);
+                                    setEditingProduct(prod);
+                                    updateUrlQueryParams({ productModal: prod.slug });
+                                  }}
+                                  className="min-h-[36px] bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 cursor-pointer transition"
+                                  title="تحرير المنتج"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <span>تعديل</span>
+                                </button>
+                              )}
                               {isFullAdmin && (
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteProduct(prod.id)}
-                                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center p-2 text-red-500 hover:bg-red-50 rounded-lg"
+                                  className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
                                   title="حذف المنتج"
                                 >
                                   <Trash2 className="w-4 h-4" />
@@ -5947,6 +5998,228 @@ export default function AdminDashboardPage() {
                   </tbody>
                 </table>
               </DataTableShell>
+
+              {/* Task 12: Clean Product Details SlideOverDrawer */}
+              {(() => {
+                const detailProd = detailProductId
+                  ? products.find((p) => p.id === detailProductId) || null
+                  : null;
+                if (!detailProd) return null;
+                const dCat = formatCategoryName(
+                  categories.find((c) => c.id === detailProd.categoryId)?.name ||
+                    detailProd.categoryId
+                );
+                const dUnit = isUnitProduct(detailProd);
+                const dStockUnit = getProductStockUnitLabel(detailProd);
+                const dRetail =
+                  typeof detailProd.pricePerKg === 'number' && detailProd.pricePerKg > 0
+                    ? detailProd.pricePerKg
+                    : detailProd.weights[0]?.price || 0;
+                const dRawCost =
+                  typeof detailProd.costPerKg === 'number' && detailProd.costPerKg > 0
+                    ? detailProd.costPerKg
+                    : Math.round(dRetail * 0.68);
+                const dPack = typeof detailProd.packagingCost === 'number' ? detailProd.packagingCost : 0;
+                const dProfit = Math.round((dRetail - (dRawCost + dPack)) * 100) / 100;
+                const dMargin = dRetail > 0 ? Math.round((dProfit / dRetail) * 1000) / 10 : 0;
+
+                return (
+                  <SlideOverDrawer
+                    open={Boolean(detailProd)}
+                    onClose={() => setDetailProductId(null)}
+                    title={detailProd.name}
+                    subtitle={`${dCat} • ${detailProd.origin || 'محمصة حفصة'}`}
+                  >
+                    <div className="space-y-4 text-xs">
+                      <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                        <img
+                          src={getSafeImageUrl(detailProd.image)}
+                          alt={detailProd.name}
+                          className="w-20 h-20 rounded-xl object-cover border border-slate-200 shrink-0"
+                        />
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                          <div className="font-extrabold text-sm text-slate-900">{detailProd.name}</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-bold text-slate-700">
+                              {dUnit ? `بيع بالقطعة (${dStockUnit})` : 'بيع بالوزن'}
+                            </span>
+                            {detailProd.barcode && (
+                              <span dir="ltr" className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 font-mono font-bold text-emerald-800">
+                                {detailProd.barcode}
+                              </span>
+                            )}
+                            {typeof detailProd.pluCode === 'number' && (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 font-mono font-bold text-amber-900">
+                                PLU #{detailProd.pluCode}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Stock & Channels Quick Controls */}
+                      <div className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-2.5">
+                        <div className="font-bold text-slate-900">المخزون وقنوات الظهور</div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                            <div className="text-[11px] text-slate-500">المخزون المتاح</div>
+                            <div className="font-black text-base text-slate-900 tabular-nums mt-0.5">
+                              {detailProd.stockKg ?? 0} {dStockUnit}
+                            </div>
+                          </div>
+                          <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                            <div className="text-[11px] text-slate-500">التقييم والسعرات</div>
+                            <div className="font-bold text-slate-900 mt-0.5 flex items-center gap-1">
+                              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                              <span>{detailProd.rating || 5} ({detailProd.reviewsCount || 0})</span>
+                              <span>• {detailProd.caloriesPer100g || 0} سعرة</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {isFullAdmin && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleProductStock(detailProd.id)}
+                              className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 cursor-pointer"
+                            >
+                              {detailProd.inStock && (detailProd.stockKg ?? 0) > 0
+                                ? 'تعيين كنافد'
+                                : 'إعادة التوفير (إضافة كمية)'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleProductShowOnline(detailProd.id)}
+                              className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-800 border border-slate-200 cursor-pointer"
+                            >
+                              أونلاين: {detailProd.showOnline !== false ? 'مفعّل' : 'مخفي'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleProductShowInPos(detailProd.id)}
+                              className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-800 border border-slate-200 cursor-pointer"
+                            >
+                              الكاشير: {detailProd.showInPos !== false ? 'مفعّل' : 'مخفي'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleProductFeatured(detailProd.id)}
+                              className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 cursor-pointer"
+                            >
+                              {detailProd.featured ? 'مميز بالرئيسية ✓' : 'تمييز بالرئيسية'}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Weights & Prices */}
+                      <div className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-2">
+                        <div className="font-bold text-slate-900">الأوزان والأسعار</div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {detailProd.weights.map((w) => (
+                            <div
+                              key={w.id}
+                              className="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200"
+                            >
+                              <span className="font-bold text-slate-800">{w.label}</span>
+                              <span className="font-black text-emerald-700 tabular-nums">
+                                {w.price} {currencySymbolDraft}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Cost & Profit Margin */}
+                      {(isFullAdmin || currentRole === 'accountant') && (
+                        <div className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-1.5">
+                          <div className="font-bold text-slate-900">التكلفة وهامش الربح</div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-600">تكلفة الجملة + التغليف:</span>
+                            <span className="font-bold tabular-nums">
+                              {dRawCost} {dPack > 0 ? `+ ${dPack}` : ''} {currencySymbolDraft}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-600">سعر البيع الأساسي:</span>
+                            <span className="font-bold tabular-nums">
+                              {dRetail} {currencySymbolDraft}
+                            </span>
+                          </div>
+                          <div className="flex justify-between pt-1 border-t border-slate-100">
+                            <span className="font-bold text-slate-900">صافي الربح والهامش:</span>
+                            <span
+                              className={`font-black tabular-nums ${
+                                dMargin < 15 ? 'text-rose-700' : 'text-emerald-700'
+                              }`}
+                            >
+                              +{dProfit} {currencySymbolDraft} ({dMargin}%)
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Roast Options */}
+                      {detailProd.roastOptions.length > 0 && (
+                        <div className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-2">
+                          <div className="font-bold text-slate-900">خيارات التحميص / التحضير</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {detailProd.roastOptions.map((r) => (
+                              <span
+                                key={r}
+                                className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 font-bold text-slate-700"
+                              >
+                                {r}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Drawer Footer Actions */}
+                      <div className="flex items-center gap-2 pt-2">
+                        {isFullAdmin && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDetailProductId(null);
+                                setIsCreatingProduct(false);
+                                setEditingProduct(detailProd);
+                                updateUrlQueryParams({ productModal: detailProd.slug });
+                              }}
+                              className="flex-1 min-h-[40px] bg-blue-700 hover:bg-blue-800 text-white rounded-xl font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                              <span>تحرير كامل للمنتج</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleDuplicateProduct(detailProd);
+                                setDetailProductId(null);
+                              }}
+                              className="min-h-[40px] px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-bold flex items-center gap-1 cursor-pointer"
+                            >
+                              <Copy className="w-4 h-4" />
+                              <span>نسخ</span>
+                            </button>
+                          </>
+                        )}
+                        <Link
+                          href={`/product/${detailProd.slug}`}
+                          target="_blank"
+                          className="min-h-[40px] px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl font-bold flex items-center gap-1"
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                          <span>معاينة</span>
+                        </Link>
+                      </div>
+                    </div>
+                  </SlideOverDrawer>
+                );
+              })()}
             </div>
           )}
 
@@ -7218,6 +7491,19 @@ export default function AdminDashboardPage() {
           )}
 
           {/* ================================================================= */}
+          {/* MODULE 8B: STOREFRONT CMS (LANDING, PRODUCTS & CHECKOUT CONTROL)  */}
+          {/* ================================================================= */}
+          {activeTab === 'storefront_cms' && (
+            <StorefrontCmsWorkspace
+              settings={settings}
+              products={products}
+              categories={categories}
+              saving={saving}
+              onUpdateStorePayload={updateStorePayload}
+            />
+          )}
+
+          {/* ================================================================= */}
           {/* MODULE 9: STORE SETTINGS, SECURITY & BACKUP                       */}
           {/* ================================================================= */}
           {activeTab === 'permissions' && isFullAdmin && (
@@ -7345,9 +7631,10 @@ export default function AdminDashboardPage() {
                     telegramNotifySupplyInvoices: telegramNotifySupply,
                     telegramNotifyZReport: telegramNotifyZReport,
                     telegramNotifyLowStock: telegramNotifyLowStock,
-                    enableTax: formData.get('taxFormPresent')
-                      ? formData.get('enableTax') === 'on'
-                      : Boolean(settings.enableTax),
+                    enableTax:
+                      settingsSubTab === 'payment' && formData.get('taxFormPresent')
+                        ? formData.get('enableTax') === 'on'
+                        : Boolean(settings.enableTax),
                     taxRatePercent: getNum('taxRatePercent', settings.taxRatePercent ?? 14),
                     taxPricingMode:
                       (getStr(
@@ -7363,36 +7650,51 @@ export default function AdminDashboardPage() {
                       settings.taxActivityCode ?? ''
                     ),
                     taxBranchId: getStr('taxBranchId', settings.taxBranchId ?? '0'),
-                    enableCreditSales: formData.get('taxFormPresent')
-                      ? formData.get('enableCreditSales') === 'on'
-                      : Boolean(settings.enableCreditSales),
-                    creditSalesRequireApproval: formData.get('taxFormPresent')
-                      ? formData.get('creditSalesRequireApproval') === 'on'
-                      : settings.creditSalesRequireApproval !== false,
-                    enableDirectEscPosPrint: formData.get('taxFormPresent')
-                      ? formData.get('enableDirectEscPosPrint') === 'on'
-                      : Boolean(settings.enableDirectEscPosPrint),
-                    autoOpenCashDrawer: formData.get('taxFormPresent')
-                      ? formData.get('autoOpenCashDrawer') === 'on'
-                      : settings.autoOpenCashDrawer !== false,
-                    thermalPaperWidthMm: formData.get('taxFormPresent')
-                      ? (Number(getStr('thermalPaperWidthMm', '80')) === 58 ? 58 : 80)
-                      : settings.thermalPaperWidthMm === 58
-                        ? 58
-                        : 80,
+                    enableCreditSales:
+                      settingsSubTab === 'payment' && formData.get('taxFormPresent')
+                        ? formData.get('enableCreditSales') === 'on'
+                        : Boolean(settings.enableCreditSales),
+                    creditSalesRequireApproval:
+                      settingsSubTab === 'payment' && formData.get('taxFormPresent')
+                        ? formData.get('creditSalesRequireApproval') === 'on'
+                        : settings.creditSalesRequireApproval !== false,
+                    enableDirectEscPosPrint:
+                      settingsSubTab === 'payment' && formData.get('taxFormPresent')
+                        ? formData.get('enableDirectEscPosPrint') === 'on'
+                        : Boolean(settings.enableDirectEscPosPrint),
+                    autoOpenCashDrawer:
+                      settingsSubTab === 'payment' && formData.get('taxFormPresent')
+                        ? formData.get('autoOpenCashDrawer') === 'on'
+                        : settings.autoOpenCashDrawer !== false,
+                    thermalPaperWidthMm:
+                      settingsSubTab === 'payment' && formData.get('taxFormPresent')
+                        ? (Number(getStr('thermalPaperWidthMm', '80')) === 58 ? 58 : 80)
+                        : settings.thermalPaperWidthMm === 58
+                          ? 58
+                          : 80,
                     receiptConfig: settings.receiptConfig
                       ? {
                           ...settings.receiptConfig,
-                          paperWidthMm: formData.get('taxFormPresent')
-                            ? (Number(getStr('thermalPaperWidthMm', '80')) === 58 ? 58 : 80)
-                            : settings.receiptConfig.paperWidthMm === 58
-                              ? 58
-                              : 80,
+                          paperWidthMm:
+                            settingsSubTab === 'payment' && formData.get('taxFormPresent')
+                              ? (Number(getStr('thermalPaperWidthMm', '80')) === 58 ? 58 : 80)
+                              : settings.receiptConfig.paperWidthMm === 58
+                                ? 58
+                                : 80,
                         }
                       : undefined,
-                    requireElectronicPaymentRef: formData.get('taxFormPresent')
-                      ? formData.get('requireElectronicPaymentRef') === 'on'
-                      : Boolean(settings.requireElectronicPaymentRef),
+                    requireElectronicPaymentRef:
+                      settingsSubTab === 'payment' && formData.get('taxFormPresent')
+                        ? formData.get('requireElectronicPaymentRef') === 'on'
+                        : Boolean(settings.requireElectronicPaymentRef),
+                    posWorkMode: posWorkModeDraft,
+                    allowOutOfStockSale: allowOutOfStockSaleDraft,
+                    desktopUpdateVersion: desktopUpdateVersionDraft.trim() || undefined,
+                    desktopUpdateUrl: desktopUpdateUrlDraft.trim() || undefined,
+                    desktopUpdateNotes: desktopUpdateNotesDraft.trim() || undefined,
+                    ...(desktopUpdateUrlDraft.trim()
+                      ? { desktopUpdatePublishedAt: new Date().toISOString() }
+                      : {}),
                     posRegisters: (() => {
                       const rawRegs = getStr('posRegistersRaw', '');
                       if (!rawRegs) return settings.posRegisters;
@@ -7614,7 +7916,7 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       {STORE_THEMES.map((thm) => {
                         const isSelected = themeDraft.themeId === thm.id;
                         return (
@@ -7622,12 +7924,7 @@ export default function AdminDashboardPage() {
                             key={thm.id}
                             type="button"
                             onClick={() => {
-                              const nextTheme: StoreThemeConfig = {
-                                ...themeDraft,
-                                themeId: thm.id,
-                              };
-                              setThemeDraft(nextTheme);
-                              setThemeOverride(nextTheme);
+                              void handleSelectAdminThemePreset(thm.id);
                             }}
                             className={`text-right p-3.5 rounded-2xl border-2 transition cursor-pointer space-y-2 ${
                               isSelected
@@ -7799,13 +8096,13 @@ export default function AdminDashboardPage() {
                       </label>
 
                       {/* Scheduled Village Delivery Batches */}
-                      <label className="sm:col-span-2 p-3.5 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] flex items-center justify-between gap-2 cursor-pointer">
+                      <label className="p-3.5 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] flex items-center justify-between gap-2 cursor-pointer">
                         <div>
                           <div className="text-xs font-bold text-[#231710]">
-                            نظام دورات التوصيل المجدولة للمناطق والضواحي التابعة
+                            نظام دورات التوصيل المجدولة للمناطق والضواحي
                           </div>
                           <div className="text-[11px] text-[#6B5644] mt-0.5">
-                            تقسيم التوصيل المحلي إلى توصيل سريع داخل المدينة ودورات مجدولة للضواحي والقرى
+                            تقسيم التوصيل إلى سريع داخل المدينة ودورات مجدولة للقرى
                           </div>
                         </div>
                         <input
@@ -7820,6 +8117,181 @@ export default function AdminDashboardPage() {
                           className="w-4 h-4 rounded text-[#231710]"
                         />
                       </label>
+
+                      {/* Task 22: Optional POS UI Controls */}
+                      <label className="p-3.5 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] flex items-center justify-between gap-2 cursor-pointer">
+                        <div>
+                          <div className="text-xs font-bold text-[#231710]">
+                            إظهار زر «شاشة العميل» في الكاشير
+                          </div>
+                          <div className="text-[11px] text-[#6B5644] mt-0.5">
+                            للعرض المباشر للأسعار على شاشة ثانية أمام الزبون
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={featureFlagsDraft.showCustomerDisplayBtn !== false}
+                          onChange={(e) =>
+                            setFeatureFlagsDraft({
+                              ...featureFlagsDraft,
+                              showCustomerDisplayBtn: e.target.checked,
+                            })
+                          }
+                          className="w-4 h-4 rounded text-[#231710]"
+                        />
+                      </label>
+
+                      <label className="p-3.5 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] flex items-center justify-between gap-2 cursor-pointer">
+                        <div>
+                          <div className="text-xs font-bold text-[#231710]">
+                            إظهار خيار البيع «واتساب» في الكاشير
+                          </div>
+                          <div className="text-[11px] text-[#6B5644] mt-0.5">
+                            لتصنيف الفواتير الواردة عبر محادثات الواتساب
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={featureFlagsDraft.showWhatsappPosChannel !== false}
+                          onChange={(e) =>
+                            setFeatureFlagsDraft({
+                              ...featureFlagsDraft,
+                              showWhatsappPosChannel: e.target.checked,
+                            })
+                          }
+                          className="w-4 h-4 rounded text-[#231710]"
+                        />
+                      </label>
+
+                      <label className="p-3.5 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] flex items-center justify-between gap-2 cursor-pointer">
+                        <div>
+                          <div className="text-xs font-bold text-[#231710]">
+                            إظهار خيار البيع «البار» في الكاشير
+                          </div>
+                          <div className="text-[11px] text-[#6B5644] mt-0.5">
+                            لتصنيف طلبات الجلوس على كراسي بار القهوة
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={featureFlagsDraft.showGlassBarPosChannel !== false}
+                          onChange={(e) =>
+                            setFeatureFlagsDraft({
+                              ...featureFlagsDraft,
+                              showGlassBarPosChannel: e.target.checked,
+                            })
+                          }
+                          className="w-4 h-4 rounded text-[#231710]"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Task 7 & Task 14: POS Operating Mode (Daily vs Mandatory Shift) & Sell Out-of-Stock */}
+                  <div className="pt-4 border-t border-[#E8E0D5] space-y-3">
+                    <label className="block text-xs font-bold text-[#231710]">
+                      2ب. قواعد تشغيل الكاشير والمخزون والتحديث الأونلاين للديسك توب:
+                    </label>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                        <div className="text-xs font-extrabold text-slate-900">
+                          نظام تشغيل الكاشير (يومي / ورديات)
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setPosWorkModeDraft('daily')}
+                            className={`p-2.5 rounded-xl text-xs font-bold border text-right cursor-pointer transition ${
+                              posWorkModeDraft === 'daily'
+                                ? 'bg-blue-700 text-white border-blue-700'
+                                : 'bg-white text-slate-700 border-slate-300'
+                            }`}
+                          >
+                            <div>العمل اليومي المباشر</div>
+                            <div className={`text-[10px] mt-0.5 ${posWorkModeDraft === 'daily' ? 'text-blue-100' : 'text-slate-500'}`}>
+                              بيع مباشر يومي بدون إلزام فتح وردية
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPosWorkModeDraft('shift')}
+                            className={`p-2.5 rounded-xl text-xs font-bold border text-right cursor-pointer transition ${
+                              posWorkModeDraft === 'shift'
+                                ? 'bg-blue-700 text-white border-blue-700'
+                                : 'bg-white text-slate-700 border-slate-300'
+                            }`}
+                          >
+                            <div>نظام الورديات الإلزامي</div>
+                            <div className={`text-[10px] mt-0.5 ${posWorkModeDraft === 'shift' ? 'text-blue-100' : 'text-slate-500'}`}>
+                              لا يفتح الكاشير إلا باسم وكلمة سر الموظف والافتتاحي
+                            </div>
+                          </button>
+                        </div>
+                      </div>
+
+                      <label className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3 cursor-pointer">
+                        <div>
+                          <div className="text-xs font-extrabold text-emerald-950">
+                            السماح بالبيع حتى مع عدم توفر الكمية (كاشير + أونلاين)
+                          </div>
+                          <div className="text-[11px] text-emerald-800 mt-0.5">
+                            يتيح إتمام البيع عند وجود البضاعة فعلياً بالمحل قبل تحديث رصيدها في المخزن
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={allowOutOfStockSaleDraft}
+                          onChange={(e) => setAllowOutOfStockSaleDraft(e.target.checked)}
+                          className="w-5 h-5 accent-emerald-700 shrink-0"
+                        />
+                      </label>
+                    </div>
+
+                    {/* Task 2: Online Desktop Auto-Update Publisher */}
+                    <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2.5">
+                      <div className="text-xs font-extrabold text-blue-950">
+                        نشر تحديث أونلاين لبرنامج الديسك توب (تحديث تلقائي بدون مسح البيانات)
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            رقم الإصدار الجديد (مثال: 1.2.0)
+                          </label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={desktopUpdateVersionDraft}
+                            onChange={(e) => setDesktopUpdateVersionDraft(e.target.value)}
+                            placeholder="1.2.0"
+                            className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            رابط تحميل ملف التثبيت المباشر (.exe)
+                          </label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={desktopUpdateUrlDraft}
+                            onChange={(e) => setDesktopUpdateUrlDraft(e.target.value)}
+                            placeholder="https://github.com/.../releases/download/v1.2.0/Hafsa-POS-Setup.exe"
+                            className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          ملاحظات التحديث للمستخدم (اختياري)
+                        </label>
+                        <input
+                          type="text"
+                          value={desktopUpdateNotesDraft}
+                          onChange={(e) => setDesktopUpdateNotesDraft(e.target.value)}
+                          placeholder="مثال: تحسينات طباعة الفاتورة والدرج وإصلاحات سريعة..."
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -8687,6 +9159,87 @@ export default function AdminDashboardPage() {
           await updateStorePayload({ products: nextProducts }, toastMsg);
         }}
       />
+
+      {/* Task 10: Quick Restock Modal triggered by Overview "إعادة التوفير" button */}
+      {quickRestockProduct && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setQuickRestockProduct(null)}
+        >
+          <form
+            onSubmit={handleConfirmQuickRestock}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-sm w-full p-5 border border-slate-200 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+              <div>
+                <h3 className="font-cairo font-extrabold text-sm text-slate-900">
+                  إعادة توفير الصنف في المخزون
+                </h3>
+                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                  {quickRestockProduct.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickRestockProduct(null)}
+                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-bold text-slate-800">
+                الكمية الجديدة المتوفرة ({getProductStockUnitLabel(quickRestockProduct)})
+              </label>
+              <div className="flex items-center gap-1.5">
+                {['5', '10', '25', '50'].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setQuickRestockQty(preset)}
+                    className={`flex-1 py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition tabular-nums ${
+                      quickRestockQty === preset
+                        ? 'bg-blue-700 text-white border-blue-700'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="number"
+                min={0.1}
+                step="any"
+                autoFocus
+                required
+                value={quickRestockQty}
+                onChange={(e) => setQuickRestockQty(e.target.value)}
+                className="w-full min-h-[42px] bg-slate-50 border border-slate-300 focus:border-blue-600 rounded-xl px-3 py-2 text-sm font-black tabular-nums outline-none"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setQuickRestockProduct(null)}
+                className="flex-1 min-h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex-1 min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                {saving ? 'جاري التحديث...' : 'حفظ وإعادة التوفير'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* TRANSFER RECEIPT IMAGE LIGHTBOX MODAL */}
       {receiptPreviewOrder && receiptPreviewOrder.paymentReceiptImage && (

@@ -34,7 +34,8 @@ import {
   Search,
   RotateCcw,
   FileText,
-  Users,
+  Globe,
+  TrendingUp,
   Pencil,
   Trash2,
   Plus,
@@ -53,7 +54,6 @@ import {
   SupplyInvoice,
   VipMember,
 } from '@/types/store';
-import { getResolvedPartners } from '@/lib/defaults';
 import {
   calculateFinancialSummary,
   DateRangePreset,
@@ -74,23 +74,29 @@ import {
 import SupermarketReceiptModal from '@/components/SupermarketReceiptModal';
 import InventoryAdjustmentModal from '@/components/admin/InventoryAdjustmentModal';
 import TreasuryAndLedgersModule from '@/components/admin/TreasuryAndLedgersModule';
-import AdvancedCompetitorReports from '@/components/admin/AdvancedCompetitorReports';
-import PartnersAndChannelsPanel from '@/components/admin/PartnersAndChannelsPanel';
 import AuditLogsViewer from '@/components/admin/AuditLogsViewer';
+import {
+  OnlineOrdersReportPanel,
+  PosInvoicesReportPanel,
+  ReturnsAndBestSellersReportPanel,
+  SuppliersReportPanel,
+} from '@/components/admin/SimpleCoreReportsPanels';
 import type { AuditLogEntry, Category } from '@/types/store';
 
 export type AccountantReportSubTab =
-  | 'executive_pnl'
   | 'daily_income'
-  | 'partners_dist'
+  | 'executive_pnl'
+  | 'pos_invoices'
+  | 'online_orders'
   | 'treasury_ledgers'
-  | 'channels'
+  | 'suppliers_ledger'
   | 'shifts'
-  | 'supply'
   | 'expenses'
   | 'margins'
+  | 'supply'
   | 'audit_exceptions'
-  | 'advanced_reports';
+  | 'returns_bestsellers'
+  | 'channels';
 
 export type AccountantDisplayMode = 'both' | 'cards' | 'table';
 export type AccountantTableDensity = 'compact' | 'normal' | 'relaxed';
@@ -138,28 +144,30 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
 };
 
 const VALID_SUBTABS: AccountantReportSubTab[] = [
-  'executive_pnl',
   'daily_income',
-  'partners_dist',
+  'executive_pnl',
+  'pos_invoices',
+  'online_orders',
   'treasury_ledgers',
-  'channels',
+  'suppliers_ledger',
   'shifts',
-  'supply',
   'expenses',
   'margins',
+  'supply',
   'audit_exceptions',
-  'advanced_reports',
+  'returns_bestsellers',
+  'channels',
 ];
 
 export default function AccountantIsolationPortal({
   products,
-  categories = [],
+  categories: _categories = [],
   orders,
   posShifts,
   posExpenses,
   vipMembers,
   supplyInvoices = [],
-  partnerWithdrawals = [],
+  partnerWithdrawals: _partnerWithdrawals = [],
   auditLogs = [],
   adminToken = '',
   settings,
@@ -171,7 +179,7 @@ export default function AccountantIsolationPortal({
   onOpenSupplyInvoicesTab,
 }: AccountantIsolationPortalProps) {
   // Primary Report Sub-Tab (Defaults to Executive P&L Clean Sheet)
-  const [activeSubTab, setActiveSubTab] = useState<AccountantReportSubTab>('executive_pnl');
+  const [activeSubTab, setActiveSubTab] = useState<AccountantReportSubTab>('daily_income');
   // Display Mode: Clean Accounting Table by default, switchable to Cards on demand
   const [displayMode, setDisplayMode] = useState<AccountantDisplayMode>('table');
   const [tableDensity, setTableDensity] = useState<AccountantTableDensity>('normal');
@@ -557,10 +565,14 @@ export default function AccountantIsolationPortal({
 
     for (const ord of filteredOrders) {
       if (ord.status === 'cancelled') continue;
+      const grossAmt = Math.max(0, Number(ord.total) || 0);
+      const netAmt = Math.max(0, grossAmt - (Number(ord.returnedAmountTotal) || 0));
+      if (netAmt <= 0.01) continue;
       const bucket = ensureDay(ord.createdAt);
       const isPos = ord.orderSource === 'pos' || ord.orderNumber?.startsWith('POS-');
-      const netAmt = Math.max(0, (Number(ord.total) || 0) - (Number(ord.returnedAmountTotal) || 0));
-      const cost = Number(ord.rawCostTotal) || Math.round(netAmt * 0.68);
+      const retainedRatio = grossAmt > 0 ? Math.min(1, netAmt / grossAmt) : 0;
+      const fullCost = Number(ord.rawCostTotal) || Math.round(grossAmt * 0.68);
+      const cost = Math.round(fullCost * retainedRatio * 100) / 100;
       bucket.totalRevenue += netAmt;
       bucket.cogs += cost;
       bucket.ordersCount += 1;
@@ -1023,66 +1035,72 @@ export default function AccountantIsolationPortal({
     id: 'sales' | 'treasury' | 'inventory' | 'advanced';
     title: string;
   }> = [
-    { id: 'sales', title: 'المبيعات والأرباح' },
-    { id: 'treasury', title: 'الخزينة والورديات' },
-    { id: 'inventory', title: 'المخزون والتوريد' },
-    { id: 'advanced', title: 'تقارير متقدمة' },
+    { id: 'sales', title: 'المبيعات والدخل والأرباح' },
+    { id: 'treasury', title: 'الخزينة والورديات والمصروفات' },
+    { id: 'inventory', title: 'المخزون والمشتريات والموردين' },
+    { id: 'advanced', title: 'الرقابة والأداء' },
   ];
 
+  const posOrdersCount = filteredOrders.filter(
+    (o) => o.orderSource === 'pos' || o.orderNumber?.startsWith('POS-')
+  ).length;
+  const onlineOrdersCount = filteredOrders.filter(
+    (o) => o.orderSource !== 'pos' && !o.orderNumber?.startsWith('POS-')
+  ).length;
+
+  // Task 19: Clean, Simple, Automatic Core Reports (25% Partner Distribution Report permanently removed)
   const reportNavItems: ReportNavItem[] = [
-    {
-      id: 'executive_pnl',
-      group: 'sales',
-      label: 'الملخص وقائمة الدخل',
-      fullTitle: 'الملخص التنفيذي وقائمة الدخل',
-      description: 'قائمة دخل محاسبية منظمة مع الموقف النقدي اليومي وتقييم أصول المخزون',
-      icon: FileText,
-    },
     {
       id: 'daily_income',
       group: 'sales',
-      label: 'الدخل اليومي والسيولة',
-      fullTitle: 'دفتر الدخل اليومي وحركة السيولة',
-      description: 'رصد المبيعات والتكاليف والمصروفات وصافي الربح يوماً بيوم',
+      label: 'تقرير الدخل اليومي',
+      fullTitle: 'تقرير الدخل اليومي والسيولة',
+      description: 'رصد المبيعات والتكاليف والمصروفات وصافي الدخل يوماً بيوم تلقائياً',
       count: dailyIncomeCards.length,
       supportsViewToggle: true,
       supportsSearch: true,
       icon: Calendar,
     },
     {
-      id: 'partners_dist',
+      id: 'pos_invoices',
       group: 'sales',
-      label: 'توزيع الـ 25% ومطابقة القنوات',
-      fullTitle: 'مطابقة القنوات الثلاثة وتوزيع حصص الشركاء الأربعة (25%)',
-      description: 'مقارنة الدرج وفودافون كاش وإنستاباي وحساب صافي مستحق كل شريك بعد المسحوبات',
-      count: partnerWithdrawals.length || undefined,
-      icon: Users,
+      label: 'تقرير فواتير الكاشير',
+      fullTitle: 'تقرير فواتير الكاشير (مبيعات الفرع)',
+      description: 'ملخص وسجل جميع فواتير الكاشير مقسمة حسب الدفع والخصومات والمرتجعات',
+      count: posOrdersCount,
+      icon: Scale,
     },
     {
-      id: 'channels',
+      id: 'online_orders',
       group: 'sales',
-      label: 'القنوات والفواتير',
-      fullTitle: 'تقرير القنوات وسجل الفواتير',
-      description: 'مقارنة أداء كاشير الفرع مقابل المتجر الإلكتروني ومراجعة الفواتير',
-      count: filteredOrders.length,
-      supportsViewToggle: true,
-      supportsSearch: true,
-      icon: BarChart3,
+      label: 'تقرير الطلبات الأونلاين',
+      fullTitle: 'تقرير الطلبات والفواتير الأونلاين',
+      description: 'متابعة طلبات المتجر الإلكتروني حسب الحالة والشحن والإيرادات',
+      count: onlineOrdersCount,
+      icon: Globe,
+    },
+    {
+      id: 'executive_pnl',
+      group: 'sales',
+      label: 'تقرير الأرباح',
+      fullTitle: 'تقرير الأرباح وقائمة الدخل',
+      description: 'إجمالي المبيعات ناقص تكلفة البضاعة والمصروفات لحساب صافي الربح بدقة',
+      icon: TrendingUp,
     },
     {
       id: 'treasury_ledgers',
       group: 'treasury',
-      label: 'الخزينة والذمم والموردين',
-      fullTitle: 'حركة الخزينة والآجل وكشف الموردين',
-      description: 'سندات القبض والصرف، ذمم العملاء الآجلة، وأرصدة الموردين',
+      label: 'تقرير الخزينة',
+      fullTitle: 'تقرير الخزينة والحسابات النقدية',
+      description: 'حركة الوارد والمنصرف والأرصدة المتاحة بالخزينة والمحافظ الإلكترونية',
       icon: Landmark,
     },
     {
       id: 'shifts',
       group: 'treasury',
-      label: 'الورديات ومطابقة الدرج',
-      fullTitle: 'تدقيق ورديات الكاشير ومطابقة الدروج',
-      description: 'مراجعة تقارير إغلاق الورديات والعجز والفائض وعهد الكاشير',
+      label: 'تقرير الورديات',
+      fullTitle: 'تقرير الورديات ومطابقة الدرج',
+      description: 'مراجعة إغلاق الورديات، المتوقع مقابل الفعلي، وأي عجز أو فائض',
       count: report.shiftAudits.length,
       supportsViewToggle: true,
       supportsSearch: true,
@@ -1091,9 +1109,9 @@ export default function AccountantIsolationPortal({
     {
       id: 'expenses',
       group: 'treasury',
-      label: 'دفتر المصروفات',
-      fullTitle: 'دفتر المصروفات التشغيلية والنثرية',
-      description: 'تحليل المصروفات المسحوبة من الدرج حسب البند والتاريخ',
+      label: 'تقرير المصروفات',
+      fullTitle: 'تقرير المصروفات التشغيلية',
+      description: 'متابعة جميع المصروفات اليومية والشهرية مصنفة حسب البند',
       count: filteredExpenses.length,
       supportsViewToggle: true,
       supportsSearch: true,
@@ -1102,9 +1120,9 @@ export default function AccountantIsolationPortal({
     {
       id: 'margins',
       group: 'inventory',
-      label: 'ربحية الأصناف والمخزون',
-      fullTitle: 'تحليل ربحية الأصناف وتقييم المخزون',
-      description: 'مراجعة تكلفة الجملة والتغليف وسعر البيع وهامش الربح لكل صنف',
+      label: 'تقرير المخزون',
+      fullTitle: 'تقرير المخزون وتقييم وربحية الأصناف',
+      description: 'الكميات المتوفرة وقيمة المخزون بالتكلفة وسعر البيع وهامش الربح لكل صنف',
       count: productMarginAnalytics.length,
       supportsViewToggle: true,
       supportsSearch: true,
@@ -1113,29 +1131,37 @@ export default function AccountantIsolationPortal({
     {
       id: 'supply',
       group: 'inventory',
-      label: 'فواتير التوريد والمشتريات',
-      fullTitle: 'سجل فواتير التوريد والالتزامات',
-      description: 'فواتير المشتريات المعتمدة والمعلقة والمدفوعات المستحقة للموردين',
+      label: 'تقرير المشتريات',
+      fullTitle: 'تقرير المشتريات وفواتير التوريد',
+      description: 'سجل فواتير الشراء والتوريد خلال الفترة وقيمتها وحالة السداد',
       count: filteredSupplyInvoices.length,
       supportsViewToggle: true,
       supportsSearch: true,
       icon: Truck,
     },
     {
+      id: 'suppliers_ledger',
+      group: 'inventory',
+      label: 'تقرير الموردين',
+      fullTitle: 'تقرير الموردين والأرصدة المستحقة',
+      description: 'إجمالي المشتريات والمدفوعات والرصيد المتبقي لكل مورد بشكل تلقائي',
+      icon: Receipt,
+    },
+    {
       id: 'audit_exceptions',
       group: 'advanced',
-      label: 'سجل الرقابة واستثناءات الكاشير',
-      fullTitle: 'سجل الرقابة الأمني وتقرير استثناءات الكاشير (للمراجعة والتدقيق)',
-      description: 'متابعة حذف السطور، الفواتير المعلقة، المرتجعات، تعديلات الدفع، ومحاولات كود المدير',
+      label: 'سجل الرقابة',
+      fullTitle: 'سجل الرقابة الأمني واستثناءات الكاشير',
+      description: 'توثيق عمليات الحذف والخصم والارتجاع وفتح الدرج وتعديلات الأسعار',
       icon: AlertTriangle,
     },
     {
-      id: 'advanced_reports',
+      id: 'returns_bestsellers',
       group: 'advanced',
-      label: 'بالساعة • كارت صنف • أدلة',
-      fullTitle: 'التقارير المتقدمة وأدلة الطباعة',
-      description: 'تحليل المبيعات بالساعة، كارت حركة الصنف، جرد المجموعات، وطباعة القوائم',
-      icon: FileSpreadsheet,
+      label: 'المرتجعات والأكثر مبيعاً',
+      fullTitle: 'تقرير المرتجعات والأصناف الأكثر مبيعاً',
+      description: 'أعلى الأصناف مبيعاً وسجل المرتجعات بأسبابها لسرعة اتخاذ القرار',
+      icon: RotateCcw,
     },
   ];
 
@@ -2190,8 +2216,13 @@ export default function AccountantIsolationPortal({
                             <td className="p-3 whitespace-nowrap font-bold text-rose-600">
                               -{day.expenses.toLocaleString('en-US')} ج.م
                             </td>
-                            <td className="p-3 whitespace-nowrap font-bold text-emerald-700">
-                              +{day.netProfit.toLocaleString('en-US')} ج.م
+                            <td
+                              className={`p-3 whitespace-nowrap font-bold ${
+                                day.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                              }`}
+                            >
+                              {day.netProfit >= 0 ? '+' : ''}
+                              {day.netProfit.toLocaleString('en-US')} ج.م
                             </td>
                           </tr>
                         ))}
@@ -2573,8 +2604,13 @@ export default function AccountantIsolationPortal({
                               <td className="p-3 whitespace-nowrap font-bold text-amber-800">
                                 {rawCost.toLocaleString('en-US')} ج.م
                               </td>
-                              <td className="p-3 whitespace-nowrap font-black text-emerald-700">
-                                +{netProfit.toLocaleString('en-US')} ج.م
+                              <td
+                                className={`p-3 whitespace-nowrap font-black ${
+                                  netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                                }`}
+                              >
+                                {netProfit >= 0 ? '+' : ''}
+                                {netProfit.toLocaleString('en-US')} ج.م
                               </td>
                               <td className="p-3 whitespace-nowrap text-[11px] text-brand-500">
                                 {new Date(ord.createdAt).toLocaleString('en-US')}
@@ -2664,8 +2700,13 @@ export default function AccountantIsolationPortal({
                               <span className="text-[11px] text-emerald-800 font-bold block">
                                 صافي الربح
                               </span>
-                              <span className="text-xs font-black text-emerald-700">
-                                +{netProfit.toLocaleString('en-US')} ج
+                              <span
+                                className={`text-xs font-black ${
+                                  netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                                }`}
+                              >
+                                {netProfit >= 0 ? '+' : ''}
+                                {netProfit.toLocaleString('en-US')} ج
                               </span>
                             </div>
                           </div>
@@ -3670,17 +3711,33 @@ export default function AccountantIsolationPortal({
         </div>
       )}
 
-      {activeSubTab === 'partners_dist' && (
-        <PartnersAndChannelsPanel
-          totalRevenue={report.totalRevenue}
-          totalCogs={report.totalCogs}
-          operatingExpenses={report.operatingExpenses}
-          netOperatingProfit={report.netOperatingProfit}
-          expectedCash={paymentBreakdown.cod}
-          expectedVodafone={paymentBreakdown.vodafone_cash}
-          expectedInstapay={paymentBreakdown.instapay}
-          partnerWithdrawals={partnerWithdrawals}
-          partners={getResolvedPartners(settings)}
+      {activeSubTab === 'pos_invoices' && (
+        <PosInvoicesReportPanel
+          orders={filteredOrders}
+          currency={currency}
+          onPrintOrder={(ord) => setSelectedInvoiceOrder(ord)}
+        />
+      )}
+
+      {activeSubTab === 'online_orders' && (
+        <OnlineOrdersReportPanel
+          orders={filteredOrders}
+          currency={currency}
+          onPrintOrder={(ord) => setSelectedInvoiceOrder(ord)}
+        />
+      )}
+
+      {activeSubTab === 'suppliers_ledger' && (
+        <SuppliersReportPanel
+          supplyInvoices={filteredSupplyInvoices}
+          currency={currency}
+        />
+      )}
+
+      {activeSubTab === 'returns_bestsellers' && (
+        <ReturnsAndBestSellersReportPanel
+          orders={filteredOrders}
+          products={products}
           currency={currency}
         />
       )}
@@ -3696,18 +3753,6 @@ export default function AccountantIsolationPortal({
 
       {activeSubTab === 'audit_exceptions' && (
         <AuditLogsViewer adminToken={adminToken} initialLogs={auditLogs} />
-      )}
-
-      {activeSubTab === 'advanced_reports' && (
-        <AdvancedCompetitorReports
-          products={products}
-          categories={categories}
-          orders={filteredOrders}
-          posExpenses={filteredExpenses}
-          supplyInvoices={filteredSupplyInvoices}
-          vipMembers={vipMembers}
-          currency={settings?.currencySymbol || 'ج.م'}
-        />
       )}
           </div>
         </div>

@@ -22,6 +22,7 @@ export const ALL_DASHBOARD_PERMISSIONS: AdminPermissionId[] = [
   'orders',
   'products',
   'categories',
+  'storefront_cms',
   'supply_portal',
   'supply_invoices',
   'accounting_portal',
@@ -78,6 +79,12 @@ export const DASHBOARD_PERMISSION_META: DashboardPermissionMeta[] = [
     label: 'الأقسام والتصنيفات',
     description: 'إدارة أقسام المتجر وتصنيفات المحمصة وترتيب ظهورها',
     badgeCategory: 'المنتجات والمخزون',
+  },
+  {
+    id: 'storefront_cms',
+    label: 'إدارة المتجر الإلكتروني',
+    description: 'التحكم في صفحة الهبوط، صفحة المنتجات، وصفحة إتمام الطلب للمتجر الأونلاين',
+    badgeCategory: 'المتجر الإلكتروني',
   },
   {
     id: 'supply_portal',

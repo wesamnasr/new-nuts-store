@@ -240,6 +240,46 @@ export async function PATCH(request: NextRequest) {
         );
       }
 
+      // Task 18: Strict protection for Immutable Super Admin ("وسام" / wesam)
+      const isImmutableTarget =
+        Boolean(target.isImmutableSuperAdmin) ||
+        target.id === 'staff-immutable-wesam' ||
+        target.username.trim().toLowerCase() === 'wesam';
+
+      if (isImmutableTarget) {
+        const isSelfWesam =
+          auth.staffId === target.id ||
+          String(auth.username || '').trim().toLowerCase() === 'wesam';
+        if (
+          body.active === false ||
+          (typeof body.role === 'string' && normalizeAdminRole(body.role) !== 'super_admin') ||
+          (typeof body.customRoleId === 'string' && body.customRoleId.trim().length > 0)
+        ) {
+          return NextResponse.json(
+            {
+              error:
+                'حماية مطلقة: حساب «وسام» أدمن مطلق محصّن — لا يمكن تقليل صلاحياته أو تغيير دوره أو إيقافه أبداً',
+            },
+            { status: 403 }
+          );
+        }
+        if (
+          typeof body.username === 'string' &&
+          body.username.trim().toLowerCase() !== 'wesam'
+        ) {
+          return NextResponse.json(
+            { error: 'حماية مطلقة: لا يمكن تغيير اسم المستخدم لحساب الأدمن المطلق المحصّن' },
+            { status: 403 }
+          );
+        }
+        if (!isSelfWesam) {
+          return NextResponse.json(
+            { error: 'حماية مطلقة: لا يمكن لأي حساب آخر تعديل بيانات حساب الأدمن المطلق «وسام»' },
+            { status: 403 }
+          );
+        }
+      }
+
       const isCurrentlyActiveAdmin =
         normalizeAdminRole(target.role) === 'super_admin' && target.active !== false;
       const nextRole =
@@ -445,6 +485,19 @@ export async function DELETE(request: NextRequest) {
       }
 
       const target = db.staffAccounts[idx];
+      if (
+        target.isImmutableSuperAdmin ||
+        target.id === 'staff-immutable-wesam' ||
+        target.username.trim().toLowerCase() === 'wesam'
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'حماية مطلقة: حساب «وسام» أدمن مطلق محصّن ولا يمكن حذفه أو تعطيله نهائياً',
+          },
+          { status: 403 }
+        );
+      }
       if (target.isPrimary) {
         return NextResponse.json(
           {

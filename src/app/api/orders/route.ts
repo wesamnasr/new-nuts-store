@@ -619,36 +619,40 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    for (const [prodId, requiredKg] of requiredKgByProduct.entries()) {
-      const prod = db.products.find((p) => p.id === prodId);
-      if (!prod) continue;
-      const availableKg = typeof prod.stockKg === 'number' ? prod.stockKg : 50;
-      if (prod.inStock === false || availableKg <= 0) {
-        return NextResponse.json(
-          {
-            error: `عذراً، الصنف «${prod.name}» نفد من المخزون حالياً ولا يمكن إتمام الطلب لحين إعادة التوريد.`,
-          },
-          { status: 400 }
-        );
-      }
-      if (availableKg + 1e-6 < requiredKg) {
-        if (isUnitProduct(prod)) {
-          const uLabel = prod.unitLabel?.trim() || 'قطعة';
+    const allowOutOfStockSale = db.settings?.allowOutOfStockSale === true;
+
+    if (!allowOutOfStockSale) {
+      for (const [prodId, requiredKg] of requiredKgByProduct.entries()) {
+        const prod = db.products.find((p) => p.id === prodId);
+        if (!prod) continue;
+        const availableKg = typeof prod.stockKg === 'number' ? prod.stockKg : 50;
+        if (prod.inStock === false || availableKg <= 0) {
           return NextResponse.json(
             {
-              error: `عذراً، الكمية المطلوبة من «${prod.name}» (${Math.round(requiredKg)} ${uLabel}) تتجاوز الرصيد المتاح بالمخزن حالياً (${Math.floor(availableKg)} ${uLabel}).`,
+              error: `عذراً، الصنف «${prod.name}» نفد من المخزون حالياً ولا يمكن إتمام الطلب لحين إعادة التوريد.`,
             },
             { status: 400 }
           );
         }
-        const availableGrams = Math.max(0, Math.round(availableKg * 1000));
-        const requestedGrams = Math.round(requiredKg * 1000);
-        return NextResponse.json(
-          {
-            error: `عذراً، الكمية المطلوبة من «${prod.name}» (${requestedGrams} جم) تتجاوز الرصيد المتاح بالمخزن حالياً (${availableGrams} جم).`,
-          },
-          { status: 400 }
-        );
+        if (availableKg + 1e-6 < requiredKg) {
+          if (isUnitProduct(prod)) {
+            const uLabel = prod.unitLabel?.trim() || 'قطعة';
+            return NextResponse.json(
+              {
+                error: `عذراً، الكمية المطلوبة من «${prod.name}» (${Math.round(requiredKg)} ${uLabel}) تتجاوز الرصيد المتاح بالمخزن حالياً (${Math.floor(availableKg)} ${uLabel}).`,
+              },
+              { status: 400 }
+            );
+          }
+          const availableGrams = Math.max(0, Math.round(availableKg * 1000));
+          const requestedGrams = Math.round(requiredKg * 1000);
+          return NextResponse.json(
+            {
+              error: `عذراً، الكمية المطلوبة من «${prod.name}» (${requestedGrams} جم) تتجاوز الرصيد المتاح بالمخزن حالياً (${availableGrams} جم).`,
+            },
+            { status: 400 }
+          );
+        }
       }
     }
 
@@ -663,7 +667,19 @@ export async function POST(request: NextRequest) {
       ? body.deliveryMethod
       : 'governorate_shipping';
     const minOrderVillages = db.settings.minOrderVillages || 200;
+    const minOnlineOrder = Number(db.settings.storefrontMinOnlineOrder) || 0;
     const currencySym = db.settings.currencySymbol?.trim() || 'ج.م';
+
+    if (minOnlineOrder > 0 && serverSubtotal < minOnlineOrder) {
+      return NextResponse.json(
+        {
+          error: `الحد الأدنى للطلب الأونلاين هو ${minOnlineOrder} ${currencySym} (متبقي ${
+            Math.round((minOnlineOrder - serverSubtotal) * 100) / 100
+          } ${currencySym} لإكمال الحد الأدنى).`,
+        },
+        { status: 400 }
+      );
+    }
 
     if (deliveryMethod === 'villages_scheduled' && serverSubtotal < minOrderVillages) {
       return NextResponse.json(

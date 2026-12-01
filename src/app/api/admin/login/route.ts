@@ -57,9 +57,10 @@ function getRoleRedirectPath(role: AdminRole): string {
       return '/pos';
     case 'delivery_rider':
       return '/rider';
-    case 'accountant':
     case 'super_admin':
     case 'admin':
+      return '/admin?tab=overview';
+    case 'accountant':
     default:
       return '/admin';
   }

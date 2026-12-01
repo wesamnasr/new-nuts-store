@@ -6,6 +6,7 @@ import {
   KeyRound,
   Plus,
   RefreshCw,
+  Shield,
   ShieldCheck,
   Trash2,
   UserCheck,
@@ -612,8 +613,13 @@ export default function StaffAccountsManager({
                 return (
                   <tr key={acc.id} className="hover:bg-[#FAF6F0]/60 transition">
                     <td className="px-4 py-3.5">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-[#231710]">{acc.displayName}</span>
+                        {(acc.isImmutableSuperAdmin || acc.id === 'staff-immutable-wesam') && (
+                          <span className="rounded-md bg-blue-700 px-2 py-0.5 text-[11px] font-extrabold text-white">
+                            أدمن مطلق محصّن
+                          </span>
+                        )}
                         {acc.isPrimary && (
                           <span className="rounded-md bg-[#D4AF37]/20 px-2 py-0.5 text-[11px] font-bold text-[#231710]">
                             تأسيسي
@@ -664,6 +670,23 @@ export default function StaffAccountsManager({
                     </td>
 
                     <td className="px-4 py-3.5">
+                      {acc.isImmutableSuperAdmin || acc.id === 'staff-immutable-wesam' ? (
+                        <div className="flex items-center justify-end gap-2">
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-extrabold text-blue-900">
+                            <Shield className="h-3.5 w-3.5" />
+                            محمي ضد الإيقاف أو تقليل الصلاحيات
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(acc)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#231710]/20 bg-white px-2.5 py-1.5 text-xs font-bold text-[#231710] hover:bg-[#FAF6F0]"
+                            title="تغيير كلمة المرور (متاح لصاحب الحساب فقط)"
+                          >
+                            <Edit3 className="h-3.5 w-3.5 text-[#D4AF37]" />
+                            كلمة المرور
+                          </button>
+                        </div>
+                      ) : (
                       <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
@@ -710,6 +733,7 @@ export default function StaffAccountsManager({
                           </button>
                         )}
                       </div>
+                      )}
                     </td>
                   </tr>
                 );
