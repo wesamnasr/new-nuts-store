@@ -359,98 +359,9 @@ html[data-ops-density="compact"] .ds-table-wrap table td {
   padding: 0.45rem 0.6rem;
 }
 
-/* ==========================================================================
-   HIGH-CONTRAST OPERATIONAL ERP & POS SYSTEM (Anti-Washout for Shop Monitors)
-   Separates canvas, cards, dark headers, zebra rows, inputs, and critical KPIs
-   across /admin, /pos, /cashier, /supplier, /accountant, /rider WITHOUT affecting
-   the customer storefront.
-   ========================================================================== */
-html[data-ops-density="compact"]:not([data-mode="dark"]) {
-  --surface-bg: #E5E7EC;
-  --surface-card: #FFFFFF;
-  --surface-card-alpha: #FFFFFF;
-  --surface-input: #FFFFFF;
-  --text-strong: #0F172A;
-  --text-body: #334155;
-  --text-accent: #B45309;
-  --border-main: #CBD5E1;
-  --theme-bg: #E5E7EC;
-  --theme-surface: #FFFFFF;
-  --theme-surface-muted: #F1F5F9;
-  --theme-input: #FFFFFF;
-  --theme-text: #0F172A;
-  --theme-text-muted: #334155;
-  --theme-border: #CBD5E1;
-}
-
-html[data-ops-density="compact"]:not([data-mode="dark"]) body {
-  background-color: #E5E7EC !important;
-  color: #0F172A !important;
-}
-
-/* Stronger visible borders & elevation on cards inside Admin, Settings & POS */
-html[data-ops-density="compact"]:not([data-mode="dark"]) .border-\[\#E8E0D5\],
-html[data-ops-density="compact"]:not([data-mode="dark"]) .border-\[\#E6DDD0\],
-html[data-ops-density="compact"]:not([data-mode="dark"]) .border-brand-200 {
-  border-color: #CBD5E1;
-}
-
-/* Distinct crisp form controls across all Settings, Modals, and ERP portals */
-html[data-ops-density="compact"]:not([data-mode="dark"]) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]),
-html[data-ops-density="compact"]:not([data-mode="dark"]) select,
-html[data-ops-density="compact"]:not([data-mode="dark"]) textarea {
-  border-color: #94A3B8;
-  color: #0F172A;
-}
-
-html[data-ops-density="compact"]:not([data-mode="dark"]) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
-html[data-ops-density="compact"]:not([data-mode="dark"]) select:focus,
-html[data-ops-density="compact"]:not([data-mode="dark"]) textarea:focus {
-  border-color: #1D4ED8 !important;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
-}
-
-/* Crisp dark slate table headers + alternating zebra striping across ALL ERP & POS tables (excludes thermal receipts) */
-html[data-ops-density="compact"]:not([data-mode="dark"]) .ds-table-wrap {
-  background-color: #FFFFFF;
-  border: 1.5px solid #CBD5E1;
-  box-shadow: 0 3px 12px -4px rgba(15, 23, 42, 0.1);
-}
-
-html[data-ops-density="compact"]:not([data-mode="dark"]) table:not(.sr-table) thead tr,
-html[data-ops-density="compact"]:not([data-mode="dark"]) table:not(.sr-table) thead th {
-  background-color: #1E293B !important;
-  color: #F8FAFC !important;
-  border-bottom: 2px solid #0F172A !important;
-}
-
-html[data-ops-density="compact"]:not([data-mode="dark"]) table:not(.sr-table) tbody tr:nth-child(even) {
-  background-color: #F8FAFC;
-}
-
-html[data-ops-density="compact"]:not([data-mode="dark"]) table:not(.sr-table) tbody tr:hover {
-  background-color: #FEF3C7 !important;
-}
-
-html[data-ops-density="compact"]:not([data-mode="dark"]) table:not(.sr-table) tbody td {
-  border-bottom: 1px solid #CBD5E1;
-  color: #0F172A;
-}
-
-/* Crisp elevated cards inside Settings, Accounting, Supply & Operations portals */
-html[data-ops-density="compact"]:not([data-mode="dark"]) .rounded-2xl.bg-white,
-html[data-ops-density="compact"]:not([data-mode="dark"]) .rounded-xl.bg-white {
-  box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.08);
-}
-
-/* Darken washed-out muted brown labels in operational dashboards for effortless reading */
-html[data-ops-density="compact"]:not([data-mode="dark"]) .text-\[\#6E5D4F\],
-html[data-ops-density="compact"]:not([data-mode="dark"]) .text-\[\#6B5644\],
-html[data-ops-density="compact"]:not([data-mode="dark"]) .text-\[\#6B5B4E\],
-html[data-ops-density="compact"]:not([data-mode="dark"]) .text-\[\#6B5A4E\],
-html[data-ops-density="compact"]:not([data-mode="dark"]) .text-\[\#8C7A6B\] {
-  color: #475569;
-}
+/* Storefront theme definitions below; Executive Staff ERP/POS overrides are enforced
+   at the end of the theme cascade via html[data-ops-density="compact"] so storefront
+   themes (including dark presets) never leak into /admin, /pos, /supplier, /accountant, or /rider. */
 
 body {
   color: var(--text-strong);
@@ -787,6 +698,336 @@ body,
   box-shadow: 0 18px 36px -8px rgba(0, 0, 0, 0.22), 0 6px 14px -4px rgb(var(--gold-500) / 0.2) !important;
 }
 
+/* ==========================================================================
+   EXECUTIVE HIGH-CONTRAST OPERATIONAL ERP & POS DESIGN SYSTEM
+   (Stripe / Square POS / Linear Standard — Strictly Scoped to Staff Portals)
+   Applies to /admin, /pos (except /pos/customer-display), /cashier, /supplier,
+   /accountant, /rider. Customer storefront (/) remains 100% untouched.
+   ========================================================================== */
+html[data-ops-density="compact"],
+html[data-ops-density="compact"][data-theme],
+html[data-ops-density="compact"][data-mode="dark"],
+html[data-ops-density="compact"][data-mode="light"] {
+  /* Remap Brand Scale to Cool Executive Slate */
+  --brand-50: 248 250 252;   /* #F8FAFC */
+  --brand-100: 241 245 249;  /* #F1F5F9 */
+  --brand-200: 226 232 240;  /* #E2E8F0 */
+  --brand-300: 203 213 225;  /* #CBD5E1 */
+  --brand-400: 148 163 184;  /* #94A3B8 */
+  --brand-500: 100 116 139;  /* #64748B */
+  --brand-600: 71 85 105;    /* #475569 */
+  --brand-700: 51 65 85;     /* #334155 */
+  --brand-800: 30 41 59;     /* #1E293B */
+  --brand-900: 15 23 42;     /* #0F172A */
+  --brand-950: 15 23 42;     /* #0F172A */
+
+  /* Remap Accent Scale to Single Disciplined Executive Royal Blue */
+  --gold-400: 59 130 246;    /* #3B82F6 */
+  --gold-500: 37 99 235;     /* #2563EB */
+  --gold-600: 29 78 216;     /* #1D4ED8 */
+
+  /* Remap Pistachio Scale to Restrained Semantic Emerald */
+  --pistachio-50: 236 253 245;  /* #ECFDF5 */
+  --pistachio-100: 209 250 229; /* #D1FAE5 */
+  --pistachio-500: 5 150 105;   /* #059669 */
+  --pistachio-600: 4 120 87;    /* #047857 */
+  --pistachio-700: 6 95 70;     /* #065F46 */
+
+  --cherry-500: 190 18 60;      /* #BE123C */
+
+  --surface-bg: #F1F5F9;
+  --surface-card: #FFFFFF;
+  --surface-card-alpha: rgba(255, 255, 255, 0.98);
+  --surface-input: #FFFFFF;
+  --text-strong: #0F172A;
+  --text-body: #334155;
+  --text-accent: #1D4ED8;
+  --border-main: #CBD5E1;
+
+  --theme-bg: #F1F5F9;
+  --theme-surface: #FFFFFF;
+  --theme-surface-muted: #F8FAFC;
+  --theme-input: #FFFFFF;
+  --theme-text: #0F172A;
+  --theme-text-muted: #475569;
+  --theme-accent: #1D4ED8;
+  --theme-border: #CBD5E1;
+}
+
+html[data-ops-density="compact"] body {
+  background-color: #F1F5F9 !important;
+  color: #0F172A !important;
+}
+
+/* Guarantee Pure White Cards even if Storefront is previewing a Dark Theme */
+html[data-ops-density="compact"] .bg-white,
+html[data-ops-density="compact"] .bg-white\/95,
+html[data-ops-density="compact"] .bg-white\/90 {
+  background-color: #FFFFFF !important;
+  color: #0F172A;
+}
+
+/* Harmonize Legacy Warm Beige / Cream Wells into Cool Executive Slate */
+html[data-ops-density="compact"] .bg-\[\#FAF6F0\],
+html[data-ops-density="compact"] .bg-\[\#FAF7F2\],
+html[data-ops-density="compact"] .bg-\[\#FAF6F0\]\/70,
+html[data-ops-density="compact"] .bg-\[\#FAF6F0\]\/75,
+html[data-ops-density="compact"] .bg-\[\#FAF6F0\]\/60,
+html[data-ops-density="compact"] .bg-\[\#FAF6F0\]\/55,
+html[data-ops-density="compact"] .bg-\[\#FAF6F0\]\/50,
+html[data-ops-density="compact"] .bg-\[\#FAF6F0\]\/40 {
+  background-color: #F8FAFC !important;
+}
+
+html[data-ops-density="compact"] .bg-\[\#F3ECE1\],
+html[data-ops-density="compact"] .bg-\[\#F3ECE1\]\/60,
+html[data-ops-density="compact"] .bg-\[\#F2EAE0\],
+html[data-ops-density="compact"] .bg-\[\#F4EFE6\],
+html[data-ops-density="compact"] .bg-\[\#F5EFE6\],
+html[data-ops-density="compact"] .bg-\[\#F6F1EA\],
+html[data-ops-density="compact"] .bg-\[\#EFE6D8\],
+html[data-ops-density="compact"] .bg-\[\#F2ECE2\] {
+  background-color: #F1F5F9 !important;
+}
+
+html[data-ops-density="compact"] .hover\:bg-\[\#FAF6F0\]:hover,
+html[data-ops-density="compact"] .hover\:bg-\[\#FAF6F0\]\/70:hover,
+html[data-ops-density="compact"] .hover\:bg-\[\#F4EFE6\]:hover,
+html[data-ops-density="compact"] .hover\:bg-\[\#F3ECE1\]:hover,
+html[data-ops-density="compact"] .hover\:bg-\[\#EFE6D8\]:hover {
+  background-color: #F1F5F9 !important;
+}
+
+/* Harmonize Legacy Warm Espresso Brown Surfaces into Deep Ink Slate (#0F172A / #1E293B) */
+html[data-ops-density="compact"] .bg-\[\#231710\],
+html[data-ops-density="compact"] .bg-\[\#261A13\],
+html[data-ops-density="compact"] .bg-\[\#2C1D14\],
+html[data-ops-density="compact"] .bg-\[\#18120E\] {
+  background-color: #0F172A !important;
+  color: #FFFFFF !important;
+}
+
+html[data-ops-density="compact"] .bg-\[\#231710\]\/90 {
+  background-color: rgba(15, 23, 42, 0.92) !important;
+  color: #FFFFFF !important;
+}
+
+html[data-ops-density="compact"] .bg-\[\#3A271C\],
+html[data-ops-density="compact"] .bg-\[\#3A2519\],
+html[data-ops-density="compact"] .bg-\[\#3a261b\],
+html[data-ops-density="compact"] .hover\:bg-\[\#3A271C\]:hover,
+html[data-ops-density="compact"] .hover\:bg-\[\#3A2519\]:hover,
+html[data-ops-density="compact"] .hover\:bg-\[\#231710\]:hover {
+  background-color: #1E293B !important;
+  color: #FFFFFF !important;
+}
+
+/* Harmonize Stray Metallic Gold Fills into Executive Royal Blue */
+html[data-ops-density="compact"] .bg-\[\#D4AF37\] {
+  background-color: #1D4ED8 !important;
+  color: #FFFFFF !important;
+}
+
+html[data-ops-density="compact"] .bg-\[\#B45309\] {
+  background-color: #1D4ED8 !important;
+  color: #FFFFFF !important;
+}
+
+/* Harmonize Legacy Warm Borders into Crisp Neutral Slate */
+html[data-ops-density="compact"] .border-\[\#E8E0D5\],
+html[data-ops-density="compact"] .border-\[\#E8DFD3\],
+html[data-ops-density="compact"] .border-\[\#E6DDD0\],
+html[data-ops-density="compact"] .border-\[\#EAE0D3\],
+html[data-ops-density="compact"] .border-\[\#EAE3DC\],
+html[data-ops-density="compact"] .border-\[\#E0D5C6\],
+html[data-ops-density="compact"] .border-\[\#F0EAE0\],
+html[data-ops-density="compact"] .border-\[\#DFD4C4\],
+html[data-ops-density="compact"] .border-\[\#D6C2A6\],
+html[data-ops-density="compact"] .border-brand-200 {
+  border-color: #CBD5E1 !important;
+}
+
+html[data-ops-density="compact"] .border-\[\#231710\],
+html[data-ops-density="compact"] .border-\[\#2C1D14\] {
+  border-color: #0F172A !important;
+}
+
+/* Harmonize Legacy Warm Typography into AAA High-Contrast Ink */
+html[data-ops-density="compact"] .text-\[\#231710\],
+html[data-ops-density="compact"] .text-\[\#261A13\],
+html[data-ops-density="compact"] .text-\[\#2C1D14\],
+html[data-ops-density="compact"] .text-\[\#3A271C\],
+html[data-ops-density="compact"] .text-brand-950,
+html[data-ops-density="compact"] .text-brand-900 {
+  color: #0F172A !important;
+}
+
+html[data-ops-density="compact"] .text-\[\#5C493C\],
+html[data-ops-density="compact"] .text-\[\#5C4A3D\],
+html[data-ops-density="compact"] .text-\[\#5E4D40\],
+html[data-ops-density="compact"] .text-\[\#6E5D4F\],
+html[data-ops-density="compact"] .text-\[\#6B5644\],
+html[data-ops-density="compact"] .text-\[\#6B5B4E\],
+html[data-ops-density="compact"] .text-\[\#6B5A4E\],
+html[data-ops-density="compact"] .text-\[\#78685A\],
+html[data-ops-density="compact"] .text-\[\#8C7A6B\],
+html[data-ops-density="compact"] .text-brand-800,
+html[data-ops-density="compact"] .text-brand-700 {
+  color: #475569 !important;
+}
+
+html[data-ops-density="compact"] .text-\[\#9A6836\],
+html[data-ops-density="compact"] .text-\[\#C88A4B\],
+html[data-ops-density="compact"] .text-gold-600 {
+  color: #1D4ED8 !important;
+}
+
+html[data-ops-density="compact"] .text-\[\#D4AF37\],
+html[data-ops-density="compact"] .text-\[\#FACC15\] {
+  color: #93C5FD !important;
+}
+
+/* Neutralize Random Off-System Rainbow Colors (Purple, Violet, Indigo, Fuchsia, Pink, Orange, Sky, Cyan) */
+html[data-ops-density="compact"] .bg-purple-50,
+html[data-ops-density="compact"] .bg-violet-50,
+html[data-ops-density="compact"] .bg-indigo-50,
+html[data-ops-density="compact"] .bg-sky-50,
+html[data-ops-density="compact"] .bg-cyan-50,
+html[data-ops-density="compact"] .bg-teal-50 {
+  background-color: #EFF6FF !important;
+}
+
+html[data-ops-density="compact"] .bg-purple-100,
+html[data-ops-density="compact"] .bg-violet-100,
+html[data-ops-density="compact"] .bg-indigo-100,
+html[data-ops-density="compact"] .bg-sky-100,
+html[data-ops-density="compact"] .bg-orange-50,
+html[data-ops-density="compact"] .bg-orange-100 {
+  background-color: #F1F5F9 !important;
+}
+
+html[data-ops-density="compact"] .bg-purple-600,
+html[data-ops-density="compact"] .bg-purple-700,
+html[data-ops-density="compact"] .bg-violet-600,
+html[data-ops-density="compact"] .bg-violet-700,
+html[data-ops-density="compact"] .bg-indigo-600,
+html[data-ops-density="compact"] .bg-indigo-700,
+html[data-ops-density="compact"] .bg-sky-600,
+html[data-ops-density="compact"] .bg-teal-600 {
+  background-color: #1D4ED8 !important;
+  color: #FFFFFF !important;
+}
+
+html[data-ops-density="compact"] .bg-orange-500,
+html[data-ops-density="compact"] .bg-orange-600 {
+  background-color: #0F172A !important;
+  color: #FFFFFF !important;
+}
+
+html[data-ops-density="compact"] .border-purple-200,
+html[data-ops-density="compact"] .border-purple-300,
+html[data-ops-density="compact"] .border-violet-200,
+html[data-ops-density="compact"] .border-violet-300,
+html[data-ops-density="compact"] .border-indigo-200,
+html[data-ops-density="compact"] .border-indigo-300,
+html[data-ops-density="compact"] .border-sky-200,
+html[data-ops-density="compact"] .border-orange-200,
+html[data-ops-density="compact"] .border-orange-300 {
+  border-color: #CBD5E1 !important;
+}
+
+html[data-ops-density="compact"] .text-purple-700,
+html[data-ops-density="compact"] .text-purple-800,
+html[data-ops-density="compact"] .text-purple-900,
+html[data-ops-density="compact"] .text-violet-700,
+html[data-ops-density="compact"] .text-violet-800,
+html[data-ops-density="compact"] .text-indigo-700,
+html[data-ops-density="compact"] .text-indigo-800,
+html[data-ops-density="compact"] .text-sky-700,
+html[data-ops-density="compact"] .text-teal-700 {
+  color: #1D4ED8 !important;
+}
+
+html[data-ops-density="compact"] .text-orange-700,
+html[data-ops-density="compact"] .text-orange-800 {
+  color: #B45309 !important;
+}
+
+/* Crisp Form Controls (Immune to Storefront Dark Mode) */
+html[data-ops-density="compact"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]),
+html[data-ops-density="compact"] select,
+html[data-ops-density="compact"] textarea {
+  background-color: #FFFFFF !important;
+  border-color: #CBD5E1 !important;
+  color: #0F172A !important;
+}
+
+html[data-ops-density="compact"] input::placeholder,
+html[data-ops-density="compact"] textarea::placeholder {
+  color: #94A3B8 !important;
+  opacity: 1;
+}
+
+html[data-ops-density="compact"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+html[data-ops-density="compact"] select:focus,
+html[data-ops-density="compact"] textarea:focus {
+  border-color: #2563EB !important;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.16);
+  outline: none;
+}
+
+/* Cohesive Light High-Contrast ERP & POS Data Tables (Excludes Thermal Receipts .sr-table) */
+html[data-ops-density="compact"] .ds-table-wrap {
+  background-color: #FFFFFF !important;
+  border: 1px solid #CBD5E1 !important;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+html[data-ops-density="compact"] table:not(.sr-table) thead tr,
+html[data-ops-density="compact"] table:not(.sr-table) thead th {
+  background-color: #F1F5F9 !important;
+  color: #0F172A !important;
+  border-bottom: 1.5px solid #CBD5E1 !important;
+  font-weight: 800;
+}
+
+html[data-ops-density="compact"] table:not(.sr-table) tbody tr:nth-child(even) {
+  background-color: #F8FAFC;
+}
+
+html[data-ops-density="compact"] table:not(.sr-table) tbody tr:hover {
+  background-color: #EFF6FF !important;
+}
+
+html[data-ops-density="compact"] table:not(.sr-table) tbody td {
+  border-bottom: 1px solid #E2E8F0;
+  color: #0F172A;
+}
+
+html[data-ops-density="compact"] table:not(.sr-table) tfoot td {
+  background-color: #F1F5F9 !important;
+  color: #0F172A !important;
+  border-top: 1.5px solid #CBD5E1 !important;
+}
+
+/* Refined Subtle Card Elevation */
+html[data-ops-density="compact"] .rounded-2xl.bg-white,
+html[data-ops-density="compact"] .rounded-xl.bg-white {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+/* Keep Neutral Tone Utilities Readable even if Storefront is in Dark Mode */
+html[data-ops-density="compact"][data-mode="dark"] .ds-tone-positive {
+  color: #047857 !important;
+}
+html[data-ops-density="compact"][data-mode="dark"] .ds-tone-negative {
+  color: #BE123C !important;
+}
+html[data-ops-density="compact"][data-mode="dark"] .ds-tone-warning {
+  color: #B45309 !important;
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
@@ -978,7 +1219,7 @@ table.sr-table tr:last-child td {
   position: sticky;
   bottom: 0;
   z-index: 5;
-  background-color: #faf6f0;
+  background-color: #f1f5f9;
 }
 
 

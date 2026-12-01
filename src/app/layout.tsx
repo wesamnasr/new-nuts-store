@@ -158,13 +158,16 @@ export default function RootLayout({
                 if (typeof window !== 'undefined') {
                   // Instant zero-flash compact operational scale (-20%) for all ERP/POS staff routes
                   var p = window.location.pathname || '';
+                  var isCustomerDisplay = p === '/pos/customer-display' || p.indexOf('/pos/customer-display/') === 0;
                   if (
-                    p === '/admin' || p.indexOf('/admin/') === 0 ||
-                    p === '/pos' || p.indexOf('/pos/') === 0 ||
-                    p === '/cashier' || p.indexOf('/cashier/') === 0 ||
-                    p === '/supplier' || p.indexOf('/supplier/') === 0 ||
-                    p === '/accountant' || p.indexOf('/accountant/') === 0 ||
-                    p === '/rider' || p.indexOf('/rider/') === 0
+                    !isCustomerDisplay && (
+                      p === '/admin' || p.indexOf('/admin/') === 0 ||
+                      p === '/pos' || p.indexOf('/pos/') === 0 ||
+                      p === '/cashier' || p.indexOf('/cashier/') === 0 ||
+                      p === '/supplier' || p.indexOf('/supplier/') === 0 ||
+                      p === '/accountant' || p.indexOf('/accountant/') === 0 ||
+                      p === '/rider' || p.indexOf('/rider/') === 0
+                    )
                   ) {
                     document.documentElement.setAttribute('data-ops-density', 'compact');
                   } else {

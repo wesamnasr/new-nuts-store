@@ -1003,7 +1003,7 @@ export default function PosShiftSummaryPage({
           <button
             type="submit"
             disabled={posLoading || !movementReason.trim() || movementAmount <= 0}
-            className="min-h-[38px] bg-[#D4AF37] hover:bg-[#c59d28] disabled:opacity-40 text-[#231710] font-cairo font-extrabold text-xs px-4 py-2 rounded-xl cursor-pointer transition"
+            className="min-h-[38px] bg-blue-700 hover:bg-blue-800 disabled:opacity-40 text-white font-cairo font-bold text-xs px-4 py-2 rounded-lg cursor-pointer transition"
           >
             تنفيذ وتوثيق الحركة
           </button>

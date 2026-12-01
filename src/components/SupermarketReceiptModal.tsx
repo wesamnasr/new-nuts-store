@@ -323,8 +323,8 @@ export default function SupermarketReceiptModal({
         } print:max-h-none print:max-w-none print:w-full`}
       >
         {/* Top Action Bar (Hidden in Print) */}
-        <div className="w-full bg-[#231710] text-white rounded-t-2xl px-3.5 py-2.5 flex items-center justify-between border-b border-[#D4AF37]/40 no-print print:hidden">
-          <span className="font-cairo font-black text-xs text-[#D4AF37]">
+        <div className="w-full bg-slate-900 text-white rounded-t-xl px-3.5 py-2.5 flex items-center justify-between border-b border-slate-800 no-print print:hidden">
+          <span className="font-cairo font-bold text-xs text-white">
             {effectiveMode === 'prep_ticket'
               ? 'تذكرة تحضير للبار والمطحنة (بدون أسعار)'
               : mode === 'sticker'
@@ -354,7 +354,7 @@ export default function SupermarketReceiptModal({
                     ? 'فتح درج النقدية مباشرة (ESC p)'
                     : 'فتح درج النقدية يدوياً (يتطلب كود المدير السري)'
                 }
-                className="bg-white/10 hover:bg-white/20 text-[#D4AF37] p-1.5 rounded-lg cursor-pointer"
+                className="bg-slate-800 hover:bg-slate-700 text-slate-200 p-1.5 rounded-lg cursor-pointer"
               >
                 <Archive className="w-3.5 h-3.5" />
               </button>
@@ -362,7 +362,7 @@ export default function SupermarketReceiptModal({
             <button
               type="button"
               onClick={handlePrintReceipt}
-              className="bg-[#D4AF37] hover:bg-[#c9a12b] text-[#231710] font-cairo font-black text-xs px-2.5 py-1 rounded-lg flex items-center gap-1 cursor-pointer shadow"
+              className="bg-blue-600 hover:bg-blue-500 text-white font-cairo font-bold text-xs px-2.5 py-1 rounded-lg flex items-center gap-1 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>طباعة البون</span>
@@ -370,7 +370,7 @@ export default function SupermarketReceiptModal({
             <button
               type="button"
               onClick={onClose}
-              className="bg-white/10 hover:bg-white/20 text-white p-1 rounded-lg cursor-pointer"
+              className="bg-slate-800 hover:bg-slate-700 text-white p-1 rounded-lg cursor-pointer"
               title="إغلاق"
             >
               <X className="w-4 h-4" />
@@ -728,12 +728,12 @@ export default function SupermarketReceiptModal({
         </div>
 
         {/* Bottom Action Bar (Hidden in Print) */}
-        <div className="w-full bg-[#231710] text-white rounded-b-2xl p-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#D4AF37]/40 no-print print:hidden">
+        <div className="w-full bg-slate-900 text-white rounded-b-xl p-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-800 no-print print:hidden">
           <button
             type="button"
             autoFocus={!autoPrintOnMount}
             onClick={handlePrintReceipt}
-            className="flex-1 min-w-[130px] bg-[#D4AF37] hover:bg-[#c9a12b] text-[#231710] font-cairo font-black text-xs py-2 px-2.5 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+            className="flex-1 min-w-[130px] bg-blue-600 hover:bg-blue-500 text-white font-cairo font-bold text-xs py-2 px-2.5 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Printer className="w-4 h-4 shrink-0" />
             <span>طباعة المتصفح</span>
@@ -744,9 +744,9 @@ export default function SupermarketReceiptModal({
             disabled={escPosBusy}
             onClick={() => handleDirectEscPosPrint()}
             title="طباعة حرارية صامتة مباشرة عبر USB/Serial + فتح الدرج"
-            className="bg-white/15 hover:bg-white/25 text-white font-cairo font-bold text-[11px] py-2 px-2.5 rounded-xl flex items-center justify-center gap-1 cursor-pointer"
+            className="bg-slate-800 hover:bg-slate-700 text-white font-cairo font-bold text-[11px] py-2 px-2.5 rounded-lg flex items-center justify-center gap-1 cursor-pointer"
           >
-            <Usb className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+            <Usb className="w-3.5 h-3.5 text-slate-300 shrink-0" />
             <span>{escPosBusy ? 'جارٍ...' : 'ESC/POS + الدرج'}</span>
           </button>
 
@@ -755,10 +755,10 @@ export default function SupermarketReceiptModal({
               type="button"
               onClick={() => setViewAsPrepTicket((prev) => !prev)}
               title="التبديل بين بون العميل وتذكرة تحضير البار والمطحنة (بدون أسعار)"
-              className={`font-cairo font-bold text-[11px] py-2 px-2.5 rounded-xl flex items-center justify-center gap-1 cursor-pointer transition ${
+              className={`font-cairo font-bold text-[11px] py-2 px-2.5 rounded-lg flex items-center justify-center gap-1 cursor-pointer transition ${
                 viewAsPrepTicket
-                  ? 'bg-amber-400 text-[#231710]'
-                  : 'bg-white/15 hover:bg-white/25 text-white'
+                  ? 'bg-blue-500 text-white'
+                  : 'bg-slate-800 hover:bg-slate-700 text-white'
               }`}
             >
               <Coffee className="w-3.5 h-3.5 shrink-0" />

@@ -14,16 +14,19 @@ const OPERATIONAL_ROUTE_PREFIXES = [
 
 function isOperationalPath(pathname: string | null): boolean {
   if (!pathname) return false;
+  if (pathname === '/pos/customer-display' || pathname.startsWith('/pos/customer-display/')) {
+    return false;
+  }
   return OPERATIONAL_ROUTE_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
 }
 
 /**
- * Operational Density Controller (Single Source of Truth)
+ * Operational Density & Executive High-Contrast Controller (Single Source of Truth)
  * Theme attributes (data-theme, data-mode, data-radius, data-card-style, data-navbar-style)
- * are managed exclusively by StoreContext so preview overrides never conflict.
- * This controller enforces the compact operational scale strictly on staff ERP/POS routes.
+ * are managed exclusively by StoreContext for the public customer storefront.
+ * This controller enforces the compact high-contrast Slate ERP/POS system strictly on staff routes.
  */
 export default function ThemeController() {
   const pathname = usePathname();

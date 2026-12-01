@@ -288,18 +288,18 @@ const STATUS_LABELS: Record<string, { label: string; badgeClass: string; dotClas
   },
   roasting_packing: {
     label: 'جاري التحميص والتغليف',
-    badgeClass: 'bg-orange-50 text-orange-800 border-orange-200',
-    dotClass: 'bg-orange-500',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    dotClass: 'bg-amber-600',
   },
   preparing: {
     label: 'جاري التحميص والتجهيز',
-    badgeClass: 'bg-orange-50 text-orange-800 border-orange-200',
-    dotClass: 'bg-orange-500',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    dotClass: 'bg-amber-600',
   },
   shipped: {
     label: 'خرج مع المندوب',
-    badgeClass: 'bg-purple-50 text-purple-800 border-purple-200',
-    dotClass: 'bg-purple-500',
+    badgeClass: 'bg-blue-50 text-blue-800 border-blue-200',
+    dotClass: 'bg-blue-600',
   },
   delivered: {
     label: 'تم التسليم',
@@ -2520,66 +2520,66 @@ export default function AdminDashboardPage() {
   const currentNav = allNavItems.find((n) => n.id === activeTab) || navItems[0];
 
   const roleHeaderBadge = currentCustomRoleName
-    ? { label: currentCustomRoleName, cls: 'bg-amber-600 text-white border-amber-700' }
+    ? { label: currentCustomRoleName, cls: 'bg-slate-100 text-slate-800 border-slate-300' }
     : currentRole === 'supplier'
-      ? { label: 'مسؤول التوريدات والمخزون', cls: 'bg-amber-600 text-white border-amber-700' }
+      ? { label: 'مسؤول التوريدات والمخزون', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
       : currentRole === 'accountant'
-        ? { label: 'المحاسب', cls: 'bg-emerald-600 text-white border-emerald-700' }
+        ? { label: 'المحاسب', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' }
         : currentRole === 'cashier'
-          ? { label: 'الكاشير', cls: 'bg-blue-600 text-white border-blue-700' }
+          ? { label: 'الكاشير', cls: 'bg-blue-50 text-blue-800 border-blue-200' }
           : currentRole === 'delivery_rider'
-            ? { label: 'مندوب التوصيل', cls: 'bg-indigo-600 text-white border-indigo-700' }
-            : { label: 'المدير العام', cls: 'bg-[#161B26] text-[#FACC15] border-[#161B26]' };
+            ? { label: 'مندوب التوصيل', cls: 'bg-slate-100 text-slate-800 border-slate-300' }
+            : { label: 'المدير العام', cls: 'bg-blue-50 text-blue-800 border-blue-200' };
 
   return (
-    <div className="min-h-screen bg-[#E5E7EC] text-slate-900 flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#F1F5F9] text-slate-900 flex flex-col lg:flex-row">
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[1px] lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* RIGHT-HAND HIGH-CONTRAST DARK ERP RTL SIDEBAR */}
+      {/* RIGHT-HAND EXECUTIVE CLEAN LIGHT ERP RTL SIDEBAR (Stripe / Shopify Admin Standard) */}
       <aside
         className={`${
           activeTab === 'cashier_portal' && posFocusMode ? 'hidden' : 'flex'
-        } fixed lg:sticky top-0 right-0 z-50 lg:z-30 h-screen w-60 bg-[#161B26] text-slate-100 border-l border-slate-800 shadow-xl flex-col justify-between transition-transform duration-300 ${
+        } fixed lg:sticky top-0 right-0 z-50 lg:z-30 h-screen w-60 bg-white text-slate-900 border-l border-slate-200 shadow-[0_1px_4px_rgba(15,23,42,0.06)] flex-col justify-between transition-transform duration-200 ${
           sidebarOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'
         }`}
       >
         {/* Top Brand Identity */}
-        <div className="px-4 py-3.5 border-b border-slate-800 bg-[#0F131C] flex items-center justify-between gap-2">
+        <div className="px-4 py-3.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#D4AF37] text-[#161B26] flex items-center justify-center font-cairo font-black text-sm shrink-0 shadow">
+            <div className="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center font-cairo font-black text-sm shrink-0">
               {(settings.storeName || 'م').trim().charAt(0)}
             </div>
             <div className="min-w-0">
-              <h2 className="font-cairo text-xs font-extrabold text-white truncate">
+              <h2 className="font-cairo text-xs font-extrabold text-slate-900 truncate">
                 {settings.storeName}
               </h2>
-              <div className="text-[11px] font-bold text-[#FACC15] truncate">
+              <div className="text-[11px] font-semibold text-slate-500 truncate">
                 {roleHeaderBadge.label}
               </div>
             </div>
           </div>
           <button
             onClick={() => setSidebarOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg bg-slate-800 text-white hover:bg-slate-700 border border-slate-700"
+            className="lg:hidden p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Grouped Navigation Links */}
-        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-3">
+        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
           {NAV_GROUPS.map((grp) => {
             const groupItems = navItems.filter((item) => item.group === grp.id);
             if (groupItems.length === 0) return null;
             return (
               <div key={grp.id} className="space-y-1">
-                <div className="px-2.5 text-[10px] font-extrabold text-amber-400/90 tracking-wide">
+                <div className="px-2.5 text-[10px] font-extrabold text-slate-400 tracking-wide">
                   {grp.title}
                 </div>
                 {groupItems.map((item) => {
@@ -2601,16 +2601,16 @@ export default function AdminDashboardPage() {
                         selectTab(item.id);
                         setSidebarOpen(false);
                       }}
-                      className={`w-full min-h-[38px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-right transition ${
+                      className={`w-full min-h-[36px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-right transition-colors ${
                         isActive
-                          ? 'bg-[#D4AF37] text-[#161B26] font-extrabold shadow-md'
-                          : 'text-slate-200 hover:bg-slate-800 hover:text-white font-semibold'
+                          ? 'bg-blue-50 text-blue-700 font-extrabold border border-blue-200/80'
+                          : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900 font-semibold border border-transparent'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
                           className={`shrink-0 ${
-                            isActive ? 'text-[#161B26]' : 'text-slate-400'
+                            isActive ? 'text-blue-700' : 'text-slate-400'
                           }`}
                         >
                           {item.icon}
@@ -2620,10 +2620,10 @@ export default function AdminDashboardPage() {
 
                       {item.urgentCount !== undefined && item.urgentCount > 0 && (
                         <span
-                          className={`text-[11px] font-extrabold px-2 py-0.5 rounded-full shrink-0 tabular-nums ${
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0 tabular-nums ${
                             isActive
-                              ? 'bg-[#161B26] text-[#FACC15]'
-                              : 'bg-rose-600 text-white'
+                              ? 'bg-blue-700 text-white'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200'
                           }`}
                         >
                           {item.urgentCount}
@@ -2638,20 +2638,20 @@ export default function AdminDashboardPage() {
         </nav>
 
         {/* Bottom Sidebar Footer Actions */}
-        <div className="p-3 border-t border-slate-800 space-y-1.5 bg-[#0F131C]">
+        <div className="p-3 border-t border-slate-200 space-y-1.5 bg-slate-50/80">
           {(isFullAdmin || currentRole === 'cashier') && (
             <Link
               href="/pos"
-              className="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold px-3 py-2 rounded-xl flex items-center justify-between transition shadow"
+              className="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center justify-between transition"
             >
               <span>نقطة البيع (POS)</span>
-              <ExternalLink className="w-3.5 h-3.5 text-emerald-100" />
+              <ExternalLink className="w-3.5 h-3.5 text-slate-300" />
             </Link>
           )}
 
           <Link
             href="/"
-            className="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-bold px-3 py-1.5 rounded-xl flex items-center justify-between transition"
+            className="w-full bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-900 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center justify-between transition"
           >
             <span>معاينة المتجر</span>
             <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
@@ -2659,7 +2659,7 @@ export default function AdminDashboardPage() {
 
           <button
             onClick={handleLogout}
-            className="w-full bg-rose-600/20 hover:bg-rose-600 text-rose-200 hover:text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center justify-center gap-1.5 transition border border-rose-500/40 cursor-pointer"
+            className="w-full bg-white hover:bg-rose-50 text-rose-700 text-xs font-bold px-3 py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition border border-slate-200 hover:border-rose-200 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>تسجيل خروج</span>
@@ -2669,32 +2669,32 @@ export default function AdminDashboardPage() {
 
       {/* MAIN WORKSPACE CONTENT AREA */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky High-Contrast Topbar */}
+        {/* Sticky Clean Executive Topbar (Single Primary Action Hierarchy) */}
         <header
           className={`${
             activeTab === 'cashier_portal' && posFocusMode ? 'hidden' : 'block'
-          } sticky top-0 z-30 bg-white border-b-2 border-slate-300 shadow-sm`}
+          } sticky top-0 z-30 bg-white border-b border-slate-200`}
         >
-          <div className="px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 onClick={() => setSidebarOpen(true)}
-                className="lg:hidden p-2 rounded-xl bg-[#161B26] text-white shrink-0 cursor-pointer"
+                className="lg:hidden p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 shrink-0 cursor-pointer"
                 aria-label="فتح القائمة الجانبية"
               >
                 <Menu className="w-4 h-4" />
               </button>
               <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
-                <h1 className="font-cairo text-sm sm:text-base font-black text-slate-900 truncate">
+                <h1 className="font-cairo text-sm sm:text-base font-extrabold text-slate-900 truncate">
                   {currentNav?.label}
                 </h1>
                 <span
-                  className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-lg border ${roleHeaderBadge.cls}`}
+                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md border ${roleHeaderBadge.cls}`}
                 >
                   {roleHeaderBadge.label}
                 </span>
                 {saving && (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] bg-blue-600 text-white font-bold px-2.5 py-0.5 rounded-full shrink-0 shadow-sm">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] bg-blue-50 text-blue-700 border border-blue-200 font-bold px-2.5 py-0.5 rounded-full shrink-0">
                     <RotateCcw className="w-3 h-3 animate-spin" />
                     <span>جاري الحفظ...</span>
                   </span>
@@ -2706,25 +2706,26 @@ export default function AdminDashboardPage() {
               <button
                 type="button"
                 onClick={() => setIsSoundMuted(toggleAudioMuted())}
-                className={`p-2 rounded-xl border transition cursor-pointer ${
+                className={`p-2 rounded-lg border transition cursor-pointer ${
                   isSoundMuted
-                    ? 'bg-rose-50 text-rose-700 border-rose-300'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
                 }`}
                 title={isSoundMuted ? 'تشغيل التنبيه الصوتي للطلبات' : 'كتم التنبيه الصوتي'}
               >
                 {isSoundMuted ? (
                   <VolumeX className="w-4 h-4 text-rose-600" />
                 ) : (
-                  <Volume2 className="w-4 h-4 text-slate-800" />
+                  <Volume2 className="w-4 h-4 text-slate-700" />
                 )}
               </button>
 
               {(isFullAdmin || currentRole === 'cashier') && (
                 <Link
                   href="/pos"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition shadow-sm"
+                  className="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition"
                 >
+                  <Scale className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                   <span>الكاشير POS</span>
                 </Link>
               )}
@@ -2735,7 +2736,7 @@ export default function AdminDashboardPage() {
                     selectTab('products', { productModal: 'new' });
                     openCreateProductModal();
                   }}
-                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition cursor-pointer shadow-sm"
+                  className="bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition cursor-pointer shadow-[0_1px_2px_rgba(29,78,216,0.2)]"
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>إضافة منتج</span>
@@ -2930,7 +2931,7 @@ export default function AdminDashboardPage() {
 
           {/* ROLE PORTAL 3: UNIFIED CASHIER POS WORKSPACE (overflow-x-clip keeps sticky invoice working on full-page scroll) */}
           {activeTab === 'cashier_portal' && canAccessTab('cashier_portal') && (
-            <div className="rounded-2xl overflow-x-clip border-2 border-slate-300 bg-[#E5E7EC] shadow-sm">
+            <div className="rounded-xl overflow-x-clip border border-slate-200 bg-slate-100 shadow-xs">
               <HafsaPosCashierPage />
             </div>
           )}
@@ -4429,10 +4430,10 @@ export default function AdminDashboardPage() {
                       <button
                         type="button"
                         onClick={() => setIsRapidBarcodeModalOpen(true)}
-                        className="min-h-[40px] bg-amber-50 hover:bg-amber-100 border border-amber-300 text-[#231710] text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition cursor-pointer"
+                        className="min-h-[40px] bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition cursor-pointer"
                         title="تكويد سريع بقارئ الباركود 20 شعاع أو استيراد شيت CSV للماركت"
                       >
-                        <Barcode className="w-4 h-4 text-[#9A6836]" />
+                        <Barcode className="w-4 h-4 text-blue-700" />
                         <span>تكويد سريع بالباركود / CSV</span>
                       </button>
                     )}
@@ -5417,7 +5418,7 @@ export default function AdminDashboardPage() {
                     title="قيمة المخزون بالتكلفة"
                     value={`${productsInventoryValuation.totalCostValuation.toLocaleString('ar-EG')} ج.م`}
                     subtitle="شامل تكلفة الخامات والتغليف"
-                    tone="amber"
+                    tone="default"
                     icon={<Package className="w-5 h-5" />}
                   />
                   <StatCard
@@ -7243,8 +7244,8 @@ export default function AdminDashboardPage() {
 
           {activeTab === 'settings' && canAccessTab('settings') && (
             <div className="w-full max-w-none space-y-4">
-              {/* 7 High-Contrast Settings Sub-Tabs Bar */}
-              <div className="bg-[#161B26] p-2 rounded-2xl border border-slate-800 shadow-md flex flex-wrap items-center gap-1.5">
+              {/* 7 Clean Executive Settings Sub-Tabs Bar */}
+              <div className="bg-white p-1.5 rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-wrap items-center gap-1">
                 {[
                   { id: 'branch' as const, label: 'بيانات الفرع' },
                   { id: 'receipt' as const, label: 'إعدادات وتصميم الفاتورة' },
@@ -7264,10 +7265,10 @@ export default function AdminDashboardPage() {
                         subtab: sub.id === 'branch' ? null : sub.id,
                       });
                     }}
-                    className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                    className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                       settingsSubTab === sub.id
-                        ? 'bg-[#D4AF37] text-[#161B26] shadow'
-                        : 'text-slate-200 hover:bg-slate-800 hover:text-white'
+                        ? 'bg-blue-700 text-white shadow-xs'
+                        : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                     }`}
                   >
                     {sub.label}

@@ -428,7 +428,7 @@ export function SupplierIsolationPortal({
                 <button
                   type="button"
                   onClick={() => openQuickRestockModal(sp)}
-                  className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-gray-950 font-black text-[11px] shrink-0 cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold text-[11px] shrink-0 cursor-pointer"
                 >
                   + توريد سريع
                 </button>

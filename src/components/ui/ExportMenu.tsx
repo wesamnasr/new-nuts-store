@@ -64,9 +64,9 @@ export function ExportMenu({
         onClick={() => setOpen((prev) => !prev)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-text)] hover:bg-[var(--theme-surface-muted)] text-xs font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--gold-500)/0.5)] whitespace-nowrap"
+        className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 text-xs font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.04)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30 whitespace-nowrap"
       >
-        <Download className="w-4 h-4 shrink-0 text-[var(--theme-accent)]" />
+        <Download className="w-4 h-4 shrink-0 text-slate-600" />
         <span>{label}</span>
         {!hasCustomArrow && (
           <ChevronDown

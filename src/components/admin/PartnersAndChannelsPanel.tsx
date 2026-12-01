@@ -302,7 +302,7 @@ export default function PartnersAndChannelsPanel({
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <h4 className="font-cairo font-bold text-sm text-[#231710]">{p.name}</h4>
-                  <span className="text-[11px] font-black bg-[#D4AF37] text-[#231710] px-2 py-0.5 rounded-full">
+                  <span className="text-[11px] font-bold bg-blue-600 text-white px-2 py-0.5 rounded-full">
                     {p.sharePct}%
                   </span>
                 </div>

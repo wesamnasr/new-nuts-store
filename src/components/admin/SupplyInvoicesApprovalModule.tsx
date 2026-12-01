@@ -436,7 +436,7 @@ export default function SupplyInvoicesApprovalModule({
                     <div
                       className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono font-black text-xs shrink-0 ${
                         isPending
-                          ? 'bg-amber-500 text-brand-950 font-bold'
+                          ? 'bg-blue-700 text-white font-bold'
                           : inv.status === 'approved'
                           ? 'bg-pistachio-700 text-white'
                           : 'bg-red-700 text-white'

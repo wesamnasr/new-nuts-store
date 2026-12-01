@@ -682,7 +682,7 @@ export default function HafsaOperationsStudio({
                     <button
                       type="button"
                       onClick={() => setPromoProposedPrice(profitSafety.suggestedMinPrice)}
-                      className="bg-[#D4AF37] hover:bg-[#c5a02d] text-[#231710] px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer transition shrink-0"
+                      className="bg-blue-700 hover:bg-blue-800 text-white px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition shrink-0"
                     >
                       تطبيق السعر المقترح ({profitSafety.suggestedMinPrice} {currency})
                     </button>

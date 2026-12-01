@@ -80,7 +80,7 @@ export function SlideOverDrawer({
             onClick={onClose}
             aria-label="إغلاق"
             title="إغلاق"
-            className="min-h-[44px] min-w-[44px] rounded-xl border border-[var(--theme-border)] text-[var(--theme-text)] hover:bg-black/5 flex items-center justify-center shrink-0 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--gold-500)/0.5)]"
+            className="min-h-[44px] min-w-[44px] rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center shrink-0 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30"
           >
             <X className="w-5 h-5" />
           </button>

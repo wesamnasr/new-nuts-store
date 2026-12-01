@@ -39,16 +39,16 @@ export function DataTableShell({
   return (
     <div dir="rtl" className={`ds-table-wrap ${className}`.trim()}>
       {selectedCount > 0 && (
-        <div className="px-4 py-2.5 border-b border-[var(--theme-border)] bg-[rgb(var(--gold-500)/0.1)] flex flex-wrap items-center justify-between gap-2.5">
+        <div className="px-4 py-2.5 border-b border-blue-200 bg-blue-50/80 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
-            <span className="text-xs font-black text-[var(--theme-text)] tabular-nums">
+            <span className="text-xs font-extrabold text-slate-900 tabular-nums">
               تم تحديد {selectedCount} عنصر
             </span>
             {onClearSelection && (
               <button
                 type="button"
                 onClick={onClearSelection}
-                className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition"
               >
                 <X className="w-3.5 h-3.5" />
                 <span>إلغاء التحديد</span>

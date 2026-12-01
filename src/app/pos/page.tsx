@@ -2604,28 +2604,28 @@ export default function HafsaPosCashierPage() {
   const showBoxesOrCoffeeChoice = featureFlags.enableCustomBoxes || featureFlags.enableCoffeeBlender;
 
   return (
-    <div className={isEmbeddedInAdmin ? 'bg-[#E5E7EC] text-slate-900 pb-4' : 'min-h-screen bg-[#E5E7EC] text-slate-900 pb-6'}>
+    <div className={isEmbeddedInAdmin ? 'bg-[#F1F5F9] text-slate-900 pb-4' : 'min-h-screen bg-[#F1F5F9] text-slate-900 pb-6'}>
       <div className="flex flex-col print:hidden">
         {/* =================================================================== */}
-        {/* HIGH-CONTRAST DARK COMMAND POS TOP BAR                              */}
+        {/* CLEAN EXECUTIVE WHITE POS TOP BAR (Square POS High-Contrast Style)  */}
         {/* =================================================================== */}
         <header
           ref={topBarRef}
           className={
             isEmbeddedInAdmin
-              ? 'bg-[#161B26] text-white border-b-2 border-[#D4AF37]/50 px-2.5 sm:px-3 py-2 relative z-30 shadow-md rounded-t-2xl'
-              : 'sticky top-0 z-30 bg-[#161B26] text-white border-b-2 border-[#D4AF37]/50 px-3 py-2 shadow-md'
+              ? 'bg-white text-slate-900 border-b border-slate-200 px-2.5 sm:px-3 py-2 relative z-30 rounded-t-xl'
+              : 'sticky top-0 z-30 bg-white text-slate-900 border-b border-slate-200 px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
           }
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             {/* Right Side: Compact Brand + 4 Primary Navigation Choices */}
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               {!isEmbeddedInAdmin && (
-                <div className="hidden sm:flex items-center gap-2 pl-2.5 border-l border-slate-700">
-                  <div className="w-8 h-8 rounded-lg bg-[#D4AF37] text-[#161B26] flex items-center justify-center shrink-0 shadow">
+                <div className="hidden sm:flex items-center gap-2 pl-2.5 border-l border-slate-200">
+                  <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
                     <Scale className="w-4 h-4" />
                   </div>
-                  <span className="font-cairo font-extrabold text-xs text-white max-w-[150px] truncate">
+                  <span className="font-cairo font-extrabold text-xs text-slate-900 max-w-[150px] truncate">
                     كاشير {storeName}
                   </span>
                 </div>
@@ -2640,10 +2640,10 @@ export default function HafsaPosCashierPage() {
                   syncPosUrl({ posPage: null, posSub: null });
                 }}
                 title="البيع المباشر (F1)"
-                className={`min-h-[40px] sm:min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-cairo font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-cairo font-bold flex items-center gap-1.5 transition cursor-pointer border ${
                   activePage === 'direct_sales'
-                    ? 'bg-[#D4AF37] text-[#161B26] shadow-md'
-                    : 'bg-slate-800 text-slate-100 border border-slate-700 hover:bg-slate-700'
+                    ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
+                    : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200/70 hover:text-slate-900'
                 }`}
               >
                 <Scale className="w-4 h-4 shrink-0" />
@@ -2661,10 +2661,10 @@ export default function HafsaPosCashierPage() {
                         prev === 'boxes_coffee' ? null : 'boxes_coffee'
                       )
                     }
-                    className={`min-h-[40px] sm:min-h-[42px] px-3 py-2 rounded-xl text-xs font-cairo font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                    className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-cairo font-bold flex items-center gap-1.5 transition cursor-pointer border ${
                       isBoxesOrCoffeeActive
-                        ? 'bg-[#D4AF37] text-[#161B26] shadow-md'
-                        : 'bg-slate-800 text-slate-100 border border-slate-700 hover:bg-slate-700'
+                        ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
+                        : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200/70 hover:text-slate-900'
                     }`}
                   >
                     <Gift className="w-4 h-4 shrink-0" />
@@ -2779,10 +2779,10 @@ export default function HafsaPosCashierPage() {
                       prev === 'invoices_online' ? null : 'invoices_online'
                     )
                   }
-                  className={`min-h-[40px] sm:min-h-[42px] px-3 py-2 rounded-xl text-xs font-cairo font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                  className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-cairo font-bold flex items-center gap-1.5 transition cursor-pointer border ${
                     isInvoicesOrOnlineActive
-                      ? 'bg-[#D4AF37] text-[#161B26] shadow-md'
-                      : 'bg-slate-800 text-slate-100 border border-slate-700 hover:bg-slate-700'
+                      ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
+                      : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200/70 hover:text-slate-900'
                   }`}
                 >
                   <Receipt className="w-4 h-4 shrink-0" />
@@ -2800,7 +2800,7 @@ export default function HafsaPosCashierPage() {
                 </button>
 
                 {openNavMenu === 'invoices_online' && (
-                  <div className="absolute right-0 top-full mt-1.5 w-60 bg-white rounded-2xl border border-[#E8E0D5] shadow-xl p-1.5 z-50 space-y-1">
+                  <div className="absolute right-0 top-full mt-1.5 w-60 bg-white rounded-xl border border-slate-200 shadow-lg p-1.5 z-50 space-y-1">
                     <button
                       type="button"
                       onClick={() => {
@@ -2808,17 +2808,17 @@ export default function HafsaPosCashierPage() {
                         setOpenNavMenu(null);
                         syncPosUrl({ posPage: 'invoices_table', posSub: null });
                       }}
-                      className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-cairo font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
+                      className={`w-full min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-cairo font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
                         activePage === 'invoices_table'
-                          ? 'bg-[#231710] text-white'
-                          : 'text-[#231710] hover:bg-[#FAF6F0]'
+                          ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                          : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                       }`}
                     >
                       <span className="flex items-center gap-2">
-                        <Receipt className="w-4 h-4 shrink-0 text-[#9A6836]" />
+                        <Receipt className="w-4 h-4 shrink-0 text-slate-500" />
                         <span>الفواتير والمرتجعات</span>
                       </span>
-                      <span className="text-[11px] opacity-70">F4</span>
+                      <span className="text-[11px] text-slate-400">F4</span>
                     </button>
 
                     <button
@@ -2828,22 +2828,22 @@ export default function HafsaPosCashierPage() {
                         setOpenNavMenu(null);
                         syncPosUrl({ posPage: 'online_orders', posSub: null });
                       }}
-                      className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-cairo font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
+                      className={`w-full min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-cairo font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
                         activePage === 'online_orders'
-                          ? 'bg-[#231710] text-white'
-                          : 'text-[#231710] hover:bg-[#FAF6F0]'
+                          ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                          : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                       }`}
                     >
                       <span className="flex items-center gap-2">
-                        <Truck className="w-4 h-4 shrink-0 text-[#9A6836]" />
+                        <Truck className="w-4 h-4 shrink-0 text-slate-500" />
                         <span>طلبات الأونلاين</span>
                       </span>
                       {pendingOnlineCount > 0 ? (
-                        <span className="text-[11px] px-2 py-0.5 rounded-full font-bold tabular-nums bg-rose-600 text-white">
+                        <span className="text-[11px] px-2 py-0.5 rounded-full font-bold tabular-nums bg-rose-50 text-rose-700 border border-rose-200">
                           {pendingOnlineCount}
                         </span>
                       ) : (
-                        <span className="text-[11px] opacity-70">F6</span>
+                        <span className="text-[11px] text-slate-400">F6</span>
                       )}
                     </button>
                   </div>
@@ -2859,10 +2859,10 @@ export default function HafsaPosCashierPage() {
                   syncPosUrl({ posPage: 'shift_summary', posSub: null });
                 }}
                 title="الوردية والدرج (F5)"
-                className={`min-h-[40px] sm:min-h-[42px] px-3 py-2 rounded-xl text-xs font-cairo font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-cairo font-bold flex items-center gap-1.5 transition cursor-pointer border ${
                   activePage === 'shift_summary'
-                    ? 'bg-[#D4AF37] text-[#161B26] shadow-md'
-                    : 'bg-slate-800 text-slate-100 border border-slate-700 hover:bg-slate-700'
+                    ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
+                    : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200/70 hover:text-slate-900'
                 }`}
               >
                 <Wallet className="w-4 h-4 shrink-0" />
@@ -2873,9 +2873,9 @@ export default function HafsaPosCashierPage() {
                 type="button"
                 onClick={() => setPartnerWithdrawalModalOpen(true)}
                 title="تسجيل مسحوب شخصي لأحد الشركاء بسعر التكلفة (يتطلب كود المدير)"
-                className="min-h-[40px] sm:min-h-[42px] px-2.5 py-2 rounded-xl text-xs font-cairo font-bold bg-slate-800 text-slate-100 border border-slate-700 hover:bg-slate-700 flex items-center gap-1.5 transition cursor-pointer"
+                className="min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-cairo font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:text-slate-900 flex items-center gap-1.5 transition cursor-pointer"
               >
-                <Users className="w-4 h-4 shrink-0 text-[#FACC15]" />
+                <Users className="w-4 h-4 shrink-0 text-slate-500" />
                 <span className="hidden lg:inline">مسحوب شريك</span>
               </button>
 
@@ -2889,19 +2889,19 @@ export default function HafsaPosCashierPage() {
                   );
                 }}
                 title="فتح شاشة عرض العميل اللحظية على شاشة ثانية أو تابلت"
-                className="min-h-[40px] sm:min-h-[42px] px-2.5 py-2 rounded-xl text-xs font-cairo font-bold bg-slate-800 text-slate-100 border border-slate-700 hover:bg-slate-700 flex items-center gap-1.5 transition cursor-pointer"
+                className="min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-cairo font-semibold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:text-slate-900 flex items-center gap-1.5 transition cursor-pointer"
               >
-                <Monitor className="w-4 h-4 shrink-0 text-emerald-400" />
+                <Monitor className="w-4 h-4 shrink-0 text-slate-500" />
                 <span className="hidden xl:inline">شاشة العميل</span>
               </button>
             </div>
 
-            {/* Left Side: Width Presets, Add Product, Single Bell (no duplicate), Auto-Print, Shift Cash, Focus Mode */}
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {/* Left Side: Width Presets, Add Product, Single Bell, Auto-Print, Shift Cash, Focus Mode */}
+            <div className="flex flex-wrap items-center gap-1.5">
               {activePage === 'direct_sales' && (
                 <div
                   title="تحكم سريع في عرض منطقة المنتجات والفاتورة"
-                  className="hidden lg:flex items-center bg-slate-800 border border-slate-700 rounded-xl p-0.5 gap-0.5"
+                  className="hidden lg:flex items-center bg-slate-100 border border-slate-200 rounded-lg p-0.5 gap-0.5"
                 >
                   {[
                     { pct: 38, label: 'فاتورة عريضة' },
@@ -2912,10 +2912,10 @@ export default function HafsaPosCashierPage() {
                       key={opt.pct}
                       type="button"
                       onClick={() => updateCatalogSplitPct(opt.pct)}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                      className={`px-2 py-1 rounded-md text-[10px] font-bold transition cursor-pointer ${
                         Math.abs(catalogWidthPct - opt.pct) <= 4
-                          ? 'bg-[#D4AF37] text-[#161B26]'
-                          : 'text-slate-300 hover:text-white'
+                          ? 'bg-white text-blue-700 shadow-xs border border-slate-200'
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       {opt.label}
@@ -2929,7 +2929,7 @@ export default function HafsaPosCashierPage() {
                   type="button"
                   onClick={handleOpenQuickAddProductModal}
                   title="إضافة منتج جديد مباشرة من شاشة الكاشير"
-                  className="min-h-[38px] py-1.5 px-2.5 rounded-xl text-xs font-cairo font-bold bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1 cursor-pointer transition"
+                  className="min-h-[36px] py-1.5 px-2.5 rounded-lg text-xs font-cairo font-bold bg-blue-700 hover:bg-blue-800 text-white flex items-center gap-1 cursor-pointer transition"
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>إضافة منتج</span>
@@ -2945,16 +2945,16 @@ export default function HafsaPosCashierPage() {
                     setIsPosAudioMuted(next);
                   }}
                   title={isPosAudioMuted ? 'تفعيل جرس تنبيهات الطلبات' : 'كتم جرس تنبيهات الطلبات'}
-                  className={`min-h-[38px] py-1.5 px-2.5 rounded-xl text-xs font-cairo font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                  className={`min-h-[36px] py-1.5 px-2.5 rounded-lg text-xs font-cairo font-semibold transition flex items-center gap-1.5 cursor-pointer border ${
                     isPosAudioMuted
-                      ? 'bg-rose-600/25 text-rose-200 border border-rose-500/50'
-                      : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700'
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
                   }`}
                 >
                   {isPosAudioMuted ? (
-                    <VolumeX className="w-4 h-4 text-rose-400 shrink-0" />
+                    <VolumeX className="w-4 h-4 text-rose-600 shrink-0" />
                   ) : (
-                    <Volume2 className="w-4 h-4 text-[#FACC15] shrink-0" />
+                    <Volume2 className="w-4 h-4 text-slate-600 shrink-0" />
                   )}
                   <span className="hidden md:inline">
                     {isPosAudioMuted ? 'الصوت مكتوم' : 'الجرس نشط'}
@@ -2976,15 +2976,15 @@ export default function HafsaPosCashierPage() {
                     ? 'الطباعة التلقائية فور البيع مفعّلة — اضغط للتحويل إلى المعاينة والطباعة اليدوية'
                     : 'تفعيل الطباعة التلقائية فور إتمام الفاتورة'
                 }
-                className={`min-h-[40px] sm:min-h-[42px] py-2 px-2.5 rounded-xl text-xs font-cairo font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                className={`min-h-[38px] py-1.5 px-2.5 rounded-lg text-xs font-cairo font-bold transition flex items-center gap-1.5 cursor-pointer border ${
                   isPosAutoPrint
-                    ? 'bg-emerald-600 text-white border border-emerald-500 shadow-sm'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700'
+                    ? 'bg-blue-50 text-blue-800 border-blue-200'
+                    : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
                 }`}
               >
                 <Printer
                   className={`w-4 h-4 shrink-0 ${
-                    isPosAutoPrint ? 'text-white' : 'text-[#FACC15]'
+                    isPosAutoPrint ? 'text-blue-700' : 'text-slate-500'
                   }`}
                 />
                 <span className="hidden md:inline">
@@ -3005,14 +3005,14 @@ export default function HafsaPosCashierPage() {
                       ? `وردية مفتوحة نشطة (${activeShift.shiftNumber})`
                       : `درج الوردية: ${activeShift.expectedCashInDrawer} ${currency}`
                   }
-                  className="min-h-[40px] sm:min-h-[42px] bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/50 rounded-xl py-2 px-3 text-xs font-cairo font-extrabold flex items-center gap-1.5 cursor-pointer transition tabular-nums shadow-sm"
+                  className="min-h-[38px] bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 rounded-lg py-1.5 px-3 text-xs font-cairo font-extrabold flex items-center gap-1.5 cursor-pointer transition tabular-nums"
                 >
-                  <Wallet className="w-3.5 h-3.5 shrink-0" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" />
                   {blindCloseActive && !canSeeProfits ? (
                     <span>وردية نشطة • {activeShift.shiftNumber}</span>
                   ) : (
                     <>
-                      <span className="hidden sm:inline">درج الوردية:</span>
+                      <span className="hidden sm:inline text-emerald-800">درج الوردية:</span>
                       <span>
                         {activeShift.expectedCashInDrawer} {currency}
                       </span>
@@ -3027,9 +3027,9 @@ export default function HafsaPosCashierPage() {
                     setActivePage('shift_summary');
                     syncPosUrl({ posPage: 'shift_summary', posSub: null });
                   }}
-                  className="min-h-[40px] sm:min-h-[42px] bg-amber-500 hover:bg-amber-400 text-[#161B26] border border-amber-400 text-xs font-cairo font-extrabold py-2 px-3 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-sm"
+                  className="min-h-[38px] bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-cairo font-extrabold py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer transition"
                 >
-                  <Wallet className="w-3.5 h-3.5 shrink-0" />
+                  <Wallet className="w-3.5 h-3.5 text-amber-700 shrink-0" />
                   <span>افتح وردية</span>
                 </button>
               )}
@@ -3042,7 +3042,7 @@ export default function HafsaPosCashierPage() {
                     setActivePage('direct_sales');
                     syncPosUrl({ posPage: null, posSub: null });
                   }}
-                  className="min-h-[40px] sm:min-h-[42px] bg-blue-600 hover:bg-blue-500 text-white py-2 px-3 rounded-xl text-xs font-cairo font-extrabold flex items-center gap-1.5 cursor-pointer shadow-sm"
+                  className="min-h-[38px] bg-blue-700 hover:bg-blue-800 text-white py-1.5 px-3 rounded-lg text-xs font-cairo font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
                   <span>
@@ -3060,16 +3060,16 @@ export default function HafsaPosCashierPage() {
                       ? 'إظهار القائمة الجانبية للوحة الإدارة'
                       : 'وضع ملء الشاشة (إخفاء قائمة الإدارة)'
                   }
-                  className={`min-h-[38px] py-1.5 px-2.5 rounded-xl text-xs font-cairo font-bold flex items-center gap-1.5 cursor-pointer transition border ${
+                  className={`min-h-[36px] py-1.5 px-2.5 rounded-lg text-xs font-cairo font-semibold flex items-center gap-1.5 cursor-pointer transition border ${
                     isAdminFocusMode
-                      ? 'bg-[#D4AF37] text-[#161B26] border-[#D4AF37]'
-                      : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700'
+                      ? 'bg-blue-50 text-blue-700 border-blue-200'
+                      : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
                   }`}
                 >
                   {isAdminFocusMode ? (
                     <Minimize2 className="w-3.5 h-3.5 shrink-0" />
                   ) : (
-                    <Maximize2 className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
+                    <Maximize2 className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                   )}
                   <span className="hidden md:inline">
                     {isAdminFocusMode ? 'إظهار القائمة' : 'ملء الشاشة'}
@@ -3081,10 +3081,10 @@ export default function HafsaPosCashierPage() {
                 <Link
                   href="/admin"
                   title="لوحة الإدارة"
-                  className="min-h-[40px] sm:min-h-[42px] py-2 px-3 rounded-xl text-xs font-cairo font-extrabold bg-blue-600 hover:bg-blue-500 text-white border border-blue-500 flex items-center gap-1.5 shadow-sm"
+                  className="min-h-[38px] py-1.5 px-3 rounded-lg text-xs font-cairo font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 flex items-center gap-1.5 transition"
                 >
                   <span>الإدارة</span>
-                  <ArrowRight className="w-3.5 h-3.5 rotate-180 shrink-0" />
+                  <ArrowRight className="w-3.5 h-3.5 rotate-180 shrink-0 text-slate-500" />
                 </Link>
               )}
 
@@ -3093,7 +3093,7 @@ export default function HafsaPosCashierPage() {
                   type="button"
                   onClick={handlePosLogout}
                   title="خروج الكاشير"
-                  className="min-h-[40px] sm:min-h-[42px] py-2 px-3 rounded-xl text-xs font-cairo font-bold bg-rose-600/20 hover:bg-rose-600 text-rose-200 hover:text-white border border-rose-500/40 flex items-center gap-1.5 cursor-pointer transition"
+                  className="min-h-[38px] py-1.5 px-3 rounded-lg text-xs font-cairo font-bold bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 hover:border-rose-200 flex items-center gap-1.5 cursor-pointer transition"
                 >
                   <LogOut className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden sm:inline">خروج</span>

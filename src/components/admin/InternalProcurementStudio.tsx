@@ -335,7 +335,7 @@ export default function InternalProcurementStudio({
                 setShowReceiptForm((v) => !v);
                 setFeedback(null);
               }}
-              className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#D4AF37] hover:bg-[#c5a02d] text-[#231710] border border-[#B89220] text-xs font-cairo font-extrabold flex items-center gap-1.5 cursor-pointer transition"
+              className="min-h-[40px] px-4 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white border border-blue-700 text-xs font-cairo font-bold flex items-center gap-1.5 cursor-pointer transition"
             >
               <Plus className="w-4 h-4" />
               <span>إدخال واستلام فاتورة توريد داخلية</span>

@@ -286,16 +286,16 @@ export default function PosActiveInvoiceSidebar({
 
   return (
     <section
-      className={`w-full bg-white rounded-2xl border-2 border-slate-300 shadow-lg flex flex-col overflow-hidden ${
+      className={`w-full bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden ${
         embeddedInAdmin
-          ? 'lg:h-[calc(100vh-5.2rem)]'
-          : 'lg:h-[calc(100vh-4.2rem)]'
+          ? 'lg:h-[calc(100vh-6.2rem)]'
+          : 'lg:h-[calc(100vh-5.6rem)]'
       }`}
     >
       {/* ================================================================= */}
-      {/* 1. PINNED SMART SCANNER BAR (HIGH-CONTRAST BLUE FOCUS ZONE)       */}
+      {/* 1. PINNED SMART SCANNER BAR (CLEAN EXECUTIVE BLUE FOCUS ZONE)     */}
       {/* ================================================================= */}
-      <div className="p-2.5 bg-slate-100 border-b-2 border-slate-300 space-y-2 shrink-0">
+      <div className="p-2.5 bg-slate-50 border-b border-slate-200 space-y-2 shrink-0">
         {onScanCode && (
           <form onSubmit={handleScanSubmit} className="flex items-center gap-1.5">
             <div className="relative flex-1 min-w-0">
@@ -316,18 +316,18 @@ export default function PosActiveInvoiceSidebar({
                     setScanInput('');
                   }
                 }}
-                placeholder="امسح QR / باركود الميزان أو القطعة مباشرة..."
-                className="w-full min-h-[42px] bg-white border-2 border-blue-600/70 focus:border-blue-700 rounded-xl pr-12 pl-24 py-1.5 text-xs font-extrabold text-slate-950 placeholder:font-semibold placeholder:text-slate-500 outline-none shadow-sm transition tabular-nums"
+                placeholder="امسح باركود الميزان أو الصنف..."
+                className="w-full min-h-[38px] bg-white border border-slate-300 focus:border-blue-600 rounded-lg pr-12 pl-28 py-1.5 text-right text-xs font-bold text-slate-900 placeholder:font-medium placeholder:text-slate-400 outline-none transition tabular-nums"
               />
-              <span className="absolute left-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 bg-emerald-600 text-white px-2 py-0.5 rounded-lg text-[10px] font-extrabold pointer-events-none shadow-xs">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-200 animate-pulse" />
+              <span className="absolute left-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md text-[10px] font-bold pointer-events-none">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
                 <span>الماسح جاهز</span>
               </span>
             </div>
             {scanInput.trim() && (
               <button
                 type="submit"
-                className="min-h-[40px] px-3 rounded-xl bg-[#231710] hover:bg-[#3A271C] text-white text-xs font-bold cursor-pointer shrink-0 transition"
+                className="min-h-[38px] px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer shrink-0 transition"
               >
                 إضافة
               </button>
@@ -921,23 +921,23 @@ export default function PosActiveInvoiceSidebar({
           )}
         </div>
 
-        {/* Direct Color-Coded Payment Method Selector Pills */}
+        {/* Unified Calm Executive Payment Method Selector Pills */}
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
           {[
-            { id: 'cod' as PaymentMethod, label: 'كاش', activeCls: 'bg-emerald-600 text-white border-emerald-700 shadow-sm' },
-            { id: 'card' as PaymentMethod, label: 'فيزا', activeCls: 'bg-blue-600 text-white border-blue-700 shadow-sm' },
-            { id: 'instapay' as PaymentMethod, label: 'إنستاباي', activeCls: 'bg-violet-600 text-white border-violet-700 shadow-sm' },
-            { id: 'vodafone_cash' as PaymentMethod, label: 'فودافون', activeCls: 'bg-red-600 text-white border-red-700 shadow-sm' },
-            { id: 'split' as PaymentMethod, label: 'مقسم', activeCls: 'bg-indigo-600 text-white border-indigo-700 shadow-sm' },
+            { id: 'cod' as PaymentMethod, label: 'كاش' },
+            { id: 'card' as PaymentMethod, label: 'فيزا' },
+            { id: 'instapay' as PaymentMethod, label: 'إنستاباي' },
+            { id: 'vodafone_cash' as PaymentMethod, label: 'فودافون' },
+            { id: 'split' as PaymentMethod, label: 'مقسم' },
           ].map((pm) => (
             <button
               key={pm.id}
               type="button"
               onClick={() => setPaymentMethod(pm.id)}
-              className={`min-h-[36px] px-2 py-1 rounded-xl text-[11px] font-extrabold border transition cursor-pointer flex items-center justify-center gap-1 ${
+              className={`min-h-[36px] px-2 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer flex items-center justify-center gap-1 ${
                 paymentMethod === pm.id
-                  ? pm.activeCls
-                  : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
+                  ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50 hover:text-slate-900'
               }`}
             >
               {pm.id === 'split' && <Split className="w-3 h-3 shrink-0" />}
@@ -952,10 +952,10 @@ export default function PosActiveInvoiceSidebar({
                 setPaymentMethod('credit');
                 setShowExtrasDrawer(true);
               }}
-              className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+              className={`min-h-[36px] px-2 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
                 paymentMethod === 'credit'
-                  ? 'bg-[#9A6836] text-white border-[#9A6836]'
-                  : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
+                  ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50 hover:text-slate-900'
               }`}
             >
               آجل
@@ -965,7 +965,7 @@ export default function PosActiveInvoiceSidebar({
               type="button"
               disabled
               title="البيع الآجل مقفل من إعدادات الإدارة"
-              className="min-h-[34px] px-2 py-1 rounded-xl text-[10px] font-bold border bg-gray-100 text-gray-400 border-gray-200 flex items-center justify-center gap-0.5 cursor-not-allowed"
+              className="min-h-[36px] px-2 py-1 rounded-lg text-[10px] font-bold border bg-slate-100 text-slate-400 border-slate-200 flex items-center justify-center gap-0.5 cursor-not-allowed"
             >
               <Lock className="w-3 h-3 shrink-0" />
               <span>آجل</span>
@@ -1197,12 +1197,12 @@ export default function PosActiveInvoiceSidebar({
           </div>
         )}
 
-        {/* Royal Gold 150 EGP VIP Cashback Alert Bar (High Contrast: #D4AF37 bg + #231710 text = 8.2:1) */}
+        {/* Clean Executive VIP Cashback Prompt Bar */}
         {showVip150Prompt && (
-          <div className="bg-[#D4AF37] text-[#231710] border border-[#B89220] rounded-xl p-2 space-y-1.5 shadow-subtle">
+          <div className="bg-blue-50 text-slate-900 border border-blue-200 rounded-xl p-2 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-cairo font-extrabold">
-                <Crown className="w-4 h-4 text-[#231710] shrink-0" />
+              <div className="flex items-center gap-1.5 text-[11px] font-cairo font-bold text-blue-900">
+                <Crown className="w-4 h-4 text-blue-700 shrink-0" />
                 <span>
                   الفاتورة مؤهلة لكاش باك 5% — أدخل رقم هاتف العميل
                 </span>
@@ -1213,12 +1213,12 @@ export default function PosActiveInvoiceSidebar({
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, '').slice(0, 11))}
                   placeholder="01XXXXXXXXX"
-                  className="w-28 bg-white text-[#231710] border border-[#231710]/30 rounded-lg px-2 py-1 text-xs font-bold tabular-nums outline-none"
+                  className="w-28 bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold tabular-nums outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowVipNumpad((v) => !v)}
-                  className="bg-[#231710] text-[#FAF6F0] hover:bg-[#3A271C] px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition"
+                  className="bg-slate-900 text-white hover:bg-slate-800 px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition"
                 >
                   {showVipNumpad ? 'إخفاء' : 'لوحة أرقام'}
                 </button>
@@ -1233,7 +1233,7 @@ export default function PosActiveInvoiceSidebar({
                     onClick={() =>
                       setCustomerPhone((customerPhone + d).replace(/\D/g, '').slice(0, 11))
                     }
-                    className="min-h-[38px] rounded-lg bg-[#FAF6F0] hover:bg-[#231710] hover:text-white text-[#231710] font-cairo font-black text-sm tabular-nums cursor-pointer transition"
+                    className="min-h-[38px] rounded-lg bg-white hover:bg-slate-900 hover:text-white text-slate-900 border border-slate-200 font-cairo font-black text-sm tabular-nums cursor-pointer transition"
                   >
                     {d}
                   </button>
@@ -1241,7 +1241,7 @@ export default function PosActiveInvoiceSidebar({
                 <button
                   type="button"
                   onClick={() => setCustomerPhone(customerPhone.slice(0, -1))}
-                  className="col-span-2 min-h-[38px] rounded-lg bg-[#231710] text-[#FAF6F0] text-xs font-bold cursor-pointer"
+                  className="col-span-2 min-h-[38px] rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
                 >
                   حذف ⌫
                 </button>
@@ -1250,27 +1250,27 @@ export default function PosActiveInvoiceSidebar({
           </div>
         )}
 
-        {/* HIGH-CONTRAST GRAND TOTAL BANNER + COLOR-CODED CHECKOUT CTA */}
-        <div className="bg-[#161B26] text-white rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-md border border-slate-800">
+        {/* HIGH-CONTRAST GRAND TOTAL BANNER + SINGLE STANDOUT EMERALD CHECKOUT CTA */}
+        <div className="bg-slate-900 text-white rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 border border-slate-800">
           <div className="flex items-center gap-2.5 text-[11px] text-slate-300 tabular-nums flex-wrap font-semibold">
             <span>المجموع: <strong className="text-white">{fmtNum(posSubtotal)}</strong></span>
-            {posShipping > 0 && <span className="text-sky-300">توصيل: +{fmtNum(posShipping)}</span>}
+            {posShipping > 0 && <span className="text-slate-200">توصيل: +{fmtNum(posShipping)}</span>}
             {totalDiscounts > 0 && (
-              <span className="text-rose-400 font-extrabold">خصم: -{fmtNum(totalDiscounts)}</span>
+              <span className="text-rose-300 font-bold">خصم: -{fmtNum(totalDiscounts)}</span>
             )}
             {taxConfig?.enableTax && <span>ض.ق.م: {fmtNum(posTaxAmount)}</span>}
             {posVipCashbackEarned > 0 && (
-              <span className="text-emerald-400 font-extrabold">
+              <span className="text-emerald-300 font-bold">
                 كاش باك: +{fmtNum(posVipCashbackEarned)}
               </span>
             )}
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="text-xs font-extrabold text-slate-300">الإجمالي المطلوب:</span>
-            <span className="font-cairo font-black text-2xl sm:text-3xl text-[#FACC15] tabular-nums leading-none">
+            <span className="text-xs font-bold text-slate-300">الإجمالي المطلوب:</span>
+            <span className="font-cairo font-black text-2xl sm:text-3xl text-white tabular-nums leading-none">
               {fmtNum(posNetTotal)}
             </span>
-            <span className="text-xs font-extrabold text-[#FACC15]">{currencySymbol}</span>
+            <span className="text-xs font-bold text-slate-300">{currencySymbol}</span>
           </div>
         </div>
 
@@ -1278,19 +1278,7 @@ export default function PosActiveInvoiceSidebar({
           type="button"
           disabled={posItems.length === 0 || posLoading || isSplitMismatch || isCashShort}
           onClick={() => onCompleteInvoice()}
-          className={`w-full min-h-[60px] disabled:opacity-40 disabled:cursor-not-allowed text-white font-cairo font-black text-base py-3 px-4 rounded-2xl flex items-center justify-center gap-2 transition cursor-pointer shadow-md ${
-            paymentMethod === 'cod'
-              ? 'bg-emerald-600 hover:bg-emerald-500 border border-emerald-700'
-              : paymentMethod === 'card'
-                ? 'bg-blue-600 hover:bg-blue-500 border border-blue-700'
-                : paymentMethod === 'instapay'
-                  ? 'bg-violet-600 hover:bg-violet-500 border border-violet-700'
-                  : paymentMethod === 'vodafone_cash'
-                    ? 'bg-red-600 hover:bg-red-500 border border-red-700'
-                    : paymentMethod === 'credit'
-                      ? 'bg-amber-600 hover:bg-amber-500 border border-amber-700'
-                      : 'bg-indigo-600 hover:bg-indigo-500 border border-indigo-700'
-          }`}
+          className="w-full min-h-[48px] disabled:opacity-40 disabled:cursor-not-allowed bg-[#047857] hover:bg-[#065F46] border border-[#065F46] text-white font-cairo font-black text-sm sm:text-base py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer shadow-sm"
         >
           {paymentMethod === 'cod' ? (
             <Zap className="w-5 h-5 shrink-0" />

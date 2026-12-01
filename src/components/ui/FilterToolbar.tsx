@@ -36,24 +36,24 @@ export function FilterToolbar({
   return (
     <div
       dir="rtl"
-      className={`rounded-2xl border border-slate-300 bg-white p-3 space-y-3 shadow-sm ${className}`.trim()}
+      className={`rounded-xl border border-slate-200 bg-white p-3 space-y-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${className}`.trim()}
     >
       <div className="flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[210px]">
-          <Search className="w-4 h-4 text-slate-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="search"
             value={searchValue}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className="w-full min-h-[40px] ps-9 pe-9 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-slate-900 placeholder:text-slate-500 text-xs font-bold focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+            className="w-full min-h-[40px] ps-9 pe-9 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 text-xs font-semibold focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
           />
           {searchValue.length > 0 && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
               aria-label="مسح البحث"
-              className="absolute end-1.5 top-1/2 -translate-y-1/2 min-h-[32px] min-w-[32px] rounded-lg flex items-center justify-center text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:bg-black/5 cursor-pointer"
+              className="absolute end-1.5 top-1/2 -translate-y-1/2 min-h-[32px] min-w-[32px] rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -69,16 +69,16 @@ export function FilterToolbar({
             type="button"
             onClick={() => setAdvancedOpen((prev) => !prev)}
             aria-expanded={advancedOpen}
-            className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
+            className={`min-h-[40px] px-3.5 py-2 rounded-lg border text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer whitespace-nowrap ${
               advancedOpen || activeFiltersCount > 0
-                ? 'border-[rgb(var(--gold-500)/0.55)] bg-[rgb(var(--gold-500)/0.12)] text-[var(--theme-text)]'
-                : 'border-[var(--theme-border)] bg-[var(--theme-surface)] text-[var(--theme-text)] hover:bg-[var(--theme-surface-muted)]'
+                ? 'border-blue-200 bg-blue-50 text-blue-700'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0 text-[var(--theme-accent)]" />
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0 text-blue-700" />
             <span>فلاتر متقدمة</span>
             {activeFiltersCount > 0 && (
-              <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[rgb(var(--gold-500))] text-[#231710] text-[11px] font-black tabular-nums">
+              <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-blue-700 text-white text-[11px] font-bold tabular-nums">
                 {activeFiltersCount}
               </span>
             )}
@@ -94,7 +94,7 @@ export function FilterToolbar({
           <button
             type="button"
             onClick={onResetFilters}
-            className="min-h-[40px] px-3 py-2 rounded-xl border border-[var(--theme-border)] text-[var(--theme-text-muted)] hover:text-[var(--theme-text)] hover:bg-[var(--theme-surface-muted)] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span>إعادة ضبط</span>

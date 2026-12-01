@@ -1409,7 +1409,7 @@ export default function PosInvoicesTablePage({
                   setSwitchPaymentOrder(null);
                 }
               }}
-              className="w-full min-h-[44px] bg-[#D4AF37] hover:bg-[#C69F2C] disabled:opacity-40 text-[#231710] font-cairo font-bold text-sm py-2.5 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition"
+              className="w-full min-h-[44px] bg-blue-700 hover:bg-blue-800 disabled:opacity-40 text-white font-cairo font-bold text-sm py-2.5 rounded-lg flex items-center justify-center gap-2 cursor-pointer transition"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>
