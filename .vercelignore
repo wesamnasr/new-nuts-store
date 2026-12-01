@@ -5,8 +5,8 @@ node_modules
 .npm-cache
 package-lock.json
 *.log
-scripts
+/scripts
 test_*.mjs
 stress_*.mjs
-desktop
-dist-desktop
+/desktop
+/dist-desktop
