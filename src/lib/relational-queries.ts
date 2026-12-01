@@ -35,6 +35,11 @@ import type {
 } from '@/types/store';
 import { getDbAsync } from '@/lib/db';
 import {
+  getResolvedPageContent,
+  getResolvedReceiptConfig,
+  getResolvedThemeConfig,
+} from '@/lib/defaults';
+import {
   ensurePostgresSchema,
   getPostgresUrl,
   isMissingRelationError,
@@ -103,8 +108,21 @@ export async function queryStorefrontDirect(): Promise<DatabaseSchema> {
       txn.query(`SELECT payload FROM coupons WHERE active = TRUE ORDER BY code ASC`),
     ]);
 
+    const normalizedSettings: StoreSettings = configSlice.settings
+      ? {
+          ...configSlice.settings,
+          pageContent: getResolvedPageContent(configSlice.settings),
+          themeConfig: getResolvedThemeConfig(configSlice.settings),
+          receiptConfig: getResolvedReceiptConfig(configSlice.settings),
+          posWorkMode:
+            configSlice.settings.posWorkMode === 'shift' ? 'shift' : 'daily',
+          allowOutOfStockSale: Boolean(configSlice.settings.allowOutOfStockSale),
+        }
+      : configSlice.settings;
+
     return {
       ...configSlice,
+      settings: normalizedSettings,
       categories: mapPayloadRows<Category>(catRows),
       products: mapPayloadRows<Product>(prodRows),
       coupons: mapPayloadRows<Coupon>(couponRows),
