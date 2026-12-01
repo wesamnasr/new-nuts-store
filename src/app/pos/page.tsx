@@ -25,6 +25,7 @@ import {
   Plus,
   Users,
   X,
+  Monitor,
 } from 'lucide-react';
 import { playOrderAlertChime, isAudioMuted, toggleAudioMuted } from '@/lib/audio-chime';
 import { useStore } from '@/context/StoreContext';
@@ -81,6 +82,13 @@ import PosInvoicesTablePage from '@/components/pos/PosInvoicesTablePage';
 import PosShiftSummaryPage from '@/components/pos/PosShiftSummaryPage';
 import PosOnlineOrdersPage from '@/components/pos/PosOnlineOrdersPage';
 import PartnerWithdrawalModal from '@/components/pos/PartnerWithdrawalModal';
+import ManagerPinModal from '@/components/pos/ManagerPinModal';
+import { openCashDrawerDirect } from '@/lib/escpos-printer';
+import {
+  CUSTOMER_DISPLAY_CHANNEL,
+  CUSTOMER_DISPLAY_STORAGE_KEY,
+  CustomerDisplaySnapshot,
+} from '@/lib/customer-display';
 import {
   updateUrlQueryParams,
   useBrowserUrlSync,
@@ -95,6 +103,7 @@ import {
 
 const ADMIN_SESSION_STORAGE_KEY = 'nuts_admin_session';
 const HELD_INVOICES_STORAGE_KEY = 'nuts_pos_held_invoices';
+const POS_ACTIVE_CART_STORAGE_KEY = 'mizan_pos_active_cart_v1';
 const POS_CART_WIDTH_STORAGE_KEY = 'nuts_pos_cart_width';
 const POS_SPLIT_PCT_STORAGE_KEY = 'mizan_pos_catalog_split_pct';
 const POS_REGISTER_STORAGE_KEY = 'mizan_pos_register_id';
@@ -136,7 +145,7 @@ export default function HafsaPosCashierPage() {
   const featureFlags = getResolvedFeatureFlags(settings);
   const currency = getCurrencySymbol(settings);
   const cityName = getCityName(settings);
-  const storeName = settings?.storeName || 'محمصة حفصة للبن والمكسرات';
+  const storeName = settings?.storeName || 'ميزان كلاود للتجارة الذكية';
 
   // Cashier & Staff Role Isolation Auth State
   const [posAuthChecking, setPosAuthChecking] = useState<boolean>(true);
@@ -227,6 +236,11 @@ export default function HafsaPosCashierPage() {
   const [posReturns, setPosReturns] = useState<PosReturnRecord[]>([]);
   const [posCoupons, setPosCoupons] = useState<Coupon[]>([]);
   const [posVipMembers, setPosVipMembers] = useState<VipMember[]>([]);
+  const [lookedUpVipMember, setLookedUpVipMember] = useState<VipMember | null>(null);
+  const [blindCloseActive, setBlindCloseActive] = useState<boolean>(true);
+  const [suggestedOpeningFloat, setSuggestedOpeningFloat] = useState<number>(0);
+  const [maxCashierExpenseWithoutPin, setMaxCashierExpenseWithoutPin] = useState<number>(100);
+  const [requireElectronicPaymentRef, setRequireElectronicPaymentRef] = useState<boolean>(true);
   const [creditConfig, setCreditConfig] = useState<{
     enableCreditSales: boolean;
     creditSalesRequireApproval: boolean;
@@ -506,14 +520,33 @@ export default function HafsaPosCashierPage() {
 
   // Printable Receipt / Sticker / Z-Report / Return Modal State
   const [printedOrder, setPrintedOrder] = useState<Order | null>(null);
+  const [printedOrderIsReprint, setPrintedOrderIsReprint] = useState<boolean>(false);
   const [printedShift, setPrintedShift] = useState<PosShift | null>(null);
   const [printedReturn, setPrintedReturn] = useState<PosReturnRecord | null>(null);
   const [initialReturnOrder, setInitialReturnOrder] = useState<Order | null>(null);
   const [stickerPreviewItem, setStickerPreviewItem] =
     useState<StickerPreviewData | null>(null);
-  const [printMode, setPrintMode] = useState<'receipt' | 'sticker' | 'zreport' | 'return'>('receipt');
+  const [printMode, setPrintMode] = useState<'receipt' | 'sticker' | 'zreport' | 'return' | 'prep_ticket'>('receipt');
 
-  // Load Held Invoices, Preferred Register & Cart Width from localStorage
+  // Manager PIN Orchestration, Manual Discount Approval & Manual Drawer Audit State
+  const [approvedDiscountPin, setApprovedDiscountPin] = useState<string>('');
+  const [manualDiscountReason, setManualDiscountReason] = useState<string>('');
+  const [showManualDiscountModal, setShowManualDiscountModal] = useState<boolean>(false);
+  const [draftManualDiscount, setDraftManualDiscount] = useState<string>('');
+  const [draftManualDiscountReason, setDraftManualDiscountReason] = useState<string>('');
+  const [showManualDrawerReasonModal, setShowManualDrawerReasonModal] = useState<boolean>(false);
+  const [manualDrawerReason, setManualDrawerReason] = useState<string>('');
+  const [posPinChallenge, setPosPinChallenge] = useState<{
+    title: string;
+    subtitle: string;
+    actionLabel: string;
+    onVerify: (pin: string) => Promise<{ ok: boolean; error?: string }>;
+  } | null>(null);
+  const [posPinError, setPosPinError] = useState<string | null>(null);
+  const [posPinLoading, setPosPinLoading] = useState<boolean>(false);
+  const cartHydratedRef = useRef<boolean>(false);
+
+  // Load Held Invoices, Active Cart Recovery, Preferred Register & Cart Width from localStorage
   useEffect(() => {
     try {
       const savedReg = localStorage.getItem(POS_REGISTER_STORAGE_KEY);
@@ -525,6 +558,13 @@ export default function HafsaPosCashierPage() {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) setHeldInvoices(parsed);
       }
+      const rawCart = localStorage.getItem(POS_ACTIVE_CART_STORAGE_KEY);
+      if (rawCart) {
+        const parsedCart = JSON.parse(rawCart);
+        if (Array.isArray(parsedCart) && parsedCart.length > 0) {
+          setPosItems(parsedCart);
+        }
+      }
       const savedWidth = Number(localStorage.getItem(POS_CART_WIDTH_STORAGE_KEY));
       if (
         !Number.isNaN(savedWidth) &&
@@ -534,7 +574,20 @@ export default function HafsaPosCashierPage() {
         setCartWidth(savedWidth);
       }
     } catch {}
+    cartHydratedRef.current = true;
   }, []);
+
+  // Auto-persist active cart items to localStorage (survives accidental reload / power blip)
+  useEffect(() => {
+    if (!cartHydratedRef.current) return;
+    try {
+      if (posItems.length > 0) {
+        localStorage.setItem(POS_ACTIVE_CART_STORAGE_KEY, JSON.stringify(posItems));
+      } else {
+        localStorage.removeItem(POS_ACTIVE_CART_STORAGE_KEY);
+      }
+    } catch {}
+  }, [posItems]);
 
   const handleChangeCartWidth = useCallback((nextWidth: number) => {
     const clamped = Math.min(
@@ -554,12 +607,19 @@ export default function HafsaPosCashierPage() {
     } catch {}
   };
 
-  // Web Audio Chime for Cashier Actions & Alerts
+  // Web Audio Chime for Cashier Actions & Alerts (Single shared AudioContext prevents memory leak)
+  const audioCtxRef = useRef<AudioContext | null>(null);
   const playCashierBeep = useCallback((freq = 880, duration = 0.15) => {
     try {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioCtx();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -601,6 +661,18 @@ export default function HafsaPosCashierPage() {
           setPosReturns(data.posReturns || []);
           setPosCoupons(data.coupons || []);
           setPosVipMembers(data.vipMembers || []);
+          if (typeof data.blindCloseActive === 'boolean') {
+            setBlindCloseActive(data.blindCloseActive);
+          }
+          if (typeof data.suggestedOpeningFloat === 'number') {
+            setSuggestedOpeningFloat(data.suggestedOpeningFloat);
+          }
+          if (typeof data.maxCashierExpenseWithoutPin === 'number') {
+            setMaxCashierExpenseWithoutPin(data.maxCashierExpenseWithoutPin);
+          }
+          if (typeof data.requireElectronicPaymentRef === 'boolean') {
+            setRequireElectronicPaymentRef(data.requireElectronicPaymentRef);
+          }
           if (data.creditConfig) setCreditConfig(data.creditConfig);
           if (data.taxConfig) setTaxConfig(data.taxConfig);
           if (Array.isArray(data.prepMethods)) setPosPrepMethods(data.prepMethods);
@@ -732,6 +804,27 @@ export default function HafsaPosCashierPage() {
       window.removeEventListener('offline', handleOffline);
     };
   }, [handleSyncOfflineQueue]);
+
+  // 20-second background polling for incoming online orders & live shift/register updates
+  useEffect(() => {
+    if (!posAuthenticated || !isOnline) return;
+    const pollInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void fetchPosData();
+    }, 20000);
+    return () => clearInterval(pollInterval);
+  }, [posAuthenticated, isOnline, fetchPosData]);
+
+  // Listen for desktop shortcut manual drawer requests so they always go through Manager PIN + audit
+  useEffect(() => {
+    if (!posAuthenticated || typeof window === 'undefined') return;
+    const onDesktopDrawerReq = () => {
+      setManualDrawerReason('');
+      setShowManualDrawerReasonModal(true);
+    };
+    window.addEventListener('mizan:request-manual-drawer-open', onDesktopDrawerReq);
+    return () => window.removeEventListener('mizan:request-manual-drawer-open', onDesktopDrawerReq);
+  }, [posAuthenticated]);
 
   // Verify Cashier Session on Mount (with Offline Reload Resilience via IndexedDB)
   useEffect(() => {
@@ -918,15 +1011,55 @@ export default function HafsaPosCashierPage() {
     showToast('تم تسجيل الخروج بنجاح');
   };
 
-  // Lookup VIP Member by phone (prefers live POS endpoint vipMembers with credit fields)
+  // Single-phone VIP lookup when cashier session does not receive bulk vipMembers
+  useEffect(() => {
+    if (!posAuthenticated) return;
+    const trimmed = customerPhone.trim();
+    if (!trimmed) {
+      setLookedUpVipMember(null);
+      return;
+    }
+    const check = validateEgyptianPhone(trimmed);
+    if (!check.isValid) {
+      setLookedUpVipMember(null);
+      return;
+    }
+    const pool = posVipMembers.length > 0 ? posVipMembers : storeData?.vipMembers || [];
+    if (pool.some((m) => m.phone === check.normalized)) {
+      setLookedUpVipMember(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/vip?phone=${encodeURIComponent(check.normalized)}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled) {
+          setLookedUpVipMember(data?.member || null);
+        }
+      } catch {}
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [customerPhone, posAuthenticated, posVipMembers, storeData?.vipMembers]);
+
+  // Lookup VIP Member by phone (prefers live POS endpoint vipMembers, falls back to single-phone lookup)
   const matchedVipMember: VipMember | null = useMemo(() => {
     const pool = posVipMembers.length > 0 ? posVipMembers : storeData?.vipMembers || [];
-    if (!customerPhone.trim() || pool.length === 0) return null;
+    if (!customerPhone.trim()) return null;
     const check = validateEgyptianPhone(customerPhone);
     const target = check.isValid ? check.normalized : customerPhone.trim();
-    const found = pool.find(
-      (m) => m.phone === target || m.membershipCode === customerPhone.trim()
-    );
+    const found =
+      pool.find((m) => m.phone === target || m.membershipCode === customerPhone.trim()) ||
+      (lookedUpVipMember &&
+      (lookedUpVipMember.phone === target || lookedUpVipMember.membershipCode === customerPhone.trim())
+        ? lookedUpVipMember
+        : null);
     if (!found) return null;
     const bal = found.pointsBalance ?? found.walletBalance ?? 0;
     return {
@@ -935,7 +1068,7 @@ export default function HafsaPosCashierPage() {
       walletBalance: bal,
       customerName: found.customerName || found.name || 'عميل VIP',
     };
-  }, [customerPhone, posVipMembers, storeData?.vipMembers]);
+  }, [customerPhone, posVipMembers, storeData?.vipMembers, lookedUpVipMember]);
 
   // Auto-fill customer name when VIP member is matched
   useEffect(() => {
@@ -1022,7 +1155,38 @@ export default function HafsaPosCashierPage() {
     showToast(`تم استرجاع "${target.label}" إلى الفاتورة النشطة`);
   };
 
+  const logPosException = useCallback(
+    (exceptionType: 'cart_item_removed' | 'held_invoice_deleted', details: string, amount?: number) => {
+      if (!posAuthenticated || !isOnline) return;
+      void fetch('/api/pos', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(posToken ? { Authorization: `Bearer ${posToken}` } : {}),
+        },
+        body: JSON.stringify({
+          action: 'log_pos_exception',
+          registerId: selectedRegisterId,
+          shiftId: activeShift?.id,
+          exceptionType,
+          details,
+          amount,
+        }),
+      }).catch(() => {});
+    },
+    [posAuthenticated, isOnline, posToken, selectedRegisterId, activeShift?.id]
+  );
+
   const handleDeleteHeldInvoice = (id: string) => {
+    const target = heldInvoices.find((h) => h.id === id);
+    if (target) {
+      const estTotal = (target.items || []).reduce((s, it) => s + it.unitPrice * it.quantity, 0);
+      logPosException(
+        'held_invoice_deleted',
+        `حذف فاتورة معلقة «${target.label}» (${target.items.length} أصناف)`,
+        estTotal
+      );
+    }
     saveHeldInvoices(heldInvoices.filter((h) => h.id !== id));
   };
 
@@ -1063,7 +1227,14 @@ export default function HafsaPosCashierPage() {
     };
   }, [couponCode, activeCouponsList, posSubtotal]);
 
-  const posShipping = posOrderType === 'phone_delivery' ? 20 : 0;
+  const baseBandarShipping = settings?.bandarShippingCost ?? 20;
+  const freeShipThreshold = settings?.freeShippingThreshold ?? 500;
+  const posShipping =
+    posOrderType === 'phone_delivery'
+      ? posSubtotal >= freeShipThreshold
+        ? 0
+        : baseBandarShipping
+      : 0;
   const manualSafeDiscount = Math.max(0, Math.min(posSubtotal, Number(cashierDiscount) || 0));
   const safeDiscount = Math.max(
     0,
@@ -1119,6 +1290,70 @@ export default function HafsaPosCashierPage() {
       : Math.max(0, Number(cashTenderedInput) || 0);
   const changeDue = Math.max(0, effectiveCashTendered - posNetTotal);
 
+  // Live Customer Facing Display (/pos/customer-display) Broadcaster
+  const customerDisplayChannelRef = useRef<BroadcastChannel | null>(null);
+  const broadcastCustomerDisplay = useCallback((payload: CustomerDisplaySnapshot) => {
+    try {
+      if (typeof window === 'undefined') return;
+      if (!customerDisplayChannelRef.current && typeof BroadcastChannel !== 'undefined') {
+        customerDisplayChannelRef.current = new BroadcastChannel(CUSTOMER_DISPLAY_CHANNEL);
+      }
+      customerDisplayChannelRef.current?.postMessage(payload);
+      localStorage.setItem(CUSTOMER_DISPLAY_STORAGE_KEY, JSON.stringify(payload));
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      try {
+        customerDisplayChannelRef.current?.close();
+      } catch {}
+      customerDisplayChannelRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!posAuthenticated) return;
+    const snap: CustomerDisplaySnapshot = {
+      status: posItems.length > 0 ? 'active' : 'idle',
+      storeName,
+      currency,
+      items: posItems.map((it) => ({
+        name: it.productName,
+        weightLabel: it.weightLabel,
+        roastOption: it.roastOption,
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+        lineTotal: Math.round(it.unitPrice * it.quantity * 100) / 100,
+      })),
+      subtotal: posSubtotal,
+      discount: safeDiscount,
+      vipRedeemed: vipWalletRedeemable,
+      shipping: posShipping,
+      taxAmount: posTaxBreakdown.taxEnabled ? posTaxBreakdown.taxAmount : 0,
+      netTotal: posNetTotal,
+      vipCashbackEarned: posVipCashbackEarned,
+      customerName: customerName.trim() || undefined,
+      updatedAt: Date.now(),
+    };
+    broadcastCustomerDisplay(snap);
+  }, [
+    posAuthenticated,
+    storeName,
+    currency,
+    posItems,
+    posSubtotal,
+    safeDiscount,
+    vipWalletRedeemable,
+    posShipping,
+    posTaxBreakdown.taxEnabled,
+    posTaxBreakdown.taxAmount,
+    posNetTotal,
+    posVipCashbackEarned,
+    customerName,
+    broadcastCustomerDisplay,
+  ]);
+
   const getPosAuthHeaders = (): Record<string, string> => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (posToken) {
@@ -1129,174 +1364,259 @@ export default function HafsaPosCashierPage() {
 
   // Issue & Print POS Invoice (with synchronous ref lock to prevent double-click / double-F12)
   const completingInvoiceRef = useRef<boolean>(false);
-  const handleCompletePosInvoice = async (overridePaymentMethod?: PaymentMethod) => {
-    if (completingInvoiceRef.current) return;
+  const handleCompletePosInvoice = async (
+    overridePaymentMethod?: PaymentMethod,
+    extraAuth?: {
+      managerPin?: string;
+      allowOutOfStockOverride?: boolean;
+      clientOrderId?: string;
+      clientOrderNumber?: string;
+    }
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (completingInvoiceRef.current) return { ok: false, error: 'جارٍ إصدار الفاتورة بالفعل' };
     if (posItems.length === 0) {
       showToast('الفاتورة فارغة، أضف صنفاً واحداً على الأقل');
-      return;
+      return { ok: false, error: 'الفاتورة فارغة' };
     }
     completingInvoiceRef.current = true;
     try {
-    const chosenPaymentMethod: PaymentMethod =
-      typeof overridePaymentMethod === 'string' ? overridePaymentMethod : paymentMethod;
-    const currentlyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
-    const selectedRegObj = posRegisters.find((r) => r.id === selectedRegisterId);
-    const clientOrderId = `pos-ord-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const chosenPaymentMethod: PaymentMethod =
+        typeof overridePaymentMethod === 'string' ? overridePaymentMethod : paymentMethod;
+      const currentlyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+      const selectedRegObj = posRegisters.find((r) => r.id === selectedRegisterId);
+      const clientOrderId =
+        extraAuth?.clientOrderId ||
+        `pos-ord-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const isWhatsappOrder = posOrderType === 'whatsapp_online';
+      const deterministicSuffix = Math.random().toString(36).slice(2, 8).toUpperCase();
+      const clientOrderNumber =
+        extraAuth?.clientOrderNumber ||
+        `${isWhatsappOrder ? 'WA-' : 'POS-'}${deterministicSuffix}`;
 
-    const saveOfflineFallback = () => {
-      const isWhatsappOffline = posOrderType === 'whatsapp_online';
-      const offlineOrderNumber = `${isWhatsappOffline ? 'WA-OFF-' : 'POS-OFF-'}${Math.floor(1000 + Math.random() * 9000)}`;
-      const offlineOrder: Order = {
-        id: clientOrderId,
-        orderNumber: offlineOrderNumber,
-        orderSource: isWhatsappOffline ? 'online' : 'pos',
-        posOrderType,
-        chairNumber: posOrderType === 'glass_bar_dine_in' ? chairNumber : undefined,
-        registerId: selectedRegisterId,
-        registerName: selectedRegObj?.name,
-        cashierId: posStaffDisplayName || 'pos-cashier',
-        cashierName: posStaffDisplayName || 'كاشير الفرع',
-        customerName: customerName.trim() || 'عميل الفرع المباشر',
-        customerPhone: customerPhone.trim() || '01000000000',
-        governorate: `${cityName} — الفرع الرئيسي`,
-        address:
-          deliveryAddress.trim() ||
-          (isWhatsappOffline
-            ? `طلب واتساب / سوشيال أونلاين — ${cityName}`
-            : 'استلام فوري من كاشير المحل'),
-        notes: invoiceNotes.trim() ? `[أوفلاين] ${invoiceNotes.trim()}` : '[أوفلاين]',
-        deliveryMethod:
-          posOrderType === 'phone_delivery' || isWhatsappOffline
-            ? 'bandar_fast'
-            : 'store_pickup',
-        items: [...posItems],
-        subtotal: posSubtotal,
-        shippingCost: posShipping,
-        discountAmount: safeDiscount,
-        couponCode: couponValidation.isValid ? couponCode.trim().toUpperCase() : undefined,
-        vipRedeemedAmount: 0,
-        vipWalletRedeemed: 0,
-        vipCashbackEarned: posVipCashbackEarned,
-        ...(posTaxBreakdown.taxEnabled
-          ? {
-              taxAmount: posTaxBreakdown.taxAmount,
-              taxRatePercent: posTaxBreakdown.taxRatePercent,
-              taxInclusive: posTaxBreakdown.taxInclusive,
-            }
-          : {}),
-        total: posNetTotal,
-        cashTendered: chosenPaymentMethod === 'cod' ? effectiveCashTendered : undefined,
-        changeDue: chosenPaymentMethod === 'cod' ? changeDue : 0,
-        paymentMethod: chosenPaymentMethod,
-        ...(chosenPaymentMethod === 'split' ? { paymentSplits } : {}),
-        paymentReference: paymentReference.trim() || undefined,
-        status: 'delivered',
-        createdAt: new Date().toISOString(),
-      };
-
-      enqueuePosOfflineInvoice(offlineOrder);
-      setOfflineQueueCount(getPosOfflineQueue().length);
-      playCashierBeep(1046.5, 0.25);
-      setPrintedOrder(offlineOrder);
-      setStickerPreviewItem(null);
-      setPrintedShift(null);
-      setPrintedReturn(null);
-      setPrintMode('receipt');
-      setPosItems([]);
-      setCashierDiscount(0);
-      setCouponCode('');
-      setPaymentSplits([]);
-      setPaymentReference('');
-      setCustomerPhone('');
-      setCustomerName('');
-      setDeliveryAddress('');
-      setCashTenderedInput('');
-      setInvoiceNotes('');
-      setUseVipWallet(false);
-      setPaymentMethod('cod');
-      setPosOrderType('counter_takeaway');
-      showToast(
-        `وضع الطوارئ (أوفلاين): تم حفظ الفاتورة ${offlineOrderNumber} محلياً وجاهزة للطباعة`,
-        `سيتم ترحيل الفاتورة تلقائياً عند عودة الاتصال بالإنترنت`
-      );
-    };
-
-    if (currentlyOffline) {
-      saveOfflineFallback();
-      setPosLoading(false);
-      return;
-    }
-
-    setPosLoading(true);
-    const abortCtrl = new AbortController();
-    const timeoutId = setTimeout(() => abortCtrl.abort(), 6000);
-    try {
-      const res = await fetch('/api/pos', {
-        method: 'POST',
-        headers: getPosAuthHeaders(),
-        signal: abortCtrl.signal,
-        body: JSON.stringify({
-          action: 'create_invoice',
-          clientOrderId,
-          registerId: selectedRegisterId,
-          registerName: selectedRegObj?.name,
-          cashierName: posStaffDisplayName || undefined,
-          items: posItems,
+      const saveOfflineFallback = () => {
+        const isWhatsappOffline = posOrderType === 'whatsapp_online';
+        const offlineOrderNumber = clientOrderNumber;
+        const offlineOrder: Order = {
+          id: clientOrderId,
+          orderNumber: offlineOrderNumber,
+          orderSource: isWhatsappOffline ? 'online' : 'pos',
           posOrderType,
           chairNumber: posOrderType === 'glass_bar_dine_in' ? chairNumber : undefined,
-          customerPhone: customerPhone.trim() || undefined,
-          customerName: customerName.trim() || undefined,
-          address: deliveryAddress.trim() || undefined,
-          notes: invoiceNotes.trim() || undefined,
-          discountAmount: manualSafeDiscount,
-          couponCode: couponValidation.isValid ? couponCode.trim().toUpperCase() : undefined,
+          registerId: selectedRegisterId,
+          registerName: selectedRegObj?.name,
+          shiftId: activeShift?.id,
+          cashierId: posStaffDisplayName || 'pos-cashier',
+          cashierName: posStaffDisplayName || 'كاشير الفرع',
+          customerName: customerName.trim() || 'عميل الفرع المباشر',
+          customerPhone: customerPhone.trim() || '01000000000',
+          governorate: `${cityName} — الفرع الرئيسي`,
+          address:
+            deliveryAddress.trim() ||
+            (isWhatsappOffline
+              ? `طلب واتساب / سوشيال أونلاين — ${cityName}`
+              : 'استلام فوري من كاشير المحل'),
+          notes: invoiceNotes.trim() ? `[أوفلاين] ${invoiceNotes.trim()}` : '[أوفلاين]',
+          deliveryMethod:
+            posOrderType === 'phone_delivery' || isWhatsappOffline
+              ? 'bandar_fast'
+              : 'store_pickup',
+          items: [...posItems],
+          subtotal: posSubtotal,
           shippingCost: posShipping,
-          useVipWallet,
-          paymentMethod: chosenPaymentMethod,
-          paymentSplits: chosenPaymentMethod === 'split' ? paymentSplits : undefined,
-          paymentReference: paymentReference.trim() || undefined,
+          discountAmount: safeDiscount,
+          couponCode: couponValidation.isValid ? couponCode.trim().toUpperCase() : undefined,
+          vipRedeemedAmount: 0,
+          vipWalletRedeemed: 0,
+          vipCashbackEarned: posVipCashbackEarned,
+          ...(posTaxBreakdown.taxEnabled
+            ? {
+                taxAmount: posTaxBreakdown.taxAmount,
+                taxRatePercent: posTaxBreakdown.taxRatePercent,
+                taxInclusive: posTaxBreakdown.taxInclusive,
+              }
+            : {}),
+          total: posNetTotal,
           cashTendered: chosenPaymentMethod === 'cod' ? effectiveCashTendered : undefined,
-        }),
-      });
-      clearTimeout(timeoutId);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast('تعذر إصدار الفاتورة', data.error);
-      } else {
+          changeDue: chosenPaymentMethod === 'cod' ? changeDue : 0,
+          paymentMethod: chosenPaymentMethod,
+          ...(chosenPaymentMethod === 'split' ? { paymentSplits } : {}),
+          paymentReference: paymentReference.trim() || undefined,
+          status:
+            posOrderType === 'phone_delivery' || isWhatsappOffline
+              ? 'confirmed'
+              : 'delivered',
+          createdAt: new Date().toISOString(),
+        };
+
+        enqueuePosOfflineInvoice(offlineOrder);
+        setOfflineQueueCount(getPosOfflineQueue().length);
         playCashierBeep(1046.5, 0.25);
-        setPrintedOrder(data.order);
+        setPrintedOrder(offlineOrder);
+        setPrintedOrderIsReprint(false);
         setStickerPreviewItem(null);
         setPrintedShift(null);
         setPrintedReturn(null);
         setPrintMode('receipt');
         setPosItems([]);
         setCashierDiscount(0);
+        setApprovedDiscountPin('');
+        setManualDiscountReason('');
         setCouponCode('');
         setPaymentSplits([]);
         setPaymentReference('');
         setCustomerPhone('');
         setCustomerName('');
         setDeliveryAddress('');
-        setPaymentMethod('cod');
         setCashTenderedInput('');
         setInvoiceNotes('');
         setUseVipWallet(false);
+        setPaymentMethod('cod');
         setPosOrderType('counter_takeaway');
         showToast(
-          `تم إصدار الفاتورة ${data.order.orderNumber} بنجاح`,
-          `الإجمالي: ${data.order.total} ج.م • الباقي للعميل: ${data.order.changeDue || 0} ج.م`
+          `وضع الطوارئ (أوفلاين): تم حفظ الفاتورة ${offlineOrderNumber} محلياً وجاهزة للطباعة`,
+          `سيتم ترحيل الفاتورة تلقائياً بنفس الرقم عند عودة الاتصال بالإنترنت`
         );
-        // Refresh POS & global store state non-blockingly so receipt printing & USB Wi-Fi feel instant
-        void fetchPosData();
-        void refreshStore();
+      };
+
+      if (currentlyOffline) {
+        saveOfflineFallback();
+        setPosLoading(false);
+        return { ok: true };
       }
-    } catch {
-      clearTimeout(timeoutId);
-      // Network failure or USB Wi-Fi hang fallback
-      saveOfflineFallback();
-    } finally {
-      setPosLoading(false);
-    }
+
+      setPosLoading(true);
+      const abortCtrl = new AbortController();
+      const timeoutId = setTimeout(() => abortCtrl.abort(), 6000);
+      try {
+        const res = await fetch('/api/pos', {
+          method: 'POST',
+          headers: getPosAuthHeaders(),
+          signal: abortCtrl.signal,
+          body: JSON.stringify({
+            action: 'create_invoice',
+            clientOrderId,
+            clientOrderNumber,
+            registerId: selectedRegisterId,
+            registerName: selectedRegObj?.name,
+            cashierName: posStaffDisplayName || undefined,
+            items: posItems,
+            posOrderType,
+            chairNumber: posOrderType === 'glass_bar_dine_in' ? chairNumber : undefined,
+            customerPhone: customerPhone.trim() || undefined,
+            customerName: customerName.trim() || undefined,
+            address: deliveryAddress.trim() || undefined,
+            notes: invoiceNotes.trim() || undefined,
+            discountAmount: manualSafeDiscount,
+            manualDiscountReason: manualDiscountReason || undefined,
+            managerPin: extraAuth?.managerPin || approvedDiscountPin || undefined,
+            allowOutOfStockOverride: extraAuth?.allowOutOfStockOverride || undefined,
+            couponCode: couponValidation.isValid ? couponCode.trim().toUpperCase() : undefined,
+            shippingCost: posShipping,
+            useVipWallet,
+            paymentMethod: chosenPaymentMethod,
+            paymentSplits: chosenPaymentMethod === 'split' ? paymentSplits : undefined,
+            paymentReference: paymentReference.trim() || undefined,
+            cashTendered: chosenPaymentMethod === 'cod' ? effectiveCashTendered : undefined,
+          }),
+        });
+        clearTimeout(timeoutId);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (data.requiresManagerPinForOverride && !extraAuth?.allowOutOfStockOverride) {
+            setPosPinError(null);
+            setPosPinChallenge({
+              title: 'اعتماد بيع كمية تفوق المخزون المسجل',
+              subtitle:
+                data.error ||
+                'الكمية المطلوبة أكبر من رصيد المخزن الحالي — أدخل كود المدير السري للاستثناء الفوري وتوثيق السبب في سجل الرقابة.',
+              actionLabel: 'اعتماد البيع وإصدار الفاتورة',
+              onVerify: async (pin) => {
+                return await handleCompletePosInvoice(chosenPaymentMethod, {
+                  managerPin: pin,
+                  allowOutOfStockOverride: true,
+                  clientOrderId,
+                  clientOrderNumber,
+                });
+              },
+            });
+            return { ok: false, error: data.error };
+          }
+          if (data.requiresManagerPin && !extraAuth?.managerPin) {
+            setPosPinError(null);
+            setPosPinChallenge({
+              title: 'اعتماد خصم الفاتورة بكود المدير السري',
+              subtitle: data.error || 'يرجى إدخال كود المدير السري لاعتماد الخصم اليدوي.',
+              actionLabel: 'اعتماد وإصدار الفاتورة',
+              onVerify: async (pin) => {
+                return await handleCompletePosInvoice(chosenPaymentMethod, {
+                  managerPin: pin,
+                  clientOrderId,
+                  clientOrderNumber,
+                });
+              },
+            });
+            return { ok: false, error: data.error };
+          }
+          showToast('تعذر إصدار الفاتورة', data.error);
+          return { ok: false, error: data.error || 'تعذر إصدار الفاتورة' };
+        } else {
+          playCashierBeep(1046.5, 0.25);
+          broadcastCustomerDisplay({
+            status: 'completed',
+            storeName,
+            currency,
+            items: [],
+            subtotal: data.order.subtotal || posSubtotal,
+            discount: data.order.discountAmount || 0,
+            vipRedeemed: data.order.vipWalletRedeemed || 0,
+            shipping: data.order.shippingCost || 0,
+            taxAmount: data.order.taxAmount || 0,
+            netTotal: data.order.total,
+            vipCashbackEarned: data.order.vipCashbackEarned || 0,
+            customerName: data.order.customerName,
+            lastCompletedOrderNumber: data.order.orderNumber,
+            lastCompletedTotal: data.order.total,
+            lastChangeDue: data.order.changeDue || 0,
+            updatedAt: Date.now(),
+          });
+          setPrintedOrder(data.order);
+          setPrintedOrderIsReprint(false);
+          setStickerPreviewItem(null);
+          setPrintedShift(null);
+          setPrintedReturn(null);
+          setPrintMode('receipt');
+          setPosItems([]);
+          setCashierDiscount(0);
+          setApprovedDiscountPin('');
+          setManualDiscountReason('');
+          setCouponCode('');
+          setPaymentSplits([]);
+          setPaymentReference('');
+          setCustomerPhone('');
+          setCustomerName('');
+          setDeliveryAddress('');
+          setPaymentMethod('cod');
+          setCashTenderedInput('');
+          setInvoiceNotes('');
+          setUseVipWallet(false);
+          setPosOrderType('counter_takeaway');
+          showToast(
+            `تم إصدار الفاتورة ${data.order.orderNumber} بنجاح`,
+            `الإجمالي: ${data.order.total} ج.م • الباقي للعميل: ${data.order.changeDue || 0} ج.م`
+          );
+          // Refresh POS & global store state non-blockingly so receipt printing & USB Wi-Fi feel instant
+          void fetchPosData();
+          void refreshStore();
+          return { ok: true };
+        }
+      } catch {
+        clearTimeout(timeoutId);
+        // Network failure or USB Wi-Fi hang fallback
+        saveOfflineFallback();
+        return { ok: true };
+      } finally {
+        setPosLoading(false);
+      }
     } finally {
       completingInvoiceRef.current = false;
     }
@@ -1577,7 +1897,8 @@ export default function HafsaPosCashierPage() {
     cashierName: string,
     shiftPeriod: 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل',
     openingCash: number,
-    cupsOpeningCount?: number
+    cupsOpeningCount?: number,
+    packagingOpeningCounts?: Record<string, number>
   ) => {
     setPosLoading(true);
     try {
@@ -1593,6 +1914,7 @@ export default function HafsaPosCashierPage() {
           shiftPeriod,
           openingCash,
           cupsOpeningCount,
+          packagingOpeningCounts,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1610,7 +1932,9 @@ export default function HafsaPosCashierPage() {
   const handleCloseShift = async (
     actualClosingCash: number,
     notes?: string,
-    cupsActualRemaining?: number
+    cupsActualRemaining?: number,
+    floatCarriedForward?: number,
+    packagingActualCounts?: Record<string, number>
   ) => {
     setPosLoading(true);
     try {
@@ -1638,6 +1962,8 @@ export default function HafsaPosCashierPage() {
           actualClosingCash,
           notes,
           cupsActualRemaining,
+          floatCarriedForward,
+          packagingActualCounts,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1660,8 +1986,9 @@ export default function HafsaPosCashierPage() {
   const handleAddExpense = async (
     title: string,
     amount: number,
-    category: string
-  ) => {
+    category: string,
+    managerPin?: string
+  ): Promise<{ ok: boolean; error?: string }> => {
     setPosLoading(true);
     try {
       const res = await fetch('/api/pos', {
@@ -1674,15 +2001,181 @@ export default function HafsaPosCashierPage() {
           title,
           amount,
           category,
+          managerPin,
         }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         await fetchPosData();
         showToast('تم تسجيل المصروف وخصمه من النقدية المتوقعة بالدرج');
+        return { ok: true };
       }
+      if (data.requiresManagerPin && !managerPin) {
+        setPosPinError(null);
+        setPosPinChallenge({
+          title: 'اعتماد مصروف يتجاوز سقف الكاشير',
+          subtitle:
+            data.error ||
+            `المصروف بقيمة ${amount} ${currency} يتجاوز حد الصرف المباشر (${maxCashierExpenseWithoutPin} ${currency}) ويتطلب كود المدير السري.`,
+          actionLabel: 'اعتماد وتسجيل المصروف',
+          onVerify: async (pin) => {
+            return await handleAddExpense(title, amount, category, pin);
+          },
+        });
+        return { ok: false, error: data.error };
+      }
+      showToast('تعذر تسجيل المصروف', data.error || 'تأكد من وجود وردية مفتوحة');
+      return { ok: false, error: data.error || 'تعذر تسجيل المصروف' };
     } finally {
       setPosLoading(false);
     }
+  };
+
+  const executeCashMovement = async (
+    payload: { movementType: 'cash_drop' | 'cash_topup'; amount: number; reason: string },
+    managerPin?: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    setPosLoading(true);
+    try {
+      const res = await fetch('/api/pos', {
+        method: 'POST',
+        headers: getPosAuthHeaders(),
+        body: JSON.stringify({
+          action: 'cash_movement',
+          registerId: selectedRegisterId,
+          shiftId: activeShift?.id,
+          ...payload,
+          managerPin,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('تعذر تنفيذ حركة النقدية', data.error || 'تحقق من الصلاحية وكود المدير');
+        return { ok: false, error: data.error || 'تعذر تنفيذ حركة النقدية' };
+      }
+      playCashierBeep(900, 0.16);
+      await fetchPosData();
+      showToast(
+        payload.movementType === 'cash_drop'
+          ? `تم توريد ${payload.amount} ${currency} للخزينة الرئيسية`
+          : `تم استلام وتغذية الدرج بمبلغ ${payload.amount} ${currency}`,
+        payload.reason
+      );
+      return { ok: true };
+    } finally {
+      setPosLoading(false);
+    }
+  };
+
+  const handleCashMovement = async (payload: {
+    movementType: 'cash_drop' | 'cash_topup';
+    amount: number;
+    reason: string;
+  }) => {
+    if (!canSeeProfits) {
+      setPosPinError(null);
+      setPosPinChallenge({
+        title:
+          payload.movementType === 'cash_drop'
+            ? 'اعتماد توريد نقدية للخزينة (سحب فائض)'
+            : 'اعتماد تغذية درج الكاشير بفكة',
+        subtitle: `المبلغ: ${payload.amount} ${currency} • السبب: ${payload.reason}`,
+        actionLabel: 'اعتماد الحركة الآن',
+        onVerify: async (pin) => await executeCashMovement(payload, pin),
+      });
+      return;
+    }
+    await executeCashMovement(payload);
+  };
+
+  const handleCorrectPaymentMethod = async (payload: {
+    orderId: string;
+    newPaymentMethod: PaymentMethod;
+    paymentReference?: string;
+    managerPin?: string;
+  }): Promise<boolean> => {
+    setPosLoading(true);
+    try {
+      const res = await fetch('/api/pos', {
+        method: 'POST',
+        headers: getPosAuthHeaders(),
+        body: JSON.stringify({
+          action: 'correct_payment_method',
+          ...payload,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('تعذر تعديل طريقة الدفع', data.error || 'تحقق من كود المدير وحالة الوردية');
+        return false;
+      }
+      playCashierBeep(920, 0.15);
+      await fetchPosData();
+      await refreshStore();
+      showToast('تم تعديل طريقة الدفع وتحديث عهدة الوردية بنجاح');
+      return true;
+    } catch {
+      showToast('خطأ في الاتصال أثناء تعديل طريقة الدفع');
+      return false;
+    } finally {
+      setPosLoading(false);
+    }
+  };
+
+  const executeManualDrawerOpen = async (
+    reason: string,
+    managerPin?: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const res = await fetch('/api/pos', {
+        method: 'POST',
+        headers: getPosAuthHeaders(),
+        body: JSON.stringify({
+          action: 'authorize_manual_drawer_open',
+          registerId: selectedRegisterId,
+          shiftId: activeShift?.id,
+          reason,
+          managerPin,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'تعذر اعتماد فتح الدرج اليدوي' };
+      }
+      const desk =
+        typeof window !== 'undefined'
+          ? (window as unknown as {
+              mizanDesktop?: {
+                openCashDrawer?: (p?: { printerName?: string }) => Promise<{ ok: boolean }>;
+              };
+            }).mizanDesktop
+          : undefined;
+      if (desk?.openCashDrawer) {
+        await desk.openCashDrawer({});
+      } else {
+        await openCashDrawerDirect().catch(() => {});
+      }
+      showToast('تم فتح الدرج اليدوي وتوثيق السبب في سجل الرقابة', reason);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'تعذر الاتصال بالخادم لتوثيق فتح الدرج' };
+    }
+  };
+
+  const handleRequestManualDrawerOpen = () => {
+    setManualDrawerReason('');
+    setShowManualDrawerReasonModal(true);
+  };
+
+  const handleReprintPrinted = (order: Order) => {
+    void fetch('/api/pos', {
+      method: 'POST',
+      headers: getPosAuthHeaders(),
+      body: JSON.stringify({
+        action: 'log_receipt_reprint',
+        orderId: order.id,
+      }),
+    }).catch(() => {});
   };
 
   const handleCreatePosReturn = async (payload: {
@@ -1763,7 +2256,11 @@ export default function HafsaPosCashierPage() {
     }
   };
 
-  const handleUpdateOnlineOrderStatus = async (orderId: string, status: OrderStatus) => {
+  const executeUpdateOnlineOrderStatus = async (
+    orderId: string,
+    status: OrderStatus,
+    managerPin?: string
+  ): Promise<{ ok: boolean; error?: string }> => {
     try {
       const res = await fetch('/api/pos', {
         method: 'POST',
@@ -1772,14 +2269,35 @@ export default function HafsaPosCashierPage() {
           action: 'update_order_status',
           orderId,
           status,
+          managerPin,
         }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         await fetchPosData();
         await refreshStore();
-        showToast(`تم تحديث حالة الطلب ${orderId} إلى ${status}`);
+        showToast(`تم تحديث حالة الطلب إلى ${status}`);
+        return { ok: true };
       }
-    } catch {}
+      showToast('تعذر تحديث حالة الطلب', data.error);
+      return { ok: false, error: data.error || 'تعذر تحديث حالة الطلب' };
+    } catch {
+      return { ok: false, error: 'تعذر الاتصال بالخادم' };
+    }
+  };
+
+  const handleUpdateOnlineOrderStatus = async (orderId: string, status: OrderStatus) => {
+    if (status === 'cancelled' && !canSeeProfits) {
+      setPosPinError(null);
+      setPosPinChallenge({
+        title: 'اعتماد إلغاء الطلب بكود المدير السري',
+        subtitle: 'إلغاء الطلب ورد مخزونه ومستحقاته يتطلب إدخال كود المدير السري.',
+        actionLabel: 'اعتماد الإلغاء الآن',
+        onVerify: async (pin) => await executeUpdateOnlineOrderStatus(orderId, status, pin),
+      });
+      return;
+    }
+    await executeUpdateOnlineOrderStatus(orderId, status);
   };
 
   const handleAssignOnlineOrderRider = async (
@@ -1932,10 +2450,20 @@ export default function HafsaPosCashierPage() {
 
   const handleOpenOrderReceiptModal = (order: Order) => {
     setPrintedOrder(order);
+    setPrintedOrderIsReprint(true);
     setStickerPreviewItem(null);
     setPrintedShift(null);
     setPrintedReturn(null);
     setPrintMode('receipt');
+  };
+
+  const handleOpenPrepTicketModal = (order: Order) => {
+    setPrintedOrder(order);
+    setPrintedOrderIsReprint(false);
+    setStickerPreviewItem(null);
+    setPrintedShift(null);
+    setPrintedReturn(null);
+    setPrintMode('prep_ticket');
   };
 
   const handleOpenShiftZReportModal = (shift: PosShift) => {
@@ -2336,6 +2864,22 @@ export default function HafsaPosCashierPage() {
                 <Users className="w-4 h-4 shrink-0 text-[#FACC15]" />
                 <span className="hidden lg:inline">مسحوب شريك</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  window.open(
+                    '/pos/customer-display',
+                    'mizan_customer_display',
+                    'width=1024,height=720,menubar=no,toolbar=no,location=no,status=no'
+                  );
+                }}
+                title="فتح شاشة عرض العميل اللحظية على شاشة ثانية أو تابلت"
+                className="min-h-[40px] sm:min-h-[42px] px-2.5 py-2 rounded-xl text-xs font-cairo font-bold bg-slate-800 text-slate-100 border border-slate-700 hover:bg-slate-700 flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <Monitor className="w-4 h-4 shrink-0 text-emerald-400" />
+                <span className="hidden xl:inline">شاشة العميل</span>
+              </button>
             </div>
 
             {/* Left Side: Width Presets, Add Product, Single Bell (no duplicate), Auto-Print, Shift Cash, Focus Mode */}
@@ -2442,14 +2986,24 @@ export default function HafsaPosCashierPage() {
                     setActivePage('shift_summary');
                     syncPosUrl({ posPage: 'shift_summary', posSub: null });
                   }}
-                  title={`درج الوردية: ${activeShift.expectedCashInDrawer} ${currency}`}
+                  title={
+                    blindCloseActive && !canSeeProfits
+                      ? `وردية مفتوحة نشطة (${activeShift.shiftNumber})`
+                      : `درج الوردية: ${activeShift.expectedCashInDrawer} ${currency}`
+                  }
                   className="min-h-[40px] sm:min-h-[42px] bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/50 rounded-xl py-2 px-3 text-xs font-cairo font-extrabold flex items-center gap-1.5 cursor-pointer transition tabular-nums shadow-sm"
                 >
                   <Wallet className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">درج الوردية:</span>
-                  <span>
-                    {activeShift.expectedCashInDrawer} {currency}
-                  </span>
+                  {blindCloseActive && !canSeeProfits ? (
+                    <span>وردية نشطة • {activeShift.shiftNumber}</span>
+                  ) : (
+                    <>
+                      <span className="hidden sm:inline">درج الوردية:</span>
+                      <span>
+                        {activeShift.expectedCashInDrawer} {currency}
+                      </span>
+                    </>
+                  )}
                 </button>
               ) : (
                 <button
@@ -2689,6 +3243,19 @@ export default function HafsaPosCashierPage() {
                     lastScanNotice={lastScanNotice}
                     currencySymbol={currency}
                     vipMinOrder={settings?.vipMinOrderForCashback || 150}
+                    requireElectronicPaymentRef={requireElectronicPaymentRef}
+                    onRequestManualDiscount={() => {
+                      setDraftManualDiscount(cashierDiscount > 0 ? String(cashierDiscount) : '');
+                      setDraftManualDiscountReason(manualDiscountReason || '');
+                      setShowManualDiscountModal(true);
+                    }}
+                    onItemRemovedFromCart={(removed) =>
+                      logPosException(
+                        'cart_item_removed',
+                        `حذف صنف «${removed.productName}» (${removed.quantity}× ${removed.unitPrice} ${currency}) من السلة`,
+                        removed.unitPrice * removed.quantity
+                      )
+                    }
                   />
                 </div>
               </div>
@@ -2788,6 +3355,19 @@ export default function HafsaPosCashierPage() {
                     lastScanNotice={lastScanNotice}
                     currencySymbol={currency}
                     vipMinOrder={settings?.vipMinOrderForCashback || 150}
+                    requireElectronicPaymentRef={requireElectronicPaymentRef}
+                    onRequestManualDiscount={() => {
+                      setDraftManualDiscount(cashierDiscount > 0 ? String(cashierDiscount) : '');
+                      setDraftManualDiscountReason(manualDiscountReason || '');
+                      setShowManualDiscountModal(true);
+                    }}
+                    onItemRemovedFromCart={(removed) =>
+                      logPosException(
+                        'cart_item_removed',
+                        `حذف صنف «${removed.productName}» (${removed.quantity}× ${removed.unitPrice} ${currency}) من السلة`,
+                        removed.unitPrice * removed.quantity
+                      )
+                    }
                   />
                 </div>
               </div>
@@ -2807,6 +3387,7 @@ export default function HafsaPosCashierPage() {
                   onReprintOrder={handleOpenOrderReceiptModal}
                   onPrintReturnReceipt={handleOpenReturnReceiptModal}
                   onCreateReturn={handleCreatePosReturn}
+                  onCorrectPaymentMethod={handleCorrectPaymentMethod}
                   initialReturnOrder={initialReturnOrder}
                   onClearInitialReturnOrder={() => setInitialReturnOrder(null)}
                   onRefresh={() => fetchPosData()}
@@ -2825,13 +3406,18 @@ export default function HafsaPosCashierPage() {
                   posShifts={posShifts}
                   posExpenses={posExpenses}
                   canSeeProfits={canSeeProfits}
-                  enableBlindShiftClose={featureFlags.enableBlindShiftClose}
+                  enableBlindShiftClose={blindCloseActive}
+                  suggestedOpeningFloat={suggestedOpeningFloat}
+                  maxCashierExpenseWithoutPin={maxCashierExpenseWithoutPin}
                   expenseCategories={posExpenseCategories}
                   posLoading={posLoading}
                   defaultCashierName={posStaffDisplayName || undefined}
                   onOpenNewShift={handleOpenNewShift}
                   onCloseShift={handleCloseShift}
-                  onAddExpense={handleAddExpense}
+                  onAddExpense={async (title, amount, category) => {
+                    await handleAddExpense(title, amount, category);
+                  }}
+                  onCashMovement={handleCashMovement}
                   onPrintShiftZReport={handleOpenShiftZReportModal}
                 />
               )}
@@ -2841,6 +3427,7 @@ export default function HafsaPosCashierPage() {
                   onlineQueueOrders={onlineQueueOrders}
                   onUpdateOrderStatus={handleUpdateOnlineOrderStatus}
                   onPrintOrderReceipt={handleOpenOrderReceiptModal}
+                  onPrintPrepTicket={handleOpenPrepTicketModal}
                   onPrintSticker={handleOpenStickerModal}
                   onRefresh={() => fetchPosData()}
                   playCashierBeep={playCashierBeep}
@@ -3065,11 +3652,213 @@ export default function HafsaPosCashierPage() {
             await refreshStore();
             showToast(
               `تم تسجيل مسحوب الشريك ${data.withdrawal?.withdrawalNumber || ''}`,
-              `${payload.partnerName} • بقيمة تكلفة ${data.withdrawal?.totalCostEgp || 0} ${currency}`
+              canSeeProfits && typeof data.withdrawal?.totalCostEgp === 'number'
+                ? `${payload.partnerName} • بقيمة تكلفة ${data.withdrawal.totalCostEgp} ${currency}`
+                : `${payload.partnerName} • تم خصم الكمية من المخزون وتوثيقها بالرقابة`
             );
             return { ok: true };
           } catch {
             return { ok: false, error: 'تعذر الاتصال بالخادم أثناء حفظ مسحوب الشريك' };
+          }
+        }}
+      />
+
+      {/* MANUAL CASHIER DISCOUNT MODAL (REQUIRES MANAGER PIN FOR CASHIERS) */}
+      {showManualDiscountModal && (
+        <div className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const val = Math.max(0, Math.min(posSubtotal, Number(draftManualDiscount) || 0));
+              const reason = draftManualDiscountReason.trim() || 'خصم استثنائي معتمد من المدير';
+              if (val <= 0) {
+                setCashierDiscount(0);
+                setApprovedDiscountPin('');
+                setManualDiscountReason('');
+                setShowManualDiscountModal(false);
+                return;
+              }
+              setShowManualDiscountModal(false);
+              if (canSeeProfits) {
+                setCashierDiscount(val);
+                setManualDiscountReason(reason);
+                showToast(`تم تطبيق خصم ${val} ${currency} على الفاتورة`);
+                return;
+              }
+              setPosPinError(null);
+              setPosPinChallenge({
+                title: `اعتماد خصم يدوي (${val} ${currency})`,
+                subtitle: `السبب: ${reason} — أدخل كود المدير السري لاعتماد الخصم على هذه الفاتورة.`,
+                actionLabel: 'اعتماد الخصم',
+                onVerify: async (pin) => {
+                  try {
+                    const res = await fetch('/api/pos', {
+                      method: 'POST',
+                      headers: getPosAuthHeaders(),
+                      body: JSON.stringify({ action: 'verify_manager_pin', pin }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data.valid) {
+                      return { ok: false, error: data.error || 'كود المدير غير صحيح' };
+                    }
+                    setCashierDiscount(val);
+                    setApprovedDiscountPin(pin);
+                    setManualDiscountReason(reason);
+                    showToast(`تم اعتماد خصم ${val} ${currency} بكود المدير`);
+                    return { ok: true };
+                  } catch {
+                    return { ok: false, error: 'تعذر التحقق من كود المدير' };
+                  }
+                },
+              });
+            }}
+            className="bg-white rounded-2xl max-w-sm w-full p-5 border border-[#E8E0D5] shadow-2xl space-y-3.5"
+          >
+            <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-2.5">
+              <h3 className="font-cairo font-bold text-sm text-[#231710]">
+                طلب خصم يدوي استثنائي على الفاتورة
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowManualDiscountModal(false)}
+                className="w-8 h-8 rounded-lg bg-[#FAF6F0] hover:bg-red-50 text-[#231710] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#231710] mb-1">
+                قيمة الخصم ({currency}) — الحد الأقصى {posSubtotal} {currency}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={posSubtotal}
+                step="0.5"
+                autoFocus
+                value={draftManualDiscount}
+                onChange={(e) => setDraftManualDiscount(e.target.value)}
+                placeholder="0"
+                className="w-full min-h-[42px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-sm font-bold tabular-nums outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#231710] mb-1">
+                سبب الخصم (يُوثق في سجل الرقابة)
+              </label>
+              <input
+                type="text"
+                value={draftManualDiscountReason}
+                onChange={(e) => setDraftManualDiscountReason(e.target.value)}
+                placeholder="مثال: عميل دائم / تعويض فرق وزن..."
+                className="w-full min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-medium outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full min-h-[42px] bg-[#D4AF37] hover:bg-[#C69F2C] text-[#231710] font-cairo font-bold text-xs rounded-xl cursor-pointer transition"
+            >
+              {canSeeProfits ? 'تطبيق الخصم مباشرة' : 'المتابعة لإدخال كود المدير'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* MANUAL CASH DRAWER OPEN REASON MODAL */}
+      {showManualDrawerReasonModal && (
+        <div className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const reason = manualDrawerReason.trim();
+              if (!reason) {
+                showToast('يرجى تحديد سبب فتح الدرج يدوياً');
+                return;
+              }
+              setShowManualDrawerReasonModal(false);
+              if (canSeeProfits) {
+                const res = await executeManualDrawerOpen(reason);
+                if (!res.ok) showToast('تعذر فتح الدرج', res.error);
+                return;
+              }
+              setPosPinError(null);
+              setPosPinChallenge({
+                title: 'اعتماد فتح درج الكاشير يدوياً (No-Sale)',
+                subtitle: `السبب المسجل: ${reason} — يُوثق فوراً في سجل الرقابة.`,
+                actionLabel: 'فتح الدرج الآن',
+                onVerify: async (pin) => await executeManualDrawerOpen(reason, pin),
+              });
+            }}
+            className="bg-white rounded-2xl max-w-sm w-full p-5 border border-[#E8E0D5] shadow-2xl space-y-3.5"
+          >
+            <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-2.5">
+              <h3 className="font-cairo font-bold text-sm text-[#231710]">
+                فتح درج الكاشير يدوياً بدون بيع (موثق)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowManualDrawerReasonModal(false)}
+                className="w-8 h-8 rounded-lg bg-[#FAF6F0] hover:bg-red-50 text-[#231710] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {['فك عملة لعميل', 'مراجعة عهدة الدرج', 'تسليم فكة للمندوب'].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setManualDrawerReason(preset)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                    manualDrawerReason === preset
+                      ? 'bg-[#231710] text-white border-[#231710]'
+                      : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5]'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              value={manualDrawerReason}
+              onChange={(e) => setManualDrawerReason(e.target.value)}
+              placeholder="اكتب سبب فتح الدرج يدوياً..."
+              className="w-full min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-medium outline-none"
+            />
+            <button
+              type="submit"
+              className="w-full min-h-[42px] bg-[#231710] hover:bg-[#3A271C] text-white font-cairo font-bold text-xs rounded-xl cursor-pointer transition"
+            >
+              {canSeeProfits ? 'فتح الدرج وتوثيق العملية' : 'المتابعة لإدخال كود المدير'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* UNIFIED MANAGER PIN MODAL FOR SENSITIVE POS OVERRIDES */}
+      <ManagerPinModal
+        isOpen={Boolean(posPinChallenge)}
+        title={posPinChallenge?.title}
+        subtitle={posPinChallenge?.subtitle}
+        actionLabel={posPinChallenge?.actionLabel}
+        errorMessage={posPinError}
+        loading={posPinLoading}
+        onClose={() => {
+          setPosPinChallenge(null);
+          setPosPinError(null);
+        }}
+        onConfirm={async (pin) => {
+          if (!posPinChallenge) return;
+          setPosPinLoading(true);
+          setPosPinError(null);
+          const result = await posPinChallenge.onVerify(pin);
+          setPosPinLoading(false);
+          if (result.ok) {
+            setPosPinChallenge(null);
+            setPosPinError(null);
+          } else {
+            setPosPinError(result.error || 'كود المدير غير صحيح — يرجى المحاولة مرة أخرى');
           }
         }}
       />
@@ -3090,8 +3879,13 @@ export default function HafsaPosCashierPage() {
           settings={settings}
           autoPrintOnMount={isPosAutoPrint || Boolean(settings?.enableDirectEscPosPrint)}
           showProfit={canSeeProfits}
+          isReprint={printedOrderIsReprint}
+          canManualDrawerOpen={canSeeProfits}
+          onRequestManualDrawerOpen={handleRequestManualDrawerOpen}
+          onReprintPrinted={handleReprintPrinted}
           onClose={() => {
             setPrintedOrder(null);
+            setPrintedOrderIsReprint(false);
             setPrintedReturn(null);
             setStickerPreviewItem(null);
             setPrintedShift(null);

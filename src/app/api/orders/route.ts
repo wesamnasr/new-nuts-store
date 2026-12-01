@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbAsync, withDbTransaction } from '@/lib/db';
+import { queryOrdersDirect } from '@/lib/relational-queries';
 import {
   Order,
   OrderStatus,
@@ -23,7 +24,12 @@ import {
 } from '@/lib/pricing';
 import { getSafeImageUrl } from '@/lib/defaults';
 import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
-import { reverseOrderEffects, reapplyOrderEffects } from '@/lib/order-reversal';
+import {
+  awardPendingVipCashback,
+  reverseOrderEffects,
+  reapplyOrderEffects,
+} from '@/lib/order-reversal';
+import { verifyManagerPinWithLockout } from '@/lib/manager-pin';
 import { calculateOrderCogs, roundCurrency } from '@/lib/financials';
 import { verifyVipPin } from '@/lib/vip-pin';
 import { sendStoreTelegramAlert, type LowStockAlertItem } from '@/lib/telegram';
@@ -36,6 +42,7 @@ import {
 import { sendMetaCapiPurchase } from '@/lib/meta-capi';
 import { stripOrderCosts } from '@/lib/order-sanitize';
 import { appendAuditLog } from '@/lib/audit-log';
+import { getAccountingLockError } from '@/lib/accounting-lock';
 import {
   checkMemoryRateLimit,
   countRecentAuditFailures,
@@ -153,6 +160,36 @@ export async function GET(request: NextRequest) {
     ) {
       return NextResponse.json({ orders: [] });
     }
+    // Support direct SQL paginated historical archive queries when page/limit/date/source/status params are supplied
+    const pageParam = searchParams.get('page');
+    const limitParam = searchParams.get('limit');
+    const sourceParam = searchParams.get('source') || undefined;
+    const statusParam = searchParams.get('status') || undefined;
+    const fromDate = searchParams.get('from') || undefined;
+    const toDate = searchParams.get('to') || undefined;
+    const searchParam = searchParams.get('search') || undefined;
+
+    if (pageParam || limitParam || sourceParam || statusParam || fromDate || toDate || searchParam) {
+      const paged = await queryOrdersDirect({
+        page: pageParam ? Number(pageParam) : 1,
+        limit: limitParam ? Number(limitParam) : 200,
+        source: sourceParam,
+        status: statusParam,
+        fromDate,
+        toDate,
+        search: searchParam,
+      });
+      const safeOrders =
+        auth.role === 'cashier' ? paged.orders.map(stripOrderCosts) : paged.orders;
+      return NextResponse.json({
+        orders: safeOrders,
+        total: paged.total,
+        page: paged.page,
+        limit: paged.limit,
+        hasMore: paged.hasMore,
+      });
+    }
+
     // Role 3: Cashier sees orders for preparation/delivery without raw cost or net profit
     if (auth.role === 'cashier') {
       return NextResponse.json({ orders: db.orders.map(stripOrderCosts) });
@@ -230,6 +267,25 @@ export async function POST(request: NextRequest) {
     }
 
     return await withDbTransaction(async (db) => {
+      // 2.5 Idempotency guard (prevents duplicate online orders on mobile retry/double-tap)
+      const cleanClientOrderId =
+        typeof body.clientOrderId === 'string' && body.clientOrderId.trim()
+          ? body.clientOrderId.trim().slice(0, 80)
+          : typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()
+            ? body.idempotencyKey.trim().slice(0, 80)
+            : '';
+      if (cleanClientOrderId) {
+        const existingOrder = (db.orders || []).find(
+          (o) => o.id === cleanClientOrderId || o.metaEventId === cleanClientOrderId
+        );
+        if (existingOrder) {
+          return NextResponse.json(
+            { order: stripOrderCosts(existingOrder), deduplicated: true },
+            { status: 200 }
+          );
+        }
+      }
+
       // 3. Server-side subtotal recalculation & price integrity
     let serverSubtotal = 0;
     const verifiedItems: CartItem[] = [];
@@ -745,17 +801,37 @@ export async function POST(request: NextRequest) {
       }
 
       vipWalletRedeemed = Math.min(availableWallet, totalBeforeWallet);
+    } else if (body.paymentMethod === 'vip_wallet') {
+      // Prevent zero-balance orders from slipping through with paymentMethod='vip_wallet' (which riders treat as prepaid!)
+      return NextResponse.json(
+        {
+          error:
+            'رصيد محفظة VIP الحالي غير كافٍ لإتمام الدفع عبر المحفظة، يرجى اختيار طريقة دفع أخرى أو تفعيل رمز المحفظة (PIN)',
+          vipPinRequired: true,
+        },
+        { status: 400 }
+      );
     }
 
     const serverTotal = Math.max(0, roundCurrency(totalBeforeWallet - vipWalletRedeemed));
+    // If customer chose vip_wallet but wallet only covered part of the order, remaining serverTotal is collected as COD
+    const resolvedPaymentMethod: PaymentMethod =
+      body.paymentMethod === 'vip_wallet' && serverTotal > 0
+        ? 'cod'
+        : ((body.paymentMethod || 'cod') as PaymentMethod);
+    const isCodDeferredCashback = resolvedPaymentMethod === 'cod';
 
-    // Calculate 5% VIP cashback on orders >= 150 EGP (after discounts, before shipping)
-    const eligibleOrderValue = Math.max(0, serverSubtotal - serverDiscountAmount);
+    // Calculate VIP cashback on net paid subtotal AFTER discounts AND redeemed VIP wallet (never double-earn on wallet spend!)
+    const eligibleOrderValue = Math.max(0, serverSubtotal - serverDiscountAmount - vipWalletRedeemed);
+    const cashbackPct =
+      db.settings.vipCashbackPercent ?? db.settings.vipCashbackPercentage ?? 5;
     const vipCashbackEarned = calculateVipCashback(
       eligibleOrderValue,
       db.settings.vipMinOrderForCashback || 150,
-      db.settings.vipCashbackPercentage || 5
+      cashbackPct
     );
+    // Anti-farming: COD orders hold cashback pending until delivery is confirmed; prepaid orders credit immediately
+    const instantCashbackCredit = isCodDeferredCashback ? 0 : vipCashbackEarned;
 
     // Update or auto-enroll VIP member (high-entropy 6-char order number via crypto.randomBytes)
     const configuredPrefix = (db.settings.orderPrefix || 'HFS')
@@ -772,21 +848,24 @@ export async function POST(request: NextRequest) {
       const newMember: VipMember = {
         phone: normalizedPhone,
         customerName: String(body.customerName || '').trim(),
-        pointsBalance: vipCashbackEarned,
+        pointsBalance: instantCashbackCredit,
+        walletBalance: instantCashbackCredit,
+        walletBalanceEgp: instantCashbackCredit,
         totalSpent: serverTotal,
         ordersCount: 1,
         tier: serverTotal >= 1500 ? 'platinum' : 'gold',
         qrCodeValue: `VIP-${normalizedPhone}`,
         joinedAt: nowIso,
         transactions:
-          vipCashbackEarned > 0
+          instantCashbackCredit > 0
             ? [
                 {
                   id: `vip-tx-${Date.now()}`,
                   type: 'earned',
-                  amountEgp: vipCashbackEarned,
+                  amount: instantCashbackCredit,
+                  amountEgp: instantCashbackCredit,
                   orderNumber,
-                  description: `كاش باك 5% على الطلب #${orderNumber}`,
+                  description: `كاش باك ${cashbackPct}% على الطلب #${orderNumber}`,
                   date: nowIso,
                 },
               ]
@@ -798,29 +877,35 @@ export async function POST(request: NextRequest) {
       if (!Array.isArray(member.transactions)) {
         member.transactions = [];
       }
+      let nextBal = Number(member.pointsBalance ?? member.walletBalance ?? 0);
       if (vipWalletRedeemed > 0) {
-        member.pointsBalance = Math.max(0, member.pointsBalance - vipWalletRedeemed);
+        nextBal = Math.max(0, roundCurrency(nextBal - vipWalletRedeemed));
         member.transactions.unshift({
           id: `vip-tx-redeem-${Date.now()}`,
           type: 'redeemed',
+          amount: vipWalletRedeemed,
           amountEgp: vipWalletRedeemed,
           orderNumber,
           description: `استبدال رصيد من محفظة VIP في الطلب #${orderNumber}`,
           date: nowIso,
         });
       }
-      if (vipCashbackEarned > 0) {
-        member.pointsBalance += vipCashbackEarned;
+      if (instantCashbackCredit > 0) {
+        nextBal = roundCurrency(nextBal + instantCashbackCredit);
         member.transactions.unshift({
           id: `vip-tx-earn-${Date.now() + 1}`,
           type: 'earned',
-          amountEgp: vipCashbackEarned,
+          amount: instantCashbackCredit,
+          amountEgp: instantCashbackCredit,
           orderNumber,
-          description: `كاش باك 5% على الطلب #${orderNumber}`,
+          description: `كاش باك ${cashbackPct}% على الطلب #${orderNumber}`,
           date: nowIso,
         });
       }
-      member.totalSpent = (member.totalSpent || 0) + serverTotal;
+      member.pointsBalance = nextBal;
+      member.walletBalance = nextBal;
+      member.walletBalanceEgp = nextBal;
+      member.totalSpent = roundCurrency((member.totalSpent || 0) + serverTotal);
       member.ordersCount = (member.ordersCount || 0) + 1;
       if (member.totalSpent >= 1500) {
         member.tier = 'platinum';
@@ -845,7 +930,7 @@ export async function POST(request: NextRequest) {
         : `hfs-${orderNumber}-${Date.now()}`;
 
     const newOrder: Order = {
-      id: `ord-${Date.now()}`,
+      id: cleanClientOrderId || `ord-${Date.now()}`,
       orderNumber,
       customerName: cleanCustomerName,
       customerPhone: normalizedPhone,
@@ -864,21 +949,37 @@ export async function POST(request: NextRequest) {
       discountAmount: serverDiscountAmount,
       vipWalletRedeemed,
       vipCashbackEarned,
+      vipCashbackPending: isCodDeferredCashback && vipCashbackEarned > 0,
+      vipCashbackAwarded: !isCodDeferredCashback && vipCashbackEarned > 0,
       couponCode: validCouponCode,
       taxAmount: taxBreakdown.taxEnabled ? taxBreakdown.taxAmount : undefined,
       taxRatePercent: taxBreakdown.taxEnabled ? taxBreakdown.taxRatePercent : undefined,
       taxInclusive: taxBreakdown.taxEnabled ? taxBreakdown.taxInclusive : undefined,
       etaReceiptUuid,
       total: serverTotal,
-      paymentMethod: body.paymentMethod || 'cod',
+      paymentMethod: resolvedPaymentMethod,
       paymentReference: body.paymentReference ? String(body.paymentReference).trim() : undefined,
       paymentReceiptImage: sanitizedReceiptImage,
       status: 'pending',
       createdAt: nowIso,
     };
 
-    // 9. Atomic Stock Depletion across all items
+    // 9. Atomic Stock Depletion across all items (including BOM raw materials!)
     const crossedLowStockAlerts: LowStockAlertItem[] = [];
+    const depleteBomOnline = (parentProductId: string, qtyCount: number) => {
+      const bomRecipe = (db.bomRecipes || []).find((r) => r.parentProductId === parentProductId);
+      if (!bomRecipe || !Array.isArray(bomRecipe.ingredients)) return;
+      for (const ing of bomRecipe.ingredients) {
+        const rawProd = db.products.find((p) => p.id === ing.rawProductId);
+        if (!rawProd || rawProd.id === parentProductId) continue;
+        const rawConsumed =
+          ing.isUnitRaw || isUnitProduct(rawProd)
+            ? ing.deductGramsOrUnits * qtyCount
+            : (ing.deductGramsOrUnits * qtyCount) / 1000;
+        depleteProductStock(rawProd, rawConsumed, crossedLowStockAlerts);
+      }
+    };
+
     for (const item of verifiedItems) {
       const qty = item.quantity || 1;
       if (item.isPartitionedBox && Array.isArray(item.partitionedSlots)) {
@@ -904,10 +1005,11 @@ export async function POST(request: NextRequest) {
         const prod = db.products.find((p) => p.id === item.productId || p.categoryId === 'cat-coffee-espresso');
         if (prod) {
           depleteProductStock(prod, (totalGrams * qty) / 1000, crossedLowStockAlerts);
+          depleteBomOnline(prod.id, qty);
         }
       } else if (typeof item.productId === 'string' && item.productId.startsWith('flash-promo-')) {
         const promoId = item.productId.replace('flash-promo-', '');
-        const promo = (db.promotions || []).find((p) => p.id === promoId);
+        const promo = (db.flashPromotions || db.promotions || []).find((p) => p.id === promoId);
         if (promo && Array.isArray(promo.items)) {
           for (const pi of promo.items) {
             const promoProd = db.products.find((p) => p.id === pi.productId);
@@ -934,13 +1036,18 @@ export async function POST(request: NextRequest) {
             const consumedKg = (grams * qty) / 1000;
             depleteProductStock(prod, consumedKg, crossedLowStockAlerts);
           }
+          depleteBomOnline(prod.id, qty);
         }
       }
     }
 
     const computedCogs = calculateOrderCogs(newOrder, db.products);
     newOrder.rawCostTotal = computedCogs;
-    newOrder.netProfitEgp = roundCurrency(serverTotal - computedCogs);
+    const netProductRevenue = Math.max(
+      0,
+      serverTotal - serverShippingCost - (taxBreakdown.taxEnabled ? taxBreakdown.taxAmount : 0)
+    );
+    newOrder.netProfitEgp = roundCurrency(netProductRevenue - computedCogs);
     db.orders.unshift(newOrder);
 
     // Telegram Push Notification Trigger (non-blocking)
@@ -1016,8 +1123,8 @@ export async function PATCH(request: NextRequest) {
 
     return await withDbTransaction(async (db) => {
       if (
-        (auth.role === 'supplier' && !hasRolePermission('supplier', 'orders', db.settings) && !hasRolePermission('supplier', 'cashier_portal', db.settings)) ||
-        (auth.role === 'accountant' && !hasRolePermission('accountant', 'cashier_portal', db.settings)) ||
+        (auth.role === 'supplier' && !hasRolePermission('supplier', 'orders', db.settings, auth.customRoleId) && !hasRolePermission('supplier', 'cashier_portal', db.settings, auth.customRoleId)) ||
+        (auth.role === 'accountant' && !hasRolePermission('accountant', 'cashier_portal', db.settings, auth.customRoleId)) ||
         auth.role === 'delivery_rider'
       ) {
         return NextResponse.json(
@@ -1048,6 +1155,10 @@ export async function PATCH(request: NextRequest) {
         }
 
         const order = db.orders[orderIndex];
+        const editLockErr = getAccountingLockError(order.createdAt, db.settings, `الفاتورة #${order.orderNumber}`);
+        if (editLockErr) {
+          return NextResponse.json({ error: editLockErr }, { status: 403 });
+        }
         const oldTotal = Number(order.total) || 0;
         const oldPaymentMethod = order.paymentMethod;
         const oldStatus = order.status;
@@ -1163,52 +1274,15 @@ export async function PATCH(request: NextRequest) {
         order.rawCostTotal = cogs;
         order.netProfitEgp = roundCurrency(Math.max(0, nextTotal - nextShipping) - cogs);
 
-        // 5. Re-apply inventory, VIP & coupon effects for active orders
+        // 5. Re-apply inventory, VIP, coupon & linked POS shift effects atomically for active orders
         const isNowActive = order.status !== 'cancelled';
         if (isNowActive) {
           const reapply = reapplyOrderEffects(db, order);
           if (!reapply.ok) {
             return NextResponse.json({ error: reapply.error }, { status: 400 });
           }
-        }
-
-        // 6. Keep linked POS shift totals synchronized if this order belongs to a shift
-        if (order.shiftId && Array.isArray(db.posShifts)) {
-          const shift = db.posShifts.find((s) => s.id === order.shiftId);
-          if (shift) {
-            const adjustBucket = (pm: string, delta: number) => {
-              if (!delta) return;
-              if (pm === 'cod' || pm === 'cash') {
-                shift.cashSalesTotal = Math.max(0, roundCurrency((shift.cashSalesTotal || 0) + delta));
-                shift.cashSales = shift.cashSalesTotal;
-              } else if (pm === 'card') {
-                shift.cardSalesTotal = Math.max(0, roundCurrency((shift.cardSalesTotal || 0) + delta));
-                shift.cardSales = shift.cardSalesTotal;
-              } else if (pm === 'instapay') {
-                shift.instapayTotal = Math.max(0, roundCurrency((shift.instapayTotal || 0) + delta));
-              } else if (pm === 'vodafone_cash') {
-                shift.vodafoneCashTotal = Math.max(0, roundCurrency((shift.vodafoneCashTotal || 0) + delta));
-              } else if (pm === 'credit') {
-                shift.creditSalesTotal = Math.max(0, roundCurrency((shift.creditSalesTotal || 0) + delta));
-              }
-            };
-            if (wasActive) {
-              adjustBucket(oldPaymentMethod, -oldTotal);
-              shift.totalRevenue = Math.max(0, roundCurrency((shift.totalRevenue || 0) - oldTotal));
-            }
-            if (isNowActive) {
-              adjustBucket(order.paymentMethod, nextTotal);
-              shift.totalRevenue = Math.max(0, roundCurrency((shift.totalRevenue || 0) + nextTotal));
-            }
-            const expected = roundCurrency(
-              (shift.openingCash || 0) +
-                (shift.cashSalesTotal || 0) +
-                (shift.riderCodSettledTotal || 0) -
-                (shift.expensesTotal || 0) -
-                (shift.cashReturnsTotal || 0)
-            );
-            shift.expectedCash = expected;
-            shift.expectedCashInDrawer = expected;
+          if (order.status === 'delivered') {
+            awardPendingVipCashback(db, order);
           }
         }
 
@@ -1233,6 +1307,26 @@ export async function PATCH(request: NextRequest) {
       if (status) {
         const prevStatus = db.orders[orderIndex].status;
         if (status === 'cancelled' && prevStatus !== 'cancelled') {
+          if (auth.role === 'cashier') {
+            const pinCheck = verifyManagerPinWithLockout(db, body.managerPin, {
+              username: auth.username || 'cashier',
+              displayName: auth.displayName,
+              role: auth.role,
+              ipAddress: getTrustedClientIp(request),
+              contextLabel: `إلغاء الطلب #${db.orders[orderIndex].orderNumber}`,
+            });
+            if (!pinCheck.ok) {
+              return NextResponse.json(
+                {
+                  error:
+                    pinCheck.error ||
+                    'إلغاء الطلبات بواسطة الكاشير يتطلب اعتماد كود المدير السري',
+                  requiresManagerPin: true,
+                },
+                { status: pinCheck.status || 403 }
+              );
+            }
+          }
           reverseOrderEffects(db, db.orders[orderIndex]);
         } else if (status !== 'cancelled' && prevStatus === 'cancelled') {
           const reapply = reapplyOrderEffects(db, db.orders[orderIndex]);
@@ -1247,11 +1341,12 @@ export async function PATCH(request: NextRequest) {
           }
           if (
             db.orders[orderIndex].paymentMethod === 'cod' &&
-            db.orders[orderIndex].orderSource !== 'pos' &&
+            (db.orders[orderIndex].orderSource !== 'pos' || db.orders[orderIndex].posOrderType === 'phone_delivery') &&
             db.orders[orderIndex].cashCollected === undefined
           ) {
             db.orders[orderIndex].cashCollected = db.orders[orderIndex].total;
           }
+          awardPendingVipCashback(db, db.orders[orderIndex]);
         }
       }
       if (typeof notes === 'string') {
@@ -1317,6 +1412,16 @@ export async function DELETE(request: NextRequest) {
 
     return await withDbTransaction(async (db) => {
       const targetOrder = db.orders.find((o) => o.id === orderId);
+      if (targetOrder) {
+        const delLockErr = getAccountingLockError(
+          targetOrder.createdAt,
+          db.settings,
+          `الطلب #${targetOrder.orderNumber}`
+        );
+        if (delLockErr) {
+          return NextResponse.json({ error: delLockErr }, { status: 403 });
+        }
+      }
       if (targetOrder && targetOrder.status !== 'cancelled') {
         reverseOrderEffects(db, targetOrder);
       }

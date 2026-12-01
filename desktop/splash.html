@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>جاري تشغيل نظام محمصة حفصة...</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #231710;
+      color: #FAF6F0;
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid #D4AF37;
+      user-select: none;
+    }
+    .badge {
+      background: #D4AF37;
+      color: #231710;
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 22px; font-weight: 900; color: #D4AF37; margin-bottom: 8px; }
+    p { font-size: 13px; color: rgba(250, 246, 240, 0.85); margin-bottom: 24px; }
+    .loader {
+      width: 44px;
+      height: 44px;
+      border: 4px solid rgba(212, 175, 55, 0.25);
+      border-top-color: #D4AF37;
+      border-radius: 50%;
+      animation: spin 0.85s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="badge">محمصة حفصة للبن والمكسرات • نظام الكاشير والإدارة</div>
+  <h1>جاري تشغيل نظام محمصة حفصة</h1>
+  <p>الاتصال بالسيرفر السحابي وتهيئة الطابعة الحرارية ودرج النقدية...</p>
+  <div class="loader"></div>
+</body>
+</html>

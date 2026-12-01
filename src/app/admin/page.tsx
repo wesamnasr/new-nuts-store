@@ -123,6 +123,7 @@ import HafsaOperationsStudio from '@/components/admin/HafsaOperationsStudio';
 import PreLaunchResetSafeguard from '@/components/admin/PreLaunchResetSafeguard';
 import InventoryAdjustmentModal from '@/components/admin/InventoryAdjustmentModal';
 import AuditLogsViewer from '@/components/admin/AuditLogsViewer';
+import DesktopBackupKeyCard from '@/components/admin/DesktopBackupKeyCard';
 import SupplierIsolationPortal from '@/components/admin/SupplierIsolationPortal';
 import AccountantIsolationPortal from '@/components/admin/AccountantIsolationPortal';
 import SupermarketReceiptModal from '@/components/SupermarketReceiptModal';
@@ -8521,6 +8522,11 @@ export default function AdminDashboardPage() {
                       </label>
                     </div>
                   </div>
+
+                  {/* Dedicated Desktop PC Auto-Backup Secret (Super Admin Only) */}
+                  {currentRole === 'super_admin' && (
+                    <DesktopBackupKeyCard adminToken={adminToken} />
+                  )}
 
                   {/* Immutable Security & Financial Audit Log */}
                   <AuditLogsViewer

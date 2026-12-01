@@ -97,7 +97,7 @@ export default function ManagerPinModal({
             ))}
           </div>
           <p className="text-[10px] text-[#6B5B4E] mt-1.5">
-            أدخل الكود باللمس أو بلوحة المفاتيح (الافتراضي: 1234)
+            أدخل كود المدير السري باللمس أو بلوحة المفاتيح
           </p>
         </div>
 

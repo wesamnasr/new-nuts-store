@@ -970,3 +970,184 @@ export function ThermalReceiptOrderContent({
     </div>
   );
 }
+
+/**
+ * Dedicated Barista / Grinder / Packing Preparation Ticket (ZERO PRICES / ZERO TOTALS).
+ * Designed for 80mm/58mm thermal printers so baristas and packing staff get huge, crystal-clear
+ * weight, roast/grind degree, prep method, box slot, and blend instructions without exposing totals.
+ */
+export function ThermalPrepTicketContent({
+  order,
+  settings,
+}: {
+  order: Order;
+  settings?: StoreSettings | null;
+}) {
+  const cfg = getResolvedReceiptConfig(settings);
+  const metrics = getReceiptPaperMetrics(cfg, false);
+  const storeName =
+    cfg.customStoreName.trim() || settings?.storeName || 'ميزان كلاود للتجارة الذكية';
+
+  const orderChannelLabel =
+    order.posOrderType === 'glass_bar_dine_in'
+      ? `البار الزجاجي — كرسي ${order.chairNumber || 1}`
+      : order.posOrderType === 'phone_delivery'
+        ? 'دليفري تليفون سريع'
+        : order.orderSource === 'online' || order.posOrderType === 'whatsapp_online'
+          ? 'طلب أونلاين / توصيل'
+          : 'كاونتر استلام فوري';
+
+  return (
+    <div
+      dir="rtl"
+      style={{
+        fontFamily: "'Tahoma', 'Arial', sans-serif",
+        fontSize: `${metrics.baseFontPx + 1}px`,
+        lineHeight: 1.35,
+        color: '#000000',
+      }}
+    >
+      <div
+        className="sr-center sr-header-boxed"
+        style={{
+          border: '2px solid #000000',
+          padding: '5px 4px',
+          marginBottom: '5px',
+          textAlign: 'center',
+        }}
+      >
+        <div className="sr-black" style={{ fontSize: `${metrics.titleFontPx + 1}px`, fontWeight: 900 }}>
+          تذكرة تحضير للبار والمطحنة
+        </div>
+        <div className="sr-bold" style={{ fontSize: `${metrics.baseFontPx}px`, fontWeight: 700 }}>
+          {storeName} — بدون أسعار
+        </div>
+      </div>
+
+      <div className="sr-row" style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 900 }}>
+        <span>طلب: #{order.orderNumber}</span>
+        <span>
+          {new Date(order.createdAt).toLocaleTimeString('ar-EG', {
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+        </span>
+      </div>
+      <div className="sr-row" style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
+        <span className="sr-black" style={{ fontWeight: 900 }}>{orderChannelLabel}</span>
+        <span>{order.customerName}</span>
+      </div>
+
+      <hr className="sr-double-divider" style={{ border: 0, borderTop: '2px solid #000', margin: '5px 0' }} />
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        {order.items.map((it, idx) => (
+          <div
+            key={idx}
+            style={{
+              borderBottom: idx === order.items.length - 1 ? 'none' : '1px dashed #000',
+              paddingBottom: '5px',
+            }}
+          >
+            <div
+              className="sr-black"
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'baseline',
+                fontSize: `${metrics.baseFontPx + 2}px`,
+                fontWeight: 900,
+              }}
+            >
+              <span>
+                {it.quantity}× {it.productName}
+              </span>
+              {it.weightLabel && (
+                <span
+                  style={{
+                    border: '1px solid #000',
+                    padding: '0 4px',
+                    fontSize: `${metrics.baseFontPx}px`,
+                  }}
+                >
+                  {it.weightLabel}
+                </span>
+              )}
+            </div>
+
+            {it.roastOption && (
+              <div className="sr-bold" style={{ fontSize: `${metrics.baseFontPx}px`, fontWeight: 700, marginTop: '2px' }}>
+                التحميص / التحضير: {it.roastOption}
+              </div>
+            )}
+
+            {it.workerNotes && (
+              <div
+                className="sr-black"
+                style={{
+                  fontSize: `${metrics.baseFontPx}px`,
+                  fontWeight: 900,
+                  marginTop: '2px',
+                  border: '1px dashed #000',
+                  padding: '2px 4px',
+                }}
+              >
+                ملاحظة للباريستا/العامل: {it.workerNotes}
+              </div>
+            )}
+
+            {it.isPartitionedBox && Array.isArray(it.partitionedSlots) && it.partitionedSlots.length > 0 && (
+              <div style={{ marginTop: '3px', paddingRight: '6px', fontSize: `${metrics.baseFontPx}px` }}>
+                <div className="sr-black" style={{ fontWeight: 900 }}>خانات البوكس:</div>
+                {it.partitionedSlots.map((slot, sIdx) => (
+                  <div key={sIdx} style={{ fontWeight: 700 }}>
+                    • خانة {slot.slotIndex || sIdx + 1}: {slot.productName} ({slot.slotGrams || slot.weightGrams || 0} جم)
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {it.isCoffeeBlend && it.coffeeBlendSpec && (
+              <div
+                style={{
+                  marginTop: '3px',
+                  border: '1px solid #000',
+                  padding: '3px 4px',
+                  fontSize: `${metrics.baseFontPx}px`,
+                  fontWeight: 900,
+                }}
+              >
+                توليفة المطحنة: {it.coffeeBlendSpec.baristaLabel}
+              </div>
+            )}
+
+            {it.isCustomMix && Array.isArray(it.customBreakdown) && it.customBreakdown.length > 0 && (
+              <div style={{ marginTop: '3px', paddingRight: '6px', fontSize: `${metrics.baseFontPx}px` }}>
+                <div className="sr-black" style={{ fontWeight: 900 }}>توزيع العلبة المخصصة:</div>
+                {it.customBreakdown.map((part, pIdx) => (
+                  <div key={pIdx} style={{ fontWeight: 700 }}>
+                    • {part.productName} ({part.roastOption} • {part.weightGrams} جم)
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {order.notes && (
+        <>
+          <hr className="sr-divider" style={{ border: 0, borderTop: '1px dashed #000', margin: '5px 0' }} />
+          <div className="sr-black" style={{ fontWeight: 900, border: '1.5px solid #000', padding: '4px' }}>
+            ملاحظات الطلب: {order.notes}
+          </div>
+        </>
+      )}
+
+      <hr className="sr-divider" style={{ border: 0, borderTop: '1px dashed #000', margin: '6px 0' }} />
+      <div className="sr-center sr-bold" style={{ textAlign: 'center', fontWeight: 700 }}>
+        إجمالي القطع للتجهيز: {order.items.reduce((s, i) => s + (i.quantity || 1), 0)} • يُسلّم للكاشير فور التجهيز
+      </div>
+    </div>
+  );
+}

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getDbAsync, withDbTransaction } from '@/lib/db';
+import { queryTreasuryDirect } from '@/lib/relational-queries';
 import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import {
   calculateTreasuryBalances,
@@ -7,6 +8,7 @@ import {
   TREASURY_ACCOUNT_META,
 } from '@/lib/treasury';
 import { appendAuditLog } from '@/lib/audit-log';
+import { getAccountingLockError, extractDateSlug } from '@/lib/accounting-lock';
 import { TreasuryAccountId, TreasuryTransaction } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
@@ -20,17 +22,19 @@ const VALID_ACCOUNTS: TreasuryAccountId[] = [
 
 export async function GET(request: Request) {
   try {
+    await getDbAsync();
     const auth = verifyAdminRequest(request);
     if (!auth.isAuthenticated) {
       return NextResponse.json({ error: 'غير مصرح (401)' }, { status: 401 });
     }
 
-    const db = await getDbAsync();
+    const { transactions: allTx, supplierPayments, supplyInvoices, settings } =
+      await queryTreasuryDirect();
     const canView =
       auth.role === 'super_admin' ||
       auth.role === 'admin' ||
       auth.role === 'accountant' ||
-      hasRolePermission(auth.role, 'accounting_portal', db.settings);
+      hasRolePermission(auth.role, 'accounting_portal', settings);
 
     if (!canView) {
       return NextResponse.json(
@@ -42,16 +46,13 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const accountFilter = url.searchParams.get('accountId') as TreasuryAccountId | null;
 
-    const allTx = Array.isArray(db.treasuryTransactions) ? db.treasuryTransactions : [];
     const { accounts, totalLiquidity } = calculateTreasuryBalances(allTx);
 
     const filteredTx = accountFilter
       ? allTx.filter((t) => t.accountId === accountFilter)
       : allTx;
 
-    const approvedSupply = (db.supplyInvoices || []).filter(
-      (s) => s.status === 'approved'
-    );
+    const approvedSupply = supplyInvoices.filter((s) => s.status === 'approved');
     const totalSupplierPayables =
       Math.round(
         approvedSupply.reduce((sum, inv) => {
@@ -73,8 +74,9 @@ export async function GET(request: Request) {
       accounts,
       totalLiquidity,
       totalSupplierPayables,
+      accountingLockDate: settings?.accountingLockDate || null,
       transactions: filteredTx.slice(0, 200),
-      supplierPayments: (db.supplierPayments || []).slice(0, 100),
+      supplierPayments: supplierPayments.slice(0, 100),
     });
   } catch (err: any) {
     return NextResponse.json(
@@ -102,6 +104,120 @@ export async function POST(request: Request) {
     const actorName = auth.displayName || auth.username || 'super_admin';
 
     return await withDbTransaction(async (db) => {
+      // Action A: Set or Clear Accounting Period Lock Date (قفل الفترة المحاسبية)
+      if (body.action === 'set_accounting_lock_date') {
+        const rawDate = body.accountingLockDate;
+        if (rawDate === null || rawDate === '' || rawDate === undefined) {
+          const prevDate = db.settings.accountingLockDate || null;
+          delete db.settings.accountingLockDate;
+          appendAuditLog(db, {
+            actorUsername: actorName,
+            actorRole: auth.role || 'super_admin',
+            action: 'accounting_lock_update',
+            targetType: 'settings',
+            targetId: 'accountingLockDate',
+            summary: `فك قفل الفترة المحاسبية (كان مقفولاً حتى ${prevDate || 'غير محدد'})`,
+            beforeValue: { accountingLockDate: prevDate },
+            afterValue: { accountingLockDate: null },
+          });
+          return NextResponse.json({
+            success: true,
+            accountingLockDate: null,
+            message: 'تم فك قفل الفترة المحاسبية بنجاح',
+          });
+        }
+        const normalizedSlug = extractDateSlug(String(rawDate));
+        if (!normalizedSlug) {
+          return NextResponse.json(
+            { error: 'صيغة تاريخ قفل الفترة غير صالحة (المطلوب YYYY-MM-DD)' },
+            { status: 400 }
+          );
+        }
+        const prevDate = db.settings.accountingLockDate || null;
+        db.settings.accountingLockDate = normalizedSlug;
+        appendAuditLog(db, {
+          actorUsername: actorName,
+          actorRole: auth.role || 'super_admin',
+          action: 'accounting_lock_update',
+          targetType: 'settings',
+          targetId: 'accountingLockDate',
+          summary: `قفل الفترة المحاسبية حتى تاريخ ${normalizedSlug} (منع التعديل أو الحذف بأثر رجعي)`,
+          beforeValue: { accountingLockDate: prevDate },
+          afterValue: { accountingLockDate: normalizedSlug },
+        });
+        return NextResponse.json({
+          success: true,
+          accountingLockDate: normalizedSlug,
+          message: `تم قفل الفترة المحاسبية حتى تاريخ ${normalizedSlug} بنجاح`,
+        });
+      }
+
+      // Action B: Immutable Accounting Reversal Voucher (قيد عكسي بدلاً من الحذف التدميري)
+      if (body.action === 'reverse_transaction') {
+        const targetId = String(body.txId || body.id || '').trim();
+        const reason = String(body.reason || 'تصحيح قيد محاسبي').trim().slice(0, 200);
+        if (!targetId) {
+          return NextResponse.json({ error: 'معرف الحركة المالية المطلوب عكسها مفقود' }, { status: 400 });
+        }
+        const origTx = (db.treasuryTransactions || []).find(
+          (t) => t.id === targetId || t.txNumber === targetId
+        );
+        if (!origTx) {
+          return NextResponse.json({ error: 'الحركة المالية غير موجودة' }, { status: 404 });
+        }
+        if (origTx.reversed) {
+          return NextResponse.json(
+            { error: 'تم عكس هذه الحركة المالية بقيد عكسي سابق بالفعل' },
+            { status: 400 }
+          );
+        }
+        if (origTx.reversalOfTxId) {
+          return NextResponse.json(
+            { error: 'لا يمكن عكس قيد عكسي — يرجى إنشاء سند جديد بتاريخ اليوم بدلاً من ذلك' },
+            { status: 400 }
+          );
+        }
+
+        const revTx = recordTreasuryTransaction(db, {
+          accountId: origTx.accountId,
+          direction: origTx.direction === 'in' ? 'out' : 'in',
+          category: origTx.category,
+          amount: origTx.amount,
+          referenceId: origTx.txNumber,
+          title: `قيد عكسي لتصحيح #${origTx.txNumber}: ${origTx.title}`,
+          notes: `سبب العكس: ${reason}`,
+          recordedBy: actorName,
+        });
+        if (revTx) {
+          revTx.reversalOfTxId = origTx.id;
+        }
+        origTx.reversed = true;
+        origTx.reversedAt = new Date().toISOString();
+        origTx.reversedBy = actorName;
+        origTx.reversalTxId = revTx?.id;
+
+        appendAuditLog(db, {
+          actorUsername: actorName,
+          actorRole: auth.role || 'super_admin',
+          action: 'treasury_reversal',
+          targetType: 'treasury',
+          targetId: origTx.txNumber,
+          summary: `إنشاء قيد عكسي #${revTx?.txNumber} لعكس الحركة #${origTx.txNumber} (${origTx.amount} ج.م) — السبب: ${reason}`,
+          beforeValue: { id: origTx.id, txNumber: origTx.txNumber, amount: origTx.amount, direction: origTx.direction },
+          afterValue: { reversalTxNumber: revTx?.txNumber, reason },
+        });
+
+        const { accounts, totalLiquidity } = calculateTreasuryBalances(db.treasuryTransactions);
+        return NextResponse.json({
+          success: true,
+          originalTransaction: origTx,
+          reversalTransaction: revTx,
+          accounts,
+          totalLiquidity,
+          message: `تم إصدار القيد العكسي #${revTx?.txNumber} وتحديث أرصدة الخزينة مع الحفاظ على السجل المحاسبي كاملاً`,
+        });
+      }
+
       if (body.action === 'transfer') {
         const fromAccountId = body.fromAccountId as TreasuryAccountId;
         const toAccountId = body.toAccountId as TreasuryAccountId;
@@ -253,6 +369,22 @@ export async function PATCH(request: Request) {
       if (!tx) {
         return NextResponse.json({ error: 'الحركة المالية غير موجودة' }, { status: 404 });
       }
+      if (tx.reversed || tx.reversalOfTxId) {
+        return NextResponse.json(
+          { error: 'لا يمكن تعديل قيد تم عكسه أو قيد عكسي معتمد' },
+          { status: 400 }
+        );
+      }
+      const lockErr = getAccountingLockError(tx.createdAt, db.settings, 'حركة الخزينة');
+      if (lockErr) {
+        return NextResponse.json({ error: lockErr }, { status: 403 });
+      }
+      if (typeof body.createdAt === 'string' && !isNaN(Date.parse(body.createdAt))) {
+        const targetLockErr = getAccountingLockError(body.createdAt, db.settings, 'تاريخ الحركة المالية');
+        if (targetLockErr) {
+          return NextResponse.json({ error: targetLockErr }, { status: 403 });
+        }
+      }
 
       const oldSnapshot = {
         amount: tx.amount,
@@ -347,24 +479,18 @@ export async function DELETE(request: Request) {
       if (idx === -1) {
         return NextResponse.json({ error: 'الحركة المالية غير موجودة' }, { status: 404 });
       }
-      const [removed] = db.treasuryTransactions.splice(idx, 1);
-
-      appendAuditLog(db, {
-        actorUsername: actorName,
-        actorRole: auth.role || 'super_admin',
-        action: 'treasury_tx',
-        targetType: 'treasury',
-        targetId: removed.txNumber,
-        summary: `حذف حركة الخزينة #${removed.txNumber} بقيمة ${removed.amount} ج.م (${removed.title})`,
-      });
-
-      const { accounts, totalLiquidity } = calculateTreasuryBalances(db.treasuryTransactions);
-      return NextResponse.json({
-        success: true,
-        accounts,
-        totalLiquidity,
-        message: 'تم حذف الحركة المالية وتحديث أرصدة الخزينة بنجاح',
-      });
+      const targetTx = db.treasuryTransactions[idx];
+      const lockErr = getAccountingLockError(targetTx.createdAt, db.settings, 'حركة الخزينة');
+      if (lockErr) {
+        return NextResponse.json({ error: lockErr }, { status: 403 });
+      }
+      return NextResponse.json(
+        {
+          error:
+            'لحماية المطابقة المحاسبية والأثر الرقابي، يُمنع حذف سندات الخزينة المعتمدة — استخدم إجراء «قيد عكسي للتصحيح» (reverse_transaction) لعكس الأثر المالي بأمان.',
+        },
+        { status: 400 }
+      );
     });
   } catch (err: any) {
     return NextResponse.json(

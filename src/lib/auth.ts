@@ -489,9 +489,11 @@ export function stripAllPasswords(settings: StoreSettings): StoreSettings {
   delete sanitizedSettings.customerUsername;
   delete sanitizedSettings.customerPassword;
   delete sanitizedSettings.managerPassword;
+  delete sanitizedSettings.managerPin;
   delete sanitizedSettings.promoPartnerPassword;
   delete sanitizedSettings.telegramBotToken;
   delete sanitizedSettings.telegramChatId;
+  delete sanitizedSettings.desktopBackupSecret;
   delete sanitizedSettings.metaCapiAccessToken;
   delete sanitizedSettings.metaCapiTestEventCode;
   return sanitizedSettings as unknown as StoreSettings;
@@ -514,30 +516,43 @@ export function sanitizePublicStoreData(db: DatabaseSchema): DatabaseSchema {
       })
     : [];
 
-  const sanitizedPromotions = Array.isArray(db.promotions)
-    ? db.promotions.map((promo) => {
-        const copy = { ...promo };
-        delete copy.totalRawCost;
-        delete copy.costPrice;
-        delete copy.netProfitEgp;
-        delete copy.profitMarginPercent;
-        delete copy.packagingCost;
-        if (Array.isArray(copy.items)) {
-          copy.items = copy.items.map((item) => {
-            const itemCopy = { ...item };
-            delete (itemCopy as any).unitCost;
-            return itemCopy;
-          });
-        }
+  const sanitizePromoList = (list?: DatabaseSchema['promotions']) =>
+    Array.isArray(list)
+      ? list.map((promo) => {
+          const copy = { ...promo };
+          delete copy.totalRawCost;
+          delete copy.costPrice;
+          delete copy.netProfitEgp;
+          delete copy.profitMarginPercent;
+          delete copy.packagingCost;
+          if (Array.isArray(copy.items)) {
+            copy.items = copy.items.map((item) => {
+              const itemCopy = { ...item };
+              delete (itemCopy as any).unitCost;
+              return itemCopy;
+            });
+          }
+          return copy;
+        })
+      : undefined;
+
+  const sanitizedPromotions = sanitizePromoList(db.promotions);
+  const sanitizedFlashPromotions = sanitizePromoList(db.flashPromotions);
+  const sanitizedAddons = Array.isArray(db.productAddons)
+    ? db.productAddons.map((a) => {
+        const copy = { ...a };
+        delete copy.extraCost;
         return copy;
       })
-    : undefined;
+    : [];
 
   return {
     ...db,
     settings: sanitizedSettings,
     products: sanitizedProducts,
     ...(sanitizedPromotions !== undefined ? { promotions: sanitizedPromotions } : {}),
+    ...(sanitizedFlashPromotions !== undefined ? { flashPromotions: sanitizedFlashPromotions } : {}),
+    productAddons: sanitizedAddons,
     orders: [], // Customer orders hidden from public
     posShifts: [], // POS shifts hidden from public
     posExpenses: [], // POS expenses hidden from public
@@ -547,6 +562,11 @@ export function sanitizePublicStoreData(db: DatabaseSchema): DatabaseSchema {
     supplierPayments: [],
     supplyReturns: [],
     treasuryTransactions: [],
+    inventoryAdjustments: [],
+    warehouseTransfers: [],
+    bomRecipes: [],
+    employees: [],
+    partnerWithdrawals: [],
     auditLogs: [],
     staffAccounts: [], // Staff directory hidden from public
   };
@@ -664,22 +684,48 @@ export function sanitizeStoreDataForRole(
         })
       : [];
 
+    const isBlindCloseEnabled = db.settings?.featureFlags?.enableBlindShiftClose !== false;
     const shiftsWithoutProfit = Array.isArray(db.posShifts)
       ? db.posShifts.map((s) => {
           const copy = { ...s };
           delete (copy as any).totalRawCost;
           delete (copy as any).totalNetProfit;
+          if (isBlindCloseEnabled && copy.status === 'open') {
+            copy.cashSales = 0;
+            copy.cashSalesTotal = 0;
+            copy.cardSales = 0;
+            copy.cardSalesTotal = 0;
+            copy.vodafoneCashTotal = 0;
+            copy.instapayTotal = 0;
+            copy.expectedCash = 0;
+            copy.expectedCashInDrawer = 0;
+            copy.totalRevenue = 0;
+            copy.cupsSoldCount = 0;
+            copy.cupsExpectedRemaining = 0;
+          }
           return copy;
         })
       : [];
 
-    const promosWithoutProfit = Array.isArray(db.promotions)
-      ? db.promotions.map((promo) => {
-          const copy = { ...promo };
-          delete copy.totalRawCost;
-          delete copy.costPrice;
-          delete copy.netProfitEgp;
-          delete copy.profitMarginPercent;
+    const stripPromoCosts = (list?: DatabaseSchema['promotions']) =>
+      Array.isArray(list)
+        ? list.map((promo) => {
+            const copy = { ...promo };
+            delete copy.totalRawCost;
+            delete copy.costPrice;
+            delete copy.netProfitEgp;
+            delete copy.profitMarginPercent;
+            delete copy.packagingCost;
+            return copy;
+          })
+        : [];
+
+    const promosWithoutProfit = stripPromoCosts(db.promotions);
+    const flashPromosWithoutProfit = stripPromoCosts(db.flashPromotions);
+    const addonsWithoutCost = Array.isArray(db.productAddons)
+      ? db.productAddons.map((a) => {
+          const copy = { ...a };
+          delete copy.extraCost;
           return copy;
         })
       : [];
@@ -688,13 +734,22 @@ export function sanitizeStoreDataForRole(
       ...db,
       settings: safeSettings,
       products: canSeeWholesaleAndProfit ? db.products : productsWithoutWholesaleCost,
-      orders: canSeeWholesaleAndProfit ? db.orders : ordersWithoutProfit,
+      orders: canSeeWholesaleAndProfit ? db.orders : ordersWithoutProfit.slice(0, 120),
       posShifts: canSeeWholesaleAndProfit ? db.posShifts : shiftsWithoutProfit,
       promotions: canSeeWholesaleAndProfit ? db.promotions : promosWithoutProfit,
+      flashPromotions: canSeeWholesaleAndProfit ? db.flashPromotions : flashPromosWithoutProfit,
+      productAddons: canSeeWholesaleAndProfit ? db.productAddons : addonsWithoutCost,
+      vipMembers: canSeeAccounting ? db.vipMembers : [], // Single-customer lookup via /api/vip?phone=... prevents bulk directory scraping
       supplyInvoices: canSeeSupplyInvoices ? db.supplyInvoices : [],
       supplierPayments: canSeeSupplyInvoices ? db.supplierPayments : [],
       supplyReturns: canSeeSupplyInvoices ? db.supplyReturns : [],
       treasuryTransactions: canSeeAccounting ? db.treasuryTransactions : [],
+      inventoryAdjustments: canSeeAccounting ? db.inventoryAdjustments : [],
+      warehouseTransfers: canSeeAccounting ? db.warehouseTransfers : [],
+      bomRecipes: canSeeWholesaleAndProfit ? db.bomRecipes : [],
+      employees: [],
+      partnerWithdrawals: canSeeAccounting ? db.partnerWithdrawals : [],
+      roastingBatches: canSeeAccounting ? db.roastingBatches : [],
       auditLogs: canSeeAccounting ? db.auditLogs : [],
       staffAccounts: [],
     };
@@ -710,20 +765,10 @@ export function sanitizeStoreDataForRole(
   }
 
   // Role 5: Delivery Rider fallback (strictly isolated from financials, shifts, VIP directory & supply invoices)
+  const riderSafe = sanitizePublicStoreData(db);
   return {
-    ...db,
+    ...riderSafe,
     settings: safeSettings,
-    orders: [],
-    posShifts: [],
-    posExpenses: [],
-    posReturns: [],
-    vipMembers: [],
-    supplyInvoices: [],
-    supplierPayments: [],
-    supplyReturns: [],
-    treasuryTransactions: [],
-    auditLogs: [],
-    staffAccounts: [],
   };
 }
 

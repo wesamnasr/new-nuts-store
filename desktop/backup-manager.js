@@ -1,0 +1,279 @@
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const https = require('https');
+
+const MAX_RETENTION_FILES = 30;
+const BACKUP_FILE_PREFIX = 'hafsa-backup-';
+
+/**
+ * Resolves the default local backup folder on Windows:
+ * Prefers `D:\HafsaRoasteryBackups` when D: drive exists (keeps backups off C:),
+ * otherwise falls back to `<Documents>\HafsaRoasteryBackups`.
+ */
+function getDefaultBackupDir(documentsDir) {
+  if (process.platform === 'win32') {
+    try {
+      if (fs.existsSync('D:\\')) {
+        return path.join('D:\\', 'HafsaRoasteryBackups');
+      }
+    } catch {}
+  }
+  return path.join(documentsDir || process.cwd(), 'HafsaRoasteryBackups');
+}
+
+function listBackupFiles(backupDir) {
+  try {
+    if (!fs.existsSync(backupDir)) return [];
+    return fs
+      .readdirSync(backupDir)
+      .filter((name) => name.startsWith(BACKUP_FILE_PREFIX) && name.endsWith('.json'))
+      .map((name) => {
+        const fullPath = path.join(backupDir, name);
+        const stat = fs.statSync(fullPath);
+        return {
+          name,
+          fullPath,
+          mtimeMs: stat.mtimeMs,
+          sizeBytes: stat.size,
+        };
+      })
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Rolling retention: keeps the newest `maxKeep` (default 30) backup snapshots and deletes older files.
+ */
+function pruneOldBackups(backupDir, maxKeep = MAX_RETENTION_FILES) {
+  const files = listBackupFiles(backupDir);
+  let prunedCount = 0;
+  if (files.length <= maxKeep) {
+    return { totalFiles: files.length, prunedCount: 0 };
+  }
+  const toDelete = files.slice(maxKeep);
+  for (const f of toDelete) {
+    try {
+      fs.unlinkSync(f.fullPath);
+      prunedCount += 1;
+    } catch {}
+  }
+  return { totalFiles: files.length - prunedCount, prunedCount };
+}
+
+function getBackupStatus(backupDir) {
+  const files = listBackupFiles(backupDir);
+  const latest = files[0] || null;
+  return {
+    backupDir,
+    totalFiles: files.length,
+    maxFiles: MAX_RETENTION_FILES,
+    latestFile: latest ? latest.name : null,
+    latestDate: latest ? new Date(latest.mtimeMs).toISOString() : null,
+    latestSizeKb: latest ? Math.max(1, Math.round(latest.sizeBytes / 1024)) : 0,
+  };
+}
+
+function fetchCloudBackupJson(baseUrl, backupSecret, timeoutMs = 20000) {
+  return new Promise((resolve) => {
+    const cleanBase = String(baseUrl || '').trim().replace(/\/+$/, '');
+    const cleanSecret = String(backupSecret || '').trim();
+    if (!cleanBase) {
+      return resolve({ ok: false, error: 'رابط السيرفر السحابي غير مضبوط' });
+    }
+    if (cleanSecret.length < 24) {
+      return resolve({
+        ok: false,
+        error: 'لم يتم ضبط رمز النسخ الاحتياطي التلقائي — قم بتوليده من لوحة المدير (الإعدادات ← النسخ الاحتياطي) ولصقه هنا',
+      });
+    }
+
+    const targetUrl = `${cleanBase}/api/admin/backup`;
+    const client = targetUrl.startsWith('https://') ? https : http;
+    let settled = false;
+    const done = (resObj) => {
+      if (settled) return;
+      settled = true;
+      resolve(resObj);
+    };
+
+    try {
+      const req = client.get(
+        targetUrl,
+        {
+          headers: {
+            'x-desktop-backup-secret': cleanSecret,
+            Accept: 'application/json',
+          },
+        },
+        (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => {
+            const bodyStr = Buffer.concat(chunks).toString('utf-8');
+            if (res.statusCode !== 200) {
+              let errMsg = `رفض السيرفر طلب النسخ الاحتياطي (كود ${res.statusCode})`;
+              try {
+                const parsed = JSON.parse(bodyStr);
+                if (parsed?.error) errMsg = parsed.error;
+              } catch {}
+              return done({ ok: false, error: errMsg });
+            }
+            try {
+              const parsed = JSON.parse(bodyStr);
+              const payloadData = parsed?.data || parsed;
+              if (!payloadData || !Array.isArray(payloadData.products)) {
+                return done({ ok: false, error: 'استجابة النسخة الاحتياطية غير مكتملة' });
+              }
+              return done({ ok: true, jsonText: bodyStr });
+            } catch {
+              return done({ ok: false, error: 'تعذر قراءة ملف النسخة الاحتياطية (JSON غير صالح)' });
+            }
+          });
+        }
+      );
+      req.on('error', (err) => {
+        done({ ok: false, error: `تعذر الاتصال بالسيرفر للنسخ الاحتياطي: ${err.message}` });
+      });
+      req.setTimeout(timeoutMs, () => {
+        req.destroy();
+        done({ ok: false, error: 'انتهت مهلة سحب النسخة الاحتياطية من السيرفر' });
+      });
+    } catch (err) {
+      done({ ok: false, error: err?.message || 'خطأ غير متوقع أثناء سحب النسخة الاحتياطية' });
+    }
+  });
+}
+
+function buildRedactedLocalSnapshot(localDbPath) {
+  if (!localDbPath || !fs.existsSync(localDbPath)) {
+    return { ok: false, error: 'ملف قاعدة البيانات المحلي غير موجود' };
+  }
+  try {
+    const raw = JSON.parse(fs.readFileSync(localDbPath, 'utf-8'));
+    const safeSettings = { ...(raw.settings || {}) };
+    delete safeSettings.adminPassword;
+    delete safeSettings.supplierPassword;
+    delete safeSettings.cashierPassword;
+    delete safeSettings.accountantPassword;
+    delete safeSettings.riderPassword;
+    delete safeSettings.customerPassword;
+    delete safeSettings.managerPin;
+    delete safeSettings.telegramBotToken;
+    delete safeSettings.desktopBackupSecret;
+    delete safeSettings.metaCapiAccessToken;
+
+    const redacted = {
+      ...raw,
+      settings: safeSettings,
+      staffAccounts: Array.isArray(raw.staffAccounts)
+        ? raw.staffAccounts.map(({ passwordHash: _ph, ...rest }) => rest)
+        : [],
+      vipMembers: Array.isArray(raw.vipMembers)
+        ? raw.vipMembers.map(({ pinHash: _p, ...rest }) => rest)
+        : [],
+    };
+    const wrapped = {
+      backupVersion: 3,
+      storageEngine: 'local_emergency_json',
+      redactedSecrets: true,
+      exportedAt: new Date().toISOString(),
+      data: redacted,
+    };
+    return { ok: true, jsonText: JSON.stringify(wrapped, null, 2) };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'تعذر قراءة ملف البيانات المحلي' };
+  }
+}
+
+/**
+ * Writes an atomic daily backup snapshot to `backupDir` and enforces 30-day rolling retention.
+ * NEVER sends any backup file to Telegram — strictly local PC storage only.
+ */
+async function runLocalBackupNow({
+  backupDir,
+  backupSecret,
+  activeBaseUrl,
+  activeConnectionKind,
+  localDbPath,
+  force = false,
+  maxKeep = MAX_RETENTION_FILES,
+}) {
+  try {
+    fs.mkdirSync(backupDir, { recursive: true });
+  } catch (err) {
+    return {
+      ok: false,
+      error: `تعذر إنشاء مجلد النسخ الاحتياطي (${backupDir}): ${err.message}`,
+    };
+  }
+
+  const todaySlug = new Date().toISOString().slice(0, 10);
+  const dailyFilePath = path.join(backupDir, `${BACKUP_FILE_PREFIX}${todaySlug}.json`);
+
+  if (!force && fs.existsSync(dailyFilePath)) {
+    const status = getBackupStatus(backupDir);
+    return {
+      ok: true,
+      skippedAlreadyDoneToday: true,
+      filePath: dailyFilePath,
+      ...status,
+    };
+  }
+
+  let fetchRes;
+  if (activeConnectionKind === 'remote') {
+    fetchRes = await fetchCloudBackupJson(activeBaseUrl, backupSecret);
+  } else {
+    fetchRes = buildRedactedLocalSnapshot(localDbPath);
+  }
+
+  if (!fetchRes.ok || !fetchRes.jsonText) {
+    return { ok: false, error: fetchRes.error || 'فشل إنشاء النسخة الاحتياطية' };
+  }
+
+  // Write atomically via .tmp + rename so a power outage never corrupts the snapshot
+  const targetFile =
+    force && fs.existsSync(dailyFilePath)
+      ? path.join(
+          backupDir,
+          `${BACKUP_FILE_PREFIX}${todaySlug}_${new Date()
+            .toISOString()
+            .slice(11, 19)
+            .replace(/:/g, '-')}.json`
+        )
+      : dailyFilePath;
+  const tmpFile = `${targetFile}.tmp`;
+
+  try {
+    fs.writeFileSync(tmpFile, fetchRes.jsonText, 'utf-8');
+    fs.renameSync(tmpFile, targetFile);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+    } catch {}
+    return { ok: false, error: `تعذر حفظ ملف النسخة الاحتياطية على الهارد: ${err.message}` };
+  }
+
+  const retention = pruneOldBackups(backupDir, maxKeep);
+  const status = getBackupStatus(backupDir);
+  return {
+    ok: true,
+    filePath: targetFile,
+    savedAt: new Date().toISOString(),
+    prunedCount: retention.prunedCount,
+    ...status,
+  };
+}
+
+module.exports = {
+  MAX_RETENTION_FILES,
+  getDefaultBackupDir,
+  listBackupFiles,
+  pruneOldBackups,
+  getBackupStatus,
+  fetchCloudBackupJson,
+  runLocalBackupNow,
+};

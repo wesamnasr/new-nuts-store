@@ -16,8 +16,15 @@ import {
   AlertTriangle,
   CheckCircle2,
   Pencil,
+  ArrowLeftRight,
 } from 'lucide-react';
-import { Order, PosReturnItem, PosReturnRecord, PosShift } from '@/types/store';
+import {
+  Order,
+  PaymentMethod,
+  PosReturnItem,
+  PosReturnRecord,
+  PosShift,
+} from '@/types/store';
 import { formatWhatsAppPhone } from '@/lib/validation';
 import { useStore } from '@/context/StoreContext';
 import ManagerPinModal from '@/components/pos/ManagerPinModal';
@@ -43,6 +50,12 @@ interface PosInvoicesTablePageProps {
     customerPhone?: string;
     managerPin?: string;
   }) => Promise<PosReturnRecord | null>;
+  onCorrectPaymentMethod?: (payload: {
+    orderId: string;
+    newPaymentMethod: PaymentMethod;
+    paymentReference?: string;
+    managerPin?: string;
+  }) => Promise<boolean>;
   initialReturnOrder?: Order | null;
   onClearInitialReturnOrder?: () => void;
   onRefresh: () => void;
@@ -88,6 +101,7 @@ export default function PosInvoicesTablePage({
   onReprintOrder,
   onPrintReturnReceipt,
   onCreateReturn,
+  onCorrectPaymentMethod,
   initialReturnOrder,
   onClearInitialReturnOrder,
   onRefresh,
@@ -95,7 +109,7 @@ export default function PosInvoicesTablePage({
   onChangeSourceFilter,
 }: PosInvoicesTablePageProps) {
   const { storeData, showToast } = useStore();
-  const storeName = storeData?.settings?.storeName || 'محمصة حفصة للبن والمكسرات';
+  const storeName = storeData?.settings?.storeName || 'ميزان كلاود للتجارة الذكية';
   const currency = storeData?.settings?.currencySymbol || 'ج.م';
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [internalSourceFilter, setInternalSourceFilter] = useState<
@@ -137,6 +151,17 @@ export default function PosInvoicesTablePage({
     refundMethod: PosReturnRecord['refundMethod'];
     reason?: string;
     customerPhone?: string;
+  } | null>(null);
+
+  // Payment Method Correction Modal State
+  const [switchPaymentOrder, setSwitchPaymentOrder] = useState<Order | null>(null);
+  const [switchNewMethod, setSwitchNewMethod] = useState<PaymentMethod>('cod');
+  const [switchPaymentRef, setSwitchPaymentRef] = useState<string>('');
+  const [switchSubmitting, setSwitchSubmitting] = useState<boolean>(false);
+  const [pendingSwitchPayload, setPendingSwitchPayload] = useState<{
+    orderId: string;
+    newPaymentMethod: PaymentMethod;
+    paymentReference?: string;
   } | null>(null);
 
   const openReturnModalForOrder = (ord: Order) => {
@@ -348,45 +373,45 @@ export default function PosInvoicesTablePage({
 
   return (
     <div className="space-y-4">
-      {/* 1. Top KPI Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3 tabular-nums">
-        <div className="bg-white rounded-2xl p-4 border border-[#E8E0D5]">
-          <span className="text-xs text-[#6B5B4E] font-medium block">
-            عدد الفواتير المعروضة
-          </span>
-          <span className="font-cairo font-bold text-xl text-[#231710]">
-            {metrics.count} فاتورة
-          </span>
-        </div>
+      {/* 1. Top KPI Summary Cards (Monetary totals restricted to Managers/Admins to protect Blind Close) */}
+      {canSeeProfits ? (
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3 tabular-nums">
+          <div className="bg-white rounded-2xl p-4 border border-[#E8E0D5]">
+            <span className="text-xs text-[#6B5B4E] font-medium block">
+              عدد الفواتير المعروضة
+            </span>
+            <span className="font-cairo font-bold text-xl text-[#231710]">
+              {metrics.count} فاتورة
+            </span>
+          </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-[#E8E0D5]">
-          <span className="text-xs text-[#6B5B4E] font-medium block">
-            إجمالي مبيعات الجدول
-          </span>
-          <span className="font-cairo font-bold text-xl text-[#231710]">
-            {metrics.totalRevenue} ج.م
-          </span>
-        </div>
+          <div className="bg-white rounded-2xl p-4 border border-[#E8E0D5]">
+            <span className="text-xs text-[#6B5B4E] font-medium block">
+              إجمالي مبيعات الجدول
+            </span>
+            <span className="font-cairo font-bold text-xl text-[#231710]">
+              {metrics.totalRevenue} ج.م
+            </span>
+          </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-[#E8E0D5]">
-          <span className="text-xs text-[#6B5B4E] font-medium block">
-            تحصيل النقدي (الكاش)
-          </span>
-          <span className="font-cairo font-bold text-xl text-[#231710]">
-            {metrics.cashTotal} ج.م
-          </span>
-        </div>
+          <div className="bg-white rounded-2xl p-4 border border-[#E8E0D5]">
+            <span className="text-xs text-[#6B5B4E] font-medium block">
+              تحصيل النقدي (الكاش)
+            </span>
+            <span className="font-cairo font-bold text-xl text-[#231710]">
+              {metrics.cashTotal} ج.م
+            </span>
+          </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-[#E8E0D5]">
-          <span className="text-xs text-[#6B5B4E] font-medium block">
-            فودافون كاش + إنستاباي + فيزا
-          </span>
-          <span className="font-cairo font-bold text-xl text-[#9A6836]">
-            {metrics.digitalTotal} ج.م
-          </span>
-        </div>
+          <div className="bg-white rounded-2xl p-4 border border-[#E8E0D5]">
+            <span className="text-xs text-[#6B5B4E] font-medium block">
+              فودافون كاش + إنستاباي + فيزا
+            </span>
+            <span className="font-cairo font-bold text-xl text-[#9A6836]">
+              {metrics.digitalTotal} ج.م
+            </span>
+          </div>
 
-        {canSeeProfits ? (
           <div className="bg-white rounded-2xl p-4 border border-[#E8E0D5]">
             <span className="text-xs text-[#6B5B4E] font-medium block">
               صافي الربح الفعلي
@@ -395,17 +420,17 @@ export default function PosInvoicesTablePage({
               +{metrics.netProfitTotal} ج.م
             </span>
           </div>
-        ) : (
-          <div className="bg-white rounded-2xl p-4 border border-[#E8E0D5]">
-            <span className="text-xs text-[#6B5B4E] font-medium block">
-              متوسط قيمة الفاتورة
-            </span>
-            <span className="font-cairo font-bold text-xl text-[#231710]">
-              {metrics.count > 0 ? Math.round(metrics.totalRevenue / metrics.count) : 0} ج.م
-            </span>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl px-4 py-3 border border-[#E8E0D5] flex flex-wrap items-center justify-between gap-2 tabular-nums">
+          <span className="font-cairo font-bold text-sm text-[#231710]">
+            عدد الفواتير المعروضة: {metrics.count} فاتورة
+          </span>
+          <span className="text-xs text-[#6B5B4E]">
+            للبحث وإعادة طباعة البون والمرتجعات وتعديل طريقة الدفع داخل الوردية النشطة (الإجماليات المالية مخفية حمايةً للجرد الأعمى)
+          </span>
+        </div>
+      )}
 
       {/* 2. Search, Quick Return Scanner, Filters & CSV Export Bar */}
       <div className="bg-white rounded-2xl p-4 border border-[#E8E0D5] space-y-3">
@@ -476,14 +501,16 @@ export default function PosInvoicesTablePage({
               <RefreshCw className="w-3.5 h-3.5" />
               <span>تحديث</span>
             </button>
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="min-h-[40px] bg-[#231710] hover:bg-[#3A271C] text-white px-3.5 py-2 rounded-xl text-xs font-cairo font-bold flex items-center gap-1.5 cursor-pointer transition"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>تصدير CSV</span>
-            </button>
+            {canSeeProfits && (
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="min-h-[40px] bg-[#231710] hover:bg-[#3A271C] text-white px-3.5 py-2 rounded-xl text-xs font-cairo font-bold flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>تصدير CSV</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -861,6 +888,32 @@ export default function PosInvoicesTablePage({
                                 <span>تعديل</span>
                               </button>
                             )}
+
+                            {onCorrectPaymentMethod &&
+                              ord.status !== 'cancelled' &&
+                              !isFullyReturned &&
+                              ord.paymentMethod !== 'split' &&
+                              ord.paymentMethod !== 'credit' &&
+                              ord.paymentMethod !== 'vip_wallet' &&
+                              (canSeeProfits ||
+                                (activeShift?.status === 'open' &&
+                                  ord.shiftId === activeShift.id)) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSwitchPaymentOrder(ord);
+                                    setSwitchNewMethod(
+                                      ord.paymentMethod === 'cod' ? 'card' : 'cod'
+                                    );
+                                    setSwitchPaymentRef(ord.paymentReference || '');
+                                  }}
+                                  title="تصحيح طريقة الدفع (كاش ↔ فيزا / إنستاباي / فودافون كاش)"
+                                  className="min-h-[40px] bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] border border-[#E8E0D5] px-2.5 py-1.5 rounded-xl text-[11px] font-cairo font-bold flex items-center gap-1 cursor-pointer transition"
+                                >
+                                  <ArrowLeftRight className="w-3.5 h-3.5 text-[#9A6836]" />
+                                  <span>تبديل الدفع</span>
+                                </button>
+                              )}
 
                             {onCreateReturn && ord.status !== 'cancelled' && !isFullyReturned && (
                               <button
@@ -1265,19 +1318,147 @@ export default function PosInvoicesTablePage({
         );
       })()}
 
-      {/* Manager Secret PIN Modal for Cashier Returns */}
+      {/* =================================================================== */}
+      {/* PAYMENT METHOD CORRECTION MODAL (تصحيح طريقة الدفع)                 */}
+      {/* =================================================================== */}
+      {switchPaymentOrder && onCorrectPaymentMethod && (
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-[#E8E0D5] shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-3">
+              <div>
+                <h3 className="font-cairo font-bold text-base text-[#231710] flex items-center gap-1.5">
+                  <ArrowLeftRight className="w-4 h-4 text-[#9A6836]" />
+                  <span>تبديل طريقة الدفع #{switchPaymentOrder.orderNumber}</span>
+                </h3>
+                <p className="text-xs text-[#6B5B4E] tabular-nums">
+                  إجمالي الفاتورة: {switchPaymentOrder.total} ج.م
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSwitchPaymentOrder(null)}
+                className="w-9 h-9 rounded-xl bg-[#FAF6F0] hover:bg-red-50 text-[#231710] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  { id: 'cod', label: 'نقدي (كاش)' },
+                  { id: 'card', label: 'فيزا الفرع' },
+                  { id: 'instapay', label: 'إنستاباي' },
+                  { id: 'vodafone_cash', label: 'فودافون كاش' },
+                ] as Array<{ id: PaymentMethod; label: string }>
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={opt.id === switchPaymentOrder.paymentMethod}
+                  onClick={() => setSwitchNewMethod(opt.id)}
+                  className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-cairo font-bold border transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                    switchNewMethod === opt.id
+                      ? 'bg-[#231710] text-white border-[#231710]'
+                      : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5] hover:bg-[#F3ECE1]'
+                  }`}
+                >
+                  {opt.label}
+                  {opt.id === switchPaymentOrder.paymentMethod ? ' (الحالية)' : ''}
+                </button>
+              ))}
+            </div>
+
+            {switchNewMethod !== 'cod' && (
+              <div>
+                <label className="block text-xs font-cairo font-bold text-[#231710] mb-1">
+                  رقم مرجع التحويل / آخر 4 أرقام:
+                </label>
+                <input
+                  type="text"
+                  value={switchPaymentRef}
+                  onChange={(e) => setSwitchPaymentRef(e.target.value)}
+                  placeholder="مثال: 4821 أو رقم عملية إنستاباي..."
+                  className="w-full min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-bold outline-none"
+                />
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={
+                switchSubmitting || switchNewMethod === switchPaymentOrder.paymentMethod
+              }
+              onClick={async () => {
+                const draft = {
+                  orderId: switchPaymentOrder.id,
+                  newPaymentMethod: switchNewMethod,
+                  paymentReference: switchPaymentRef.trim() || undefined,
+                };
+                if (requireManagerPin) {
+                  setPendingSwitchPayload(draft);
+                  setPendingReturnPayload(null);
+                  setPinModalError(null);
+                  setPinModalOpen(true);
+                  return;
+                }
+                setSwitchSubmitting(true);
+                const ok = await onCorrectPaymentMethod(draft);
+                setSwitchSubmitting(false);
+                if (ok) {
+                  setSwitchPaymentOrder(null);
+                }
+              }}
+              className="w-full min-h-[44px] bg-[#D4AF37] hover:bg-[#C69F2C] disabled:opacity-40 text-[#231710] font-cairo font-bold text-sm py-2.5 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>
+                {switchSubmitting ? 'جارٍ التحديث...' : 'اعتماد تعديل طريقة الدفع'}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Manager Secret PIN Modal for Cashier Returns & Payment Method Corrections */}
       <ManagerPinModal
         isOpen={pinModalOpen}
-        title="اعتماد المرتجع بكود المدير السري"
-        subtitle="لحماية المخزون والدرج، يرجى إدخال كود المدير السري لاعتماد المرتجع وتوثيقه في سجل الرقابة."
-        actionLabel="اعتماد المرتجع الآن"
+        title={
+          pendingSwitchPayload
+            ? 'اعتماد تبديل طريقة الدفع بكود المدير السري'
+            : 'اعتماد المرتجع بكود المدير السري'
+        }
+        subtitle={
+          pendingSwitchPayload
+            ? 'تغيير طريقة الدفع بعد إصدار الفاتورة يتطلب كود المدير السري وتُوثق العملية تلقائياً في سجل الرقابة.'
+            : 'لحماية المخزون والدرج، يرجى إدخال كود المدير السري لاعتماد المرتجع وتوثيقه في سجل الرقابة.'
+        }
+        actionLabel={pendingSwitchPayload ? 'اعتماد تبديل الدفع' : 'اعتماد المرتجع الآن'}
         errorMessage={pinModalError}
-        loading={returnSubmitting}
+        loading={returnSubmitting || switchSubmitting}
         onClose={() => {
           setPinModalOpen(false);
           setPinModalError(null);
+          setPendingSwitchPayload(null);
         }}
         onConfirm={async (pin) => {
+          if (pendingSwitchPayload && onCorrectPaymentMethod) {
+            setSwitchSubmitting(true);
+            setPinModalError(null);
+            const ok = await onCorrectPaymentMethod({
+              ...pendingSwitchPayload,
+              managerPin: pin,
+            });
+            setSwitchSubmitting(false);
+            if (ok) {
+              setPinModalOpen(false);
+              setPendingSwitchPayload(null);
+              setSwitchPaymentOrder(null);
+            } else {
+              setPinModalError('كود المدير غير صحيح أو تعذر تبديل طريقة الدفع');
+            }
+            return;
+          }
           if (!pendingReturnPayload || !onCreateReturn) return;
           setReturnSubmitting(true);
           setPinModalError(null);

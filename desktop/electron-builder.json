@@ -1,0 +1,40 @@
+{
+  "appId": "com.hafsaroastery.pos.desktop",
+  "productName": "Hafsa Roastery POS",
+  "directories": {
+    "output": "dist-desktop"
+  },
+  "asar": false,
+  "files": [
+    "desktop/**/*",
+    ".next/**/*",
+    "public/**/*",
+    "data/**/*",
+    "next.config.mjs",
+    "package.json",
+    "node_modules/**/*",
+    "!.next/cache/**/*",
+    "!dist-desktop/**/*"
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "public/images/brand/hafsa-sticker-gold-512.png"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "محمصة حفصة - الكاشير والإدارة"
+  }
+}

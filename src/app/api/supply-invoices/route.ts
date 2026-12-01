@@ -11,6 +11,7 @@ import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import { sendStoreTelegramAlert } from '@/lib/telegram';
 import { recordTreasuryTransaction, TREASURY_ACCOUNT_META } from '@/lib/treasury';
 import { appendAuditLog } from '@/lib/audit-log';
+import { getAccountingLockError } from '@/lib/accounting-lock';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,9 +59,9 @@ export async function GET(request: Request) {
     const canViewInvoices =
       auth.role === 'super_admin' ||
       auth.role === 'admin' ||
-      hasRolePermission(auth.role, 'supply_invoices', db.settings) ||
-      hasRolePermission(auth.role, 'supply_portal', db.settings) ||
-      hasRolePermission(auth.role, 'accounting_portal', db.settings);
+      hasRolePermission(auth.role, 'supply_invoices', db.settings, auth.customRoleId) ||
+      hasRolePermission(auth.role, 'supply_portal', db.settings, auth.customRoleId) ||
+      hasRolePermission(auth.role, 'accounting_portal', db.settings, auth.customRoleId);
 
     if ((auth.role === 'cashier' || !canViewInvoices) && !canViewInvoices) {
       return NextResponse.json(
@@ -69,14 +70,32 @@ export async function GET(request: Request) {
       );
     }
 
-    const invoices: SupplyInvoice[] = Array.isArray(db.supplyInvoices) ? db.supplyInvoices : [];
+    const allInvoices: SupplyInvoice[] = Array.isArray(db.supplyInvoices) ? db.supplyInvoices : [];
+    const callerUsername = (auth.username || '').trim().toLowerCase();
+    const primarySupplierUser = (db.settings?.supplierUsername || 'supplier_arafat').trim().toLowerCase();
+    const isPrimarySupplier =
+      auth.role === 'supplier' &&
+      (!callerUsername || callerUsername === primarySupplierUser || callerUsername === 'sup' || callerUsername === 'supplier_arafat');
 
-    // Internal Procurement Officer (supplier role), Accountant & Admin get full visibility
+    const invoices =
+      auth.role === 'supplier' && !isPrimarySupplier
+        ? allInvoices.filter(
+            (inv) => (inv.supplierId || '').trim().toLowerCase() === callerUsername
+          )
+        : allInvoices;
+
+    const scopedPayments =
+      auth.role === 'supplier' && !isPrimarySupplier
+        ? (db.supplierPayments || []).filter(
+            (p) => (p.supplierId || '').trim().toLowerCase() === callerUsername
+          )
+        : db.supplierPayments || [];
+
     return NextResponse.json({
       success: true,
       invoices,
       supplyInvoices: invoices,
-      supplierPayments: db.supplierPayments || [],
+      supplierPayments: scopedPayments,
     });
   } catch (err: any) {
     console.error('Error in GET /api/supply-invoices:', err);
@@ -249,7 +268,7 @@ export async function POST(request: Request) {
 
       const canAutoApprove =
         body.autoApprove === true &&
-        (auth.role === 'super_admin' || auth.role === 'admin' || auth.role === 'supplier');
+        (auth.role === 'super_admin' || auth.role === 'admin');
       const nowIso = new Date().toISOString();
 
       const newInvoice: SupplyInvoice = {
@@ -442,6 +461,14 @@ export async function PATCH(request: Request) {
 
       // Action 0: Full Edit of Supply Invoice (Header + Items with Automatic Stock & AP Delta Sync)
       if (action === 'edit_invoice') {
+        const supLockErr = getAccountingLockError(
+          invoice.createdAt,
+          db.settings,
+          `فاتورة التوريد #${invoice.invoiceNumber}`
+        );
+        if (supLockErr) {
+          return NextResponse.json({ error: supLockErr }, { status: 403 });
+        }
         const rawItems = Array.isArray(body.items) ? body.items : null;
         if (!rawItems || rawItems.length === 0) {
           return NextResponse.json(
@@ -528,9 +555,15 @@ export async function PATCH(request: Request) {
             const prod = db.products.find((x) => x.id === pid);
             if (!prod) continue;
             const isU = prod.sellingMode === 'unit';
-            const delta = (newQtyByProd[pid] || 0) - (oldQtyByProd[pid] || 0);
+            const oldQty = oldQtyByProd[pid] || 0;
+            const newQty = newQtyByProd[pid] || 0;
+            const delta = newQty - oldQty;
+            const curr = typeof prod.stockKg === 'number' ? prod.stockKg : 0;
+            const currentWac = isU
+              ? prod.unitCost ?? prod.costPerKg ?? 0
+              : prod.costPerKg ?? 0;
+
             if (Math.abs(delta) > 0.0001) {
-              const curr = typeof prod.stockKg === 'number' ? prod.stockKg : 0;
               const updatedStock = Math.max(
                 0,
                 isU ? Math.round(curr + delta) : Math.round((curr + delta) * 1000) / 1000
@@ -546,9 +579,17 @@ export async function PATCH(request: Request) {
               prod.inStock = updatedStock > 0;
             }
             if (newCostByProd[pid] && newCostByProd[pid] > 0) {
-              prod.lastPurchaseCostPerKg = newCostByProd[pid];
-              prod.costPerKg = newCostByProd[pid];
-              if (isU) prod.unitCost = newCostByProd[pid];
+              const newUnitCost = newCostByProd[pid];
+              prod.lastPurchaseCostPerKg = newUnitCost;
+              // Preserve Weighted Average Cost across pre-existing stock instead of overwriting blindly
+              const preExistingStock = Math.max(0, curr - oldQty);
+              const combinedStock = preExistingStock + newQty;
+              const recomputedWac =
+                preExistingStock > 0 && currentWac > 0 && combinedStock > 0
+                  ? Math.round(((preExistingStock * currentWac + newQty * newUnitCost) / combinedStock) * 100) / 100
+                  : Math.round(newUnitCost * 100) / 100;
+              prod.costPerKg = recomputedWac;
+              if (isU) prod.unitCost = recomputedWac;
             }
           }
         }
@@ -723,7 +764,14 @@ export async function PATCH(request: Request) {
             0
           );
 
-          const maxReturnable = Math.max(0, invItem.quantityKg - prevReturnedQty);
+          const effectiveReceivedQty =
+            Number(
+              invItem.actualScaleQty ??
+                (invItem.sellingMode === 'unit'
+                  ? invItem.unitsCount ?? invItem.quantityUnits ?? invItem.quantityKg
+                  : invItem.quantityKg)
+            ) || 0;
+          const maxReturnable = Math.max(0, effectiveReceivedQty - prevReturnedQty);
           if (returnQty > maxReturnable + 0.001) {
             return NextResponse.json(
               {
@@ -969,6 +1017,15 @@ export async function PATCH(request: Request) {
       }
 
       if (targetStatus === 'rejected') {
+        if (invoice.status === 'approved') {
+          return NextResponse.json(
+            {
+              error:
+                'لا يمكن رفض فاتورة توريد معتمدة ومضافة للمخزون بالفعل — يرجى استخدام مرتجع المشتريات أو حذف الفاتورة غير المسددة لضمان سلامة المخزون.',
+            },
+            { status: 400 }
+          );
+        }
         invoice.status = 'rejected';
         invoice.reviewedAt = new Date().toISOString();
         invoice.reviewedBy = reviewerLabel;

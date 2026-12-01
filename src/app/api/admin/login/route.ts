@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDbAsync, saveDbAsync } from '@/lib/db';
+import { getDbAsync, withDbTransaction } from '@/lib/db';
 import {
   ALL_DASHBOARD_PERMISSIONS,
   generateAdminToken,
@@ -101,10 +101,41 @@ export async function GET(request: NextRequest) {
   const permissions = customRole
     ? getEffectiveRolePermissions(role, db.settings, customRole.id)
     : getPermissionsForRole(role, rolePermissions);
-  return NextResponse.json(
+
+  // Sliding session refresh: if verified token has < 12h left, issue a fresh 24h token
+  // so active cashiers never get kicked out mid-shift.
+  let refreshedToken: string | undefined;
+  let refreshedExpiresAt: number | undefined;
+  try {
+    const decoded = JSON.parse(Buffer.from(token.trim(), 'base64url').toString('utf-8')) as {
+      expiresAt?: number;
+    };
+    const remainingMs = (decoded?.expiresAt || 0) - Date.now();
+    if (remainingMs > 0 && remainingMs < 12 * 60 * 60 * 1000) {
+      const liveAcc = (db.staffAccounts || []).find(
+        (acc) =>
+          (auth.staffId && acc.id === auth.staffId) ||
+          (auth.username && acc.username.toLowerCase() === auth.username.toLowerCase())
+      );
+      if (liveAcc && liveAcc.active !== false) {
+        const renewed = generateAdminToken(liveAcc.passwordHash, role, {
+          staffId: liveAcc.id,
+          username: liveAcc.username,
+          displayName: liveAcc.displayName,
+        });
+        refreshedToken = renewed.token;
+        refreshedExpiresAt = renewed.expiresAt;
+      }
+    }
+  } catch {
+    // Keep existing valid token
+  }
+
+  const response = NextResponse.json(
     {
       success: true,
       authenticated: true,
+      ...(refreshedToken ? { token: refreshedToken, expiresAt: refreshedExpiresAt } : {}),
       role,
       customRoleId: customRole?.id,
       customRoleName: customRole?.name,
@@ -122,6 +153,19 @@ export async function GET(request: NextRequest) {
       },
     }
   );
+  if (refreshedToken) {
+    response.headers.set('x-new-admin-token', refreshedToken);
+    response.cookies.set({
+      name: 'admin_session',
+      value: refreshedToken,
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 24 * 60 * 60,
+    });
+  }
+  return response;
 }
 
 export async function POST(request: NextRequest) {
@@ -254,18 +298,23 @@ export async function POST(request: NextRequest) {
       const redirectTo = customRole ? '/admin' : getRoleRedirectPath(adminRole);
 
       try {
-        matchedStaffAccount.lastLoginAt = new Date().toISOString();
-        appendAuditLog(db, {
-          action: 'auth_login',
-          actorUsername: matchedStaffAccount.username,
-          actorDisplayName: matchedStaffAccount.displayName,
-          actorRole: adminRole,
-          targetType: 'session',
-          targetId: matchedStaffAccount.id,
-          summary: `تسجيل دخول ناجح للموظف «${matchedStaffAccount.displayName}» (${matchedStaffAccount.username}) وتوجيهه إلى ${redirectTo}`,
-          ipAddress: clientIp,
+        const loggedStaffId = matchedStaffAccount.id;
+        const loggedUsername = matchedStaffAccount.username;
+        const loggedDisplayName = matchedStaffAccount.displayName;
+        await withDbTransaction(async (liveDb) => {
+          const liveAcc = (liveDb.staffAccounts || []).find((a) => a.id === loggedStaffId);
+          if (liveAcc) liveAcc.lastLoginAt = new Date().toISOString();
+          appendAuditLog(liveDb, {
+            action: 'auth_login',
+            actorUsername: loggedUsername,
+            actorDisplayName: loggedDisplayName,
+            actorRole: adminRole,
+            targetType: 'session',
+            targetId: loggedStaffId,
+            summary: `تسجيل دخول ناجح للموظف «${loggedDisplayName}» (${loggedUsername}) وتوجيهه إلى ${redirectTo}`,
+            ipAddress: clientIp,
+          });
         });
-        await saveDbAsync(db);
       } catch {
         // Non-blocking audit timestamp update
       }
@@ -379,15 +428,16 @@ export async function POST(request: NextRequest) {
     if (!matchedRole) {
       recordFailedAttempt(rateKey);
       try {
-        appendAuditLog(db, {
-          action: 'auth_failed',
-          actorUsername: normalizedInputUser || 'unknown',
-          actorRole: requestedRole || 'unknown',
-          targetType: 'session',
-          summary: `محاولة تسجيل دخول فاشلة لحساب «${normalizedInputUser || 'غير محدد'}»`,
-          ipAddress: clientIp,
+        await withDbTransaction(async (liveDb) => {
+          appendAuditLog(liveDb, {
+            action: 'auth_failed',
+            actorUsername: normalizedInputUser || 'unknown',
+            actorRole: requestedRole || 'unknown',
+            targetType: 'session',
+            summary: `محاولة تسجيل دخول فاشلة لحساب «${normalizedInputUser || 'غير محدد'}»`,
+            ipAddress: clientIp,
+          });
         });
-        await saveDbAsync(db);
       } catch {
         // Non-blocking failed login audit
       }
@@ -426,17 +476,18 @@ export async function POST(request: NextRequest) {
     const rolePermissions = getResolvedRolePermissions(db.settings);
 
     try {
-      appendAuditLog(db, {
-        action: 'auth_login',
-        actorUsername: matchedUsername,
-        actorDisplayName: primaryAcc?.displayName || matchedUsername,
-        actorRole: adminRole,
-        targetType: 'session',
-        targetId: primaryAcc?.id,
-        summary: `تسجيل دخول ناجح للحساب «${matchedUsername}» (${adminRole})`,
-        ipAddress: clientIp,
+      await withDbTransaction(async (liveDb) => {
+        appendAuditLog(liveDb, {
+          action: 'auth_login',
+          actorUsername: matchedUsername,
+          actorDisplayName: primaryAcc?.displayName || matchedUsername,
+          actorRole: adminRole,
+          targetType: 'session',
+          targetId: primaryAcc?.id,
+          summary: `تسجيل دخول ناجح للحساب «${matchedUsername}» (${adminRole})`,
+          ipAddress: clientIp,
+        });
       });
-      await saveDbAsync(db);
     } catch {
       // Non-blocking login audit
     }

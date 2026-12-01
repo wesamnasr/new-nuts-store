@@ -30,6 +30,19 @@ export const AUDIT_ACTION_LABELS_AR: Record<AuditActionType, string> = {
   order_edit: 'تعديل فاتورة مبيعات / طلب',
   expense_edit: 'تعديل / حذف مصروف تشغيلي',
   vip_pin_failed: 'محاولة رمز محفظة VIP خاطئة',
+  manager_pin_failed: 'محاولة كود مدير سري خاطئة',
+  manual_drawer_open: 'فتح درج النقدية يدوياً بدون فاتورة',
+  pos_manual_discount: 'اعتماد خصم يدوي على فاتورة كاشير',
+  pos_payment_correction: 'تعديل وسيلة دفع فاتورة كاشير',
+  pos_cash_movement: 'حركة نقدية وسط الوردية (سحب فائض / تغذية فكّة)',
+  pos_out_of_stock_override: 'تجاوز نفاد مخزون بكود المدير على الكاشير',
+  pos_receipt_reprint: 'إعادة طباعة إيصال فاتورة',
+  vip_manual_adjustment: 'تعديل يدوي لرصيد أو رمز محفظة VIP',
+  pos_cart_item_removed: 'حذف صنف من سلة الكاشير قبل الدفع',
+  pos_held_invoice_deleted: 'إلغاء فاتورة معلقة من الكاشير',
+  roasting_batch: 'أمر تحميص وحساب فاقد الإنتاج',
+  accounting_lock_update: 'تحديث تاريخ قفل الفترة المحاسبية',
+  treasury_reversal: 'قيد عكسي لتصحيح حركة خزينة',
 };
 
 const SENSITIVE_KEY_PATTERN = /password|secret|token|hash|pin/i;

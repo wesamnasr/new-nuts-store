@@ -254,7 +254,14 @@ export interface CartItem {
   coffeeBlendSpec?: CustomCoffeeBlendSpec;
 }
 
-export type OrderStatus = 'pending' | 'confirmed' | 'roasting_packing' | 'shipped' | 'delivered' | 'cancelled';
+export type OrderStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'roasting_packing'
+  | 'shipped'
+  | 'delivered'
+  | 'delivery_failed'
+  | 'cancelled';
 
 export type PaymentMethod =
   | 'cod'
@@ -350,6 +357,12 @@ export interface Order {
   vipRedeemedAmount?: number; // Deducted from customer's VIP wallet
   vipWalletRedeemed?: number; // Alias for vipRedeemedAmount
   vipCashbackEarned?: number; // 5% cashback earned on orders >= 150 EGP
+  vipCashbackPending?: boolean; // True for COD online orders until delivered
+  vipCashbackAwarded?: boolean; // Prevents duplicate VIP cashback award
+  manualDiscountReason?: string;
+  manualDiscountApprovedBy?: string;
+  allowOutOfStockOverride?: boolean;
+  reprintCount?: number;
   taxAmount?: number;         // Egyptian VAT amount (e.g. 14%) when tax mode is enabled
   taxRatePercent?: number;    // Applied VAT rate %
   taxInclusive?: boolean;     // Whether prices already included VAT
@@ -370,6 +383,9 @@ export interface Order {
   inventoryReversed?: boolean; // Tracks whether stock & VIP points were restored upon cancellation
   deliveredAt?: string;       // Timestamp when rider confirmed delivery
   riderNotes?: string;        // Rider operational delivery notes
+  riderPaymentMethod?: 'cod' | 'instapay' | 'vodafone_cash'; // Actual payment method collected at door
+  riderPaymentRef?: string;   // Electronic transfer reference when collected at door
+  deliveryFailureReason?: string; // Reason when status === 'delivery_failed'
   cashCollected?: number;     // Cash amount collected by rider on COD
   riderCodSettled?: boolean;  // Whether collected COD cash was handed over to branch drawer
   riderCodSettledAt?: string; // Timestamp when COD cash was settled at branch
@@ -640,6 +656,8 @@ export interface TreasuryTransaction {
   direction: 'in' | 'out';
   category:
     | 'shift_close'
+    | 'cash_drop'
+    | 'cash_topup'
     | 'electronic_settlement'
     | 'supplier_payment'
     | 'customer_debt_collection'
@@ -652,6 +670,11 @@ export interface TreasuryTransaction {
   title: string;
   notes?: string;
   recordedBy: string;
+  reversed?: boolean;
+  reversedAt?: string;
+  reversedBy?: string;
+  reversalTxId?: string;
+  reversalOfTxId?: string;
   createdAt: string;
 }
 
@@ -814,8 +837,11 @@ export interface StoreSettings {
   enableCreditSales?: boolean;       // Master Admin switch: false = completely locked/disabled
   creditSalesRequireApproval?: boolean; // true = only customers with allowCredit=true & creditLimit
 
-  // Security Manager PIN & 4-Partner Distribution Config
+  // Security Manager PIN, Accounting Lock & 4-Partner Distribution Config
   managerPin?: string;               // 4-6 digit Manager secret PIN for returns, voids & partner withdrawals
+  maxCashierExpenseWithoutPin?: number; // Max petty cash expense a cashier can record without Manager PIN (default 100 EGP)
+  accountingLockDate?: string;       // YYYY-MM-DD — transactions on or before this date are strictly immutable
+  desktopBackupSecret?: string;      // Dedicated background backup secret for Desktop PC local 30-day backups (never exposed to cashiers)
   partnersList?: Array<{ id: string; name: string; sharePercent: number }>;
 
   pageContent?: StorePageContent;
@@ -917,6 +943,17 @@ export interface PosShift {
   cashSales?: number;
   cashSalesTotal: number;
   cashReturnsTotal?: number;
+  cashDropTotal?: number;      // Mid-shift cash drops transferred safely to main_safe
+  cashTopupTotal?: number;     // Mid-shift change/float top-ups added to drawer
+  floatCarriedForward?: number; // Closing float left in drawer for next shift (not transferred to safe)
+  cashMovements?: Array<{
+    id: string;
+    type: 'cash_drop' | 'cash_topup';
+    amount: number;
+    reason?: string;
+    approvedBy: string;
+    createdAt: string;
+  }>;
   creditSalesTotal?: number;
   debtCollectionsCashTotal?: number;
   riderCodSettledTotal?: number;
@@ -943,6 +980,8 @@ export interface PosShift {
   cupsExpectedRemaining?: number;
   cupsActualRemaining?: number;
   cupsDifference?: number;
+  packagingCounts?: Record<string, PosPackagingCounterEntry>;
+  packagingVarianceValueEgp?: number;
   treasuryTransferred?: boolean;
   startTime?: string;
   openedAt: string;
@@ -979,7 +1018,51 @@ export type AuditActionType =
   | 'supply_invoice_edit'
   | 'order_edit'
   | 'expense_edit'
-  | 'vip_pin_failed';
+  | 'vip_pin_failed'
+  | 'manager_pin_failed'
+  | 'manual_drawer_open'
+  | 'pos_manual_discount'
+  | 'pos_payment_correction'
+  | 'pos_cash_movement'
+  | 'pos_out_of_stock_override'
+  | 'pos_receipt_reprint'
+  | 'vip_manual_adjustment'
+  | 'pos_cart_item_removed'
+  | 'pos_held_invoice_deleted'
+  | 'roasting_batch'
+  | 'accounting_lock_update'
+  | 'treasury_reversal';
+
+export interface PosPackagingCounterEntry {
+  key: 'turkish_cup' | 'espresso_cold_cup' | 'snacks_cup' | 'gift_box' | string;
+  label: string;
+  opening: number;
+  sold: number;
+  expected: number;
+  actual?: number;
+  diff?: number;
+  unitValueEgp: number;
+}
+
+export interface RoastingBatch {
+  id: string;
+  batchNumber: string; // e.g. "RST-1001"
+  rawProductId: string;
+  rawProductName: string;
+  rawInputKg: number;
+  rawUnitCostPerKg: number;
+  roastedProductId: string;
+  roastedProductName: string;
+  roastedOutputKg: number;
+  shrinkageKg: number;
+  shrinkagePercent: number;
+  extraRoastingCostEgp?: number;
+  effectiveRoastedCostPerKg: number;
+  roastLevel?: string;
+  notes?: string;
+  performedBy: string;
+  createdAt: string;
+}
 
 export interface AuditLogEntry {
   id: string;
@@ -1144,6 +1227,7 @@ export interface DatabaseSchema {
   diningHalls?: DiningHall[];
   expenseCategories?: CustomExpenseCategory[];
   partnerWithdrawals?: PartnerWithdrawal[];
+  roastingBatches?: RoastingBatch[];
 }
 
 export type InventoryAdjustmentReason =

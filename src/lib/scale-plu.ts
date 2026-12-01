@@ -19,6 +19,26 @@ export const SCALE_PLU_HEADERS = [
 ] as const;
 
 /**
+ * Resolves a deterministic, stable numeric PLU code for a weighted product
+ * (never shifts when other products are added, removed, or reordered).
+ */
+export function resolveStablePluNumber(product: Product, fallbackIdx = 0): number {
+  if (typeof product.pluCode === 'number' && Number.isFinite(product.pluCode) && product.pluCode > 0) {
+    return Math.round(product.pluCode);
+  }
+  const digits = String(product.barcode || '').replace(/\D/g, '');
+  if (/^(20|21|22)\d{4,5}$/.test(digits)) {
+    const parsed = parseInt(digits.slice(2), 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  if (/^\d{1,5}$/.test(digits)) {
+    const parsed = parseInt(digits, 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return fallbackIdx + 1;
+}
+
+/**
  * Generates an Electronic Scale PLU CSV file with UTF-8 BOM (\uFEFF)
  * compatible with Cas, Rongta, Aclas, and Arabic Excel scale sync software.
  */
@@ -30,8 +50,13 @@ export function generateScalePluCsv(products: Product[]): string {
     (p) => p.showInPos !== false && p.sellingMode !== 'unit'
   );
 
+  const usedPlus = new Set<number>();
   const rows = weightedProducts.map((p, idx) => {
-    const pluNumber = idx + 1;
+    let pluNumber = resolveStablePluNumber(p, idx);
+    while (usedPlus.has(pluNumber)) {
+      pluNumber += 1;
+    }
+    usedPlus.add(pluNumber);
     const barcode = getProductBarcode(p, idx);
     const pricePerKg = p.pricePerKg || (p.weights && p.weights[0] ? p.weights[0].price : 0);
     const department = p.subCategoryName || p.categoryId || 'عام';

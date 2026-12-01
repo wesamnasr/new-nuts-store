@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbAsync, withDbTransaction } from '@/lib/db';
+import { queryVipMemberDirect } from '@/lib/relational-queries';
 import { validateEgyptianPhone } from '@/lib/validation';
 import { calculateVipCashback } from '@/lib/pricing';
 import { verifyAdminRequest } from '@/lib/auth';
@@ -11,6 +12,7 @@ import {
   sanitizeVipMember,
 } from '@/lib/vip-pin';
 import { appendAuditLog } from '@/lib/audit-log';
+import { verifyManagerPinWithLockout } from '@/lib/manager-pin';
 import {
   checkMemoryRateLimit,
   countRecentAuditFailures,
@@ -23,10 +25,10 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const rawPhone = searchParams.get('phone')?.trim();
-  const db = await getDbAsync();
-  const auth = verifyAdminRequest(request);
 
   if (!rawPhone) {
+    const db = await getDbAsync();
+    const auth = verifyAdminRequest(request);
     if (auth.isAuthenticated) {
       if (auth.role !== 'super_admin' && auth.role !== 'admin' && auth.role !== 'accountant') {
         return NextResponse.json(
@@ -44,6 +46,15 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  const hasAuthHeader = Boolean(
+    request.headers.get('authorization') ||
+      (request.headers.get('cookie') || '').includes('admin_session')
+  );
+  if (hasAuthHeader) {
+    await getDbAsync();
+  }
+  const auth = verifyAdminRequest(request);
+
   if (!auth.isAuthenticated) {
     const clientIp = getTrustedClientIp(request);
     const rl = checkMemoryRateLimit('vip-lookup', clientIp, 15, 5 * 60 * 1000);
@@ -58,9 +69,12 @@ export async function GET(request: NextRequest) {
   const phoneVal = validateEgyptianPhone(rawPhone);
   const normalized = phoneVal.isValid ? phoneVal.normalized : rawPhone.replace(/\D/g, '');
 
-  const member = (db.vipMembers || []).find(
-    (m) => m.phone === normalized || m.qrCodeValue === rawPhone
-  );
+  // O(1) indexed Postgres lookup by phone (with QR fallback if rawPhone is a QR code)
+  let { member } = await queryVipMemberDirect(normalized);
+  if (!member && rawPhone.toUpperCase().startsWith('VIP-')) {
+    const db = await getDbAsync();
+    member = (db.vipMembers || []).find((m) => m.qrCodeValue === rawPhone) || null;
+  }
 
   if (!member) {
     return NextResponse.json(
@@ -120,7 +134,10 @@ export async function POST(request: NextRequest) {
       }
 
       const auth = verifyAdminRequest(request);
-      const isStaffAdmin = auth.isAuthenticated && (auth.role === 'super_admin' || auth.role === 'admin' || auth.role === 'cashier');
+      const isSuperAdmin =
+        auth.isAuthenticated && (auth.role === 'super_admin' || (auth.role as string) === 'admin');
+      const isCashierStaff = auth.isAuthenticated && auth.role === 'cashier';
+      const isStaffAdmin = isSuperAdmin || isCashierStaff;
 
       return await withDbTransaction(async (db) => {
         if (!Array.isArray(db.vipMembers)) {
@@ -149,6 +166,8 @@ export async function POST(request: NextRequest) {
             phone: normalizedPhone,
             customerName: String(body.customerName || 'عضو نادي الولاء VIP').trim().slice(0, 80),
             pointsBalance: 0,
+            walletBalance: 0,
+            walletBalanceEgp: 0,
             totalSpent: 0,
             ordersCount: 0,
             tier: 'gold',
@@ -164,6 +183,23 @@ export async function POST(request: NextRequest) {
             message: 'تم إنشاء محفظة VIP وتعيين الرمز السري بنجاح — اكسب 5% كاش باك مع كل طلب فوق 150 ج.م',
             member: isStaffAdmin ? sanitizeVipMember(newMember) : sanitizeVipMemberForPublic(newMember),
           });
+        }
+
+        // Cashier resetting/overwriting PIN on an existing VIP member with balance or PIN requires Manager PIN
+        if (isCashierStaff && !isSuperAdmin && (member.pinHash || (member.pointsBalance || 0) > 0)) {
+          const pinCheck = verifyManagerPinWithLockout(db, body.managerPin, {
+            username: auth.username || 'cashier',
+            displayName: auth.displayName,
+            role: auth.role,
+            ipAddress: clientIp,
+            contextLabel: `تغيير رمز محفظة VIP (${normalizedPhone})`,
+          });
+          if (!pinCheck.ok) {
+            return NextResponse.json(
+              { error: pinCheck.error || 'يتطلب تغيير الرمز السري لمحفظة عميل قائم اعتماد كود المدير السري' },
+              { status: pinCheck.status || 403 }
+            );
+          }
         }
 
         // Prevent unauthenticated takeover of existing balance on members without a PIN yet
@@ -209,6 +245,18 @@ export async function POST(request: NextRequest) {
         }
 
         member.pinHash = hashVipPin(rawPin);
+        if (isStaffAdmin) {
+          appendAuditLog(db, {
+            action: 'vip_manual_adjustment',
+            actorUsername: auth.username || 'staff',
+            actorDisplayName: auth.displayName || auth.username || 'موظف',
+            actorRole: auth.role || 'cashier',
+            targetType: 'vip_wallet',
+            targetId: normalizedPhone,
+            summary: `تعيين / تصفير الرمز السري لمحفظة VIP (${normalizedPhone}) بواسطة الإدارة`,
+            ipAddress: clientIp,
+          });
+        }
         return NextResponse.json({
           success: true,
           message: 'تم تحديث الرمز السري لمحفظة VIP بنجاح وتم تأمين رصيدك',
@@ -322,6 +370,8 @@ export async function POST(request: NextRequest) {
             phone: normalizedPhone,
             customerName: String(body.customerName || 'عميل المتجر').trim(),
             pointsBalance: 0,
+            walletBalance: 0,
+            walletBalanceEgp: 0,
             totalSpent: 0,
             ordersCount: 0,
             tier: 'gold',
@@ -338,7 +388,36 @@ export async function POST(request: NextRequest) {
           member.transactions = [];
         }
 
+        const isSuperAdmin =
+          auth.role === 'super_admin' || (auth.role as string) === 'admin';
         const syncMode = body.syncMode || 'invoice_cashback';
+
+        // Strict Anti-Fraud Gate: Cashiers CANNOT manually mint VIP balances, run off-invoice cashback,
+        // or reset PINs on existing members without Manager PIN verification!
+        if (!isSuperAdmin && (syncMode === 'manual_add' || syncMode === 'invoice_cashback' || syncMode === 'set_pin')) {
+          const pinCheck = verifyManagerPinWithLockout(db, body.managerPin, {
+            username: auth.username || 'cashier',
+            displayName: auth.displayName,
+            role: auth.role,
+            ipAddress: clientIp,
+            contextLabel: `تعديل محفظة VIP (${syncMode} — ${normalizedPhone})`,
+          });
+          if (!pinCheck.ok) {
+            return NextResponse.json(
+              {
+                error:
+                  pinCheck.error ||
+                  'تعديل رصيد أو رمز محفظة VIP يدوياً يتطلب اعتماد كود المدير السري',
+              },
+              { status: pinCheck.status || 403 }
+            );
+          }
+        }
+
+        const prevBal = Number(member.pointsBalance ?? member.walletBalance ?? 0);
+        const cashbackPct =
+          db.settings.vipCashbackPercent ?? db.settings.vipCashbackPercentage ?? 5;
+
         if (syncMode === 'set_pin') {
           const rawPin = String(body.pin || '').trim();
           if (!validateVipPinFormat(rawPin)) {
@@ -348,6 +427,16 @@ export async function POST(request: NextRequest) {
             );
           }
           member.pinHash = hashVipPin(rawPin);
+          appendAuditLog(db, {
+            action: 'vip_manual_adjustment',
+            actorUsername: auth.username || 'admin',
+            actorDisplayName: auth.displayName || auth.username || 'إدارة الفرع',
+            actorRole: auth.role || 'super_admin',
+            targetType: 'vip_wallet',
+            targetId: normalizedPhone,
+            summary: `تعيين / تصفير الرمز السري لمحفظة VIP (${normalizedPhone})`,
+            ipAddress: clientIp,
+          });
           return NextResponse.json({
             success: true,
             message: 'تم تعيين الرمز السري للعميل بنجاح',
@@ -355,55 +444,112 @@ export async function POST(request: NextRequest) {
           });
         } else if (syncMode === 'invoice_cashback') {
           const invoiceAmount = Math.max(0, Number(body.amount) || 0);
+          if (invoiceAmount <= 0) {
+            return NextResponse.json({ error: 'يرجى إدخال قيمة فاتورة صحيحة أكبر من صفر' }, { status: 400 });
+          }
           const cashback = calculateVipCashback(
             invoiceAmount,
             db.settings.vipMinOrderForCashback || 150,
-            db.settings.vipCashbackPercentage || 5
+            cashbackPct
           );
-          const pointsAdded = cashback > 0 ? cashback : Math.max(1, Math.round(invoiceAmount * 0.05));
-          member.pointsBalance += pointsAdded;
-          member.totalSpent += invoiceAmount;
-          member.ordersCount += 1;
+          const pointsAdded = cashback > 0 ? cashback : Math.max(1, Math.round((invoiceAmount * cashbackPct) / 100));
+          const nextBal = Math.round((prevBal + pointsAdded) * 100) / 100;
+          member.pointsBalance = nextBal;
+          member.walletBalance = nextBal;
+          member.walletBalanceEgp = nextBal;
+          member.totalSpent = Math.round(((member.totalSpent || 0) + invoiceAmount) * 100) / 100;
+          member.ordersCount = (member.ordersCount || 0) + 1;
           if (member.totalSpent >= 1500) member.tier = 'platinum';
 
           member.transactions.unshift({
             id: `vip-pos-${Date.now()}`,
             type: 'earned',
+            amount: pointsAdded,
             amountEgp: pointsAdded,
             description:
               body.description ||
               `كاش باك مشتريات نقطة البيع (${invoiceAmount} ج.م)`,
             date: nowIso,
           });
+
+          appendAuditLog(db, {
+            action: 'vip_manual_adjustment',
+            actorUsername: auth.username || 'admin',
+            actorDisplayName: auth.displayName || auth.username || 'إدارة الفرع',
+            actorRole: auth.role || 'super_admin',
+            targetType: 'vip_wallet',
+            targetId: normalizedPhone,
+            summary: `إضافة كاش باك VIP يدوي (+${pointsAdded} ج.م) على رقم ${normalizedPhone} — الرصيد: ${prevBal} ← ${nextBal} ج.م`,
+            beforeValue: { balance: prevBal },
+            afterValue: { balance: nextBal, added: pointsAdded },
+            ipAddress: clientIp,
+          });
         } else if (syncMode === 'redeem_points') {
           const redeemAmount = Math.max(0, Number(body.amount) || 0);
-          if (redeemAmount > member.pointsBalance) {
+          if (redeemAmount <= 0 || redeemAmount > prevBal) {
             return NextResponse.json(
-              { error: `رصيد العميل الحالي (${member.pointsBalance} ج.م) أقل من المبلغ المطلوب خصمه (${redeemAmount} ج.م)` },
+              { error: `رصيد العميل الحالي (${prevBal} ج.م) أقل من المبلغ المطلوب خصمه (${redeemAmount} ج.م)` },
               { status: 400 }
             );
           }
-          member.pointsBalance -= redeemAmount;
+          const nextBal = Math.max(0, Math.round((prevBal - redeemAmount) * 100) / 100);
+          member.pointsBalance = nextBal;
+          member.walletBalance = nextBal;
+          member.walletBalanceEgp = nextBal;
           member.transactions.unshift({
             id: `vip-pos-redeem-${Date.now()}`,
             type: 'redeemed',
+            amount: redeemAmount,
             amountEgp: redeemAmount,
             description:
               body.description ||
               `خصم فوري من نقطة البيع بقيمة ${redeemAmount} ج.م`,
             date: nowIso,
           });
+
+          appendAuditLog(db, {
+            action: 'vip_manual_adjustment',
+            actorUsername: auth.username || 'cashier',
+            actorDisplayName: auth.displayName || auth.username || 'الكاشير',
+            actorRole: auth.role || 'cashier',
+            targetType: 'vip_wallet',
+            targetId: normalizedPhone,
+            summary: `خصم استبدال رصيد VIP (-${redeemAmount} ج.م) للرقم ${normalizedPhone} — الرصيد: ${prevBal} ← ${nextBal} ج.م`,
+            beforeValue: { balance: prevBal },
+            afterValue: { balance: nextBal, redeemed: redeemAmount },
+            ipAddress: clientIp,
+          });
         } else if (syncMode === 'manual_add') {
-          const bonusAmount = Math.max(0, Number(body.amount) || 0);
-          member.pointsBalance += bonusAmount;
+          const bonusAmount = Math.max(0, Math.round((Number(body.amount) || 0) * 100) / 100);
+          if (bonusAmount <= 0) {
+            return NextResponse.json({ error: 'يرجى إدخال مبلغ صحيح أكبر من صفر' }, { status: 400 });
+          }
+          const nextBal = Math.round((prevBal + bonusAmount) * 100) / 100;
+          member.pointsBalance = nextBal;
+          member.walletBalance = nextBal;
+          member.walletBalanceEgp = nextBal;
           member.transactions.unshift({
             id: `vip-pos-bonus-${Date.now()}`,
             type: 'manual_cashier',
+            amount: bonusAmount,
             amountEgp: bonusAmount,
             description:
               body.description ||
               `إضافة رصيد هدية من إدارة المتجر (${bonusAmount} ج.م)`,
             date: nowIso,
+          });
+
+          appendAuditLog(db, {
+            action: 'vip_manual_adjustment',
+            actorUsername: auth.username || 'admin',
+            actorDisplayName: auth.displayName || auth.username || 'إدارة الفرع',
+            actorRole: auth.role || 'super_admin',
+            targetType: 'vip_wallet',
+            targetId: normalizedPhone,
+            summary: `إضافة رصيد هدية VIP (+${bonusAmount} ج.م) للرقم ${normalizedPhone} — الرصيد: ${prevBal} ← ${nextBal} ج.م`,
+            beforeValue: { balance: prevBal },
+            afterValue: { balance: nextBal, bonusAmount },
+            ipAddress: clientIp,
           });
         }
 

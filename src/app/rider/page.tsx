@@ -61,14 +61,23 @@ export default function DeliveryRiderPage() {
     totalAssigned: 0,
     pendingDelivery: 0,
     deliveredToday: 0,
+    failedDeliveries: 0,
     totalCodToCollect: 0,
     unsettledCodBalance: 0,
     settledCodTotal: 0,
     unsettledOrdersCount: 0,
   });
   const [activeTab, setActiveTab] = useState<
-    'all' | 'bandar_fast' | 'villages_scheduled' | 'delivered'
+    'all' | 'bandar_fast' | 'villages_scheduled' | 'delivered' | 'failed'
   >('all');
+  const [deliveringOrderId, setDeliveringOrderId] = useState<string | null>(null);
+  const [doorPaymentMethod, setDoorPaymentMethod] = useState<'cod' | 'instapay' | 'vodafone_cash'>('cod');
+  const [doorPaymentRef, setDoorPaymentRef] = useState<string>('');
+  const [doorCashInput, setDoorCashInput] = useState<number>(0);
+  const [doorNotes, setDoorNotes] = useState<string>('');
+  const [failingOrderId, setFailingOrderId] = useState<string | null>(null);
+  const [failureReason, setFailureReason] = useState<string>('العميل لا يرد على الهاتف');
+  const [failureCustomNote, setFailureCustomNote] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
@@ -266,8 +275,18 @@ export default function DeliveryRiderPage() {
     setRiderInfo(null);
   };
 
-  // Update order status (Take out or Deliver)
-  const handleUpdateStatus = async (order: Order, newStatus: OrderStatus) => {
+  // Update order status (Take out, Deliver with door payment options, or Mark Failed)
+  const handleUpdateStatus = async (
+    order: Order,
+    newStatus: OrderStatus,
+    extraPayload?: {
+      riderPaymentMethod?: 'cod' | 'instapay' | 'vodafone_cash';
+      riderPaymentRef?: string;
+      cashCollected?: number;
+      riderNotes?: string;
+      deliveryFailureReason?: string;
+    }
+  ) => {
     setActionLoadingId(order.id);
     setFeedback(null);
     try {
@@ -277,7 +296,16 @@ export default function DeliveryRiderPage() {
         body: JSON.stringify({
           orderId: order.id,
           status: newStatus,
-          cashCollected: newStatus === 'delivered' && order.paymentMethod === 'cod' ? order.total : undefined,
+          cashCollected:
+            extraPayload?.cashCollected !== undefined
+              ? extraPayload.cashCollected
+              : newStatus === 'delivered' && order.paymentMethod === 'cod'
+                ? order.total
+                : undefined,
+          riderPaymentMethod: extraPayload?.riderPaymentMethod,
+          riderPaymentRef: extraPayload?.riderPaymentRef,
+          riderNotes: extraPayload?.riderNotes,
+          deliveryFailureReason: extraPayload?.deliveryFailureReason,
         }),
       });
 
@@ -285,12 +313,19 @@ export default function DeliveryRiderPage() {
       if (!res.ok) {
         setFeedback({ type: 'error', text: data.error || 'فشل تحديث حالة الطلب' });
       } else {
+        setDeliveringOrderId(null);
+        setFailingOrderId(null);
+        setDoorPaymentRef('');
+        setDoorNotes('');
+        setFailureCustomNote('');
         setFeedback({
           type: 'success',
           text:
             newStatus === 'delivered'
-              ? `تم تأكيد تسليم الطلب #${order.orderNumber} وتحصيل المبلغ بنجاح`
-              : `تم استلام الطلب #${order.orderNumber} وجاري التوصيل للعميل`,
+              ? `تم تأكيد تسليم الطلب #${order.orderNumber} بنجاح`
+              : newStatus === 'delivery_failed'
+                ? `تم تسجيل تعذر تسليم الطلب #${order.orderNumber} وإبلاغ الكاشير`
+                : `تم استلام الطلب #${order.orderNumber} وجاري التوصيل للعميل`,
         });
         await fetchRiderOrders();
       }
@@ -601,6 +636,18 @@ export default function DeliveryRiderPage() {
             >
               المسلمة ({stats.deliveredToday})
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('failed')}
+              className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition shrink-0 cursor-pointer ${
+                activeTab === 'failed'
+                  ? 'bg-[#B83B2B] text-white'
+                  : 'bg-[#FAF6F0] text-[#B83B2B] border border-red-200 hover:bg-red-50'
+              }`}
+            >
+              تعذر التسليم ({stats.failedDeliveries || 0})
+            </button>
           </div>
         </div>
 
@@ -793,34 +840,214 @@ export default function DeliveryRiderPage() {
                       </div>
                     </div>
 
-                    {/* Action Execution Button */}
-                    {!isDelivered ? (
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        {!isShipped && (
-                          <button
-                            type="button"
-                            disabled={actionLoadingId === order.id}
-                            onClick={() => handleUpdateStatus(order, 'shipped')}
-                            className="flex-1 min-h-[44px] bg-[#231710] hover:bg-[#3A271C] text-white py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                          >
-                            <Bike className="w-4 h-4" />
-                            <span>خرج للتوصيل</span>
-                          </button>
-                        )}
-
+                    {/* Action Execution Buttons */}
+                    {order.status === 'delivery_failed' ? (
+                      <div className="bg-red-50 border border-red-200 text-[#B83B2B] py-2.5 px-3.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2">
+                        <span>تعذر التسليم — السبب: {order.deliveryFailureReason || order.riderNotes || 'مرتجع للفرع'}</span>
                         <button
                           type="button"
                           disabled={actionLoadingId === order.id}
-                          onClick={() => handleUpdateStatus(order, 'delivered')}
-                          className="flex-1 min-h-[44px] bg-[#3B6E4C] hover:bg-[#2F5A3D] text-white py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          onClick={() => handleUpdateStatus(order, 'shipped')}
+                          className="bg-white border border-red-300 text-[#231710] px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer shrink-0"
                         >
-                          <CheckCircle2 className="w-4 h-4" />
-                          <span>
-                            {isCod
-                              ? `تم التسليم وتحصيل (${order.total} ج.م)`
-                              : 'تم التسليم للعميل'}
-                          </span>
+                          إعادة محاولة
                         </button>
+                      </div>
+                    ) : !isDelivered ? (
+                      <div className="space-y-2.5">
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          {!isShipped && (
+                            <button
+                              type="button"
+                              disabled={actionLoadingId === order.id}
+                              onClick={() => handleUpdateStatus(order, 'shipped')}
+                              className="flex-1 min-h-[44px] bg-[#231710] hover:bg-[#3A271C] text-white py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                              <Bike className="w-4 h-4" />
+                              <span>خرج للتوصيل</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={actionLoadingId === order.id}
+                            onClick={() => {
+                              if (isCod) {
+                                setFailingOrderId(null);
+                                setDeliveringOrderId(deliveringOrderId === order.id ? null : order.id);
+                                setDoorPaymentMethod('cod');
+                                setDoorCashInput(order.total);
+                                setDoorPaymentRef('');
+                                setDoorNotes('');
+                              } else {
+                                void handleUpdateStatus(order, 'delivered');
+                              }
+                            }}
+                            className="flex-1 min-h-[44px] bg-[#3B6E4C] hover:bg-[#2F5A3D] text-white py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>
+                              {isCod
+                                ? `تم التسليم وتحصيل (${order.total} ج.م)`
+                                : 'تم التسليم للعميل'}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={actionLoadingId === order.id}
+                            onClick={() => {
+                              setDeliveringOrderId(null);
+                              setFailingOrderId(failingOrderId === order.id ? null : order.id);
+                              setFailureReason('العميل لا يرد على الهاتف');
+                              setFailureCustomNote('');
+                            }}
+                            className="min-h-[44px] bg-red-50 hover:bg-red-100 text-[#B83B2B] border border-red-200 py-2.5 px-3.5 rounded-xl text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                          >
+                            تعذر التسليم
+                          </button>
+                        </div>
+
+                        {/* Door Collection Confirmation Panel (Cash vs Door InstaPay / Vodafone Cash — pill buttons only) */}
+                        {deliveringOrderId === order.id && (
+                          <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2.5">
+                            <div className="text-xs font-bold text-[#231710]">
+                              كيف دفع العميل عند الاستلام؟
+                            </div>
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {(
+                                [
+                                  { id: 'cod', label: 'نقدي كاش' },
+                                  { id: 'instapay', label: 'إنستاباي' },
+                                  { id: 'vodafone_cash', label: 'فودافون كاش' },
+                                ] as const
+                              ).map((pm) => (
+                                <button
+                                  key={pm.id}
+                                  type="button"
+                                  onClick={() => setDoorPaymentMethod(pm.id)}
+                                  className={`min-h-[40px] rounded-xl text-xs font-bold border cursor-pointer transition ${
+                                    doorPaymentMethod === pm.id
+                                      ? 'bg-[#231710] text-white border-[#231710]'
+                                      : 'bg-white text-[#231710] border-[#E8E0D5]'
+                                  }`}
+                                >
+                                  {pm.label}
+                                </button>
+                              ))}
+                            </div>
+
+                            {doorPaymentMethod === 'cod' ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div>
+                                  <label className="text-[11px] font-bold text-[#231710] block mb-1">
+                                    المبلغ المحصل نقداً (ج.م):
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={doorCashInput}
+                                    onChange={(e) => setDoorCashInput(Math.max(0, Number(e.target.value) || 0))}
+                                    className="w-full min-h-[40px] bg-white border border-[#E8E0D5] rounded-xl px-3 py-1.5 text-xs font-bold tabular-nums outline-none"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[11px] font-bold text-[#231710] block mb-1">
+                                    ملاحظة (إلزامي لو المبلغ ناقص):
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={doorNotes}
+                                    onChange={(e) => setDoorNotes(e.target.value)}
+                                    placeholder="اختياري..."
+                                    className="w-full min-h-[40px] bg-white border border-[#E8E0D5] rounded-xl px-3 py-1.5 text-xs outline-none"
+                                  />
+                                </div>
+                              </div>
+                            ) : (
+                              <div>
+                                <label className="text-[11px] font-bold text-[#231710] block mb-1">
+                                  رقم العملية المرجعي للتحويل (إلزامي):
+                                </label>
+                                <input
+                                  type="text"
+                                  value={doorPaymentRef}
+                                  onChange={(e) => setDoorPaymentRef(e.target.value)}
+                                  placeholder="أدخل رقم العملية أو آخر 4 أرقام من التحويل..."
+                                  className="w-full min-h-[40px] bg-white border border-amber-400 rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
+                                />
+                              </div>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={actionLoadingId === order.id}
+                              onClick={() =>
+                                handleUpdateStatus(order, 'delivered', {
+                                  riderPaymentMethod: doorPaymentMethod,
+                                  riderPaymentRef: doorPaymentRef.trim() || undefined,
+                                  cashCollected: doorPaymentMethod === 'cod' ? doorCashInput : 0,
+                                  riderNotes: doorNotes.trim() || undefined,
+                                })
+                              }
+                              className="w-full min-h-[44px] bg-[#3B6E4C] hover:bg-[#2F5A3D] text-white font-bold text-xs rounded-xl cursor-pointer transition"
+                            >
+                              تأكيد التسليم النهائي
+                            </button>
+                          </div>
+                        )}
+
+                        {/* Delivery Failed Reason Picker (Pill buttons ONLY) */}
+                        {failingOrderId === order.id && (
+                          <div className="bg-red-50/80 border border-red-200 rounded-xl p-3 space-y-2.5">
+                            <div className="text-xs font-bold text-[#B83B2B]">
+                              اختر سبب تعذر التسليم:
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {[
+                                'العميل لا يرد على الهاتف',
+                                'رفض العميل الاستلام',
+                                'العنوان غير واضح',
+                                'العميل طلب التأجيل',
+                              ].map((reasonOpt) => (
+                                <button
+                                  key={reasonOpt}
+                                  type="button"
+                                  onClick={() => setFailureReason(reasonOpt)}
+                                  className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold border cursor-pointer transition ${
+                                    failureReason === reasonOpt
+                                      ? 'bg-[#B83B2B] text-white border-[#B83B2B]'
+                                      : 'bg-white text-[#231710] border-red-200'
+                                  }`}
+                                >
+                                  {reasonOpt}
+                                </button>
+                              ))}
+                            </div>
+                            <input
+                              type="text"
+                              value={failureCustomNote}
+                              onChange={(e) => setFailureCustomNote(e.target.value)}
+                              placeholder="تفاصيل إضافية للكاشير (اختياري)..."
+                              className="w-full min-h-[40px] bg-white border border-red-200 rounded-xl px-3 py-1.5 text-xs outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={actionLoadingId === order.id}
+                              onClick={() =>
+                                handleUpdateStatus(order, 'delivery_failed', {
+                                  deliveryFailureReason: failureCustomNote.trim()
+                                    ? `${failureReason} — ${failureCustomNote.trim()}`
+                                    : failureReason,
+                                  riderNotes: failureCustomNote.trim() || failureReason,
+                                })
+                              }
+                              className="w-full min-h-[44px] bg-[#B83B2B] hover:bg-[#9e3123] text-white font-bold text-xs rounded-xl cursor-pointer transition"
+                            >
+                              تسجيل تعذر التسليم وإرجاع الطلب للفرع
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="space-y-1.5">
@@ -847,12 +1074,16 @@ export default function DeliveryRiderPage() {
                             }`}
                           >
                             <span>
-                              {order.riderCodSettled
-                                ? `تم توريد العهدة لدرج الفرع (${order.riderCodSettledBy || 'الكاشير'})`
-                                : 'عهدة محصلة بطرفك — سلمها لكاشير الفرع'}
+                              {order.riderPaymentMethod === 'instapay' || order.riderPaymentMethod === 'vodafone_cash'
+                                ? `تم التحويل الإلكتروني على الباب (${order.riderPaymentMethod === 'instapay' ? 'إنستاباي' : 'فودافون كاش'} — مرجع ${order.riderPaymentRef || '-'})`
+                                : order.riderCodSettled
+                                  ? `تم توريد العهدة لدرج الفرع (${order.riderCodSettledBy || 'الكاشير'})`
+                                  : 'عهدة محصلة بطرفك — سلمها لكاشير الفرع'}
                             </span>
                             <span className="tabular-nums">
-                              {order.cashCollected ?? order.total} ج.م
+                              {order.riderPaymentMethod === 'instapay' || order.riderPaymentMethod === 'vodafone_cash'
+                                ? `${order.total} ج.م`
+                                : `${order.cashCollected ?? order.total} ج.م`}
                             </span>
                           </div>
                         )}

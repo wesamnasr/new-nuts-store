@@ -21,6 +21,7 @@ import {
   ensurePostgresSchema,
   executeAtomicPostgresTransaction,
   getPostgresUrl,
+  hydrateDatabaseFromRelationalTables,
   inspectPostgresRelationalHealth,
   isMissingRelationError,
   RELATIONAL_TABLES,
@@ -304,11 +305,26 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
     delete (parsed.settings as any).promoPartnerPassword;
     delete (parsed.settings as any).wesamAdminPassword;
     if (typeof parsed.settings.vipCashbackPercent !== 'number') {
-      parsed.settings.vipCashbackPercent = 5;
+      parsed.settings.vipCashbackPercent =
+        typeof parsed.settings.vipCashbackPercentage === 'number'
+          ? parsed.settings.vipCashbackPercentage
+          : 5;
     }
+    parsed.settings.vipCashbackPercentage = parsed.settings.vipCashbackPercent;
     if (typeof parsed.settings.vipMinOrderForCashback !== 'number') {
       parsed.settings.vipMinOrderForCashback = 150;
     }
+    if (typeof parsed.settings.requireElectronicPaymentRef !== 'boolean') {
+      parsed.settings.requireElectronicPaymentRef = true;
+    }
+    if (typeof parsed.settings.maxCashierExpenseWithoutPin !== 'number') {
+      parsed.settings.maxCashierExpenseWithoutPin = 100;
+    }
+    parsed.settings.featureFlags = {
+      ...(parsed.settings.featureFlags || {}),
+      enableBlindShiftClose:
+        parsed.settings.featureFlags?.enableBlindShiftClose ?? true,
+    };
     if (typeof parsed.settings.villageMinOrderAmount !== 'number') {
       parsed.settings.villageMinOrderAmount = 200;
     }
@@ -428,9 +444,26 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
   }
   if (!Array.isArray(parsed.warehouses) || parsed.warehouses.length === 0) {
     parsed.warehouses = [
-      { id: 'wh-pos', code: 'WH-POS', name: 'صالة العرض وبار البيع', isPosBranch: true, active: true },
-      { id: 'wh-main', code: 'WH-MAIN', name: 'المخزن الرئيسي (التوريد)', isMainStore: true, active: true },
+      {
+        id: 'wh-pos',
+        code: 'WH-POS',
+        name: 'المخزن الرئيسي وصالة البيع',
+        isPosBranch: true,
+        isMainStore: true,
+        active: true,
+      },
     ];
+  }
+  // Single-location inventory hygiene: keep `warehouseStocks` strictly mirrored to `stockKg` when operating a single location
+  const activeWarehouses = parsed.warehouses.filter((w) => w.active !== false);
+  if (activeWarehouses.length === 1 && Array.isArray(parsed.products)) {
+    const singleWhId = activeWarehouses[0].id;
+    for (const prod of parsed.products) {
+      const normalizedQty = typeof prod.stockKg === 'number' ? Math.max(0, prod.stockKg) : 0;
+      if (prod.warehouseStocks && typeof prod.warehouseStocks === 'object') {
+        prod.warehouseStocks = { [singleWhId]: normalizedQty };
+      }
+    }
   }
   if (!Array.isArray(parsed.warehouseTransfers)) {
     parsed.warehouseTransfers = [];
@@ -490,6 +523,9 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
       { id: 'ec-5', key: 'other', label: 'مصروفات تشغيلية أخرى', active: true },
     ];
   }
+  if (!Array.isArray(parsed.roastingBatches)) {
+    parsed.roastingBatches = [];
+  }
   parsed.isSeeded = true;
 
   if (Array.isArray(parsed.orders)) {
@@ -504,6 +540,7 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
           'roasting_packing',
           'shipped',
           'delivered',
+          'delivery_failed',
           'cancelled',
         ].includes(order.status)
       ) {
@@ -726,82 +763,18 @@ function isErrorHttpResponse(val: unknown): boolean {
 }
 
 async function fetchPostgresStateOnce(pgUrl: string): Promise<DatabaseSchema> {
-  const sql = neon(pgUrl);
-
-  let rows: Record<string, any>[];
-  try {
-    if (globalThis.__newNutsHydrationVerified) {
-      rows = await sql`
-        SELECT data, version
-        FROM store_state
-        WHERE id = 'main'
-        LIMIT 1
-      `;
-    } else {
-      rows = await sql`
-        SELECT
-          data,
-          version,
-          (SELECT COUNT(*)::int FROM products) AS prod_count,
-          (SELECT COUNT(*)::int FROM staff_accounts) AS staff_count
-        FROM store_state
-        WHERE id = 'main'
-        LIMIT 1
-      `;
-    }
-  } catch (readErr) {
-    if (isMissingRelationError(readErr)) {
-      globalThis.__newNutsRelationalSchemaReady = false;
-      await ensurePostgresSchema();
-      rows = [];
-    } else {
-      throw readErr;
-    }
-  }
-
-  if (Array.isArray(rows) && rows.length > 0 && rows[0]?.data) {
-    globalThis.__newNutsRelationalSchemaReady = true;
-    const parsed =
-      typeof rows[0].data === 'string'
-        ? (JSON.parse(rows[0].data) as DatabaseSchema)
-        : (rows[0].data as DatabaseSchema);
-    const hadCanonical =
-      Array.isArray(parsed.categories) &&
-      parsed.categories.some((c) => c.id === 'cat-snacks') &&
-      Boolean(parsed.settings?.adminUsername) &&
-      parsed.settings?.adminPassword !== 'admin' &&
-      parsed.settings?.adminPassword !== 'Hafsa@Admin2026';
-
-    const normalized = normalizeDatabase(parsed);
-
-    if (!globalThis.__newNutsHydrationVerified) {
-      const needsRelationalHydration =
-        !hadCanonical ||
-        Number(rows[0].prod_count) === 0 ||
-        Number(rows[0].staff_count) === 0;
-
-      if (needsRelationalHydration) {
-        const currentVersion = Number(rows[0].version) || 1;
-        await syncAllRelationalTablesHttp(pgUrl, normalized, currentVersion);
-      }
-      globalThis.__newNutsHydrationVerified = true;
-    }
-
-    const cleanSnapshot = structuredClone(normalized);
-    globalThis.__newNutsMemoryDb = cleanSnapshot;
-    globalThis.__newNutsLastPersistedDb = structuredClone(normalized);
-    globalThis.__newNutsPgCacheTs = Date.now();
-    return normalized;
-  }
-
-  await ensurePostgresSchema();
-  const seed = ensureDbFile();
-  await syncAllRelationalTablesHttp(pgUrl, seed, 1);
+  const hydrated = await hydrateDatabaseFromRelationalTables(
+    pgUrl,
+    normalizeDatabase,
+    () => ensureDbFile()
+  );
   globalThis.__newNutsHydrationVerified = true;
-  globalThis.__newNutsMemoryDb = structuredClone(seed);
-  globalThis.__newNutsLastPersistedDb = structuredClone(seed);
+  const normalized = hydrated.db;
+  const cleanSnapshot = structuredClone(normalized);
+  globalThis.__newNutsMemoryDb = cleanSnapshot;
+  globalThis.__newNutsLastPersistedDb = structuredClone(normalized);
   globalThis.__newNutsPgCacheTs = Date.now();
-  return seed;
+  return normalized;
 }
 
 export async function getDbAsync(): Promise<DatabaseSchema> {
@@ -852,7 +825,7 @@ async function persistDbUnlocked(data: DatabaseSchema): Promise<void> {
     const sql = neon(pgUrl);
     let rows: Record<string, any>[];
     try {
-      rows = await sql`SELECT version FROM store_state WHERE id = 'main' LIMIT 1`;
+      rows = await sql`SELECT version FROM store_config WHERE id = 'main' LIMIT 1`;
     } catch (readErr) {
       if (isMissingRelationError(readErr)) {
         globalThis.__newNutsRelationalSchemaReady = false;
@@ -876,7 +849,7 @@ async function persistDbUnlocked(data: DatabaseSchema): Promise<void> {
     globalThis.__newNutsPgCacheTs = Date.now();
   } catch (err) {
     globalThis.__newNutsPgCacheTs = 0;
-    console.error('Failed to persist store state & relational tables to Neon Postgres:', err);
+    console.error('Failed to persist relational tables to Neon Postgres:', err);
   }
 }
 

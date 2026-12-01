@@ -2,13 +2,14 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, X, MessageCircle, Usb, Archive } from 'lucide-react';
+import { Printer, X, MessageCircle, Usb, Archive, Coffee } from 'lucide-react';
 import { Order, PosReturnRecord, PosShift, StoreSettings } from '@/types/store';
 import { formatWhatsAppPhone } from '@/lib/validation';
 import { getCityName, getCurrencySymbol, getResolvedReceiptConfig } from '@/lib/defaults';
 import { Code128BarcodeSvg } from '@/lib/barcode-svg';
 import {
   ThermalReceiptOrderContent,
+  ThermalPrepTicketContent,
   buildThermalReceiptPrintHtml,
 } from '@/components/receipt/ThermalReceiptDocument';
 import {
@@ -32,10 +33,14 @@ interface SupermarketReceiptModalProps {
   sticker?: StickerPreviewData | null;
   shift?: PosShift | null;
   returnRecord?: PosReturnRecord | null;
-  mode?: 'receipt' | 'sticker' | 'zreport' | 'return';
+  mode?: 'receipt' | 'sticker' | 'zreport' | 'return' | 'prep_ticket';
   settings?: StoreSettings;
   autoPrintOnMount?: boolean;
   showProfit?: boolean;
+  isReprint?: boolean;
+  canManualDrawerOpen?: boolean;
+  onRequestManualDrawerOpen?: () => void;
+  onReprintPrinted?: (order: Order) => void;
   onClose: () => void;
 }
 
@@ -48,6 +53,10 @@ export default function SupermarketReceiptModal({
   settings,
   autoPrintOnMount = false,
   showProfit = false,
+  isReprint = false,
+  canManualDrawerOpen = false,
+  onRequestManualDrawerOpen,
+  onReprintPrinted,
   onClose,
 }: SupermarketReceiptModalProps) {
   const receiptRef = useRef<HTMLDivElement>(null);
@@ -55,6 +64,13 @@ export default function SupermarketReceiptModal({
   const [mounted, setMounted] = useState(false);
   const [escPosStatus, setEscPosStatus] = useState<string>('');
   const [escPosBusy, setEscPosBusy] = useState<boolean>(false);
+  const [viewAsPrepTicket, setViewAsPrepTicket] = useState<boolean>(mode === 'prep_ticket');
+
+  useEffect(() => {
+    setViewAsPrepTicket(mode === 'prep_ticket');
+  }, [mode, order?.id]);
+
+  const effectiveMode = viewAsPrepTicket && order ? 'prep_ticket' : mode;
 
   useEffect(() => {
     setMounted(true);
@@ -64,16 +80,20 @@ export default function SupermarketReceiptModal({
   // UX Constitution: Auto-open Cash Drawer ONLY on Cash / Split-with-Cash invoices & Cash returns
   // NEVER auto-open for Visa, InstaPay, Vodafone Cash, Credit, VIP Wallet, Z-Reports, or Stickers.
   const isCashOrder = Boolean(
-    mode === 'receipt' &&
+    effectiveMode === 'receipt' &&
       order &&
       (order.paymentMethod === 'cod' ||
         (order.paymentMethod === 'split' &&
           Array.isArray(order.paymentSplits) &&
           order.paymentSplits.some((s) => s.method === 'cod' && Number(s.amount) > 0)))
   );
-  const isCashReturn = Boolean(mode === 'return' && returnRecord?.refundMethod === 'cash');
+  const isCashReturn = Boolean(effectiveMode === 'return' && returnRecord?.refundMethod === 'cash');
+  // Never auto-open drawer when reprinting an archived receipt or printing a Barista Prep Ticket!
   const shouldAutoKickDrawer =
-    settings?.autoOpenCashDrawer !== false && (isCashOrder || isCashReturn);
+    !isReprint &&
+    effectiveMode !== 'prep_ticket' &&
+    settings?.autoOpenCashDrawer !== false &&
+    (isCashOrder || isCashReturn);
 
   const receiptConfig = getResolvedReceiptConfig(settings);
   const configuredPaperWidthMm = receiptConfig.paperWidthMm;
@@ -84,6 +104,10 @@ export default function SupermarketReceiptModal({
   // When running inside MizanPOS Desktop (.exe), prints SILENTLY directly to the configured Windows thermal printer!
   const handlePrintReceipt = () => {
     if (!receiptRef.current) return;
+
+    if (mode === 'receipt' && isReprint && order && onReprintPrinted) {
+      onReprintPrinted(order);
+    }
 
     const receiptHtml = receiptRef.current.innerHTML;
     const isSticker = mode === 'sticker';
@@ -301,26 +325,40 @@ export default function SupermarketReceiptModal({
         {/* Top Action Bar (Hidden in Print) */}
         <div className="w-full bg-[#231710] text-white rounded-t-2xl px-3.5 py-2.5 flex items-center justify-between border-b border-[#D4AF37]/40 no-print print:hidden">
           <span className="font-cairo font-black text-xs text-[#D4AF37]">
-            {mode === 'sticker'
-              ? 'استيكر الميزان'
-              : mode === 'zreport'
-                ? 'تقرير تقفيل الوردية (Z-Report)'
-                : mode === 'return'
-                  ? 'إيصال مرتجع مبيعات حراري'
-                  : isTaxReceipt
-                    ? 'إيصال ضريبي إلكتروني حراري'
-                    : 'بون سوبر ماركت حراري'}
+            {effectiveMode === 'prep_ticket'
+              ? 'تذكرة تحضير للبار والمطحنة (بدون أسعار)'
+              : mode === 'sticker'
+                ? 'استيكر الميزان'
+                : mode === 'zreport'
+                  ? 'تقرير تقفيل الوردية (Z-Report)'
+                  : mode === 'return'
+                    ? 'إيصال مرتجع مبيعات حراري'
+                    : isTaxReceipt
+                      ? 'إيصال ضريبي إلكتروني حراري'
+                      : 'بون سوبر ماركت حراري'}
           </span>
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleKickDrawerOnly}
-              disabled={escPosBusy}
-              title="فتح درج النقدية مباشرة (ESC p)"
-              className="bg-white/10 hover:bg-white/20 text-[#D4AF37] p-1.5 rounded-lg cursor-pointer"
-            >
-              <Archive className="w-3.5 h-3.5" />
-            </button>
+            {(canManualDrawerOpen || onRequestManualDrawerOpen) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (canManualDrawerOpen) {
+                    void handleKickDrawerOnly();
+                  } else if (onRequestManualDrawerOpen) {
+                    onRequestManualDrawerOpen();
+                  }
+                }}
+                disabled={escPosBusy}
+                title={
+                  canManualDrawerOpen
+                    ? 'فتح درج النقدية مباشرة (ESC p)'
+                    : 'فتح درج النقدية يدوياً (يتطلب كود المدير السري)'
+                }
+                className="bg-white/10 hover:bg-white/20 text-[#D4AF37] p-1.5 rounded-lg cursor-pointer"
+              >
+                <Archive className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={handlePrintReceipt}
@@ -438,6 +476,18 @@ export default function SupermarketReceiptModal({
                       <span className="sr-bold">+{shift.riderCodSettledTotal} ج.م</span>
                     </div>
                   )}
+                  {(shift.cashTopupTotal || 0) > 0 && (
+                    <div className="sr-row">
+                      <span>تغذية فكّة للدرج من الخزينة:</span>
+                      <span className="sr-bold">+{shift.cashTopupTotal} ج.م</span>
+                    </div>
+                  )}
+                  {(shift.cashDropTotal || 0) > 0 && (
+                    <div className="sr-row">
+                      <span>سحب فائض للخزينة أثناء الوردية:</span>
+                      <span>-{shift.cashDropTotal} ج.م</span>
+                    </div>
+                  )}
                   {(shift.cashReturnsTotal || 0) > 0 && (
                     <div className="sr-row">
                       <span>مرتجعات مبيعات نقدية:</span>
@@ -448,7 +498,52 @@ export default function SupermarketReceiptModal({
                     <span>النقدية بالدرج:</span>
                     <span>{shift.expectedCashInDrawer} ج.م</span>
                   </div>
-                  {((shift.cupsOpeningCount || 0) > 0 || (shift.cupsSoldCount || 0) > 0) && (
+                  {(shift.floatCarriedForward || 0) > 0 && (
+                    <div className="sr-row sr-bold">
+                      <span>فكّة مرحّلة للوردية القادمة:</span>
+                      <span>{shift.floatCarriedForward} ج.م</span>
+                    </div>
+                  )}
+                  {shift.packagingCounts &&
+                    Object.values(shift.packagingCounts).some(
+                      (p) => (p.opening || 0) > 0 || (p.sold || 0) > 0 || (p.actual || 0) > 0
+                    ) && (
+                      <div className="text-[11px] border border-dashed border-black/40 rounded p-1 my-1 space-y-0.5">
+                        <div className="sr-bold">جرد الأكواب والعلب المفصّل حسب النوع:</div>
+                        {Object.values(shift.packagingCounts)
+                          .filter((p) => (p.opening || 0) > 0 || (p.sold || 0) > 0 || p.actual !== undefined)
+                          .map((p) => (
+                            <div key={p.key} className="sr-row">
+                              <span>{p.label}:</span>
+                              <span className="sr-bold">
+                                أول {p.opening} / بيع {p.sold}
+                                {p.actual !== undefined
+                                  ? ` / فعلي ${p.actual} (${(p.diff || 0) >= 0 ? `+${p.diff || 0}` : p.diff})`
+                                  : ` / متوقع ${p.expected}`}
+                              </span>
+                            </div>
+                          ))}
+                        {typeof shift.packagingVarianceValueEgp === 'number' &&
+                          shift.packagingVarianceValueEgp !== 0 && (
+                            <div className="sr-row sr-black">
+                              <span>قيمة فارق الأكواب والعلب:</span>
+                              <span>
+                                {shift.packagingVarianceValueEgp > 0
+                                  ? `+${shift.packagingVarianceValueEgp}`
+                                  : shift.packagingVarianceValueEgp}{' '}
+                                ج.م
+                              </span>
+                            </div>
+                          )}
+                      </div>
+                    )}
+                  {((shift.cupsOpeningCount || 0) > 0 || (shift.cupsSoldCount || 0) > 0) &&
+                    !(
+                      shift.packagingCounts &&
+                      Object.values(shift.packagingCounts).some(
+                        (p) => (p.opening || 0) > 0 || (p.sold || 0) > 0
+                      )
+                    ) && (
                     <div className="text-[11px] border border-dashed border-black/40 rounded p-1 my-1 space-y-0.5">
                       <div className="sr-bold">جرد عدّاد الأكواب الفارغة (بار القهوة):</div>
                       <div className="sr-row">
@@ -573,15 +668,24 @@ export default function SupermarketReceiptModal({
                   شكراً لتعاملكم مع {storeName}
                 </div>
               </div>
+            ) : effectiveMode === 'prep_ticket' && order ? (
+              <ThermalPrepTicketContent order={order} settings={settings} />
             ) : (
               order && (
                 /* DYNAMIC THERMAL RECEIPT POWERED BY ADMIN RECEIPT STUDIO CONFIG */
-                <ThermalReceiptOrderContent
-                  order={order}
-                  settings={settings}
-                  receiptConfig={receiptConfig}
-                  shift={shift}
-                />
+                <div>
+                  {(isReprint || (order.reprintCount || 0) > 0) && (
+                    <div className="sr-center sr-black text-[11px] border border-dashed border-black py-0.5 mb-1">
+                      *** نسخة مكررة (REPRINT{order.reprintCount ? ` #${order.reprintCount}` : ''}) ***
+                    </div>
+                  )}
+                  <ThermalReceiptOrderContent
+                    order={order}
+                    settings={settings}
+                    receiptConfig={receiptConfig}
+                    shift={shift}
+                  />
+                </div>
               )
             )}
           </div>
@@ -609,6 +713,22 @@ export default function SupermarketReceiptModal({
             <Usb className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
             <span>{escPosBusy ? 'جارٍ...' : 'ESC/POS + الدرج'}</span>
           </button>
+
+          {order && (mode === 'receipt' || mode === 'prep_ticket') && (
+            <button
+              type="button"
+              onClick={() => setViewAsPrepTicket((prev) => !prev)}
+              title="التبديل بين بون العميل وتذكرة تحضير البار والمطحنة (بدون أسعار)"
+              className={`font-cairo font-bold text-[11px] py-2 px-2.5 rounded-xl flex items-center justify-center gap-1 cursor-pointer transition ${
+                viewAsPrepTicket
+                  ? 'bg-amber-400 text-[#231710]'
+                  : 'bg-white/15 hover:bg-white/25 text-white'
+              }`}
+            >
+              <Coffee className="w-3.5 h-3.5 shrink-0" />
+              <span>{viewAsPrepTicket ? 'عرض فاتورة العميل' : 'بون تحضير للبار'}</span>
+            </button>
+          )}
 
           {order &&
             order.customerPhone &&

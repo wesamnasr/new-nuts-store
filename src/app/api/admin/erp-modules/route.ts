@@ -15,6 +15,36 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'غير مصرح بالوصول' }, { status: 401 });
     }
 
+    const role = auth.role || 'cashier';
+    if (role === 'delivery_rider') {
+      return NextResponse.json(
+        { error: 'عزل الأدوار: مندوب التوصيل غير مصرح له بالاطلاع على وحدات الإدارة (403)' },
+        { status: 403 }
+      );
+    }
+
+    const isPrivilegedViewer =
+      role === 'super_admin' ||
+      role === 'admin' ||
+      role === 'accountant';
+
+    if (!isPrivilegedViewer) {
+      // POS-safe operational subset only (NO employee salaries, NO addon costs, NO delivery commissions)
+      return NextResponse.json({
+        warehouses: (db.warehouses || []).map((w) => ({ id: w.id, code: w.code, name: w.name, isPosBranch: w.isPosBranch, active: w.active })),
+        warehouseTransfers: [],
+        bomRecipes: [],
+        prepMethods: (db.prepMethods || []).filter((m) => m.active !== false),
+        productAddons: (db.productAddons || [])
+          .filter((a) => a.active !== false)
+          .map(({ extraCost: _c, ...safe }) => safe),
+        deliveryCompanies: [],
+        employees: [],
+        diningHalls: (db.diningHalls || []).filter((h) => h.active !== false),
+        expenseCategories: (db.expenseCategories || []).filter((e) => e.active !== false),
+      });
+    }
+
     return NextResponse.json({
       warehouses: db.warehouses || [],
       warehouseTransfers: db.warehouseTransfers || [],
@@ -41,19 +71,39 @@ export async function POST(request: NextRequest) {
     }
 
     const role = auth.role || 'cashier';
+    if (role === 'accountant' && !auth.customRoleId) {
+      return NextResponse.json(
+        { error: 'عزل الأدوار: المحاسب بصلاحية تدقيق وقراءة فقط وممنوع من تعديل البيانات التشغيلية (403)' },
+        { status: 403 }
+      );
+    }
+    if (role === 'cashier' || role === 'delivery_rider') {
+      return NextResponse.json(
+        { error: 'عزل الأدوار: هذا الدور غير مصرح له بتعديل البيانات التشغيلية (403)' },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json();
     const action = String(body.action || '');
 
     return await withDbTransaction(async (db) => {
+      const isSuperAdmin = (role === 'super_admin' || role === 'admin') && !auth.customRoleId;
       const canEditOps =
-        role === 'super_admin' ||
-        role === 'admin' ||
-        hasRolePermission(role, 'operations', db.settings) ||
-        hasRolePermission(role, 'products', db.settings);
+        isSuperAdmin ||
+        hasRolePermission(role, 'operations', db.settings, auth.customRoleId) ||
+        hasRolePermission(role, 'products', db.settings, auth.customRoleId);
 
       if (!canEditOps) {
         return NextResponse.json(
           { error: 'عزل الأدوار: هذا الدور غير مصرح له بتعديل البيانات التشغيلية (403)' },
+          { status: 403 }
+        );
+      }
+
+      if ((action === 'bulk_price_update' || action === 'toggle_feature_flags') && !isSuperAdmin) {
+        return NextResponse.json(
+          { error: 'عزل الأدوار: تعديل الأسعار الجماعي أو إعدادات الرقابة الحساسة متاح للمدير العام فقط (403)' },
           { status: 403 }
         );
       }

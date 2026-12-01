@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Scale,
   AlertTriangle,
@@ -9,10 +9,18 @@ import {
   History,
   TrendingDown,
   TrendingUp,
-  FileSpreadsheet,
-  Info,
+  Flame,
+  ClipboardList,
+  Search,
+  Clock,
 } from 'lucide-react';
-import { Product, InventoryAdjustment, InventoryAdjustmentReason } from '@/types/store';
+import {
+  Product,
+  InventoryAdjustment,
+  InventoryAdjustmentReason,
+  RoastingBatch,
+} from '@/types/store';
+import type { ProductInventoryVelocity } from '@/lib/inventory-velocity';
 import { getProductStockUnitLabel, isUnitProduct } from '@/lib/pricing';
 
 interface InventoryAdjustmentModalProps {
@@ -51,6 +59,17 @@ const REASON_OPTIONS: Array<{ value: InventoryAdjustmentReason; label: string; d
   },
 ];
 
+const VELOCITY_BADGE: Record<
+  ProductInventoryVelocity['status'],
+  { label: string; cls: string }
+> = {
+  out_of_stock: { label: 'نفد المخزون', cls: 'bg-red-100 text-red-700 border-red-200' },
+  critical: { label: 'حرج ≤ 4 أيام', cls: 'bg-rose-100 text-rose-700 border-rose-200' },
+  warning: { label: 'قريب ≤ 7 أيام', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
+  healthy: { label: 'مخزون آمن', cls: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+  slow_moving: { label: 'بطيء الحركة', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
+};
+
 export default function InventoryAdjustmentModal({
   isOpen,
   onClose,
@@ -58,6 +77,9 @@ export default function InventoryAdjustmentModal({
   currentRole = 'super_admin',
   onStockUpdated,
 }: InventoryAdjustmentModalProps) {
+  const isReadOnly =
+    currentRole === 'accountant' || currentRole === 'cashier' || currentRole === 'delivery_rider';
+
   const [selectedProductId, setSelectedProductId] = useState<string>(products[0]?.id || '');
   const [physicalStockInput, setPhysicalStockInput] = useState<string>('');
   const [reason, setReason] = useState<InventoryAdjustmentReason>('physical_count_discrepancy');
@@ -66,31 +88,56 @@ export default function InventoryAdjustmentModal({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [adjustments, setAdjustments] = useState<InventoryAdjustment[]>([]);
+  const [roastingBatches, setRoastingBatches] = useState<RoastingBatch[]>([]);
+  const [velocities, setVelocities] = useState<Record<string, ProductInventoryVelocity>>({});
   const [loadingHistory, setLoadingHistory] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'adjust' | 'history'>('adjust');
+  const [activeTab, setActiveTab] = useState<'adjust' | 'batch_count' | 'roasting' | 'history'>(
+    isReadOnly ? 'history' : 'adjust'
+  );
+
+  // Batch Physical Count state
+  const [batchSearch, setBatchSearch] = useState<string>('');
+  const [onlyUrgentStock, setOnlyUrgentStock] = useState<boolean>(false);
+  const [batchInputs, setBatchInputs] = useState<Record<string, string>>({});
+  const [batchNotes, setBatchNotes] = useState<string>('');
+  const [submittingBatch, setSubmittingBatch] = useState<boolean>(false);
+
+  // Roasting Production Batch state
+  const [rawProductId, setRawProductId] = useState<string>(products[0]?.id || '');
+  const [roastedProductId, setRoastedProductId] = useState<string>(products[0]?.id || '');
+  const [rawInputKg, setRawInputKg] = useState<string>('');
+  const [roastedOutputKg, setRoastedOutputKg] = useState<string>('');
+  const [extraRoastingCostEgp, setExtraRoastingCostEgp] = useState<string>('0');
+  const [roastLevel, setRoastLevel] = useState<string>('وسط');
+  const [roastNotes, setRoastNotes] = useState<string>('');
+  const [submittingRoast, setSubmittingRoast] = useState<boolean>(false);
 
   const selectedProduct = products.find((p) => p.id === selectedProductId) || products[0];
   const selectedIsUnit = isUnitProduct(selectedProduct);
   const stockUnitLabel = getProductStockUnitLabel(selectedProduct);
   const currentStockKg = typeof selectedProduct?.stockKg === 'number' ? selectedProduct.stockKg : 0;
-  const unitCost = typeof selectedProduct?.costPerKg === 'number' && selectedProduct.costPerKg > 0
-    ? selectedProduct.costPerKg
-    : (selectedProduct?.pricePerKg ? Math.round(selectedProduct.pricePerKg * 0.65) : 300);
+  const unitCost =
+    typeof selectedProduct?.costPerKg === 'number' && selectedProduct.costPerKg > 0
+      ? selectedProduct.costPerKg
+      : selectedProduct?.pricePerKg
+        ? Math.round(selectedProduct.pricePerKg * 0.65)
+        : 300;
+  const selectedVelocity = selectedProduct ? velocities[selectedProduct.id] : undefined;
 
   const parsedPhysicalStock = parseFloat(physicalStockInput);
   const isValidNumber = !isNaN(parsedPhysicalStock) && parsedPhysicalStock >= 0;
   const differenceKg = isValidNumber ? Math.round((parsedPhysicalStock - currentStockKg) * 1000) / 1000 : 0;
   const costImpact = Math.round(differenceKg * unitCost * 100) / 100;
 
-  const isReadOnly = currentRole === 'accountant' || currentRole === 'cashier' || currentRole === 'delivery_rider';
-
   const fetchHistory = async () => {
     try {
       setLoadingHistory(true);
       const res = await fetch('/api/admin/inventory-adjustments');
       const data = await res.json();
-      if (res.ok && Array.isArray(data.adjustments)) {
-        setAdjustments(data.adjustments);
+      if (res.ok) {
+        if (Array.isArray(data.adjustments)) setAdjustments(data.adjustments);
+        if (Array.isArray(data.roastingBatches)) setRoastingBatches(data.roastingBatches);
+        if (data.velocities && typeof data.velocities === 'object') setVelocities(data.velocities);
       }
     } catch (e) {
       console.error('Failed to load adjustments history:', e);
@@ -102,11 +149,86 @@ export default function InventoryAdjustmentModal({
   useEffect(() => {
     if (isOpen) {
       fetchHistory();
+      if (isReadOnly && activeTab === 'adjust') {
+        setActiveTab('history');
+      }
       if (selectedProduct) {
         setPhysicalStockInput(String(selectedProduct.stockKg || 0));
       }
+      if (!rawProductId && products[0]?.id) {
+        setRawProductId(products[0].id);
+        setRoastedProductId(products[0].id);
+      }
     }
   }, [isOpen, selectedProductId]);
+
+  const filteredBatchProducts = useMemo(() => {
+    const q = batchSearch.trim().toLowerCase();
+    return products.filter((p) => {
+      if (q && !p.name.toLowerCase().includes(q) && !(p.barcode || '').toLowerCase().includes(q)) {
+        return false;
+      }
+      if (onlyUrgentStock) {
+        const v = velocities[p.id];
+        if (!v) return (p.stockKg || 0) <= 2;
+        return v.status === 'out_of_stock' || v.status === 'critical' || v.status === 'warning';
+      }
+      return true;
+    });
+  }, [products, batchSearch, onlyUrgentStock, velocities]);
+
+  const batchSummary = useMemo(() => {
+    let changedRows = 0;
+    let totalImpactEgp = 0;
+    const entries: Array<{ productId: string; newStockKg: number }> = [];
+    for (const p of products) {
+      const rawVal = batchInputs[p.id];
+      if (rawVal === undefined || rawVal.trim() === '') continue;
+      const num = parseFloat(rawVal);
+      if (isNaN(num) || num < 0) continue;
+      const prev = typeof p.stockKg === 'number' ? p.stockKg : 0;
+      const diff = Math.round((num - prev) * 1000) / 1000;
+      if (Math.abs(diff) < 0.0005) continue;
+      const c =
+        typeof p.costPerKg === 'number' && p.costPerKg > 0
+          ? p.costPerKg
+          : p.pricePerKg
+            ? Math.round(p.pricePerKg * 0.65)
+            : 300;
+      changedRows += 1;
+      totalImpactEgp = Math.round((totalImpactEgp + diff * c) * 100) / 100;
+      entries.push({ productId: p.id, newStockKg: Math.round(num * 1000) / 1000 });
+    }
+    return { changedRows, totalImpactEgp, entries };
+  }, [products, batchInputs]);
+
+  const urgentVelocityCount = useMemo(() => {
+    return Object.values(velocities).filter(
+      (v) => v.status === 'out_of_stock' || v.status === 'critical' || v.status === 'warning'
+    ).length;
+  }, [velocities]);
+
+  const rawProdObj = products.find((p) => p.id === rawProductId) || products[0];
+  const rawNum = parseFloat(rawInputKg);
+  const roastedNum = parseFloat(roastedOutputKg);
+  const extraCostNum = Math.max(0, parseFloat(extraRoastingCostEgp) || 0);
+  const rawCostPerKg =
+    typeof rawProdObj?.costPerKg === 'number' && rawProdObj.costPerKg > 0
+      ? rawProdObj.costPerKg
+      : rawProdObj?.pricePerKg
+        ? Math.round(rawProdObj.pricePerKg * 0.65)
+        : 300;
+  const isRoastPreviewValid =
+    !isNaN(rawNum) && !isNaN(roastedNum) && rawNum > 0 && roastedNum > 0 && roastedNum <= rawNum;
+  const previewShrinkageKg = isRoastPreviewValid
+    ? Math.round((rawNum - roastedNum) * 1000) / 1000
+    : 0;
+  const previewShrinkagePct = isRoastPreviewValid
+    ? Math.round((previewShrinkageKg / rawNum) * 1000) / 10
+    : 0;
+  const previewEffectiveCostPerKg = isRoastPreviewValid
+    ? Math.round(((rawNum * rawCostPerKg + extraCostNum) / roastedNum) * 100) / 100
+    : 0;
 
   if (!isOpen) return null;
 
@@ -154,6 +276,7 @@ export default function InventoryAdjustmentModal({
         onStockUpdated(data.product);
       }
       setNotes('');
+      fetchHistory();
     } catch (err: any) {
       setError(err?.message || 'حدث خطأ أثناء تنفيذ تسوية الجرد');
     } finally {
@@ -161,9 +284,85 @@ export default function InventoryAdjustmentModal({
     }
   };
 
+  const handleBatchSubmit = async () => {
+    if (batchSummary.entries.length === 0) {
+      setError('يرجى تعديل الرصيد الفعلي لصنف واحد على الأقل لاعتماد محضر الجرد الجماعي');
+      return;
+    }
+    try {
+      setSubmittingBatch(true);
+      setError(null);
+      setSuccessMsg(null);
+      const res = await fetch('/api/admin/inventory-adjustments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'batch_count',
+          entries: batchSummary.entries,
+          notes: batchNotes.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'فشل اعتماد محضر الجرد الجماعي');
+      }
+      setSuccessMsg(data.message || 'تم اعتماد محضر الجرد الجماعي بنجاح');
+      setBatchInputs({});
+      setBatchNotes('');
+      if (onStockUpdated) onStockUpdated({});
+      await fetchHistory();
+    } catch (err: any) {
+      setError(err?.message || 'حدث خطأ أثناء حفظ الجرد الجماعي');
+    } finally {
+      setSubmittingBatch(false);
+    }
+  };
+
+  const handleRoastSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isRoastPreviewValid || !rawProdObj) {
+      setError('يرجى إدخال وزن خام ووزن محمص صحيحين (بحيث لا يتجاوز المحمص وزن الخام)');
+      return;
+    }
+    try {
+      setSubmittingRoast(true);
+      setError(null);
+      setSuccessMsg(null);
+      const res = await fetch('/api/admin/inventory-adjustments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'roasting_batch',
+          rawProductId: rawProdObj.id,
+          roastedProductId: roastedProductId || rawProdObj.id,
+          rawInputKg: rawNum,
+          roastedOutputKg: roastedNum,
+          extraRoastingCostEgp: extraCostNum,
+          roastLevel,
+          notes: roastNotes.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'فشل تسجيل أمر التحميص');
+      }
+      setSuccessMsg(data.message || 'تم اعتماد أمر التحميص وحساب الفاقد والتكلفة الحقيقية بنجاح');
+      setRawInputKg('');
+      setRoastedOutputKg('');
+      setExtraRoastingCostEgp('0');
+      setRoastNotes('');
+      if (onStockUpdated) onStockUpdated({});
+      await fetchHistory();
+    } catch (err: any) {
+      setError(err?.message || 'حدث خطأ أثناء تنفيذ أمر التحميص');
+    } finally {
+      setSubmittingRoast(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
-      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-xl border border-[#E8E0D5] flex flex-col overflow-hidden max-h-[92vh]">
+      <div className="bg-white w-full max-w-4xl rounded-2xl shadow-xl border border-[#E8E0D5] flex flex-col overflow-hidden max-h-[92vh]">
         {/* Header */}
         <div className="bg-white text-[#231710] px-5 py-4 flex items-center justify-between border-b border-[#E8E0D5]">
           <div className="flex items-center gap-3">
@@ -175,7 +374,7 @@ export default function InventoryAdjustmentModal({
                 تسوية ومطابقة الجرد الفعلي للمخزون
               </h3>
               <p className="text-[11px] text-[#6B5644]">
-                إدارة المخزون والجرد الفعلي للفرع
+                الجرد الفردي والجماعي، أوامر التحميص وحساب الفاقد، ومؤشر أيام النفاد الذكي
               </p>
             </div>
           </div>
@@ -189,32 +388,77 @@ export default function InventoryAdjustmentModal({
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex border-b border-[#E8E0D5] bg-[#FAF6F0] px-5 pt-2">
+        <div className="flex flex-wrap border-b border-[#E8E0D5] bg-[#FAF6F0] px-5 pt-2 gap-1">
           {!isReadOnly && (
             <button
               type="button"
-              onClick={() => setActiveTab('adjust')}
-              className={`pb-2.5 px-4 font-cairo font-bold text-xs flex items-center gap-1.5 border-b-2 transition-colors ${
+              onClick={() => {
+                setError(null);
+                setSuccessMsg(null);
+                setActiveTab('adjust');
+              }}
+              className={`pb-2.5 px-3.5 font-cairo font-bold text-xs flex items-center gap-1.5 border-b-2 transition-colors ${
                 activeTab === 'adjust'
                   ? 'border-[#231710] text-[#231710]'
                   : 'border-transparent text-[#6B5644] hover:text-[#231710]'
               }`}
             >
               <Scale className="w-4 h-4" />
-              <span>إجراء تسوية جديدة</span>
+              <span>تسوية صنف</span>
             </button>
           )}
           <button
             type="button"
-            onClick={() => setActiveTab('history')}
-            className={`pb-2.5 px-4 font-cairo font-bold text-xs flex items-center gap-1.5 border-b-2 transition-colors ${
-              activeTab === 'history' || isReadOnly
+            onClick={() => {
+              setError(null);
+              setSuccessMsg(null);
+              setActiveTab('batch_count');
+            }}
+            className={`pb-2.5 px-3.5 font-cairo font-bold text-xs flex items-center gap-1.5 border-b-2 transition-colors ${
+              activeTab === 'batch_count'
+                ? 'border-[#231710] text-[#231710]'
+                : 'border-transparent text-[#6B5644] hover:text-[#231710]'
+            }`}
+          >
+            <ClipboardList className="w-4 h-4" />
+            <span>جرد جماعي ومعدل السحب</span>
+            {urgentVelocityCount > 0 && (
+              <span className="bg-rose-100 text-rose-700 border border-rose-200 px-1.5 py-0.5 rounded-full text-[10px] font-black">
+                {urgentVelocityCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setSuccessMsg(null);
+              setActiveTab('roasting');
+            }}
+            className={`pb-2.5 px-3.5 font-cairo font-bold text-xs flex items-center gap-1.5 border-b-2 transition-colors ${
+              activeTab === 'roasting'
+                ? 'border-[#231710] text-[#231710]'
+                : 'border-transparent text-[#6B5644] hover:text-[#231710]'
+            }`}
+          >
+            <Flame className="w-4 h-4 text-amber-600" />
+            <span>أوامر التحميص والفاقد ({roastingBatches.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setSuccessMsg(null);
+              setActiveTab('history');
+            }}
+            className={`pb-2.5 px-3.5 font-cairo font-bold text-xs flex items-center gap-1.5 border-b-2 transition-colors ${
+              activeTab === 'history'
                 ? 'border-[#231710] text-[#231710]'
                 : 'border-transparent text-[#6B5644] hover:text-[#231710]'
             }`}
           >
             <History className="w-4 h-4" />
-            <span>سجل تسويات وهالك الجرد ({adjustments.length})</span>
+            <span>سجل التسويات ({adjustments.length})</span>
           </button>
         </div>
 
@@ -254,8 +498,8 @@ export default function InventoryAdjustmentModal({
                 </select>
               </div>
 
-              {/* Current Metrics Card */}
-              <div className="grid grid-cols-3 gap-2.5 bg-[#F3ECE1] p-3 rounded-xl border border-black/5 text-xs">
+              {/* Current Metrics Card + Dynamic Velocity Pill */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-[#F3ECE1] p-3 rounded-xl border border-black/5 text-xs">
                 <div>
                   <span className="text-gray-500 block text-[11px]">الرصيد الدفتري الحالي:</span>
                   <span className="font-black text-sm text-[#231710]">
@@ -273,6 +517,30 @@ export default function InventoryAdjustmentModal({
                   <span className="font-black text-sm text-[#231710]">
                     {Math.round(currentStockKg * unitCost)} ج.م
                   </span>
+                </div>
+                <div>
+                  <span className="text-gray-500 block text-[11px] flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    معدل السحب (7 أيام):
+                  </span>
+                  {selectedVelocity ? (
+                    <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                      <span className="font-black text-xs text-[#231710]">
+                        {selectedVelocity.avgDailyKg} {selectedVelocity.unitLabel}/يوم
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold ${
+                          VELOCITY_BADGE[selectedVelocity.status].cls
+                        }`}
+                      >
+                        {selectedVelocity.daysUntilStockout !== null
+                          ? `يكفي ${selectedVelocity.daysUntilStockout} يوم`
+                          : VELOCITY_BADGE[selectedVelocity.status].label}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="font-bold text-xs text-gray-500">—</span>
+                  )}
                 </div>
               </div>
 
@@ -390,11 +658,413 @@ export default function InventoryAdjustmentModal({
                 </button>
               </div>
             </form>
+          ) : activeTab === 'batch_count' ? (
+            /* BATCH PHYSICAL COUNT + 7-DAY VELOCITY & DAYS-TO-STOCKOUT */
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#FAF6F0] border border-[#E8E0D5] p-3 rounded-xl">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search className="w-3.5 h-3.5 text-[#6B5644] absolute right-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={batchSearch}
+                    onChange={(e) => setBatchSearch(e.target.value)}
+                    placeholder="ابحث باسم الصنف أو الباركود..."
+                    className="w-full bg-white border border-[#E8E0D5] rounded-xl pr-8 pl-3 py-1.5 text-xs font-bold outline-none focus:border-[#C88A4B]"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-xs font-bold text-[#231710] cursor-pointer select-none bg-white border border-[#E8E0D5] px-3 py-1.5 rounded-xl">
+                  <input
+                    type="checkbox"
+                    checked={onlyUrgentStock}
+                    onChange={(e) => setOnlyUrgentStock(e.target.checked)}
+                    className="accent-[#231710]"
+                  />
+                  <span>النواقص الحرجة فقط (≤ 7 أيام)</span>
+                </label>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-[#E8E0D5] bg-white max-h-[340px] overflow-y-auto">
+                <table className="w-full text-right text-xs">
+                  <thead className="bg-[#FAF6F0] text-[#231710] border-b border-[#E8E0D5] font-bold sticky top-0 z-10">
+                    <tr>
+                      <th className="py-2.5 px-3">الصنف</th>
+                      <th className="py-2.5 px-2.5">الدفتري</th>
+                      <th className="py-2.5 px-2.5">معدل السحب/يوم</th>
+                      <th className="py-2.5 px-2.5">مؤشر النفاد / طلب مقترح</th>
+                      {!isReadOnly && <th className="py-2.5 px-2.5 w-28">الجرد الفعلي</th>}
+                      {!isReadOnly && <th className="py-2.5 px-2.5">الفارق والأثر</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {filteredBatchProducts.map((p) => {
+                      const v = velocities[p.id];
+                      const uLabel = getProductStockUnitLabel(p);
+                      const isUnit = isUnitProduct(p);
+                      const bookStock = typeof p.stockKg === 'number' ? p.stockKg : 0;
+                      const inputVal = batchInputs[p.id] ?? '';
+                      const parsedVal = inputVal.trim() !== '' ? parseFloat(inputVal) : NaN;
+                      const diff =
+                        !isNaN(parsedVal) && parsedVal >= 0
+                          ? Math.round((parsedVal - bookStock) * 1000) / 1000
+                          : 0;
+                      const pCost =
+                        typeof p.costPerKg === 'number' && p.costPerKg > 0
+                          ? p.costPerKg
+                          : p.pricePerKg
+                            ? Math.round(p.pricePerKg * 0.65)
+                            : 300;
+                      const rowImpact = Math.round(diff * pCost * 100) / 100;
+                      const badge = v ? VELOCITY_BADGE[v.status] : VELOCITY_BADGE.slow_moving;
+
+                      return (
+                        <tr
+                          key={p.id}
+                          className={
+                            diff !== 0
+                              ? 'bg-amber-50/40'
+                              : v?.status === 'out_of_stock' || v?.status === 'critical'
+                                ? 'bg-rose-50/30 hover:bg-rose-50/50'
+                                : 'hover:bg-gray-50'
+                          }
+                        >
+                          <td className="py-2 px-3 font-bold text-[#231710]">{p.name}</td>
+                          <td className="py-2 px-2.5 font-mono font-bold text-gray-700">
+                            {bookStock} {uLabel}
+                          </td>
+                          <td className="py-2 px-2.5 text-[11px] text-gray-700">
+                            {v ? (
+                              <span>
+                                <b>{v.avgDailyKg}</b> {v.unitLabel}/يوم
+                              </span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="py-2 px-2.5">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold ${badge.cls}`}
+                              >
+                                {v && v.daysUntilStockout !== null
+                                  ? `يكفي ${v.daysUntilStockout} يوم`
+                                  : badge.label}
+                              </span>
+                              {v &&
+                                v.suggestedReorderQtyKg > 0 &&
+                                (v.status === 'out_of_stock' ||
+                                  v.status === 'critical' ||
+                                  v.status === 'warning') && (
+                                  <span className="text-[10px] font-bold text-[#9A6836]">
+                                    اطلب +{v.suggestedReorderQtyKg} {v.unitLabel}
+                                  </span>
+                                )}
+                            </div>
+                          </td>
+                          {!isReadOnly && (
+                            <td className="py-1.5 px-2.5">
+                              <input
+                                type="number"
+                                step={isUnit ? '1' : '0.001'}
+                                min="0"
+                                value={inputVal}
+                                onChange={(e) =>
+                                  setBatchInputs((prev) => ({ ...prev, [p.id]: e.target.value }))
+                                }
+                                placeholder={String(bookStock)}
+                                className="w-24 bg-white border border-gray-300 rounded-lg px-2 py-1 text-xs font-black text-left dir-ltr focus:border-[#C88A4B] outline-none"
+                              />
+                            </td>
+                          )}
+                          {!isReadOnly && (
+                            <td className="py-2 px-2.5 text-[11px] font-bold">
+                              {diff !== 0 ? (
+                                <span className={diff < 0 ? 'text-amber-700' : 'text-blue-700'}>
+                                  {diff > 0 ? `+${diff}` : diff} {uLabel} (
+                                  {rowImpact > 0 ? `+${rowImpact}` : rowImpact} ج.م)
+                                </span>
+                              ) : (
+                                <span className="text-gray-400">—</span>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {!isReadOnly && (
+                <div className="bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span>
+                      الأصناف المعدّلة في الجلسة:{' '}
+                      <b className="text-[#231710]">{batchSummary.changedRows} صنف</b>
+                    </span>
+                    <span>
+                      صافي الأثر المالي للمحضر:{' '}
+                      <b
+                        className={
+                          batchSummary.totalImpactEgp < 0
+                            ? 'text-amber-700'
+                            : batchSummary.totalImpactEgp > 0
+                              ? 'text-blue-700'
+                              : 'text-[#231710]'
+                        }
+                      >
+                        {batchSummary.totalImpactEgp > 0
+                          ? `+${batchSummary.totalImpactEgp}`
+                          : batchSummary.totalImpactEgp}{' '}
+                        ج.م
+                      </b>
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={batchNotes}
+                      onChange={(e) => setBatchNotes(e.target.value)}
+                      placeholder="ملاحظات محضر الجرد الجماعي (مثلاً: جرد أسبوعي آخر الشهر)..."
+                      className="flex-1 min-w-[200px] bg-white border border-gray-300 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#C88A4B]"
+                    />
+                    <button
+                      type="button"
+                      disabled={submittingBatch || batchSummary.changedRows === 0}
+                      onClick={handleBatchSubmit}
+                      className="bg-[#231710] hover:bg-[#3A271C] disabled:opacity-50 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>
+                        {submittingBatch
+                          ? 'جاري الاعتماد...'
+                          : `اعتماد محضر الجرد الجماعي (${batchSummary.changedRows})`}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : activeTab === 'roasting' ? (
+            /* ROASTING PRODUCTION ORDERS & SHRINKAGE LEDGER */
+            <div className="space-y-4">
+              {!isReadOnly && (
+                <form
+                  onSubmit={handleRoastSubmit}
+                  className="bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl p-4 space-y-3"
+                >
+                  <div className="flex items-center gap-2 text-xs font-black text-[#231710]">
+                    <Flame className="w-4 h-4 text-amber-600" />
+                    <span>تسجيل دفعة تحميص جديدة وحساب فاقد التبخر والتكلفة الحقيقية</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-[11px] mb-1 text-gray-700">
+                        الصنف الخام الداخل للمحمصة:
+                      </label>
+                      <select
+                        value={rawProductId}
+                        onChange={(e) => {
+                          setRawProductId(e.target.value);
+                          if (!roastedProductId || roastedProductId === rawProductId) {
+                            setRoastedProductId(e.target.value);
+                          }
+                        }}
+                        className="w-full min-h-[38px] bg-white border border-gray-300 rounded-xl px-2.5 py-1.5 text-xs font-bold outline-none focus:border-[#C88A4B]"
+                      >
+                        {products.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} (المتاح: {p.stockKg || 0} {getProductStockUnitLabel(p)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-bold text-[11px] mb-1 text-gray-700">
+                        الصنف المحمص الناتج (يُضاف له الصافي):
+                      </label>
+                      <select
+                        value={roastedProductId}
+                        onChange={(e) => setRoastedProductId(e.target.value)}
+                        className="w-full min-h-[38px] bg-white border border-gray-300 rounded-xl px-2.5 py-1.5 text-xs font-bold outline-none focus:border-[#C88A4B]"
+                      >
+                        {products.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} (الحالي: {p.stockKg || 0} {getProductStockUnitLabel(p)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="block font-bold text-[11px] mb-1 text-gray-700">
+                        الوزن الخام الداخل (كجم):
+                      </label>
+                      <input
+                        type="number"
+                        step="0.001"
+                        min="0.001"
+                        required
+                        value={rawInputKg}
+                        onChange={(e) => setRawInputKg(e.target.value)}
+                        placeholder="مثلاً: 10"
+                        className="w-full bg-white border border-gray-300 rounded-xl px-2.5 py-1.5 text-xs font-black dir-ltr text-left outline-none focus:border-[#C88A4B]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-[11px] mb-1 text-gray-700">
+                        الصافي المحمص الناتج (كجم):
+                      </label>
+                      <input
+                        type="number"
+                        step="0.001"
+                        min="0.001"
+                        required
+                        value={roastedOutputKg}
+                        onChange={(e) => setRoastedOutputKg(e.target.value)}
+                        placeholder="مثلاً: 8.2"
+                        className="w-full bg-white border border-gray-300 rounded-xl px-2.5 py-1.5 text-xs font-black dir-ltr text-left outline-none focus:border-[#C88A4B]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-[11px] mb-1 text-gray-700">
+                        تكلفة غاز/كهرباء إضافية (ج.م):
+                      </label>
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        value={extraRoastingCostEgp}
+                        onChange={(e) => setExtraRoastingCostEgp(e.target.value)}
+                        className="w-full bg-white border border-gray-300 rounded-xl px-2.5 py-1.5 text-xs font-black dir-ltr text-left outline-none focus:border-[#C88A4B]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-[11px] mb-1 text-gray-700">
+                        درجة التحميص:
+                      </label>
+                      <select
+                        value={roastLevel}
+                        onChange={(e) => setRoastLevel(e.target.value)}
+                        className="w-full bg-white border border-gray-300 rounded-xl px-2.5 py-1.5 text-xs font-bold outline-none focus:border-[#C88A4B]"
+                      >
+                        <option value="فاتح">فاتح</option>
+                        <option value="وسط">وسط</option>
+                        <option value="غامق">غامق</option>
+                        <option value="محروق / إسبريسو">محروق / إسبريسو</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {isRoastPreviewValid && (
+                    <div className="grid grid-cols-3 gap-2 bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-xs text-amber-950">
+                      <div>
+                        <span className="text-[10px] text-amber-800 block">فاقد التبخر الطبيعي:</span>
+                        <span className="font-black">
+                          {previewShrinkageKg} كجم ({previewShrinkagePct}%)
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-amber-800 block">تكلفة الخام/كجم:</span>
+                        <span className="font-black">{rawCostPerKg} ج.م</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-amber-800 block">
+                          التكلفة الحقيقية للكيلو المحمص:
+                        </span>
+                        <span className="font-black text-emerald-800">
+                          {previewEffectiveCostPerKg} ج.م / كجم
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={roastNotes}
+                      onChange={(e) => setRoastNotes(e.target.value)}
+                      placeholder="ملاحظات دفعة التحميص (اختياري)..."
+                      className="flex-1 min-w-[200px] bg-white border border-gray-300 rounded-xl px-3 py-2 text-xs outline-none focus:border-[#C88A4B]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={submittingRoast || !isRoastPreviewValid}
+                      className="bg-[#231710] hover:bg-[#3A271C] disabled:opacity-50 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Flame className="w-4 h-4 text-amber-400" />
+                      <span>
+                        {submittingRoast ? 'جاري التسجيل...' : 'اعتماد أمر التحميص وتحديث التكلفة'}
+                      </span>
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* Roasting Batches Ledger */}
+              <div className="space-y-2">
+                <h4 className="font-bold text-xs text-[#231710]">
+                  سجل دفعات التحميص السابقة ({roastingBatches.length})
+                </h4>
+                {roastingBatches.length === 0 ? (
+                  <div className="text-center py-8 bg-white rounded-xl border border-dashed border-[#E8E0D5] text-xs text-[#6B5644]">
+                    لا توجد دفعات تحميص مسجلة حتى الآن
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-[#E8E0D5] bg-white">
+                    <table className="w-full text-right text-xs">
+                      <thead className="bg-[#FAF6F0] text-[#231710] border-b border-[#E8E0D5] font-bold">
+                        <tr>
+                          <th className="py-2 px-2.5">رقم الدفعة</th>
+                          <th className="py-2 px-2.5">الخام الداخل</th>
+                          <th className="py-2 px-2.5">المحمص الناتج</th>
+                          <th className="py-2 px-2.5">الفاقد</th>
+                          <th className="py-2 px-2.5">التكلفة الحقيقية/كجم</th>
+                          <th className="py-2 px-2.5">المنفذ</th>
+                          <th className="py-2 px-2.5">التاريخ</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {roastingBatches.map((b) => (
+                          <tr key={b.id} className="hover:bg-gray-50">
+                            <td className="py-2 px-2.5 font-mono font-bold">{b.batchNumber}</td>
+                            <td className="py-2 px-2.5">
+                              <div className="font-bold">{b.rawProductName}</div>
+                              <div className="text-[11px] text-gray-500">{b.rawInputKg} كجم</div>
+                            </td>
+                            <td className="py-2 px-2.5">
+                              <div className="font-bold">{b.roastedProductName}</div>
+                              <div className="text-[11px] text-emerald-700 font-bold">
+                                {b.roastedOutputKg} كجم {b.roastLevel ? `(${b.roastLevel})` : ''}
+                              </div>
+                            </td>
+                            <td className="py-2 px-2.5 font-bold text-amber-700">
+                              {b.shrinkageKg} كجم ({b.shrinkagePercent}%)
+                            </td>
+                            <td className="py-2 px-2.5 font-black text-[#231710]">
+                              {b.effectiveRoastedCostPerKg} ج.م
+                            </td>
+                            <td className="py-2 px-2.5 text-[11px] text-gray-600">{b.performedBy}</td>
+                            <td className="py-2 px-2.5 text-[11px] text-gray-600">
+                              {new Date(b.createdAt).toLocaleDateString('ar-EG')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
           ) : (
             /* History / Audit Log View */
             <div className="space-y-3">
               <div className="flex items-center justify-between text-xs text-[#6B5644] bg-[#FAF6F0] border border-[#E8E0D5] p-2.5 rounded-xl">
-                <span>إجمالي الحركات المسجلة: <b className="text-[#231710]">{adjustments.length}</b></span>
+                <span>
+                  إجمالي الحركات المسجلة: <b className="text-[#231710]">{adjustments.length}</b>
+                </span>
                 <span>
                   صافي الأثر المالي للتسويات:{' '}
                   <b className="text-[#231710]">
@@ -407,7 +1077,9 @@ export default function InventoryAdjustmentModal({
               </div>
 
               {loadingHistory ? (
-                <div className="text-center py-8 text-xs text-[#6B5644]">جاري تحميل سجل التسويات...</div>
+                <div className="text-center py-8 text-xs text-[#6B5644]">
+                  جاري تحميل سجل التسويات...
+                </div>
               ) : adjustments.length === 0 ? (
                 <div className="text-center py-10 bg-white rounded-xl border border-dashed border-[#E8E0D5] text-xs text-[#6B5644]">
                   لا توجد حركات تسوية جرد مسجلة حتى الآن
@@ -434,7 +1106,9 @@ export default function InventoryAdjustmentModal({
                         const rowUnit = getProductStockUnitLabel(matchedProd);
                         return (
                           <tr key={adj.id} className="hover:bg-gray-50">
-                            <td className="py-2 px-3 font-mono font-bold">{adj.adjustmentNumber}</td>
+                            <td className="py-2 px-3 font-mono font-bold">
+                              {adj.adjustmentNumber}
+                            </td>
                             <td className="py-2 px-3 font-bold">{adj.productName}</td>
                             <td className="py-2 px-3 text-gray-600">
                               {adj.previousStockKg} {rowUnit}
@@ -459,7 +1133,9 @@ export default function InventoryAdjustmentModal({
                             <td className="py-2 px-3 text-[11px] text-gray-700">
                               {adj.reasonLabel || adj.reason}
                             </td>
-                            <td className="py-2 px-3 text-[11px] text-gray-600">{adj.adjustedBy}</td>
+                            <td className="py-2 px-3 text-[11px] text-gray-600">
+                              {adj.adjustedBy}
+                            </td>
                             <td className="py-2 px-3 text-[11px] text-gray-600">
                               {new Date(adj.createdAt).toLocaleDateString('ar-EG')}
                             </td>

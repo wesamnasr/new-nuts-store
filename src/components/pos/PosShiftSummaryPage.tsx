@@ -12,6 +12,7 @@ import {
   Monitor,
 } from 'lucide-react';
 import { PosExpense, PosRegisterConfig, PosShift } from '@/types/store';
+import { PACKAGING_CATEGORY_SPECS } from '@/lib/packaging-custody';
 
 interface PosShiftSummaryPageProps {
   activeShift: PosShift | null;
@@ -23,6 +24,8 @@ interface PosShiftSummaryPageProps {
   posExpenses: PosExpense[];
   canSeeProfits: boolean;
   enableBlindShiftClose?: boolean;
+  suggestedOpeningFloat?: number;
+  maxCashierExpenseWithoutPin?: number;
   expenseCategories?: Array<{ key: string; label: string }>;
   posLoading: boolean;
   defaultCashierName?: string;
@@ -30,18 +33,26 @@ interface PosShiftSummaryPageProps {
     cashierName: string,
     shiftPeriod: 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل',
     openingCash: number,
-    cupsOpeningCount?: number
+    cupsOpeningCount?: number,
+    packagingOpeningCounts?: Record<string, number>
   ) => Promise<void>;
   onCloseShift: (
     actualClosingCash: number,
     notes?: string,
-    cupsActualRemaining?: number
+    cupsActualRemaining?: number,
+    floatCarriedForward?: number,
+    packagingActualCounts?: Record<string, number>
   ) => Promise<void>;
   onAddExpense: (
     title: string,
     amount: number,
     category: string
   ) => Promise<void>;
+  onCashMovement?: (payload: {
+    movementType: 'cash_drop' | 'cash_topup';
+    amount: number;
+    reason: string;
+  }) => Promise<void>;
   onPrintShiftZReport: (shift: PosShift) => void;
 }
 
@@ -54,13 +65,16 @@ export default function PosShiftSummaryPage({
   posShifts,
   posExpenses,
   canSeeProfits,
-  enableBlindShiftClose = false,
+  enableBlindShiftClose = true,
+  suggestedOpeningFloat = 0,
+  maxCashierExpenseWithoutPin = 100,
   expenseCategories = [],
   posLoading,
   defaultCashierName,
   onOpenNewShift,
   onCloseShift,
   onAddExpense,
+  onCashMovement,
   onPrintShiftZReport,
 }: PosShiftSummaryPageProps) {
   const isBlindCloseActive = Boolean(enableBlindShiftClose && !canSeeProfits);
@@ -76,12 +90,35 @@ export default function PosShiftSummaryPage({
   const [newShiftPeriod, setNewShiftPeriod] = useState<
     'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل'
   >('الوردية المسائية');
-  const [newShiftOpeningCash, setNewShiftOpeningCash] = useState<number>(1000);
+  const [newShiftOpeningCash, setNewShiftOpeningCash] = useState<number>(
+    suggestedOpeningFloat > 0 ? suggestedOpeningFloat : 1000
+  );
+  React.useEffect(() => {
+    if (suggestedOpeningFloat > 0 && (!activeShift || activeShift.status === 'closed')) {
+      setNewShiftOpeningCash(suggestedOpeningFloat);
+    }
+  }, [suggestedOpeningFloat, activeShift]);
   const [newShiftCupsOpening, setNewShiftCupsOpening] = useState<number>(0);
+  const [newShiftPkgOpening, setNewShiftPkgOpening] = useState<Record<string, number>>({
+    turkish_cup: 0,
+    espresso_cold_cup: 0,
+    snacks_cup: 0,
+    gift_box: 0,
+  });
+  const [closingPkgActual, setClosingPkgActual] = useState<Record<string, string>>({
+    turkish_cup: '',
+    espresso_cold_cup: '',
+    snacks_cup: '',
+    gift_box: '',
+  });
 
   const [closingActualCash, setClosingActualCash] = useState<number>(
     isBlindCloseActive ? 0 : (activeShift?.expectedCashInDrawer ?? 1000)
   );
+  const [closingFloatCarryForward, setClosingFloatCarryForward] = useState<number>(0);
+  const [movementType, setMovementType] = useState<'cash_drop' | 'cash_topup'>('cash_drop');
+  const [movementAmount, setMovementAmount] = useState<number>(500);
+  const [movementReason, setMovementReason] = useState<string>('');
   const [closingActualCups, setClosingActualCups] = useState<number | ''>(() =>
     !isBlindCloseActive && activeShift && ((activeShift.cupsOpeningCount || 0) > 0 || (activeShift.cupsSoldCount || 0) > 0)
       ? Math.max(0, (activeShift.cupsOpeningCount || 0) - (activeShift.cupsSoldCount || 0))
@@ -186,161 +223,212 @@ export default function PosShiftSummaryPage({
               </h2>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onPrintShiftZReport(activeShift)}
-              className="min-h-[42px] bg-[#231710] hover:bg-[#3A271C] text-white font-cairo font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer transition"
-            >
-              <Printer className="w-4 h-4" />
-              <span>طباعة تقرير الـ Z-Report الحراري (80mm)</span>
-            </button>
-          </div>
-
-          {/* 6 KPI Cards for Cash Drawer Equation */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 tabular-nums">
-            <div className="bg-[#FAF6F0] rounded-2xl p-3.5 border border-[#E8E0D5]">
-              <span className="text-[11px] text-[#6B5B4E] block">
-                1. عهدة بداية الدرج
-              </span>
-              <span className="font-cairo font-bold text-lg text-[#231710]">
-                {activeShift.openingCash} ج.م
-              </span>
-            </div>
-
-            <div className="bg-[#FAF6F0] rounded-2xl p-3.5 border border-[#E8E0D5]">
-              <span className="text-[11px] text-[#6B5B4E] block">
-                2. مبيعات الكاش النقدية
-              </span>
-              <span className="font-cairo font-bold text-lg text-[#9A6836]">
-                +{activeShift.cashSalesTotal} ج.م
-              </span>
-            </div>
-
-            <div className="bg-[#FAF6F0] rounded-2xl p-3.5 border border-[#E8E0D5]">
-              <span className="text-[11px] text-[#6B5B4E] block">
-                3. فيزا الفرع + محافظ إلكترونية
-              </span>
-              <span className="font-cairo font-bold text-lg text-[#231710]">
-                {(activeShift.cardSales || activeShift.cardSalesTotal || 0) + activeShift.vodafoneCashTotal + activeShift.instapayTotal} ج.م
-              </span>
-              <span className="text-[11px] text-[#6B5B4E] block">
-                فيزا: {activeShift.cardSales || activeShift.cardSalesTotal || 0}ج • فودافون: {activeShift.vodafoneCashTotal}ج • إنستا: {activeShift.instapayTotal}ج
-              </span>
-            </div>
-
-            <div className="bg-[#FAF6F0] rounded-2xl p-3.5 border border-[#E8E0D5]">
-              <span className="text-[11px] text-[#6B5B4E] block">
-                4. مصروفات ومرتجعات الدرج
-              </span>
-              <span className="font-cairo font-bold text-lg text-[#B83B2B]">
-                -{activeShift.expensesTotal + (activeShift.cashReturnsTotal || 0)} ج.م
-              </span>
-              <span className="text-[11px] text-[#6B5B4E] block">
-                مصروفات: {activeShift.expensesTotal}ج • مرتجعات نقدية: {activeShift.cashReturnsTotal || 0}ج
-              </span>
-            </div>
-
-            <div className="bg-[#FAF6F0] rounded-2xl p-3.5 border border-[#C5B8A8]">
-              <span className="text-[11px] text-[#231710] font-bold block">
-                5. النقدية المتوقعة بالدرج
-              </span>
-              <span className="font-cairo font-bold text-xl text-[#231710]">
-                {isBlindCloseActive ? 'مخفي (تقفيل أعمى)' : `${activeShift.expectedCashInDrawer} ج.م`}
-              </span>
-              <span className="text-[11px] text-[#6B5B4E] block">
-                {isBlindCloseActive
-                  ? 'أدخل جرد الدرج الفعلي بالأسفل ليظهر التقرير للمدير'
-                  : (activeShift.riderCodSettledTotal || 0) > 0
-                    ? `(العهدة + الكاش + توريد المناديب ${activeShift.riderCodSettledTotal}ج - المصروفات والمرتجعات)`
-                    : '(العهدة + الكاش + تحصيل الآجل - المصروفات والمرتجعات)'}
-              </span>
-            </div>
-
-            {canSeeProfits && typeof activeShift.totalNetProfit === 'number' ? (
-              <div className="bg-emerald-50/70 rounded-2xl p-3.5 border border-emerald-200">
-                <span className="text-[11px] text-emerald-900 font-bold block">
-                  6. صافي الربح الفعلي
-                </span>
-                <span className="font-cairo font-bold text-xl text-[#3B6E4C]">
-                  +{activeShift.totalNetProfit} ج.م
-                </span>
-                <span className="text-[11px] text-[#6B5B4E] block">
-                  إجمالي المبيعات: {activeShift.totalRevenue} ج
-                </span>
-              </div>
-            ) : (
-              <div className="bg-[#FAF6F0] rounded-2xl p-3.5 border border-[#E8E0D5]">
-                <span className="text-[11px] text-[#6B5B4E] block">
-                  6. فواتير ومبيعات الوردية
-                </span>
-                <span className="font-cairo font-bold text-xl text-[#231710]">
-                  {activeShift.ordersCount} فاتورة
-                </span>
-                <span className="text-[11px] text-[#9A6836] block">
-                  إجمالي التحصيل: {activeShift.totalRevenue} ج.م
-                </span>
-              </div>
+            {!(isBlindCloseActive && activeShift.status === 'open') && (
+              <button
+                type="button"
+                onClick={() => onPrintShiftZReport(activeShift)}
+                className="min-h-[42px] bg-[#231710] hover:bg-[#3A271C] text-white font-cairo font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <Printer className="w-4 h-4" />
+                <span>طباعة تقرير الـ Z-Report الحراري (80mm)</span>
+              </button>
             )}
           </div>
 
-          {/* Secondary Bar: Rider COD Handover, Credit/Returns, VIP Wallet Activity & Shift Timestamps */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E8E0D5] text-xs text-[#6B5B4E] tabular-nums">
-            <div className="flex flex-wrap items-center gap-4">
-              <span>
-                توريدات عهدة المناديب (COD) بالدرج:{' '}
-                <strong className="text-[#231710]">
-                  +{activeShift.riderCodSettledTotal || 0} ج.م
-                </strong>
-              </span>
-              {(activeShift.debtCollectionsCashTotal || 0) > 0 && (
-                <span>
-                  تحصيل مديونيات آجلة نقداً:{' '}
-                  <strong className="text-[#3B6E4C]">
-                    +{activeShift.debtCollectionsCashTotal} ج.م
+          {isBlindCloseActive && activeShift.status === 'open' ? (
+            <div className="bg-[#FAF6F0] rounded-2xl p-4 border border-[#E8E0D5] flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <p className="font-cairo font-bold text-sm text-[#231710] flex items-center gap-1.5">
+                  <Lock className="w-4 h-4 text-[#9A6836]" />
+                  <span>وضع الجرد الأعمى مفعّل لحماية عهدة الدرج</span>
+                </p>
+                <p className="text-xs text-[#6B5B4E]">
+                  إجمالي المبيعات والرصيد المتوقع بالدرج مخفيان أثناء الوردية المفتوحة — عدّ النقدية الفعلية وأدخلها بالأسفل عند التقفيل لإصدار تقرير المطابقة.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums">
+                <div className="bg-white rounded-xl px-3 py-2 border border-[#E8E0D5]">
+                  <span className="text-[11px] text-[#6B5B4E] block">عهدة بداية الدرج</span>
+                  <strong className="font-cairo font-bold text-sm text-[#231710]">
+                    {activeShift.openingCash} ج.م
                   </strong>
-                </span>
-              )}
-              {(activeShift.creditSalesTotal || 0) > 0 && (
-                <span>
-                  مبيعات آجلة بالوردية:{' '}
-                  <strong className="text-[#9A6836]">
-                    {activeShift.creditSalesTotal} ج.م
+                </div>
+                <div className="bg-white rounded-xl px-3 py-2 border border-[#E8E0D5]">
+                  <span className="text-[11px] text-[#6B5B4E] block">عدد الفواتير</span>
+                  <strong className="font-cairo font-bold text-sm text-[#231710]">
+                    {activeShift.ordersCount} فاتورة
                   </strong>
-                </span>
-              )}
-              {(activeShift.cashReturnsTotal || 0) > 0 && (
-                <span>
-                  مرتجعات نقدية من الدرج:{' '}
-                  <strong className="text-[#B83B2B]">
-                    -{activeShift.cashReturnsTotal} ج.م
+                </div>
+                <div className="bg-white rounded-xl px-3 py-2 border border-[#E8E0D5]">
+                  <span className="text-[11px] text-[#6B5B4E] block">وقت الفتح</span>
+                  <strong className="font-cairo font-bold text-xs text-[#231710]">
+                    {new Date(activeShift.openedAt).toLocaleTimeString('ar-EG', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
                   </strong>
-                </span>
-              )}
-              <span>
-                رصيد VIP المسترد في الوردية:{' '}
-                <strong className="text-[#231710]">
-                  {activeShift.vipRedeemedTotal || 0} ج.م
-                </strong>
-              </span>
-              <span>
-                كاش باك VIP الصادر للعملاء (5%):{' '}
-                <strong className="text-[#3B6E4C]">
-                  +{activeShift.vipCashbackIssuedTotal || 0} ج.م
-                </strong>
-              </span>
-              {isCupsTracked && (
-                <span>
-                  عدّاد الأكواب:{' '}
-                  <strong className="text-[#231710]">
-                    بداية {activeShift.cupsOpeningCount || 0} • مباع {activeShift.cupsSoldCount || 0} • متبقي متوقع {expectedClosingCups}
-                  </strong>
-                </span>
-              )}
+                </div>
+              </div>
             </div>
-            <span className="text-[#6B5B4E]">
-              وقت فتح الوردية: {new Date(activeShift.openedAt).toLocaleString('ar-EG')}
-            </span>
-          </div>
+          ) : (
+            <>
+              {/* 6 KPI Cards for Cash Drawer Equation */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 tabular-nums">
+                <div className="bg-[#FAF6F0] rounded-2xl p-3.5 border border-[#E8E0D5]">
+                  <span className="text-[11px] text-[#6B5B4E] block">
+                    1. عهدة بداية الدرج
+                  </span>
+                  <span className="font-cairo font-bold text-lg text-[#231710]">
+                    {activeShift.openingCash} ج.م
+                  </span>
+                </div>
+
+                <div className="bg-[#FAF6F0] rounded-2xl p-3.5 border border-[#E8E0D5]">
+                  <span className="text-[11px] text-[#6B5B4E] block">
+                    2. مبيعات الكاش النقدية
+                  </span>
+                  <span className="font-cairo font-bold text-lg text-[#9A6836]">
+                    +{activeShift.cashSalesTotal} ج.م
+                  </span>
+                </div>
+
+                <div className="bg-[#FAF6F0] rounded-2xl p-3.5 border border-[#E8E0D5]">
+                  <span className="text-[11px] text-[#6B5B4E] block">
+                    3. فيزا الفرع + محافظ إلكترونية
+                  </span>
+                  <span className="font-cairo font-bold text-lg text-[#231710]">
+                    {(activeShift.cardSales || activeShift.cardSalesTotal || 0) + activeShift.vodafoneCashTotal + activeShift.instapayTotal} ج.م
+                  </span>
+                  <span className="text-[11px] text-[#6B5B4E] block">
+                    فيزا: {activeShift.cardSales || activeShift.cardSalesTotal || 0}ج • فودافون: {activeShift.vodafoneCashTotal}ج • إنستا: {activeShift.instapayTotal}ج
+                  </span>
+                </div>
+
+                <div className="bg-[#FAF6F0] rounded-2xl p-3.5 border border-[#E8E0D5]">
+                  <span className="text-[11px] text-[#6B5B4E] block">
+                    4. مصروفات ومرتجعات الدرج
+                  </span>
+                  <span className="font-cairo font-bold text-lg text-[#B83B2B]">
+                    -{activeShift.expensesTotal + (activeShift.cashReturnsTotal || 0)} ج.م
+                  </span>
+                  <span className="text-[11px] text-[#6B5B4E] block">
+                    مصروفات: {activeShift.expensesTotal}ج • مرتجعات نقدية: {activeShift.cashReturnsTotal || 0}ج
+                  </span>
+                </div>
+
+                <div className="bg-[#FAF6F0] rounded-2xl p-3.5 border border-[#C5B8A8]">
+                  <span className="text-[11px] text-[#231710] font-bold block">
+                    5. النقدية المتوقعة بالدرج
+                  </span>
+                  <span className="font-cairo font-bold text-xl text-[#231710]">
+                    {activeShift.expectedCashInDrawer} ج.م
+                  </span>
+                  <span className="text-[11px] text-[#6B5B4E] block">
+                    {(activeShift.riderCodSettledTotal || 0) > 0
+                      ? `(العهدة + الكاش + توريد المناديب ${activeShift.riderCodSettledTotal}ج - المصروفات والمرتجعات)`
+                      : '(العهدة + الكاش + تحصيل الآجل - المصروفات والمرتجعات)'}
+                  </span>
+                </div>
+
+                {canSeeProfits && typeof activeShift.totalNetProfit === 'number' ? (
+                  <div className="bg-emerald-50/70 rounded-2xl p-3.5 border border-emerald-200">
+                    <span className="text-[11px] text-emerald-900 font-bold block">
+                      6. صافي الربح الفعلي
+                    </span>
+                    <span className="font-cairo font-bold text-xl text-[#3B6E4C]">
+                      +{activeShift.totalNetProfit} ج.م
+                    </span>
+                    <span className="text-[11px] text-[#6B5B4E] block">
+                      إجمالي المبيعات: {activeShift.totalRevenue} ج
+                    </span>
+                  </div>
+                ) : (
+                  <div className="bg-[#FAF6F0] rounded-2xl p-3.5 border border-[#E8E0D5]">
+                    <span className="text-[11px] text-[#6B5B4E] block">
+                      6. فواتير ومبيعات الوردية
+                    </span>
+                    <span className="font-cairo font-bold text-xl text-[#231710]">
+                      {activeShift.ordersCount} فاتورة
+                    </span>
+                    <span className="text-[11px] text-[#9A6836] block">
+                      إجمالي التحصيل: {activeShift.totalRevenue} ج.م
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Secondary Bar: Rider COD Handover, Credit/Returns, Cash Drops, VIP Wallet Activity & Shift Timestamps */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E8E0D5] text-xs text-[#6B5B4E] tabular-nums">
+                <div className="flex flex-wrap items-center gap-4">
+                  <span>
+                    توريدات عهدة المناديب (COD) بالدرج:{' '}
+                    <strong className="text-[#231710]">
+                      +{activeShift.riderCodSettledTotal || 0} ج.م
+                    </strong>
+                  </span>
+                  {(activeShift.cashDropTotal || 0) > 0 && (
+                    <span>
+                      سحب فائض للخزينة:{' '}
+                      <strong className="text-[#B83B2B]">-{activeShift.cashDropTotal} ج.م</strong>
+                    </span>
+                  )}
+                  {(activeShift.cashTopupTotal || 0) > 0 && (
+                    <span>
+                      تغذية فكّة للدرج:{' '}
+                      <strong className="text-[#3B6E4C]">+{activeShift.cashTopupTotal} ج.م</strong>
+                    </span>
+                  )}
+                  {(activeShift.debtCollectionsCashTotal || 0) > 0 && (
+                    <span>
+                      تحصيل مديونيات آجلة نقداً:{' '}
+                      <strong className="text-[#3B6E4C]">
+                        +{activeShift.debtCollectionsCashTotal} ج.م
+                      </strong>
+                    </span>
+                  )}
+                  {(activeShift.creditSalesTotal || 0) > 0 && (
+                    <span>
+                      مبيعات آجلة بالوردية:{' '}
+                      <strong className="text-[#9A6836]">
+                        {activeShift.creditSalesTotal} ج.م
+                      </strong>
+                    </span>
+                  )}
+                  {(activeShift.cashReturnsTotal || 0) > 0 && (
+                    <span>
+                      مرتجعات نقدية من الدرج:{' '}
+                      <strong className="text-[#B83B2B]">
+                        -{activeShift.cashReturnsTotal} ج.م
+                      </strong>
+                    </span>
+                  )}
+                  <span>
+                    رصيد VIP المسترد في الوردية:{' '}
+                    <strong className="text-[#231710]">
+                      {activeShift.vipRedeemedTotal || 0} ج.م
+                    </strong>
+                  </span>
+                  <span>
+                    كاش باك VIP الصادر للعملاء (5%):{' '}
+                    <strong className="text-[#3B6E4C]">
+                      +{activeShift.vipCashbackIssuedTotal || 0} ج.م
+                    </strong>
+                  </span>
+                  {isCupsTracked && (
+                    <span>
+                      عدّاد الأكواب:{' '}
+                      <strong className="text-[#231710]">
+                        بداية {activeShift.cupsOpeningCount || 0} • مباع {activeShift.cupsSoldCount || 0} • متبقي متوقع {expectedClosingCups}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+                <span className="text-[#6B5B4E]">
+                  وقت فتح الوردية: {new Date(activeShift.openedAt).toLocaleString('ar-EG')}
+                </span>
+              </div>
+            </>
+          )}
         </div>
       ) : (
         <div className="bg-amber-50 rounded-2xl p-5 border border-amber-200 text-center space-y-2">
@@ -359,12 +447,39 @@ export default function PosShiftSummaryPage({
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            const parsedPkgActual: Record<string, number> = {};
+            let hasAnyPkgActual = false;
+            for (const spec of PACKAGING_CATEGORY_SPECS) {
+              const rawVal = closingPkgActual[spec.key];
+              if (rawVal !== undefined && rawVal !== '') {
+                parsedPkgActual[spec.key] = Math.max(0, Math.round(Number(rawVal) || 0));
+                hasAnyPkgActual = true;
+              }
+            }
+            const derivedActualCups =
+              closingActualCups !== ''
+                ? Number(closingActualCups)
+                : hasAnyPkgActual
+                  ? (parsedPkgActual.turkish_cup || 0) +
+                    (parsedPkgActual.espresso_cold_cup || 0) +
+                    (parsedPkgActual.snacks_cup || 0)
+                  : undefined;
+
             await onCloseShift(
               closingActualCash,
               closingNotes,
-              closingActualCups === '' ? undefined : Number(closingActualCups)
+              derivedActualCups,
+              Math.max(0, Math.min(closingActualCash, closingFloatCarryForward)),
+              hasAnyPkgActual ? parsedPkgActual : undefined
             );
             setClosingNotes('');
+            setClosingFloatCarryForward(0);
+            setClosingPkgActual({
+              turkish_cup: '',
+              espresso_cold_cup: '',
+              snacks_cup: '',
+              gift_box: '',
+            });
           }}
           className="bg-white rounded-2xl p-5 border border-[#E8E0D5] flex flex-col justify-between space-y-3"
         >
@@ -417,9 +532,40 @@ export default function PosShiftSummaryPage({
                       : Math.max(0, Math.round(Number(e.target.value) || 0))
                   )
                 }
-                placeholder="أدخل عدد الأكواب الفارغة المتبقية (اختياري)"
-                className="w-full min-h-[42px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-sm font-bold tabular-nums outline-none"
+                placeholder="إجمالي الأكواب الفارغة (أو أدخل كل نوع بالأسفل)"
+                className="w-full min-h-[40px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-1.5 text-xs font-bold tabular-nums outline-none"
               />
+              <div className="grid grid-cols-2 gap-1.5 pt-1">
+                {PACKAGING_CATEGORY_SPECS.map((spec) => {
+                  const pkgState = activeShift?.packagingCounts?.[spec.key];
+                  return (
+                    <div
+                      key={spec.key}
+                      className="bg-white border border-[#E8E0D5] rounded-xl p-2 space-y-1"
+                    >
+                      <div className="flex items-center justify-between text-[10px] font-bold text-[#6B5B4E]">
+                        <span>{spec.shortLabel}</span>
+                        {!isBlindCloseActive && pkgState && (pkgState.opening > 0 || pkgState.sold > 0) && (
+                          <span className="text-[#231710] tabular-nums">متوقع: {pkgState.expected}</span>
+                        )}
+                      </div>
+                      <input
+                        type="number"
+                        min={0}
+                        value={closingPkgActual[spec.key] ?? ''}
+                        onChange={(e) =>
+                          setClosingPkgActual((prev) => ({
+                            ...prev,
+                            [spec.key]: e.target.value,
+                          }))
+                        }
+                        placeholder="الفعلي المتبقي"
+                        className="w-full min-h-[34px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-lg px-2 py-1 text-xs font-bold tabular-nums outline-none"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
               {!isBlindCloseActive && isCupsTracked && closingActualCups !== '' && (
                 <div
                   className={`p-2 rounded-lg text-[11px] font-bold flex items-center justify-between tabular-nums border ${
@@ -530,6 +676,31 @@ export default function PosShiftSummaryPage({
               </div>
             )}
 
+            <div className="bg-[#FAF6F0] rounded-xl p-3 border border-[#E8E0D5] space-y-1.5">
+              <label className="text-xs font-cairo font-bold text-[#231710] block">
+                3. الفكّة المرحّلة بالدرج للوردية القادمة (ج.م):
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={Math.max(0, closingActualCash)}
+                value={closingFloatCarryForward || ''}
+                onChange={(e) =>
+                  setClosingFloatCarryForward(Math.max(0, Number(e.target.value) || 0))
+                }
+                placeholder="مثال: 1000 ج.م (تُترك في الدرج ولا تُورّد للخزينة)"
+                className="w-full min-h-[40px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-1.5 text-xs font-bold tabular-nums outline-none"
+              />
+              {closingActualCash > 0 && (
+                <p className="text-[11px] text-[#6B5B4E] tabular-nums">
+                  الصافي المورّد للخزينة الرئيسية:{' '}
+                  <strong className="text-[#231710]">
+                    {Math.max(0, Math.round((closingActualCash - Math.min(closingActualCash, closingFloatCarryForward)) * 100) / 100)} ج.م
+                  </strong>
+                </p>
+              )}
+            </div>
+
             <input
               type="text"
               value={closingNotes}
@@ -552,13 +723,26 @@ export default function PosShiftSummaryPage({
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            const hasPkgOpening = Object.values(newShiftPkgOpening).some((v) => v > 0);
+            const sumPkgCups =
+              (newShiftPkgOpening.turkish_cup || 0) +
+              (newShiftPkgOpening.espresso_cold_cup || 0) +
+              (newShiftPkgOpening.snacks_cup || 0);
+            const effectiveCups = Math.max(newShiftCupsOpening, sumPkgCups);
             await onOpenNewShift(
               newShiftCashier,
               newShiftPeriod,
               newShiftOpeningCash,
-              newShiftCupsOpening > 0 ? newShiftCupsOpening : undefined
+              effectiveCups > 0 ? effectiveCups : undefined,
+              hasPkgOpening ? newShiftPkgOpening : undefined
             );
             setNewShiftCupsOpening(0);
+            setNewShiftPkgOpening({
+              turkish_cup: 0,
+              espresso_cold_cup: 0,
+              snacks_cup: 0,
+              gift_box: 0,
+            });
           }}
           className="bg-white rounded-2xl p-5 border border-[#E8E0D5] flex flex-col justify-between space-y-3"
         >
@@ -609,27 +793,48 @@ export default function PosShiftSummaryPage({
               </div>
             </div>
 
-            <div>
-              <label className="text-xs font-bold block mb-1 text-[#231710]">
-                عهدة الأكواب الفارغة أول الوردية (اختياري لبار القهوة):
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold block text-[#231710]">
+                عهدة الأكواب والعلب الفارغة أول الوردية حسب النوع (اختياري):
               </label>
-              <input
-                type="number"
-                min={0}
-                value={newShiftCupsOpening}
-                onChange={(e) =>
-                  setNewShiftCupsOpening(Math.max(0, Math.round(Number(e.target.value) || 0)))
-                }
-                placeholder="مثال: 150"
-                className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-bold tabular-nums outline-none"
-              />
+              <div className="grid grid-cols-2 gap-1.5">
+                {PACKAGING_CATEGORY_SPECS.map((spec) => (
+                  <div
+                    key={spec.key}
+                    className="bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl p-2 space-y-1"
+                  >
+                    <span className="text-[10px] font-bold text-[#6B5B4E] block">
+                      {spec.shortLabel}
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={newShiftPkgOpening[spec.key] || ''}
+                      onChange={(e) =>
+                        setNewShiftPkgOpening((prev) => ({
+                          ...prev,
+                          [spec.key]: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                        }))
+                      }
+                      placeholder="0"
+                      className="w-full min-h-[34px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-lg px-2 py-1 text-xs font-bold tabular-nums outline-none"
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
+          {activeShift?.status === 'open' && (
+            <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3 py-2 text-[11px] font-bold">
+              الوردية {activeShift.shiftNumber} مفتوحة حالياً — يجب تقفيلها وجرد الدرج أولاً قبل فتح وردية جديدة.
+            </div>
+          )}
+
           <button
             type="submit"
-            disabled={posLoading}
-            className="w-full min-h-[44px] bg-[#231710] hover:bg-[#3A271C] text-white font-cairo font-bold text-xs py-3 rounded-xl cursor-pointer transition"
+            disabled={posLoading || activeShift?.status === 'open'}
+            className="w-full min-h-[44px] bg-[#231710] hover:bg-[#3A271C] disabled:opacity-40 disabled:cursor-not-allowed text-white font-cairo font-bold text-xs py-3 rounded-xl cursor-pointer transition"
           >
             فتح وردية جديدة الآن
           </button>
@@ -652,7 +857,12 @@ export default function PosShiftSummaryPage({
               <span>تسجيل مصروف نثري من درج الكاشير</span>
             </h3>
             <p className="text-xs text-[#6B5B4E]">
-              يُخصم المصروف فوراً من النقدية المتوقعة بالدرج ويُسجل في جدول المصروفات بالأسفل
+              يُخصم المصروف فوراً من عهدة الدرج ويُسجل في جدول المصروفات بالأسفل
+              {!canSeeProfits && (
+                <span className="block text-[11px] text-[#9A6836] font-bold mt-0.5">
+                  المصروفات فوق {maxCashierExpenseWithoutPin} ج.م تتطلب اعتماد كود المدير السري
+                </span>
+              )}
             </p>
 
             <div>
@@ -713,6 +923,90 @@ export default function PosShiftSummaryPage({
           </button>
         </form>
       </div>
+
+      {/* 2.5 Mid-Shift Cash Movement (Cash Drop / Cash Top-up) */}
+      {activeShift?.status === 'open' && onCashMovement && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!movementReason.trim() || movementAmount <= 0) return;
+            await onCashMovement({
+              movementType,
+              amount: movementAmount,
+              reason: movementReason.trim(),
+            });
+            setMovementReason('');
+            setMovementAmount(500);
+          }}
+          className="bg-white rounded-2xl p-4 border border-[#E8E0D5] flex flex-wrap items-end gap-3"
+        >
+          <div className="space-y-1">
+            <span className="text-xs font-cairo font-bold text-[#231710] block">
+              حركة نقدية منتصف الوردية (سحب فائض / تغذية فكّة)
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMovementType('cash_drop')}
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${
+                  movementType === 'cash_drop'
+                    ? 'bg-[#231710] text-white border-[#231710]'
+                    : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5]'
+                }`}
+              >
+                سحب فائض للخزينة
+              </button>
+              <button
+                type="button"
+                onClick={() => setMovementType('cash_topup')}
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${
+                  movementType === 'cash_topup'
+                    ? 'bg-[#3B6E4C] text-white border-[#3B6E4C]'
+                    : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5]'
+                }`}
+              >
+                تغذية فكّة للدرج
+              </button>
+            </div>
+          </div>
+
+          <div className="w-32">
+            <label className="text-[11px] font-bold block mb-1 text-[#231710]">المبلغ (ج.م)</label>
+            <input
+              type="number"
+              min={1}
+              value={movementAmount || ''}
+              onChange={(e) => setMovementAmount(Math.max(0, Number(e.target.value) || 0))}
+              className="w-full min-h-[38px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-1.5 text-xs font-bold tabular-nums outline-none"
+            />
+          </div>
+
+          <div className="flex-1 min-w-[200px]">
+            <label className="text-[11px] font-bold block mb-1 text-[#231710]">
+              البيان / السبب {!canSeeProfits && '(يتطلب كود المدير)'}
+            </label>
+            <input
+              type="text"
+              value={movementReason}
+              onChange={(e) => setMovementReason(e.target.value)}
+              placeholder={
+                movementType === 'cash_drop'
+                  ? 'مثال: توريد فائض الدرج للخزينة الرئيسية'
+                  : 'مثال: تغذية فكّة فئة 10 و20 جنيه للدرج'
+              }
+              className="w-full min-h-[38px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-1.5 text-xs outline-none"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={posLoading || !movementReason.trim() || movementAmount <= 0}
+            className="min-h-[38px] bg-[#D4AF37] hover:bg-[#c59d28] disabled:opacity-40 text-[#231710] font-cairo font-extrabold text-xs px-4 py-2 rounded-xl cursor-pointer transition"
+          >
+            تنفيذ وتوثيق الحركة
+          </button>
+        </form>
+      )}
 
       {/* 3. Two Audit Tables Side-by-Side: Expenses Log Table & Shifts History Table */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
@@ -807,10 +1101,10 @@ export default function PosShiftSummaryPage({
                     </td>
                     <td className="py-2.5 px-3 font-bold">{sh.ordersCount}</td>
                     <td className="py-2.5 px-3 font-cairo font-bold text-[#231710]">
-                      {sh.totalRevenue} ج.م
+                      {isBlindCloseActive && sh.status === 'open' ? 'مخفي (جرد أعمى)' : `${sh.totalRevenue} ج.م`}
                     </td>
                     <td className="py-2.5 px-3 font-bold text-[#231710]">
-                      {sh.expectedCashInDrawer} ج.م
+                      {isBlindCloseActive && sh.status === 'open' ? 'مخفي' : `${sh.expectedCashInDrawer} ج.م`}
                     </td>
                     <td className="py-2.5 px-3">
                       {sh.status === 'closed' && sh.actualClosingCash !== undefined ? (
@@ -838,14 +1132,18 @@ export default function PosShiftSummaryPage({
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-center">
-                      <button
-                        type="button"
-                        onClick={() => onPrintShiftZReport(sh)}
-                        className="min-h-[36px] bg-[#231710] hover:bg-[#3A271C] text-white px-3 py-1.5 rounded-lg text-[11px] font-cairo font-bold inline-flex items-center gap-1 cursor-pointer transition"
-                      >
-                        <Printer className="w-3 h-3" />
-                        <span>Z-Report</span>
-                      </button>
+                      {isBlindCloseActive && sh.status === 'open' ? (
+                        <span className="text-[11px] text-[#6B5B4E]">بعد التقفيل</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onPrintShiftZReport(sh)}
+                          className="min-h-[36px] bg-[#231710] hover:bg-[#3A271C] text-white px-3 py-1.5 rounded-lg text-[11px] font-cairo font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                        >
+                          <Printer className="w-3 h-3" />
+                          <span>Z-Report</span>
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

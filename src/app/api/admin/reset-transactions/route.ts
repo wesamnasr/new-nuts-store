@@ -93,6 +93,8 @@ export async function POST(request: NextRequest) {
         db.treasuryTransactions = [];
       }
       db.inventoryAdjustments = [];
+      db.partnerWithdrawals = [];
+      db.warehouseTransfers = [];
 
       appendAuditLog(db, {
         action: 'system_reset',

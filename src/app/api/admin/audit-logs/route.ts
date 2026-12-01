@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbAsync } from '@/lib/db';
+import { queryAuditLogsDirect } from '@/lib/relational-queries';
 import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import { AUDIT_ACTION_LABELS_AR, generateAuditLogsCsv } from '@/lib/audit-log';
 import { AuditActionType, AuditLogEntry } from '@/types/store';
@@ -40,12 +41,27 @@ export async function GET(request: NextRequest) {
 
     const url = new URL(request.url);
     const actionFilter = (url.searchParams.get('action') || '').trim();
+    const actorFilter = (url.searchParams.get('actor') || '').trim();
+    const fromDate = (url.searchParams.get('from') || '').trim() || undefined;
+    const toDate = (url.searchParams.get('to') || '').trim() || undefined;
     const queryFilter = (url.searchParams.get('q') || '').trim().toLowerCase();
     const format = (url.searchParams.get('format') || '').trim().toLowerCase();
+    const pageParam = Number(url.searchParams.get('page') || 1);
     const limitParam = Number(url.searchParams.get('limit') || 300);
-    const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 2000) : 300;
+    const page = Number.isFinite(pageParam) && pageParam > 0 ? Math.floor(pageParam) : 1;
+    const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 500) : 300;
 
-    let logs: AuditLogEntry[] = Array.isArray(db.auditLogs) ? db.auditLogs : [];
+    // Query Postgres `audit_logs` directly across unlimited historical rows (fallback to local JSON automatically)
+    const directResult = await queryAuditLogsDirect({
+      page: queryFilter ? 1 : page,
+      limit: queryFilter ? 500 : limit,
+      action: actionFilter || undefined,
+      actor: actorFilter || undefined,
+      fromDate,
+      toDate,
+    });
+
+    let logs: AuditLogEntry[] = directResult.logs;
 
     if (actionFilter && actionFilter !== 'all') {
       logs = logs.filter((l) => l.action === (actionFilter as AuditActionType));
@@ -78,7 +94,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       logs: sliced,
-      totalCount: logs.length,
+      totalCount: queryFilter ? logs.length : directResult.total,
+      page: directResult.page,
+      hasMore: queryFilter ? false : directResult.hasMore,
       actionLabels: AUDIT_ACTION_LABELS_AR,
     });
   } catch (err: any) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { getDbAsync, withDbTransaction } from '@/lib/db';
+import { queryStorefrontDirect } from '@/lib/relational-queries';
 import {
   verifyAdminRequest,
   sanitizePublicStoreData,
@@ -16,13 +17,69 @@ import {
   getResolvedThemeConfig,
 } from '@/lib/defaults';
 import { appendAuditLog } from '@/lib/audit-log';
-import { Product } from '@/types/store';
+import { getProductCostForWeight } from '@/lib/pricing';
+import { FlashPromotion, Product } from '@/types/store';
+
+const MIN_SAFE_PROMO_MARGIN_PCT = 18;
+
+function validatePromotionsMarginSafety(
+  incomingPromos: FlashPromotion[],
+  products: Product[]
+): { ok: true } | { ok: false; error: string; suggestedSafePrice?: number } {
+  for (const promo of incomingPromos) {
+    if (!promo || promo.active === false) continue;
+    const promoPrice = Number(promo.promoPrice ?? promo.discountedPrice ?? 0);
+    if (!Number.isFinite(promoPrice) || promoPrice <= 0) {
+      return {
+        ok: false,
+        error: `سعر العرض «${promo.title || 'بدون اسم'}» يجب أن يكون أكبر من صفر`,
+      };
+    }
+
+    let computedCost = 0;
+    if (Array.isArray(promo.items) && promo.items.length > 0) {
+      const itemsCost = promo.items.reduce((sum, it) => {
+        const prod = products.find((p) => p.id === it.productId);
+        const grams = Number(it.weightGrams) || 250;
+        const qty = Math.max(1, Number(it.quantity) || 1);
+        const unitCost = prod
+          ? getProductCostForWeight(prod, grams)
+          : Math.max(0, Number(it.unitCost) || 0);
+        return sum + unitCost * qty;
+      }, 0);
+      computedCost = Math.round((itemsCost + Math.max(0, Number(promo.packagingCost) || 0)) * 100) / 100;
+    } else if (typeof promo.totalRawCost === 'number' && promo.totalRawCost > 0) {
+      computedCost = promo.totalRawCost;
+    } else if (typeof promo.costPrice === 'number' && promo.costPrice > 0) {
+      computedCost = promo.costPrice;
+    }
+
+    if (computedCost > 0) {
+      const marginPct = ((promoPrice - computedCost) / promoPrice) * 100;
+      if (marginPct + 0.05 < MIN_SAFE_PROMO_MARGIN_PCT) {
+        const suggestedSafePrice = Math.ceil(computedCost / (1 - MIN_SAFE_PROMO_MARGIN_PCT / 100));
+        return {
+          ok: false,
+          suggestedSafePrice,
+          error: `قفل حماية الأرباح: العرض «${promo.title}» يحقق هامش ربح (${Math.round(marginPct * 10) / 10}%) أقل من الحد الآمن (${MIN_SAFE_PROMO_MARGIN_PCT}%). السعر الأدنى الآمن للنشر هو ${suggestedSafePrice} ج.م.`,
+        };
+      }
+    }
+  }
+  return { ok: true };
+}
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
-  const db = await getDbAsync();
-  if (request) {
+  const hasAuthCandidate = Boolean(
+    request &&
+      (request.headers.get('authorization') ||
+        (request.headers.get('cookie') || '').includes('admin_session'))
+  );
+
+  if (hasAuthCandidate) {
+    const db = await getDbAsync();
     const auth = verifyAdminRequest(request);
     if (auth.isAuthenticated && auth.role) {
       return NextResponse.json(sanitizeStoreDataForRole(db, auth.role), {
@@ -34,9 +91,10 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // Public visitors get sanitized data cached briefly at the Edge CDN (30s fresh, 5m SWR)
-  // so high-traffic Facebook ad bursts don't hammer Postgres on every page view.
-  return NextResponse.json(sanitizePublicStoreData(db), {
+  // Public visitors query ONLY categories, products, active coupons & public config directly from Postgres
+  // (NEVER loading orders, audit logs, shifts, treasury, VIP members, or staff accounts)
+  const publicDb = await queryStorefrontDirect();
+  return NextResponse.json(sanitizePublicStoreData(publicDb), {
     headers: {
       'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=300',
       Vary: 'Authorization, Cookie',
@@ -62,6 +120,18 @@ export async function PUT(request: NextRequest) {
         { status: 403 }
       );
     }
+    if (role === 'accountant' && !auth.customRoleId) {
+      return NextResponse.json(
+        { error: 'عزل الأدوار: المحاسب بصلاحية مراجعة وتدقيق مالي للقراءة فقط وممنوع من تعديل بيانات المتجر (403 Forbidden)' },
+        { status: 403 }
+      );
+    }
+    if (role === 'cashier' && !auth.customRoleId) {
+      return NextResponse.json(
+        { error: 'عزل الأدوار: الكاشير ينفذ عملياته عبر شاشة الكاشير فقط وممنوع من تعديل قاعدة بيانات المتجر (403 Forbidden)' },
+        { status: 403 }
+      );
+    }
 
     const body = await request.json();
 
@@ -69,12 +139,12 @@ export async function PUT(request: NextRequest) {
       // Preserve server-side scrypt staffAccounts so client payloads never overwrite passwordHash
       const preservedStaffAccounts = db.staffAccounts;
 
-      // Non-admin role permission checks for PUT /api/store
-      if (role !== 'super_admin') {
+      // Non-admin role permission checks for PUT /api/store (respects customRoleId!)
+      if (role !== 'super_admin' || auth.customRoleId) {
         if (
           (role === 'accountant' || role === 'cashier' || role === 'supplier' || role === 'admin') &&
           body.settings &&
-          !hasRolePermission(role, 'settings', db.settings)
+          !hasRolePermission(role, 'settings', db.settings, auth.customRoleId)
         ) {
           return NextResponse.json(
             {
@@ -95,7 +165,7 @@ export async function PUT(request: NextRequest) {
           );
         }
 
-        if (body.categories && !hasRolePermission(role, 'categories', db.settings)) {
+        if (body.categories && !hasRolePermission(role, 'categories', db.settings, auth.customRoleId)) {
           return NextResponse.json(
             {
               error:
@@ -105,7 +175,7 @@ export async function PUT(request: NextRequest) {
           );
         }
 
-        if (body.shippingRates && !hasRolePermission(role, 'shipping', db.settings)) {
+        if (body.shippingRates && !hasRolePermission(role, 'shipping', db.settings, auth.customRoleId)) {
           return NextResponse.json(
             {
               error:
@@ -115,7 +185,7 @@ export async function PUT(request: NextRequest) {
           );
         }
 
-        if (body.coupons && !hasRolePermission(role, 'coupons', db.settings)) {
+        if (body.coupons && !hasRolePermission(role, 'coupons', db.settings, auth.customRoleId)) {
           return NextResponse.json(
             {
               error:
@@ -126,8 +196,8 @@ export async function PUT(request: NextRequest) {
         }
 
         if (
-          (body.vipMembers || body.promotions) &&
-          !hasRolePermission(role, 'operations', db.settings)
+          (body.vipMembers || body.promotions || body.flashPromotions) &&
+          !hasRolePermission(role, 'operations', db.settings, auth.customRoleId)
         ) {
           return NextResponse.json(
             {
@@ -138,19 +208,19 @@ export async function PUT(request: NextRequest) {
           );
         }
 
-        if (body.orders && !hasRolePermission(role, 'orders', db.settings)) {
+        if (body.orders) {
           return NextResponse.json(
             {
               error:
-                'عزل الأدوار: هذا الدور غير مصرح له بتعديل الطلبات (403 Forbidden)',
+                'عزل الأدوار: استبدال سجل الطلبات بالكامل محظور لغير المدير العام — استخدم واجهة الطلبات الرسمية (403 Forbidden)',
             },
             { status: 403 }
           );
         }
 
         if (body.products) {
-          const hasFullProductsPerm = hasRolePermission(role, 'products', db.settings);
-          const hasSupplyPerm = hasRolePermission(role, 'supply_portal', db.settings);
+          const hasFullProductsPerm = hasRolePermission(role, 'products', db.settings, auth.customRoleId);
+          const hasSupplyPerm = hasRolePermission(role, 'supply_portal', db.settings, auth.customRoleId);
 
           if (!hasFullProductsPerm && !hasSupplyPerm) {
             return NextResponse.json(
@@ -464,8 +534,24 @@ export async function PUT(request: NextRequest) {
       if (body.vipMembers) {
         db.vipMembers = body.vipMembers;
       }
-      if (body.promotions) {
-        db.promotions = body.promotions;
+      if (body.promotions || body.flashPromotions) {
+        const incomingPromos: FlashPromotion[] = Array.isArray(body.promotions)
+          ? body.promotions
+          : Array.isArray(body.flashPromotions)
+            ? body.flashPromotions
+            : [];
+        const marginCheck = validatePromotionsMarginSafety(incomingPromos, db.products || []);
+        if (!marginCheck.ok) {
+          return NextResponse.json(
+            {
+              error: marginCheck.error,
+              suggestedSafePrice: marginCheck.suggestedSafePrice,
+            },
+            { status: 400 }
+          );
+        }
+        db.promotions = incomingPromos;
+        db.flashPromotions = incomingPromos;
       }
 
       db.staffAccounts = preservedStaffAccounts;

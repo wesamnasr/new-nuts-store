@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDbAsync, withDbTransaction } from '@/lib/db';
 import { extractAdminToken, verifyAdminRequest } from '@/lib/auth';
 import { appendAuditLog } from '@/lib/audit-log';
+import { awardPendingVipCashback } from '@/lib/order-reversal';
 import { Order, OrderStatus } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
@@ -10,6 +11,13 @@ function stripOrderCostsForRider(order: Order): Order {
   const copy = { ...order };
   delete copy.rawCostTotal;
   delete copy.netProfitEgp;
+  if (Array.isArray(copy.items)) {
+    copy.items = copy.items.map((item) => {
+      const itemCopy = { ...item };
+      delete itemCopy.rawCostEgp;
+      return itemCopy;
+    });
+  }
   return copy;
 }
 
@@ -76,17 +84,21 @@ export async function GET(request: NextRequest) {
       (o) =>
         (o.deliveryMethod === 'bandar_fast' || (!o.villageName && !o.deliverySlot)) &&
         o.status !== 'delivered' &&
-        o.status !== 'cancelled'
+        o.status !== 'cancelled' &&
+        o.status !== 'delivery_failed'
     );
   } else if (filterType === 'villages_scheduled') {
     riderOrders = riderOrders.filter(
       (o) =>
         (o.deliveryMethod === 'villages_scheduled' || Boolean(o.villageName) || Boolean(o.deliverySlot)) &&
         o.status !== 'delivered' &&
-        o.status !== 'cancelled'
+        o.status !== 'cancelled' &&
+        o.status !== 'delivery_failed'
     );
   } else if (filterType === 'delivered') {
     riderOrders = riderOrders.filter((o) => o.status === 'delivered');
+  } else if (filterType === 'failed') {
+    riderOrders = riderOrders.filter((o) => o.status === 'delivery_failed');
   }
 
   // Apply search query
@@ -115,31 +127,34 @@ export async function GET(request: NextRequest) {
 
   const totalAssigned = baseRiderPool.length;
   const pendingDelivery = baseRiderPool.filter(
-    (o) => o.status !== 'delivered' && o.status !== 'cancelled'
+    (o) => o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'delivery_failed'
   ).length;
   const deliveredToday = baseRiderPool.filter((o) => o.status === 'delivered').length;
+  const failedDeliveries = baseRiderPool.filter((o) => o.status === 'delivery_failed').length;
   const totalCodToCollect = baseRiderPool
-    .filter((o) => o.status !== 'delivered' && o.status !== 'cancelled' && o.paymentMethod === 'cod')
+    .filter(
+      (o) =>
+        o.status !== 'delivered' &&
+        o.status !== 'cancelled' &&
+        o.status !== 'delivery_failed' &&
+        o.paymentMethod === 'cod'
+    )
     .reduce((sum, o) => sum + (o.total || 0), 0);
+  const isDeliveryCodEligible = (o: Order) =>
+    o.status === 'delivered' &&
+    o.paymentMethod === 'cod' &&
+    (o.orderSource !== 'pos' || o.posOrderType === 'phone_delivery') &&
+    o.riderPaymentMethod !== 'instapay' &&
+    o.riderPaymentMethod !== 'vodafone_cash';
   const unsettledCodOrders = baseRiderPool.filter(
-    (o) =>
-      o.status === 'delivered' &&
-      o.paymentMethod === 'cod' &&
-      o.orderSource !== 'pos' &&
-      !o.riderCodSettled
+    (o) => isDeliveryCodEligible(o) && !o.riderCodSettled
   );
   const unsettledCodBalance = unsettledCodOrders.reduce(
     (sum, o) => sum + Number(o.cashCollected ?? o.total ?? 0),
     0
   );
   const settledCodTotal = baseRiderPool
-    .filter(
-      (o) =>
-        o.status === 'delivered' &&
-        o.paymentMethod === 'cod' &&
-        o.orderSource !== 'pos' &&
-        o.riderCodSettled === true
-    )
+    .filter((o) => isDeliveryCodEligible(o) && o.riderCodSettled === true)
     .reduce((sum, o) => sum + Number(o.cashCollected ?? o.total ?? 0), 0);
 
   return NextResponse.json({
@@ -149,6 +164,7 @@ export async function GET(request: NextRequest) {
       totalAssigned,
       pendingDelivery,
       deliveredToday,
+      failedDeliveries,
       totalCodToCollect,
       unsettledCodBalance,
       settledCodTotal,
@@ -184,11 +200,22 @@ export async function PATCH(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { orderId, status, riderNotes, cashCollected } = body as {
+    const {
+      orderId,
+      status,
+      riderNotes,
+      cashCollected,
+      riderPaymentMethod,
+      riderPaymentRef,
+      deliveryFailureReason,
+    } = body as {
       orderId: string;
       status?: OrderStatus;
       riderNotes?: string;
       cashCollected?: number;
+      riderPaymentMethod?: 'cod' | 'instapay' | 'vodafone_cash';
+      riderPaymentRef?: string;
+      deliveryFailureReason?: string;
     };
 
     if (!orderId) {
@@ -216,12 +243,25 @@ export async function PATCH(request: NextRequest) {
           );
         }
 
-        if (status && status !== 'delivered' && status !== 'shipped') {
+        if (
+          status &&
+          status !== 'delivered' &&
+          status !== 'shipped' &&
+          status !== 'delivery_failed'
+        ) {
           return NextResponse.json(
-            { error: 'مندوب التوصيل مصرح له فقط بتأكيد استلام الطلب أو التسليم والتحصيل' },
+            { error: 'مندوب التوصيل مصرح له فقط بتأكيد الاستلام أو التسليم أو تسجيل تعذر التسليم' },
             { status: 403 }
           );
         }
+      }
+
+      // Freeze cashCollected once COD custody has already been settled into cashier drawer
+      if (targetOrder.riderCodSettled === true && cashCollected !== undefined && !isAdmin) {
+        return NextResponse.json(
+          { error: 'تمت تسوية وتوريد نقدية هذا الطلب بالفعل بالدرج ولا يمكن تعديل قيمة التحصيل' },
+          { status: 400 }
+        );
       }
 
       // Update rider attribution if not set
@@ -232,39 +272,26 @@ export async function PATCH(request: NextRequest) {
         targetOrder.riderName = auth.username;
       }
 
-      if (status) {
-        targetOrder.status = status;
-        if (status === 'delivered') {
-          targetOrder.deliveredAt = new Date().toISOString();
-        }
-      }
+      const cleanRiderNotes =
+        typeof riderNotes === 'string'
+          ? riderNotes.trim()
+          : typeof body.riderDeliveryNotes === 'string'
+            ? String(body.riderDeliveryNotes).trim()
+            : '';
 
-      if (typeof riderNotes === 'string') {
-        targetOrder.riderNotes = riderNotes;
-      }
-
-      if (cashCollected !== undefined) {
-        const numericCash = Number(cashCollected);
-        const maxReasonable = Math.max((Number(targetOrder.total) || 0) * 2, 10000);
-        if (!Number.isFinite(numericCash) || numericCash < 0 || numericCash > maxReasonable) {
+      if (status === 'delivery_failed') {
+        const failReason = String(deliveryFailureReason || cleanRiderNotes || '').trim();
+        if (!failReason) {
           return NextResponse.json(
-            { error: 'قيمة المبلغ المحصل غير صالحة (يجب أن تكون صفراً أو قيمة موجبة منطقية)' },
+            { error: 'يرجى تحديد سبب تعذر التسليم (مثل: لم يرد، رفض الاستلام، عنوان خاطئ)' },
             { status: 400 }
           );
         }
-        targetOrder.cashCollected = Math.round(numericCash * 100) / 100;
-      } else if (status === 'delivered' && targetOrder.paymentMethod === 'cod') {
-        targetOrder.cashCollected = targetOrder.total;
-      }
-      if (
-        status === 'delivered' &&
-        targetOrder.paymentMethod === 'cod' &&
-        targetOrder.riderCodSettled === undefined
-      ) {
-        targetOrder.riderCodSettled = false;
-      }
+        targetOrder.status = 'delivery_failed';
+        targetOrder.deliveryFailureReason = failReason;
+        targetOrder.cashCollected = 0;
+        if (cleanRiderNotes) targetOrder.riderNotes = cleanRiderNotes;
 
-      if (status === 'delivered' || cashCollected !== undefined) {
         appendAuditLog(db, {
           action: 'order_edit',
           actorUsername: auth.username || 'rider',
@@ -272,7 +299,107 @@ export async function PATCH(request: NextRequest) {
           actorRole: auth.role || 'delivery_rider',
           targetType: 'order',
           targetId: targetOrder.orderNumber,
-          summary: `تحديث مندوب للطلب #${targetOrder.orderNumber} (الحالة: ${targetOrder.status}، التحصيل: ${targetOrder.cashCollected ?? 0} من ${targetOrder.total} ج.م)`,
+          summary: `تعذر تسليم الطلب #${targetOrder.orderNumber} — السبب: ${failReason}`,
+        });
+
+        return NextResponse.json({
+          success: true,
+          message: 'تم تسجيل تعذر التسليم وإبلاغ الكاشير بالطلب المرتجع من المندوب',
+          order: stripOrderCostsForRider(targetOrder),
+        });
+      }
+
+      // Handle door payment switch to InstaPay / Vodafone Cash
+      const isDoorElectronic =
+        riderPaymentMethod === 'instapay' || riderPaymentMethod === 'vodafone_cash';
+      if (isDoorElectronic) {
+        const cleanRef = String(riderPaymentRef || '').trim();
+        if (db.settings.requireElectronicPaymentRef !== false && !cleanRef) {
+          return NextResponse.json(
+            { error: 'يرجى إدخال الرقم المرجعي للتحويل الإلكتروني عند استلام الدفع على الباب' },
+            { status: 400 }
+          );
+        }
+        targetOrder.riderPaymentMethod = riderPaymentMethod;
+        targetOrder.riderPaymentRef = cleanRef || undefined;
+        targetOrder.paymentReference = cleanRef || targetOrder.paymentReference;
+        targetOrder.cashCollected = 0;
+        targetOrder.riderCodSettled = true;
+      } else if (riderPaymentMethod === 'cod') {
+        targetOrder.riderPaymentMethod = 'cod';
+      }
+
+      if (cleanRiderNotes) {
+        targetOrder.riderNotes = cleanRiderNotes;
+      }
+
+      if (!isDoorElectronic) {
+        if (cashCollected !== undefined) {
+          const numericCash = Number(cashCollected);
+          const maxReasonable = Math.max((Number(targetOrder.total) || 0) * 2, 10000);
+          if (!Number.isFinite(numericCash) || numericCash < 0 || numericCash > maxReasonable) {
+            return NextResponse.json(
+              { error: 'قيمة المبلغ المحصل غير صالحة (يجب أن تكون صفراً أو قيمة موجبة منطقية)' },
+              { status: 400 }
+            );
+          }
+          // Protect against accidental/malicious 0-cash mark on COD order without explanation
+          if (
+            status === 'delivered' &&
+            targetOrder.paymentMethod === 'cod' &&
+            targetOrder.total > 0 &&
+            numericCash + 0.01 < targetOrder.total &&
+            !cleanRiderNotes
+          ) {
+            return NextResponse.json(
+              {
+                error: `المبلغ المحصل (${numericCash} ج.م) أقل من المطلوب (${targetOrder.total} ج.م) — يرجى كتابة سبب العجز أو اختيار وسيلة الدفع الإلكتروني`,
+              },
+              { status: 400 }
+            );
+          }
+          targetOrder.cashCollected = Math.round(numericCash * 100) / 100;
+        } else if (status === 'delivered' && targetOrder.paymentMethod === 'cod') {
+          targetOrder.cashCollected = targetOrder.total;
+        }
+      }
+
+      if (status) {
+        targetOrder.status = status;
+        if (status === 'delivered') {
+          targetOrder.deliveredAt = new Date().toISOString();
+          awardPendingVipCashback(db, targetOrder);
+        }
+      }
+
+      if (
+        status === 'delivered' &&
+        targetOrder.paymentMethod === 'cod' &&
+        !isDoorElectronic &&
+        targetOrder.riderCodSettled === undefined
+      ) {
+        targetOrder.riderCodSettled = false;
+      }
+
+      if (status === 'delivered' || cashCollected !== undefined || isDoorElectronic) {
+        const shortageNote =
+          !isDoorElectronic &&
+          targetOrder.paymentMethod === 'cod' &&
+          (targetOrder.cashCollected ?? 0) + 0.01 < targetOrder.total
+            ? ` ⚠️ [تنبيه فارق تحصيل: -${Math.round((targetOrder.total - (targetOrder.cashCollected ?? 0)) * 100) / 100} ج.م]`
+            : '';
+        appendAuditLog(db, {
+          action: 'order_edit',
+          actorUsername: auth.username || 'rider',
+          actorDisplayName: auth.displayName || auth.username || 'مندوب التوصيل',
+          actorRole: auth.role || 'delivery_rider',
+          targetType: 'order',
+          targetId: targetOrder.orderNumber,
+          summary: `تحديث مندوب للطلب #${targetOrder.orderNumber} (الحالة: ${targetOrder.status}، ${
+            isDoorElectronic
+              ? `تحويل على الباب: ${riderPaymentMethod} مرجع ${targetOrder.riderPaymentRef || '-'}`
+              : `التحصيل: ${targetOrder.cashCollected ?? 0} من ${targetOrder.total} ج.م`
+          })${shortageNote}`,
         });
       }
 

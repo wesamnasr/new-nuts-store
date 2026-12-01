@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   Image as ImageIcon,
   X,
+  Coffee,
 } from 'lucide-react';
 import { CartItem, Order, OrderStatus } from '@/types/store';
 import { formatWhatsAppPhone } from '@/lib/validation';
@@ -24,6 +25,7 @@ interface PosOnlineOrdersPageProps {
   onlineQueueOrders: Order[];
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
   onPrintOrderReceipt: (order: Order) => void;
+  onPrintPrepTicket?: (order: Order) => void;
   onPrintSticker: (sticker: StickerPreviewData) => void;
   onRefresh: () => void;
   playCashierBeep: (freq?: number, duration?: number) => void;
@@ -40,6 +42,7 @@ export default function PosOnlineOrdersPage({
   onlineQueueOrders,
   onUpdateOrderStatus,
   onPrintOrderReceipt,
+  onPrintPrepTicket,
   onPrintSticker,
   onRefresh,
   playCashierBeep,
@@ -427,6 +430,18 @@ export default function PosOnlineOrdersPage({
                 className="flex-1 min-h-[40px] bg-[#3B6E4C] hover:bg-[#2f5a3d] text-white px-2.5 py-1.5 rounded-xl text-[11px] font-cairo font-bold cursor-pointer transition"
               >
                 تم التسليم
+              </button>
+            )}
+
+            {onPrintPrepTicket && (
+              <button
+                type="button"
+                onClick={() => onPrintPrepTicket(ord)}
+                title="طباعة بون تحضير منفصل للبار والمطحنة بدون أسعار"
+                className="min-h-[40px] bg-amber-50 hover:bg-amber-100 text-[#231710] border border-amber-300 px-2.5 py-1.5 rounded-xl text-[11px] font-cairo font-bold flex items-center gap-1 cursor-pointer transition"
+              >
+                <Coffee className="w-3.5 h-3.5 text-[#9A6836]" />
+                <span>تحضير</span>
               </button>
             )}
 

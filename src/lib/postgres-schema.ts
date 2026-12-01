@@ -2,7 +2,7 @@ import { neon, Pool, NeonQueryFunctionInTransaction } from '@neondatabase/server
 import type { DatabaseSchema } from '@/types/store';
 
 export const RELATIONAL_TABLES = [
-  'store_state',
+  'store_config',
   'staff_accounts',
   'categories',
   'products',
@@ -10,9 +10,11 @@ export const RELATIONAL_TABLES = [
   'pos_shifts',
   'pos_expenses',
   'supply_invoices',
+  'supplier_payments',
   'vip_members',
   'coupons',
   'inventory_adjustments',
+  'roasting_batches',
   'pos_returns',
   'treasury_transactions',
   'audit_logs',
@@ -87,6 +89,13 @@ function getSharedNeonPool(pgUrl: string): Pool {
 }
 
 const SCHEMA_DDL_STATEMENTS: string[] = [
+  `CREATE TABLE IF NOT EXISTS store_config (
+    id TEXT PRIMARY KEY,
+    config JSONB NOT NULL,
+    version BIGINT NOT NULL DEFAULT 1,
+    migrated_from_blob BOOLEAN NOT NULL DEFAULT TRUE,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+  )`,
   `CREATE TABLE IF NOT EXISTS store_state (
     id TEXT PRIMARY KEY,
     data JSONB NOT NULL,
@@ -157,6 +166,9 @@ const SCHEMA_DDL_STATEMENTS: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders (status, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_orders_source_created ON orders (order_source, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders (created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_orders_order_number ON orders (order_number)`,
+  `CREATE INDEX IF NOT EXISTS idx_orders_rider_status ON orders (rider_id, status, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders (customer_phone)`,
   `CREATE TABLE IF NOT EXISTS pos_shifts (
     id TEXT PRIMARY KEY,
@@ -278,6 +290,34 @@ const SCHEMA_DDL_STATEMENTS: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_audit_action_created ON audit_logs (action, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_audit_actor_created ON audit_logs (actor_username, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_logs (created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS roasting_batches (
+    id TEXT PRIMARY KEY,
+    batch_number TEXT NOT NULL,
+    raw_product_id TEXT NOT NULL,
+    roasted_product_id TEXT NOT NULL,
+    raw_input_kg NUMERIC(12, 3) NOT NULL DEFAULT 0,
+    roasted_output_kg NUMERIC(12, 3) NOT NULL DEFAULT 0,
+    shrinkage_kg NUMERIC(12, 3) NOT NULL DEFAULT 0,
+    shrinkage_percent NUMERIC(6, 2) NOT NULL DEFAULT 0,
+    effective_roasted_cost_per_kg NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    performed_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    payload JSONB NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_roasting_created_at ON roasting_batches (created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS supplier_payments (
+    id TEXT PRIMARY KEY,
+    payment_number TEXT NOT NULL,
+    supply_invoice_id TEXT NOT NULL,
+    supplier_id TEXT NOT NULL,
+    amount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    account_id TEXT NOT NULL,
+    recorded_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    payload JSONB NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_supplier_payments_inv ON supplier_payments (supply_invoice_id, created_at DESC)`,
 ];
 
 export async function ensurePostgresSchema(overrideUrl?: string): Promise<void> {
@@ -379,6 +419,46 @@ function pushDeleteGuard(
   }
 }
 
+export interface StoreConfigSlice {
+  isSeeded?: boolean;
+  settings: DatabaseSchema['settings'];
+  shippingRates: DatabaseSchema['shippingRates'];
+  promotions?: DatabaseSchema['promotions'];
+  flashPromotions?: DatabaseSchema['flashPromotions'];
+  supplyReturns?: DatabaseSchema['supplyReturns'];
+  warehouses?: DatabaseSchema['warehouses'];
+  warehouseTransfers?: DatabaseSchema['warehouseTransfers'];
+  bomRecipes?: DatabaseSchema['bomRecipes'];
+  prepMethods?: DatabaseSchema['prepMethods'];
+  productAddons?: DatabaseSchema['productAddons'];
+  deliveryCompanies?: DatabaseSchema['deliveryCompanies'];
+  employees?: DatabaseSchema['employees'];
+  diningHalls?: DatabaseSchema['diningHalls'];
+  expenseCategories?: DatabaseSchema['expenseCategories'];
+  partnerWithdrawals?: DatabaseSchema['partnerWithdrawals'];
+}
+
+export function extractStoreConfigSlice(db: DatabaseSchema): StoreConfigSlice {
+  return {
+    isSeeded: db.isSeeded,
+    settings: db.settings,
+    shippingRates: db.shippingRates || [],
+    promotions: db.promotions || [],
+    flashPromotions: db.flashPromotions || [],
+    supplyReturns: db.supplyReturns || [],
+    warehouses: db.warehouses || [],
+    warehouseTransfers: db.warehouseTransfers || [],
+    bomRecipes: db.bomRecipes || [],
+    prepMethods: db.prepMethods || [],
+    productAddons: db.productAddons || [],
+    deliveryCompanies: db.deliveryCompanies || [],
+    employees: db.employees || [],
+    diningHalls: db.diningHalls || [],
+    expenseCategories: db.expenseCategories || [],
+    partnerWithdrawals: db.partnerWithdrawals || [],
+  };
+}
+
 export function buildRelationalSyncStatements(
   db: DatabaseSchema,
   nextVersion: number,
@@ -386,34 +466,54 @@ export function buildRelationalSyncStatements(
   previousDb?: DatabaseSchema
 ): SqlStatementSpec[] {
   const stmts: SqlStatementSpec[] = [];
-  const serializedFull = JSON.stringify(db);
+  const nextConfigSlice = extractStoreConfigSlice(db);
+  const serializedConfig = JSON.stringify(nextConfigSlice);
+  const configUnchanged =
+    previousDb !== undefined &&
+    JSON.stringify(extractStoreConfigSlice(previousDb)) === serializedConfig;
 
-  // 1. Authoritative snapshot & ACID optimistic version guard in store_state.
-  // If another concurrent transaction incremented `version`, casting the conflict sentinel
-  // to integer aborts and rolls back the ENTIRE transaction batch atomically (zero partial writes).
+  // 1. Authoritative lightweight config row & ACID optimistic version guard in store_config.
+  // ZERO monolithic store_state JSONB blob writes: only ~20KB config metadata (or 8-byte version bump when config unchanged).
   if (typeof expectedVersion === 'number' && expectedVersion > 0) {
-    stmts.push({
-      text: `WITH updated AS (
-               UPDATE store_state
-               SET data = $1::jsonb, version = $2, updated_at = NOW()
-               WHERE id = 'main' AND version = $3
-               RETURNING version
-             )
-             SELECT COALESCE(
-               (SELECT version::text FROM updated LIMIT 1),
-               'HAFSA_VERSION_CONFLICT_' || $3::text
-             )::int AS version_guard`,
-      values: [serializedFull, nextVersion, expectedVersion],
-    });
+    if (configUnchanged) {
+      stmts.push({
+        text: `WITH updated AS (
+                 UPDATE store_config
+                 SET version = $1, updated_at = NOW()
+                 WHERE id = 'main' AND version = $2
+                 RETURNING version
+               )
+               SELECT COALESCE(
+                 (SELECT version::text FROM updated LIMIT 1),
+                 'HAFSA_VERSION_CONFLICT_' || $2::text
+               )::int AS version_guard`,
+        values: [nextVersion, expectedVersion],
+      });
+    } else {
+      stmts.push({
+        text: `WITH updated AS (
+                 UPDATE store_config
+                 SET config = $1::jsonb, version = $2, updated_at = NOW()
+                 WHERE id = 'main' AND version = $3
+                 RETURNING version
+               )
+               SELECT COALESCE(
+                 (SELECT version::text FROM updated LIMIT 1),
+                 'HAFSA_VERSION_CONFLICT_' || $3::text
+               )::int AS version_guard`,
+        values: [serializedConfig, nextVersion, expectedVersion],
+      });
+    }
   } else {
     stmts.push({
-      text: `INSERT INTO store_state (id, data, version, updated_at)
-             VALUES ('main', $1::jsonb, $2, NOW())
+      text: `INSERT INTO store_config (id, config, version, migrated_from_blob, updated_at)
+             VALUES ('main', $1::jsonb, $2, TRUE, NOW())
              ON CONFLICT (id) DO UPDATE
-             SET data = EXCLUDED.data,
+             SET config = EXCLUDED.config,
                  version = EXCLUDED.version,
+                 migrated_from_blob = TRUE,
                  updated_at = NOW()`,
-      values: [serializedFull, nextVersion],
+      values: [serializedConfig, nextVersion],
     });
   }
 
@@ -920,7 +1020,172 @@ export function buildRelationalSyncStatements(
     });
   }
 
+  // 15. roasting_batches
+  const roastingList = Array.isArray(db.roastingBatches) ? db.roastingBatches : [];
+  const prevRoasting = previousDb
+    ? (Array.isArray(previousDb.roastingBatches) ? previousDb.roastingBatches : [])
+    : undefined;
+  const roastingDiff = diffTableRows(roastingList, prevRoasting, (r) => r.id);
+  pushDeleteGuard(stmts, 'roasting_batches', 'id', roastingDiff);
+  if (roastingDiff.upsertRows.length > 0) {
+    stmts.push({
+      text: `INSERT INTO roasting_batches (
+               id, batch_number, raw_product_id, roasted_product_id,
+               raw_input_kg, roasted_output_kg, shrinkage_kg, shrinkage_percent,
+               effective_roasted_cost_per_kg, performed_by, created_at, payload
+             )
+             SELECT
+               elem->>'id',
+               COALESCE(elem->>'batchNumber', elem->>'id'),
+               COALESCE(elem->>'rawProductId', ''),
+               COALESCE(elem->>'roastedProductId', ''),
+               COALESCE(NULLIF(elem->>'rawInputKg', '')::numeric, 0),
+               COALESCE(NULLIF(elem->>'roastedOutputKg', '')::numeric, 0),
+               COALESCE(NULLIF(elem->>'shrinkageKg', '')::numeric, 0),
+               COALESCE(NULLIF(elem->>'shrinkagePercent', '')::numeric, 0),
+               COALESCE(NULLIF(elem->>'effectiveRoastedCostPerKg', '')::numeric, 0),
+               COALESCE(elem->>'performedBy', 'الإدارة'),
+               COALESCE(NULLIF(elem->>'createdAt', '')::timestamptz, NOW()),
+               elem
+             FROM jsonb_array_elements($1::jsonb) AS elem
+             ON CONFLICT (id) DO UPDATE SET
+               payload = EXCLUDED.payload`,
+      values: [JSON.stringify(roastingDiff.upsertRows)],
+    });
+  }
+
+  // 16. supplier_payments
+  const spList = Array.isArray(db.supplierPayments) ? db.supplierPayments : [];
+  const prevSp = previousDb
+    ? (Array.isArray(previousDb.supplierPayments) ? previousDb.supplierPayments : [])
+    : undefined;
+  const spDiff = diffTableRows(spList, prevSp, (p) => p.id);
+  pushDeleteGuard(stmts, 'supplier_payments', 'id', spDiff);
+  if (spDiff.upsertRows.length > 0) {
+    stmts.push({
+      text: `INSERT INTO supplier_payments (
+               id, payment_number, supply_invoice_id, supplier_id,
+               amount, account_id, recorded_by, created_at, payload
+             )
+             SELECT
+               elem->>'id',
+               COALESCE(elem->>'paymentNumber', elem->>'id'),
+               COALESCE(elem->>'supplyInvoiceId', ''),
+               COALESCE(elem->>'supplierId', ''),
+               COALESCE(NULLIF(elem->>'amount', '')::numeric, 0),
+               COALESCE(elem->>'accountId', 'main_safe'),
+               COALESCE(elem->>'recordedBy', 'الإدارة'),
+               COALESCE(NULLIF(elem->>'createdAt', '')::timestamptz, NOW()),
+               elem
+             FROM jsonb_array_elements($1::jsonb) AS elem
+             ON CONFLICT (id) DO UPDATE SET
+               amount = EXCLUDED.amount,
+               payload = EXCLUDED.payload`,
+      values: [JSON.stringify(spDiff.upsertRows)],
+    });
+  }
+
   return stmts;
+}
+
+export function parseJsonPayload<T>(raw: unknown): T {
+  if (typeof raw === 'string') return JSON.parse(raw) as T;
+  return raw as T;
+}
+
+/**
+ * Direct Relational Hydration from `store_config` + all 15 first-class relational tables.
+ * ZERO reads from the legacy monolithic `store_state` blob once migrated.
+ * Automatically executes a one-time zero-downtime migration from `store_state` on first boot if needed.
+ */
+export async function hydrateDatabaseFromRelationalTables(
+  pgUrl: string,
+  normalizeFn: (raw: DatabaseSchema) => DatabaseSchema,
+  seedFallbackFn: () => DatabaseSchema
+): Promise<{ db: DatabaseSchema; version: number; migrated?: boolean }> {
+  const sql = neon(pgUrl);
+
+  let configRows: Record<string, any>[];
+  try {
+    configRows = await sql`SELECT config, version FROM store_config WHERE id = 'main' LIMIT 1`;
+  } catch (readErr) {
+    if (isMissingRelationError(readErr)) {
+      globalThis.__newNutsRelationalSchemaReady = false;
+      await ensurePostgresSchema();
+      configRows = [];
+    } else {
+      throw readErr;
+    }
+  }
+
+  // One-time zero-downtime automatic migration from legacy `store_state` blob (or initial seed)
+  if (!Array.isArray(configRows) || configRows.length === 0 || !configRows[0]?.config) {
+    await ensurePostgresSchema();
+    let legacyData: DatabaseSchema | null = null;
+    let legacyVersion = 1;
+    try {
+      const legacyRows = await sql`SELECT data, version FROM store_state WHERE id = 'main' LIMIT 1`;
+      if (Array.isArray(legacyRows) && legacyRows.length > 0 && legacyRows[0]?.data) {
+        legacyData = parseJsonPayload<DatabaseSchema>(legacyRows[0].data);
+        legacyVersion = Math.max(1, Number(legacyRows[0].version) || 1);
+      }
+    } catch {
+      legacyData = null;
+    }
+
+    const sourceDb = normalizeFn(legacyData || seedFallbackFn());
+    await syncAllRelationalTablesHttp(pgUrl, sourceDb, legacyVersion);
+    globalThis.__newNutsRelationalSchemaReady = true;
+    return { db: sourceDb, version: legacyVersion, migrated: true };
+  }
+
+  globalThis.__newNutsRelationalSchemaReady = true;
+  const configSlice = parseJsonPayload<StoreConfigSlice>(configRows[0].config);
+  const version = Math.max(1, Number(configRows[0].version) || 1);
+
+  const tableResults = await sql.transaction((txn) => [
+    txn.query(`SELECT payload FROM staff_accounts ORDER BY is_primary DESC, created_at ASC`),
+    txn.query(`SELECT payload FROM categories ORDER BY sort_order ASC`),
+    txn.query(`SELECT payload FROM products ORDER BY id ASC`),
+    txn.query(`SELECT payload FROM orders ORDER BY created_at DESC`),
+    txn.query(`SELECT payload FROM pos_shifts ORDER BY opened_at DESC`),
+    txn.query(`SELECT payload FROM pos_expenses ORDER BY created_at DESC`),
+    txn.query(`SELECT payload FROM supply_invoices ORDER BY created_at DESC`),
+    txn.query(`SELECT payload FROM supplier_payments ORDER BY created_at DESC`),
+    txn.query(`SELECT payload FROM vip_members ORDER BY joined_at DESC`),
+    txn.query(`SELECT payload FROM coupons ORDER BY code ASC`),
+    txn.query(`SELECT payload FROM inventory_adjustments ORDER BY created_at DESC`),
+    txn.query(`SELECT payload FROM roasting_batches ORDER BY created_at DESC`),
+    txn.query(`SELECT payload FROM pos_returns ORDER BY created_at DESC`),
+    txn.query(`SELECT payload FROM treasury_transactions ORDER BY created_at DESC`),
+    txn.query(`SELECT payload FROM audit_logs ORDER BY created_at DESC LIMIT 1500`),
+  ]);
+
+  const extractPayloads = <T>(rows: unknown): T[] => {
+    if (!Array.isArray(rows)) return [];
+    return rows.map((r: any) => parseJsonPayload<T>(r?.payload ?? r));
+  };
+
+  const assembled: DatabaseSchema = {
+    ...configSlice,
+    staffAccounts: extractPayloads(tableResults[0]),
+    categories: extractPayloads(tableResults[1]),
+    products: extractPayloads(tableResults[2]),
+    orders: extractPayloads(tableResults[3]),
+    posShifts: extractPayloads(tableResults[4]),
+    posExpenses: extractPayloads(tableResults[5]),
+    supplyInvoices: extractPayloads(tableResults[6]),
+    supplierPayments: extractPayloads(tableResults[7]),
+    vipMembers: extractPayloads(tableResults[8]),
+    coupons: extractPayloads(tableResults[9]),
+    inventoryAdjustments: extractPayloads(tableResults[10]),
+    roastingBatches: extractPayloads(tableResults[11]),
+    posReturns: extractPayloads(tableResults[12]),
+    treasuryTransactions: extractPayloads(tableResults[13]),
+    auditLogs: extractPayloads(tableResults[14]),
+  };
+
+  return { db: normalizeFn(assembled), version };
 }
 
 export async function syncAllRelationalTablesHttp(
@@ -952,10 +1217,9 @@ export async function syncAllRelationalTablesHttp(
 }
 
 /**
- * Executes an ACID SQL transaction over Neon HTTP atomic batch transaction (default fast serverless path)
- * or optional Neon Pool WebSocket (`HAFSA_ENABLE_WS_POOL=1`) with row-level pessimistic locking (`SELECT ... FOR UPDATE`).
- * Skips cold-start DDL statements unless tables are not yet initialized (`42P01`).
- * Uses differential row-level relational sync so unchanged historical rows are never rewritten.
+ * Executes an ACID SQL transaction directly on the 16 Postgres relational tables
+ * (`store_config` + 15 domain tables) with ZERO monolithic `store_state` blob reads or writes.
+ * Uses differential row-level upserts so only mutated rows are ever written to Postgres.
  */
 export async function executeAtomicPostgresTransaction<T>(
   pgUrl: string,
@@ -983,28 +1247,66 @@ export async function executeAtomicPostgresTransaction<T>(
       try {
         await client.query('BEGIN');
         const lockRes = await client.query(
-          `SELECT data, version FROM store_state WHERE id = 'main' FOR UPDATE`
+          `SELECT config, version FROM store_config WHERE id = 'main' FOR UPDATE`
         );
 
         let currentVersion = 0;
         let workingDb: DatabaseSchema;
         let baselineDb: DatabaseSchema | undefined;
 
-        if (lockRes.rows.length > 0 && lockRes.rows[0]?.data) {
-          const rawData = lockRes.rows[0].data;
-          const parsed =
-            typeof rawData === 'string'
-              ? (JSON.parse(rawData) as DatabaseSchema)
-              : (rawData as DatabaseSchema);
-          workingDb = normalizeFn(parsed);
-          baselineDb = structuredClone(workingDb);
+        if (lockRes.rows.length > 0 && lockRes.rows[0]?.config) {
+          const configSlice = parseJsonPayload<StoreConfigSlice>(lockRes.rows[0].config);
           currentVersion = Number(lockRes.rows[0].version) || 1;
+          const [
+            staffR, catR, prodR, ordR, shiftR, expR, supR, spR,
+            vipR, coupR, adjR, rstR, retR, trsR, audR,
+          ] = await Promise.all([
+            client.query(`SELECT payload FROM staff_accounts ORDER BY is_primary DESC, created_at ASC`),
+            client.query(`SELECT payload FROM categories ORDER BY sort_order ASC`),
+            client.query(`SELECT payload FROM products ORDER BY id ASC`),
+            client.query(`SELECT payload FROM orders ORDER BY created_at DESC`),
+            client.query(`SELECT payload FROM pos_shifts ORDER BY opened_at DESC`),
+            client.query(`SELECT payload FROM pos_expenses ORDER BY created_at DESC`),
+            client.query(`SELECT payload FROM supply_invoices ORDER BY created_at DESC`),
+            client.query(`SELECT payload FROM supplier_payments ORDER BY created_at DESC`),
+            client.query(`SELECT payload FROM vip_members ORDER BY joined_at DESC`),
+            client.query(`SELECT payload FROM coupons ORDER BY code ASC`),
+            client.query(`SELECT payload FROM inventory_adjustments ORDER BY created_at DESC`),
+            client.query(`SELECT payload FROM roasting_batches ORDER BY created_at DESC`),
+            client.query(`SELECT payload FROM pos_returns ORDER BY created_at DESC`),
+            client.query(`SELECT payload FROM treasury_transactions ORDER BY created_at DESC`),
+            client.query(`SELECT payload FROM audit_logs ORDER BY created_at DESC LIMIT 1500`),
+          ]);
+          const mapRows = <R>(r: { rows: any[] }): R[] =>
+            (r.rows || []).map((x) => parseJsonPayload<R>(x.payload));
+          workingDb = normalizeFn({
+            ...configSlice,
+            staffAccounts: mapRows(staffR),
+            categories: mapRows(catR),
+            products: mapRows(prodR),
+            orders: mapRows(ordR),
+            posShifts: mapRows(shiftR),
+            posExpenses: mapRows(expR),
+            supplyInvoices: mapRows(supR),
+            supplierPayments: mapRows(spR),
+            vipMembers: mapRows(vipR),
+            coupons: mapRows(coupR),
+            inventoryAdjustments: mapRows(adjR),
+            roastingBatches: mapRows(rstR),
+            posReturns: mapRows(retR),
+            treasuryTransactions: mapRows(trsR),
+            auditLogs: mapRows(audR),
+          });
+          baselineDb = structuredClone(workingDb);
           globalThis.__newNutsRelationalSchemaReady = true;
         } else {
-          await ensurePostgresSchema();
-          workingDb = normalizeFn(seedFallbackFn());
-          baselineDb = undefined; // Initial bootstrap: full sync
-          currentVersion = 0;
+          await client.query('ROLLBACK');
+          const hydrated = await hydrateDatabaseFromRelationalTables(pgUrl, normalizeFn, seedFallbackFn);
+          await client.query('BEGIN');
+          await client.query(`SELECT version FROM store_config WHERE id = 'main' FOR UPDATE`);
+          workingDb = hydrated.db;
+          baselineDb = structuredClone(workingDb);
+          currentVersion = hydrated.version;
         }
 
         const result = await mutator(workingDb);
@@ -1042,44 +1344,14 @@ export async function executeAtomicPostgresTransaction<T>(
     }
   }
 
-  // Fast Serverless Default: HTTP atomic batch transaction with ACID optimistic version lock (up to 6 retries with jitter)
+  // Fast Serverless Default: Direct Relational HTTP Atomic Transaction with optimistic `store_config.version` guard
   const sql = neon(pgUrl);
   const MAX_OPTIMISTIC_ATTEMPTS = 6;
   for (let attempt = 1; attempt <= MAX_OPTIMISTIC_ATTEMPTS; attempt++) {
-    let rows: Record<string, any>[];
-    try {
-      rows = await sql`SELECT data, version FROM store_state WHERE id = 'main' LIMIT 1`;
-    } catch (readErr) {
-      if (isMissingRelationError(readErr)) {
-        globalThis.__newNutsRelationalSchemaReady = false;
-        await ensurePostgresSchema();
-        rows = [];
-      } else {
-        throw readErr;
-      }
-    }
-
-    let currentVersion = 0;
-    let workingDb: DatabaseSchema;
-    let baselineDb: DatabaseSchema | undefined;
-
-    if (Array.isArray(rows) && rows.length > 0 && rows[0]?.data) {
-      const rawData = rows[0].data;
-      const parsed =
-        typeof rawData === 'string'
-          ? (JSON.parse(rawData) as DatabaseSchema)
-          : (rawData as DatabaseSchema);
-      workingDb = normalizeFn(parsed);
-      baselineDb = structuredClone(workingDb);
-      const parsedVer = rows[0].version != null ? Number(rows[0].version) : 0;
-      currentVersion = Number.isFinite(parsedVer) && parsedVer > 0 ? parsedVer : 0;
-      globalThis.__newNutsRelationalSchemaReady = true;
-    } else {
-      await ensurePostgresSchema();
-      workingDb = normalizeFn(seedFallbackFn());
-      baselineDb = undefined;
-      currentVersion = 0;
-    }
+    const hydrated = await hydrateDatabaseFromRelationalTables(pgUrl, normalizeFn, seedFallbackFn);
+    const currentVersion = hydrated.version;
+    const workingDb = hydrated.db;
+    const baselineDb = structuredClone(workingDb);
 
     const result = await mutator(workingDb);
     if (isErrorResponseFn(result)) {
@@ -1124,6 +1396,7 @@ export async function executeAtomicPostgresTransaction<T>(
 
 export interface PostgresRelationalHealth {
   engine: 'neon_postgres' | 'local_json';
+  architecture: 'direct_relational' | 'local_json_fallback';
   connected: boolean;
   version?: number;
   tables: readonly string[];
@@ -1135,6 +1408,7 @@ export async function inspectPostgresRelationalHealth(): Promise<PostgresRelatio
   if (!pgUrl) {
     return {
       engine: 'local_json',
+      architecture: 'local_json_fallback',
       connected: true,
       tables: RELATIONAL_TABLES,
     };
@@ -1145,20 +1419,23 @@ export async function inspectPostgresRelationalHealth(): Promise<PostgresRelatio
     const sql = neon(pgUrl);
     const rows = await sql`
       SELECT
-        (SELECT version FROM store_state WHERE id = 'main' LIMIT 1) AS state_version,
+        (SELECT version FROM store_config WHERE id = 'main' LIMIT 1) AS state_version,
         (SELECT COUNT(*)::int FROM staff_accounts) AS staff_count,
         (SELECT COUNT(*)::int FROM products) AS products_count,
         (SELECT COUNT(*)::int FROM orders) AS orders_count,
         (SELECT COUNT(*)::int FROM pos_shifts) AS shifts_count,
         (SELECT COUNT(*)::int FROM supply_invoices) AS supply_count,
+        (SELECT COUNT(*)::int FROM supplier_payments) AS supplier_payments_count,
         (SELECT COUNT(*)::int FROM vip_members) AS vip_count,
         (SELECT COUNT(*)::int FROM pos_returns) AS returns_count,
+        (SELECT COUNT(*)::int FROM roasting_batches) AS roasting_count,
         (SELECT COUNT(*)::int FROM treasury_transactions) AS treasury_count,
         (SELECT COUNT(*)::int FROM audit_logs) AS audit_count
     `;
     const r = rows?.[0] || {};
     return {
       engine: 'neon_postgres',
+      architecture: 'direct_relational',
       connected: true,
       version: Number(r.state_version) || 1,
       tables: RELATIONAL_TABLES,
@@ -1168,8 +1445,10 @@ export async function inspectPostgresRelationalHealth(): Promise<PostgresRelatio
         orders: Number(r.orders_count) || 0,
         pos_shifts: Number(r.shifts_count) || 0,
         supply_invoices: Number(r.supply_count) || 0,
+        supplier_payments: Number(r.supplier_payments_count) || 0,
         vip_members: Number(r.vip_count) || 0,
         pos_returns: Number(r.returns_count) || 0,
+        roasting_batches: Number(r.roasting_count) || 0,
         treasury_transactions: Number(r.treasury_count) || 0,
         audit_logs: Number(r.audit_count) || 0,
       },
@@ -1178,6 +1457,7 @@ export async function inspectPostgresRelationalHealth(): Promise<PostgresRelatio
     console.error('Postgres health check error:', err);
     return {
       engine: 'neon_postgres',
+      architecture: 'direct_relational',
       connected: false,
       tables: RELATIONAL_TABLES,
     };

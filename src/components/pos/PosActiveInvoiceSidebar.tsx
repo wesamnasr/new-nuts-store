@@ -126,6 +126,9 @@ interface PosActiveInvoiceSidebarProps {
   lastScanNotice?: { ok: boolean; title: string; subtitle: string } | null;
   currencySymbol?: string;
   vipMinOrder?: number;
+  requireElectronicPaymentRef?: boolean;
+  onRequestManualDiscount?: () => void;
+  onItemRemovedFromCart?: (item: CartItem) => void;
 }
 
 export const MIN_POS_CART_WIDTH = 200;
@@ -178,6 +181,7 @@ export default function PosActiveInvoiceSidebar({
   posNetTotal,
   posVipCashbackEarned,
   changeDue,
+  canSeeProfits,
   posLoading,
   onCompleteInvoice,
   onPrintItemSticker,
@@ -190,6 +194,9 @@ export default function PosActiveInvoiceSidebar({
   lastScanNotice,
   currencySymbol = 'ج.م',
   vipMinOrder = 150,
+  requireElectronicPaymentRef = true,
+  onRequestManualDiscount,
+  onItemRemovedFromCart,
 }: PosActiveInvoiceSidebarProps) {
   const [scanInput, setScanInput] = useState('');
   const [showHeldList, setShowHeldList] = useState(false);
@@ -591,11 +598,12 @@ export default function PosActiveInvoiceSidebar({
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            onItemRemovedFromCart?.(item);
                             setPosItems((prev) =>
                               prev.filter((i) => i.cartItemId !== item.cartItemId)
-                            )
-                          }
+                            );
+                          }}
                           title="حذف الصنف"
                           className="p-1.5 rounded-lg hover:bg-red-50 text-[#B83B2B] cursor-pointer transition"
                         >
@@ -840,14 +848,37 @@ export default function PosActiveInvoiceSidebar({
                     />
                   </div>
                 )}
-                <input
-                  type="number"
-                  min={0}
-                  value={cashierDiscount || ''}
-                  onChange={(e) => setCashierDiscount(Math.max(0, Number(e.target.value) || 0))}
-                  placeholder={`خصم يدوي (${currencySymbol})`}
-                  className="bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-lg px-2.5 py-1.5 text-xs tabular-nums outline-none"
-                />
+                {canSeeProfits ? (
+                  <input
+                    type="number"
+                    min={0}
+                    value={cashierDiscount || ''}
+                    onChange={(e) => setCashierDiscount(Math.max(0, Number(e.target.value) || 0))}
+                    placeholder={`خصم يدوي (${currencySymbol})`}
+                    className="bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-lg px-2.5 py-1.5 text-xs tabular-nums outline-none"
+                  />
+                ) : cashierDiscount > 0 ? (
+                  <div className="bg-rose-50 border border-rose-200 rounded-lg px-2 py-1 text-[11px] font-bold text-rose-800 flex items-center justify-between gap-1">
+                    <span>خصم معتمد: -{fmtNum(cashierDiscount)} {currencySymbol}</span>
+                    <button
+                      type="button"
+                      onClick={() => setCashierDiscount(0)}
+                      title="إلغاء الخصم"
+                      className="text-rose-700 hover:text-rose-950 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onRequestManualDiscount?.()}
+                    className="bg-[#FAF6F0] hover:bg-[#231710] hover:text-white text-[#231710] border border-[#E8E0D5] rounded-lg px-2.5 py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition"
+                  >
+                    <Lock className="w-3 h-3 text-[#9A6836]" />
+                    <span>خصم استثنائي (كود المدير)</span>
+                  </button>
+                )}
                 <input
                   type="text"
                   value={invoiceNotes}
@@ -1012,18 +1043,34 @@ export default function PosActiveInvoiceSidebar({
 
         {(paymentMethod === 'instapay' ||
           paymentMethod === 'vodafone_cash' ||
-          paymentMethod === 'card') && (
-          <div className="flex items-center gap-2 bg-white rounded-xl border border-[#E8E0D5] px-2.5 py-1.5">
-            <CreditCard className="w-3.5 h-3.5 text-[#9A6836] shrink-0" />
-            <input
-              type="text"
-              value={paymentReference}
-              onChange={(e) => setPaymentReference(e.target.value)}
-              placeholder="رقم مرجع التحويل / إيصال الفيزا (اختياري)..."
-              className="flex-1 bg-transparent text-xs text-[#231710] outline-none"
-            />
-          </div>
-        )}
+          paymentMethod === 'card') && (() => {
+          const isRefRequired =
+            requireElectronicPaymentRef &&
+            (paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash');
+          const isMissingReqRef = isRefRequired && !paymentReference.trim();
+          return (
+            <div
+              className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 ${
+                isMissingReqRef
+                  ? 'bg-amber-50 border-amber-400'
+                  : 'bg-white border-[#E8E0D5]'
+              }`}
+            >
+              <CreditCard className="w-3.5 h-3.5 text-[#9A6836] shrink-0" />
+              <input
+                type="text"
+                value={paymentReference}
+                onChange={(e) => setPaymentReference(e.target.value)}
+                placeholder={
+                  isRefRequired
+                    ? 'رقم مرجع التحويل / آخر 4 أرقام (إلزامي قبل الإصدار)...'
+                    : 'رقم إيصال الفيزا (اختياري)...'
+                }
+                className="flex-1 bg-transparent text-xs text-[#231710] outline-none font-bold"
+              />
+            </div>
+          );
+        })()}
 
         {paymentMethod === 'credit' && (
           <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 text-[11px] font-bold text-amber-950">

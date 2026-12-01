@@ -15,6 +15,7 @@
  */
 
 import {
+  InventoryAdjustment,
   Order,
   Product,
   PosShift,
@@ -313,6 +314,48 @@ export function calculateOrderCogs(order: Order, products?: Product[]): number {
 }
 
 /**
+ * Computes COGS of items physically restocked via returns so returned-to-stock inventory
+ * is credited back out of Cost of Goods Sold (damaged returns stay in COGS/shrinkage).
+ */
+export function calculateRestockedReturnsCogs(order: Order, products?: Product[]): number {
+  if (!order || !Array.isArray(order.returnRecords) || order.returnRecords.length === 0) {
+    return 0;
+  }
+  const productsMap = new Map<string, Product>();
+  if (Array.isArray(products)) {
+    for (const p of products) {
+      if (p.id) productsMap.set(p.id, p);
+    }
+  }
+  let restockedCogs = 0;
+  for (const rec of order.returnRecords) {
+    for (const ri of rec.items || []) {
+      if (ri.condition !== 'restock') continue;
+      const qty = Math.max(0, Number(ri.returnQty) || 0);
+      if (qty <= 0) continue;
+      const origItem = (order.items || []).find(
+        (oi) => (ri.cartItemId && oi.cartItemId === ri.cartItemId) || oi.productId === ri.productId
+      );
+      if (origItem && typeof origItem.rawCostEgp === 'number' && origItem.rawCostEgp > 0) {
+        restockedCogs += origItem.rawCostEgp * qty;
+        continue;
+      }
+      const prod = productsMap.get(ri.productId);
+      if (prod && prod.sellingMode === 'unit') {
+        const unitCost = prod.unitCost ?? prod.costPerKg ?? (ri.refundAmount / qty) * 0.65;
+        restockedCogs += unitCost * qty;
+      } else if (prod && typeof prod.costPerKg === 'number' && prod.costPerKg > 0) {
+        const grams = ri.weightGrams || origItem?.customWeightGrams || 250;
+        restockedCogs += (grams / 1000) * prod.costPerKg * qty;
+      } else if (ri.refundAmount > 0) {
+        restockedCogs += ri.refundAmount * 0.65;
+      }
+    }
+  }
+  return roundCurrency(restockedCogs);
+}
+
+/**
  * Calculates channel-specific financial metrics (online or pos).
  */
 export function calculateChannelMetrics(
@@ -340,7 +383,9 @@ export function calculateChannelMetrics(
     subtotal += o.subtotal || 0;
     discountTotal += (o.discountAmount || 0) + (o.vipRedeemedAmount || o.vipWalletRedeemed || 0);
     shippingRevenue += o.shippingCost || 0;
-    cogs += calculateOrderCogs(o, products);
+    const rawCogs = calculateOrderCogs(o, products);
+    const restockedReturnCogs = calculateRestockedReturnsCogs(o, products);
+    cogs += Math.max(0, rawCogs - restockedReturnCogs);
   }
 
   grossRevenue = roundCurrency(grossRevenue);
@@ -387,10 +432,12 @@ export function calculateShiftAudit(shift: PosShift): ShiftReconciliationAudit {
   );
   const expensesTotal = roundCurrency(shift.expensesTotal ?? shift.expenses ?? 0);
 
+  const cashTopupTotal = roundCurrency(shift.cashTopupTotal ?? 0);
+  const cashDropTotal = roundCurrency(shift.cashDropTotal ?? 0);
   const expectedCashInDrawer = roundCurrency(
     shift.expectedCashInDrawer ??
     shift.expectedCash ??
-    (openingCash + cashSalesTotal + debtCollectionsCashTotal + riderCodSettledTotal - cashReturnsTotal - expensesTotal)
+    (openingCash + cashSalesTotal + debtCollectionsCashTotal + riderCodSettledTotal + cashTopupTotal - cashDropTotal - cashReturnsTotal - expensesTotal)
   );
 
   const actualClosingCash =
@@ -503,6 +550,7 @@ export function calculateFinancialSummary(params: {
   posReturns?: PosReturnRecord[];
   supplyInvoices?: SupplyInvoice[];
   treasuryTransactions?: TreasuryTransaction[];
+  inventoryAdjustments?: InventoryAdjustment[];
   vipMembers?: VipMember[];
   dateFilter?: FinancialDateRangeFilter;
 }): FinancialSummaryReport {
@@ -514,6 +562,7 @@ export function calculateFinancialSummary(params: {
     posReturns = [],
     supplyInvoices = [],
     treasuryTransactions = [],
+    inventoryAdjustments = [],
     vipMembers = [],
     dateFilter = { preset: 'all' },
   } = params;
@@ -524,6 +573,8 @@ export function calculateFinancialSummary(params: {
   const filteredExpenses = filterItemsByDateRange(posExpenses, dateFilter);
   const filteredReturns = filterItemsByDateRange(posReturns, dateFilter);
   const filteredSupplyInvoices = filterItemsByDateRange(supplyInvoices, dateFilter);
+  const filteredTreasuryTx = filterItemsByDateRange(treasuryTransactions, dateFilter);
+  const filteredAdjustments = filterItemsByDateRange(inventoryAdjustments, dateFilter);
 
   // Channel metrics
   const onlineMetrics = calculateChannelMetrics(filteredOrders, 'online', products);
@@ -537,10 +588,20 @@ export function calculateFinancialSummary(params: {
     ? roundPercentage((grossProfit / totalRevenue) * 100)
     : 0;
 
-  // Operational Expenses
+  // Operational Expenses (POS petty cash + Treasury general expenses + negative inventory shrinkage/spoilage)
   let operatingExpenses = 0;
   for (const exp of filteredExpenses) {
     operatingExpenses += exp.amount || 0;
+  }
+  for (const tx of filteredTreasuryTx) {
+    if (tx.direction === 'out' && tx.category === 'general_expense') {
+      operatingExpenses += tx.amount || 0;
+    }
+  }
+  for (const adj of filteredAdjustments) {
+    if (typeof adj.totalCostImpact === 'number' && adj.totalCostImpact < 0) {
+      operatingExpenses += Math.abs(adj.totalCostImpact);
+    }
   }
   operatingExpenses = roundCurrency(operatingExpenses);
 

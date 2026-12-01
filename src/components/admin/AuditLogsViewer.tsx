@@ -13,6 +13,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { AuditActionType, AuditLogEntry } from '@/types/store';
+import CashierExceptionsReport from '@/components/admin/CashierExceptionsReport';
 
 interface AuditLogsViewerProps {
   adminToken?: string | null;
@@ -141,6 +142,9 @@ export default function AuditLogsViewer({
           </button>
         </div>
       </div>
+
+      {/* Anti-Theft Cashier Exceptions & Telemetry Summary */}
+      {!compact && <CashierExceptionsReport logs={logs} />}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="md:col-span-2 relative">

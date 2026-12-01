@@ -1,26 +1,54 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbAsync, withDbTransaction } from '@/lib/db';
+import { queryFullBackupSnapshotDirect } from '@/lib/relational-queries';
 import { verifyAdminRequest } from '@/lib/auth';
 import { appendAuditLog } from '@/lib/audit-log';
 import { stripPrototypePollutionKeys } from '@/lib/security';
-import { DatabaseSchema } from '@/types/store';
+import { DatabaseSchema, StoreSettings } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
 
+function verifyDesktopBackupSecret(provided: string | null, expected: string | undefined): boolean {
+  const a = (provided || '').trim();
+  const b = (expected || '').trim();
+  if (a.length < 24 || b.length < 24) return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 /**
  * GET /api/admin/backup
- * Downloads a complete, unredacted JSON snapshot of the entire operational database
- * (strictly restricted to super_admin).
+ * Downloads a complete redacted JSON snapshot assembled directly from all relational tables.
+ * Authorized ONLY via:
+ *  1) Active `super_admin` session, OR
+ *  2) Dedicated Desktop Auto-Backup Secret (`x-desktop-backup-secret`) verified via constant-time comparison
+ *     (keeps cashier accounts 100% isolated from financial/cost data while allowing local PC 30-day backups).
  */
 export async function GET(request: NextRequest) {
   try {
     const db = await getDbAsync();
-    const auth = verifyAdminRequest(request, ['super_admin']);
-    if (!auth.isAuthenticated) {
-      return NextResponse.json(
-        { error: auth.error || 'غير مصرح بالوصول — يتطلب صلاحية المدير العام لتصدير النسخة الاحتياطية الكاملة' },
-        { status: auth.statusCode || 401 }
-      );
+    const configuredSecret =
+      (process.env.DESKTOP_BACKUP_SECRET || '').trim() ||
+      (db.settings?.desktopBackupSecret || '').trim();
+    const providedSecret = request.headers.get('x-desktop-backup-secret');
+    const isDesktopSecretValid = verifyDesktopBackupSecret(providedSecret, configuredSecret);
+
+    let actorUsername = 'desktop_auto_backup';
+    let actorDisplayName = 'النسخ الاحتياطي التلقائي (جهاز الديسكتوب)';
+
+    if (!isDesktopSecretValid) {
+      const auth = verifyAdminRequest(request, ['super_admin']);
+      if (!auth.isAuthenticated) {
+        return NextResponse.json(
+          { error: auth.error || 'غير مصرح بالوصول — يتطلب صلاحية المدير العام أو رمز النسخ الاحتياطي المعتمد' },
+          { status: auth.statusCode || 401 }
+        );
+      }
+      actorUsername = auth.username || 'admin';
+      actorDisplayName = auth.displayName || auth.username || 'المدير العام';
     }
 
     const exportedAt = new Date().toISOString();
@@ -29,19 +57,52 @@ export async function GET(request: NextRequest) {
     await withDbTransaction(async (liveDb) => {
       appendAuditLog(liveDb, {
         action: 'system_backup',
-        actorUsername: auth.username || 'admin',
-        actorDisplayName: auth.displayName || auth.username || 'المدير العام',
+        actorUsername,
+        actorDisplayName,
         actorRole: 'super_admin',
         targetType: 'database',
-        summary: `تصدير نسخة احتياطية كاملة للنظام (${liveDb.products.length} صنف • ${liveDb.orders.length} طلب)`,
+        summary: `${
+          isDesktopSecretValid
+            ? 'سحب نسخة احتياطية محلية تلقائية لجهاز الكاشير'
+            : 'تصدير نسخة احتياطية كاملة للنظام'
+        } (${liveDb.products.length} صنف • ${liveDb.orders.length} طلب)`,
       });
     });
 
-    const latestDb = await getDbAsync();
+    const latestDb = await queryFullBackupSnapshotDirect();
+    const safeSettings = { ...latestDb.settings };
+    delete safeSettings.adminPassword;
+    delete safeSettings.supplierPassword;
+    delete safeSettings.cashierPassword;
+    delete safeSettings.accountantPassword;
+    delete safeSettings.riderPassword;
+    delete (safeSettings as Record<string, unknown>).customerPassword;
+    delete safeSettings.managerPin;
+    delete safeSettings.telegramBotToken;
+    delete safeSettings.desktopBackupSecret;
+    delete safeSettings.metaCapiAccessToken;
+
+    const redactedDb = {
+      ...latestDb,
+      settings: safeSettings,
+      staffAccounts: (latestDb.staffAccounts || []).map((acc) => {
+        const copy = { ...acc };
+        delete (copy as any).passwordHash;
+        return copy;
+      }),
+      vipMembers: (latestDb.vipMembers || []).map((m) => {
+        const copy = { ...m };
+        delete copy.pinHash;
+        return copy;
+      }),
+    };
+
     const payload = {
-      backupVersion: 2,
+      backupVersion: 3,
+      storageEngine: 'direct_relational',
+      redactedSecrets: true,
       exportedAt,
-      data: latestDb,
+      data: redactedDb,
     };
 
     return new Response(JSON.stringify(payload, null, 2), {
@@ -56,6 +117,103 @@ export async function GET(request: NextRequest) {
     console.error('GET /api/admin/backup error:', error);
     return NextResponse.json(
       { error: 'فشل تصدير النسخة الاحتياطية، يرجى المحاولة لاحقاً' },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * PATCH /api/admin/backup
+ * Super Admin ONLY: inspect, generate/rotate, or revoke the dedicated Desktop PC Auto-Backup Secret.
+ */
+export async function PATCH(request: NextRequest) {
+  try {
+    const db = await getDbAsync();
+    const auth = verifyAdminRequest(request, ['super_admin']);
+    if (!auth.isAuthenticated) {
+      return NextResponse.json(
+        { error: auth.error || 'غير مصرح بالوصول — إدارة رمز النسخ الاحتياطي مخصصة للمدير العام فقط' },
+        { status: auth.statusCode || 401 }
+      );
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const action = String(body.action || 'get_secret_status');
+    const envOverrideActive = Boolean((process.env.DESKTOP_BACKUP_SECRET || '').trim().length >= 24);
+
+    if (action === 'get_secret_status') {
+      const activeSecret =
+        (process.env.DESKTOP_BACKUP_SECRET || '').trim() ||
+        (db.settings?.desktopBackupSecret || '').trim();
+      return NextResponse.json({
+        success: true,
+        configured: activeSecret.length >= 24,
+        envOverrideActive,
+        maskedPreview:
+          activeSecret.length >= 12
+            ? `${activeSecret.slice(0, 6)}••••••••${activeSecret.slice(-4)}`
+            : null,
+      });
+    }
+
+    if (action === 'rotate_secret') {
+      const nextSecret = `HFSB-${crypto.randomBytes(24).toString('hex')}`;
+      await withDbTransaction(async (liveDb) => {
+        liveDb.settings = {
+          ...liveDb.settings,
+          desktopBackupSecret: nextSecret,
+        };
+        appendAuditLog(liveDb, {
+          action: 'settings_update',
+          actorUsername: auth.username || 'admin',
+          actorDisplayName: auth.displayName || auth.username || 'المدير العام',
+          actorRole: 'super_admin',
+          targetType: 'settings',
+          targetId: 'desktopBackupSecret',
+          summary: 'توليد / تدوير رمز النسخ الاحتياطي التلقائي لجهاز الديسكتوب',
+        });
+      });
+
+      return NextResponse.json({
+        success: true,
+        configured: true,
+        envOverrideActive,
+        secret: nextSecret,
+        maskedPreview: `${nextSecret.slice(0, 6)}••••••••${nextSecret.slice(-4)}`,
+        message: 'تم توليد رمز النسخ الاحتياطي بنجاح — انسخه وضعه في إعدادات برنامج الديسكتوب بالمحل',
+      });
+    }
+
+    if (action === 'revoke_secret') {
+      await withDbTransaction(async (liveDb) => {
+        const nextSettings = { ...liveDb.settings };
+        delete nextSettings.desktopBackupSecret;
+        liveDb.settings = nextSettings;
+        appendAuditLog(liveDb, {
+          action: 'settings_update',
+          actorUsername: auth.username || 'admin',
+          actorDisplayName: auth.displayName || auth.username || 'المدير العام',
+          actorRole: 'super_admin',
+          targetType: 'settings',
+          targetId: 'desktopBackupSecret',
+          summary: 'إلغاء وإيقاف رمز النسخ الاحتياطي التلقائي لجهاز الديسكتوب',
+        });
+      });
+
+      return NextResponse.json({
+        success: true,
+        configured: envOverrideActive,
+        envOverrideActive,
+        maskedPreview: null,
+        message: 'تم إلغاء رمز النسخ الاحتياطي التلقائي بنجاح',
+      });
+    }
+
+    return NextResponse.json({ error: 'إجراء غير معروف' }, { status: 400 });
+  } catch (error: any) {
+    console.error('PATCH /api/admin/backup error:', error);
+    return NextResponse.json(
+      { error: 'فشل تحديث رمز النسخ الاحتياطي' },
       { status: 500 }
     );
   }
@@ -102,24 +260,49 @@ export async function POST(request: NextRequest) {
     }
 
     const summaryStats = await withDbTransaction(async (db) => {
-      // Preserve current super_admin login credentials if backup omitted them
+      // Preserve existing live credentials, secrets & hashes when restoring a redacted backup
+      const existingSettings = db.settings;
+      const incomingSettings: Partial<StoreSettings> = candidate.settings || {};
       const safeAdminUsername =
-        candidate.settings?.adminUsername?.trim() || db.settings.adminUsername || 'admin';
+        incomingSettings.adminUsername?.trim() || existingSettings.adminUsername || 'admin';
       const safeAdminPassword =
-        candidate.settings?.adminPassword?.trim() || db.settings.adminPassword || '123456';
+        incomingSettings.adminPassword?.trim() || existingSettings.adminPassword || '123456';
 
       db.settings = {
-        ...db.settings,
-        ...candidate.settings,
+        ...existingSettings,
+        ...incomingSettings,
         adminUsername: safeAdminUsername,
         adminPassword: safeAdminPassword,
+        supplierPassword:
+          incomingSettings.supplierPassword?.trim() || existingSettings.supplierPassword,
+        cashierPassword:
+          incomingSettings.cashierPassword?.trim() || existingSettings.cashierPassword,
+        accountantPassword:
+          incomingSettings.accountantPassword?.trim() || existingSettings.accountantPassword,
+        riderPassword:
+          incomingSettings.riderPassword?.trim() || existingSettings.riderPassword,
+        managerPin: incomingSettings.managerPin?.trim() || existingSettings.managerPin,
+        telegramBotToken:
+          incomingSettings.telegramBotToken?.trim() || existingSettings.telegramBotToken,
+        desktopBackupSecret:
+          incomingSettings.desktopBackupSecret?.trim() || existingSettings.desktopBackupSecret,
+        metaCapiAccessToken:
+          incomingSettings.metaCapiAccessToken?.trim() || existingSettings.metaCapiAccessToken,
       };
       db.categories = candidate.categories || [];
       db.products = candidate.products || [];
       if (Array.isArray(candidate.shippingRates)) db.shippingRates = candidate.shippingRates;
       if (Array.isArray(candidate.coupons)) db.coupons = candidate.coupons;
       if (Array.isArray(candidate.orders)) db.orders = candidate.orders;
-      if (Array.isArray(candidate.vipMembers)) db.vipMembers = candidate.vipMembers;
+      if (Array.isArray(candidate.vipMembers)) {
+        const existingPinByPhone = new Map(
+          (db.vipMembers || []).filter((m) => m.pinHash).map((m) => [m.phone, m.pinHash])
+        );
+        db.vipMembers = candidate.vipMembers.map((m) => ({
+          ...m,
+          pinHash: m.pinHash || existingPinByPhone.get(m.phone),
+        }));
+      }
       if (Array.isArray(candidate.promotions)) db.promotions = candidate.promotions;
       if (Array.isArray(candidate.flashPromotions)) db.flashPromotions = candidate.flashPromotions;
       if (Array.isArray(candidate.posShifts)) db.posShifts = candidate.posShifts;
@@ -135,7 +318,26 @@ export async function POST(request: NextRequest) {
         db.inventoryAdjustments = candidate.inventoryAdjustments;
       }
       if (Array.isArray(candidate.staffAccounts) && candidate.staffAccounts.length > 0) {
-        db.staffAccounts = candidate.staffAccounts;
+        const existingHashByKey = new Map<string, string>();
+        for (const s of db.staffAccounts || []) {
+          if (s.passwordHash) {
+            existingHashByKey.set(s.id, s.passwordHash);
+            existingHashByKey.set(s.username.toLowerCase(), s.passwordHash);
+          }
+        }
+        const mergedStaff = candidate.staffAccounts
+          .map((s) => ({
+            ...s,
+            passwordHash:
+              s.passwordHash ||
+              existingHashByKey.get(s.id) ||
+              existingHashByKey.get((s.username || '').toLowerCase()) ||
+              '',
+          }))
+          .filter((s) => Boolean(s.passwordHash));
+        if (mergedStaff.length > 0) {
+          db.staffAccounts = mergedStaff;
+        }
       }
       if (Array.isArray(candidate.warehouses)) db.warehouses = candidate.warehouses;
       if (Array.isArray(candidate.warehouseTransfers)) db.warehouseTransfers = candidate.warehouseTransfers;
@@ -146,6 +348,8 @@ export async function POST(request: NextRequest) {
       if (Array.isArray(candidate.employees)) db.employees = candidate.employees;
       if (Array.isArray(candidate.diningHalls)) db.diningHalls = candidate.diningHalls;
       if (Array.isArray(candidate.expenseCategories)) db.expenseCategories = candidate.expenseCategories;
+      if (Array.isArray(candidate.partnerWithdrawals)) db.partnerWithdrawals = candidate.partnerWithdrawals;
+      if (Array.isArray(candidate.roastingBatches)) db.roastingBatches = candidate.roastingBatches;
 
       appendAuditLog(db, {
         action: 'system_restore',

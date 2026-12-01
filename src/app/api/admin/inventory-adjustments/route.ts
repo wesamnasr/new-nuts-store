@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getDbAsync, withDbTransaction } from '@/lib/db';
+import { queryInventoryAndVelocityDirect } from '@/lib/relational-queries';
 import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import { sendStoreTelegramAlert } from '@/lib/telegram';
 import { appendAuditLog } from '@/lib/audit-log';
+import { computeInventoryVelocities } from '@/lib/inventory-velocity';
 import {
   InventoryAdjustment,
   InventoryAdjustmentReason,
+  RoastingBatch,
 } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +31,7 @@ const REASON_LABELS: Record<InventoryAdjustmentReason, string> = {
  */
 export async function GET(request: Request) {
   try {
-    const db = await getDbAsync();
+    await getDbAsync();
     const auth = verifyAdminRequest(request);
 
     if (!auth.isAuthenticated) {
@@ -52,12 +55,15 @@ export async function GET(request: Request) {
       );
     }
 
+    const { products, adjustments, roastingBatches, recent7DayOrders, settings } =
+      await queryInventoryAndVelocityDirect();
+
     const canView =
       auth.role === 'super_admin' ||
       auth.role === 'admin' ||
       auth.role === 'accountant' ||
-      hasRolePermission(auth.role, 'accounting_portal', db.settings) ||
-      hasRolePermission(auth.role, 'operations', db.settings);
+      hasRolePermission(auth.role, 'accounting_portal', settings) ||
+      hasRolePermission(auth.role, 'operations', settings);
 
     if (!canView) {
       return NextResponse.json(
@@ -66,13 +72,13 @@ export async function GET(request: Request) {
       );
     }
 
-    const adjustments: InventoryAdjustment[] = Array.isArray(db.inventoryAdjustments)
-      ? db.inventoryAdjustments
-      : [];
+    const velocities = computeInventoryVelocities(products, recent7DayOrders);
 
     return NextResponse.json({
       success: true,
       adjustments,
+      roastingBatches,
+      velocities,
       totalCount: adjustments.length,
       netCostImpact: Math.round(
         adjustments.reduce((sum, a) => sum + (a.totalCostImpact || 0), 0) * 100
@@ -146,6 +152,268 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
+
+    // ─── ACTION A: BATCH PHYSICAL INVENTORY COUNT (جلسة الجرد الدوري الجماعية) ───
+    if (body.action === 'batch_count') {
+      const rawEntries = Array.isArray(body.entries) ? body.entries : [];
+      if (rawEntries.length === 0) {
+        return NextResponse.json(
+          { error: 'يرجى إدخال رصيد فعلي لصنف واحد على الأقل لاعتماد جلسة الجرد الجماعي' },
+          { status: 400 }
+        );
+      }
+      const batchReason: InventoryAdjustmentReason =
+        body.reason && REASON_LABELS[body.reason as InventoryAdjustmentReason]
+          ? (body.reason as InventoryAdjustmentReason)
+          : 'physical_count_discrepancy';
+      const batchNotes = typeof body.notes === 'string' ? body.notes.trim() : '';
+
+      return await withDbTransaction(async (db) => {
+        if (!Array.isArray(db.inventoryAdjustments)) db.inventoryAdjustments = [];
+        const batchNumber = `BC-${Math.floor(1000 + Math.random() * 9000)}`;
+        const adjustedBy = auth.displayName || auth.username || 'إدارة المحمصة';
+        const nowIso = new Date().toISOString();
+        const createdAdjustments: InventoryAdjustment[] = [];
+        let batchNetCostImpact = 0;
+
+        for (const row of rawEntries) {
+          const pid = typeof row?.productId === 'string' ? row.productId.trim() : '';
+          const nextStock = Number(row?.newStockKg);
+          if (!pid || !Number.isFinite(nextStock) || nextStock < 0) continue;
+          const product = db.products.find((p) => p.id === pid);
+          if (!product) continue;
+
+          const prevStock = typeof product.stockKg === 'number' ? Math.max(0, product.stockKg) : 0;
+          const targetStock = Math.round(nextStock * 1000) / 1000;
+          const diffKg = Math.round((targetStock - prevStock) * 1000) / 1000;
+          if (Math.abs(diffKg) < 0.0005) continue;
+
+          const unitCost =
+            typeof product.costPerKg === 'number' && product.costPerKg > 0
+              ? product.costPerKg
+              : typeof product.pricePerKg === 'number'
+                ? Math.round(product.pricePerKg * 0.65)
+                : 300;
+          const costImpact = Math.round(diffKg * unitCost * 100) / 100;
+          batchNetCostImpact = Math.round((batchNetCostImpact + costImpact) * 100) / 100;
+
+          product.stockKg = targetStock;
+          product.inStock = targetStock > 0;
+
+          const adj: InventoryAdjustment = {
+            id: `adj-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+            adjustmentNumber: `${batchNumber}-${createdAdjustments.length + 1}`,
+            productId: product.id,
+            productName: product.name,
+            previousStockKg: prevStock,
+            newStockKg: targetStock,
+            differenceKg: diffKg,
+            unitCostPerKg: unitCost,
+            totalCostImpact: costImpact,
+            reason: batchReason,
+            reasonLabel: REASON_LABELS[batchReason],
+            notes: batchNotes ? `[جلسة جرد ${batchNumber}] ${batchNotes}` : `جلسة جرد جماعي #${batchNumber}`,
+            adjustedBy,
+            adjustedByRole: auth.role || 'super_admin',
+            createdAt: nowIso,
+          };
+          db.inventoryAdjustments.unshift(adj);
+          createdAdjustments.push(adj);
+        }
+
+        if (createdAdjustments.length === 0) {
+          return NextResponse.json(
+            { error: 'لم يتم العثور على أي فروق جرد بين الأرصدة المدخلة والأرصدة الحالية' },
+            { status: 400 }
+          );
+        }
+
+        appendAuditLog(db, {
+          action: 'inventory_adjustment',
+          actorUsername: auth.username || 'admin',
+          actorDisplayName: adjustedBy,
+          actorRole: auth.role || 'super_admin',
+          targetType: 'inventory_batch',
+          targetId: batchNumber,
+          summary: `اعتماد محضر جرد جماعي #${batchNumber} لـ ${createdAdjustments.length} صنف (صافي الأثر المالي: ${batchNetCostImpact} ج.م)`,
+          afterValue: {
+            batchNumber,
+            updatedCount: createdAdjustments.length,
+            netCostImpact: batchNetCostImpact,
+          },
+        });
+
+        return NextResponse.json(
+          {
+            success: true,
+            batchNumber,
+            updatedCount: createdAdjustments.length,
+            netCostImpact: batchNetCostImpact,
+            adjustments: createdAdjustments,
+            message: `تم اعتماد محضر الجرد الجماعي #${batchNumber} وتحديث ${createdAdjustments.length} صنف بنجاح (صافي الأثر: ${batchNetCostImpact} ج.م)`,
+          },
+          { status: 201 }
+        );
+      });
+    }
+
+    // ─── ACTION B: ROASTING PRODUCTION BATCH & SHRINKAGE (أمر تحميص وحساب الفاقد) ───
+    if (body.action === 'roasting_batch') {
+      const rawProductId = typeof body.rawProductId === 'string' ? body.rawProductId.trim() : '';
+      const roastedProductId =
+        typeof body.roastedProductId === 'string' && body.roastedProductId.trim()
+          ? body.roastedProductId.trim()
+          : rawProductId;
+      const rawInputKg = Math.round((Number(body.rawInputKg) || 0) * 1000) / 1000;
+      const roastedOutputKg = Math.round((Number(body.roastedOutputKg) || 0) * 1000) / 1000;
+      const extraRoastingCostEgp = Math.max(
+        0,
+        Math.round((Number(body.extraRoastingCostEgp) || 0) * 100) / 100
+      );
+      const roastLevel = typeof body.roastLevel === 'string' ? body.roastLevel.trim() : undefined;
+      const notes = typeof body.notes === 'string' ? body.notes.trim() : undefined;
+
+      if (!rawProductId || rawInputKg <= 0 || roastedOutputKg <= 0) {
+        return NextResponse.json(
+          { error: 'يرجى تحديد الصنف الخام وإدخال الوزن الخام الداخل والوزن المحمص الناتج (> 0)' },
+          { status: 400 }
+        );
+      }
+      if (roastedOutputKg > rawInputKg) {
+        return NextResponse.json(
+          { error: 'الوزن المحمص الناتج لا يمكن أن يتجاوز الوزن الخام الداخل إلى المحمصة' },
+          { status: 400 }
+        );
+      }
+
+      return await withDbTransaction(async (db) => {
+        const rawProd = db.products.find((p) => p.id === rawProductId);
+        const roastedProd = db.products.find((p) => p.id === roastedProductId);
+        if (!rawProd || !roastedProd) {
+          return NextResponse.json({ error: 'الصنف الخام أو الصنف المحمص غير موجود' }, { status: 404 });
+        }
+
+        const prevRawStock = typeof rawProd.stockKg === 'number' ? Math.max(0, rawProd.stockKg) : 0;
+        if (prevRawStock + 1e-6 < rawInputKg) {
+          return NextResponse.json(
+            {
+              error: `رصيد الصنف الخام «${rawProd.name}» الحالي (${prevRawStock} كجم) أقل من كمية التحميص المطلوبة (${rawInputKg} كجم)`,
+            },
+            { status: 400 }
+          );
+        }
+
+        const rawUnitCostPerKg =
+          typeof rawProd.costPerKg === 'number' && rawProd.costPerKg > 0
+            ? rawProd.costPerKg
+            : typeof rawProd.pricePerKg === 'number'
+              ? Math.round(rawProd.pricePerKg * 0.65)
+              : 300;
+        const shrinkageKg = Math.round((rawInputKg - roastedOutputKg) * 1000) / 1000;
+        const shrinkagePercent = Math.round((shrinkageKg / rawInputKg) * 1000) / 10;
+        const totalBatchInputCost = rawInputKg * rawUnitCostPerKg + extraRoastingCostEgp;
+        const effectiveRoastedCostPerKg =
+          Math.round((totalBatchInputCost / roastedOutputKg) * 100) / 100;
+
+        const nowIso = new Date().toISOString();
+        const performedBy = auth.displayName || auth.username || 'إدارة المحمصة';
+        const batchNumber = `RST-${Math.floor(1000 + Math.random() * 9000)}`;
+
+        // 1. Deduct raw input & add roasted output with WAC recalculation
+        rawProd.stockKg = Math.max(0, Math.round((prevRawStock - rawInputKg) * 1000) / 1000);
+        rawProd.inStock = rawProd.stockKg > 0;
+
+        const existingRoastedStock =
+          typeof roastedProd.stockKg === 'number' ? Math.max(0, roastedProd.stockKg) : 0;
+        const existingRoastedCost =
+          typeof roastedProd.costPerKg === 'number' && roastedProd.costPerKg > 0
+            ? roastedProd.costPerKg
+            : effectiveRoastedCostPerKg;
+        const newRoastedStock = Math.round((existingRoastedStock + roastedOutputKg) * 1000) / 1000;
+        const totalRoastedVal =
+          existingRoastedStock * existingRoastedCost + roastedOutputKg * effectiveRoastedCostPerKg;
+        roastedProd.stockKg = newRoastedStock;
+        roastedProd.inStock = newRoastedStock > 0;
+        roastedProd.costPerKg =
+          newRoastedStock > 0
+            ? Math.round((totalRoastedVal / newRoastedStock) * 100) / 100
+            : effectiveRoastedCostPerKg;
+        roastedProd.lastRestockedAt = nowIso;
+
+        const newBatch: RoastingBatch = {
+          id: `rst-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          batchNumber,
+          rawProductId: rawProd.id,
+          rawProductName: rawProd.name,
+          rawInputKg,
+          rawUnitCostPerKg,
+          roastedProductId: roastedProd.id,
+          roastedProductName: roastedProd.name,
+          roastedOutputKg,
+          shrinkageKg,
+          shrinkagePercent,
+          extraRoastingCostEgp: extraRoastingCostEgp > 0 ? extraRoastingCostEgp : undefined,
+          effectiveRoastedCostPerKg,
+          roastLevel,
+          notes,
+          performedBy,
+          createdAt: nowIso,
+        };
+
+        if (!Array.isArray(db.roastingBatches)) db.roastingBatches = [];
+        db.roastingBatches.unshift(newBatch);
+
+        // Also record roasting shrinkage in inventoryAdjustments for financial shrinkage reporting
+        if (shrinkageKg > 0) {
+          if (!Array.isArray(db.inventoryAdjustments)) db.inventoryAdjustments = [];
+          db.inventoryAdjustments.unshift({
+            id: `adj-rst-${Date.now()}`,
+            adjustmentNumber: batchNumber,
+            productId: rawProd.id,
+            productName: rawProd.name,
+            previousStockKg: prevRawStock,
+            newStockKg: rawProd.stockKg,
+            differenceKg: -shrinkageKg,
+            unitCostPerKg: rawUnitCostPerKg,
+            totalCostImpact: Math.round(-shrinkageKg * rawUnitCostPerKg * 100) / 100,
+            reason: 'roasting_shrinkage',
+            reasonLabel: REASON_LABELS.roasting_shrinkage,
+            notes: `فاقد تحميص دفعة #${batchNumber} (${rawInputKg} كجم خام ← ${roastedOutputKg} كجم محمص | فاقد ${shrinkagePercent}%)`,
+            adjustedBy: performedBy,
+            adjustedByRole: auth.role || 'super_admin',
+            createdAt: nowIso,
+          });
+        }
+
+        appendAuditLog(db, {
+          action: 'roasting_batch',
+          actorUsername: auth.username || 'admin',
+          actorDisplayName: performedBy,
+          actorRole: auth.role || 'super_admin',
+          targetType: 'roasting_batch',
+          targetId: batchNumber,
+          summary: `أمر تحميص #${batchNumber}: ${rawInputKg} كجم «${rawProd.name}» ← ${roastedOutputKg} كجم «${roastedProd.name}» (فاقد ${shrinkageKg} كجم / ${shrinkagePercent}% • التكلفة الحقيقية: ${effectiveRoastedCostPerKg} ج.م/كجم)`,
+          afterValue: {
+            batchNumber,
+            rawInputKg,
+            roastedOutputKg,
+            shrinkageKg,
+            shrinkagePercent,
+            effectiveRoastedCostPerKg,
+          },
+        });
+
+        return NextResponse.json(
+          {
+            success: true,
+            batch: newBatch,
+            message: `تم اعتماد أمر التحميص #${batchNumber}: صافي المحمص ${roastedOutputKg} كجم بفاقد ${shrinkagePercent}% وتكلفة حقيقية ${effectiveRoastedCostPerKg} ج.م/كجم`,
+          },
+          { status: 201 }
+        );
+      });
+    }
+
     const productId = typeof body.productId === 'string' ? body.productId.trim() : '';
     const newStockKg = Number(body.newStockKg);
     const reason = body.reason as InventoryAdjustmentReason;

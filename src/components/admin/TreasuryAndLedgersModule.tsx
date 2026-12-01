@@ -19,7 +19,7 @@ import {
   Banknote,
   ShieldCheck,
   Pencil,
-  Trash2,
+  RotateCcw,
   X,
   Save,
 } from 'lucide-react';
@@ -49,6 +49,8 @@ const ACCOUNT_ORDER: TreasuryAccountId[] = [
 
 const CATEGORY_LABELS: Record<TreasuryTransaction['category'], string> = {
   shift_close: 'تقفيل وردية كاشير',
+  cash_drop: 'توريد نقدية للخزينة (سحب فائض)',
+  cash_topup: 'تغذية درج الكاشير بفكة',
   electronic_settlement: 'تسوية دفع إلكتروني',
   supplier_payment: 'سداد دفعة لمورد',
   customer_debt_collection: 'تحصيل مديونية عميل',
@@ -73,6 +75,10 @@ export default function TreasuryAndLedgersModule({
   const [editTxDirection, setEditTxDirection] = useState<'in' | 'out'>('in');
   const [editTxNotes, setEditTxNotes] = useState('');
   const [savingTxEdit, setSavingTxEdit] = useState(false);
+  const [accountingLockDate, setAccountingLockDate] = useState<string | null>(null);
+  const [lockDateInput, setLockDateInput] = useState<string>('');
+  const [savingLockDate, setSavingLockDate] = useState(false);
+  const [reversingTxId, setReversingTxId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -166,6 +172,8 @@ export default function TreasuryAndLedgersModule({
         setAccounts(trsData.accounts || null);
         setTotalLiquidity(trsData.totalLiquidity || 0);
         setTotalSupplierPayables(trsData.totalSupplierPayables || 0);
+        setAccountingLockDate(trsData.accountingLockDate || null);
+        setLockDateInput(trsData.accountingLockDate || '');
         setTransactions(Array.isArray(trsData.transactions) ? trsData.transactions : []);
         setSupplierPayments(
           Array.isArray(trsData.supplierPayments) ? trsData.supplierPayments : []
@@ -234,30 +242,70 @@ export default function TreasuryAndLedgersModule({
     }
   };
 
-  const handleDeleteTx = async (tx: TreasuryTransaction) => {
-    if (
-      typeof window !== 'undefined' &&
-      !window.confirm(`هل أنت متأكد من حذف حركة الخزينة #${tx.txNumber} بقيمة ${tx.amount} ج.م؟`)
-    ) {
-      return;
-    }
+  const handleSaveAccountingLock = async (targetDate: string | null) => {
+    if (readOnly) return;
+    setSavingLockDate(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/admin/treasury?id=${encodeURIComponent(tx.id)}`, {
-        method: 'DELETE',
+      const res = await fetch('/api/admin/treasury', {
+        method: 'POST',
         credentials: 'include',
-        headers: getTokenHeader(),
+        headers: { 'Content-Type': 'application/json', ...getTokenHeader() },
+        body: JSON.stringify({
+          action: 'set_accounting_lock_date',
+          accountingLockDate: targetDate,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setFeedback({ type: 'error', message: data.error || 'تعذر حذف الحركة المالية' });
+        setFeedback({ type: 'error', message: data.error || 'تعذر تحديث قفل الفترة المحاسبية' });
       } else {
-        setFeedback({ type: 'success', message: data.message || 'تم حذف الحركة المالية بنجاح' });
+        setAccountingLockDate(data.accountingLockDate || null);
+        setLockDateInput(data.accountingLockDate || '');
+        setFeedback({ type: 'success', message: data.message || 'تم تحديث قفل الفترة المحاسبية' });
+        onRefreshStore?.();
+      }
+    } catch {
+      setFeedback({ type: 'error', message: 'خطأ في الاتصال بالخادم أثناء تحديث قفل الفترة' });
+    } finally {
+      setSavingLockDate(false);
+    }
+  };
+
+  const handleReverseTx = async (tx: TreasuryTransaction) => {
+    const reason =
+      typeof window !== 'undefined'
+        ? window.prompt(
+            `إصدار قيد عكسي لتصحيح الحركة #${tx.txNumber} (${tx.amount} ج.م) دون حذفها من الدفتر المحاسبي.\nأدخل سبب القيد العكسي:`,
+            'تصحيح قيد محاسبي'
+          )
+        : 'تصحيح قيد محاسبي';
+    if (reason === null) return;
+    setReversingTxId(tx.id);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/treasury', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...getTokenHeader() },
+        body: JSON.stringify({
+          action: 'reverse_transaction',
+          txId: tx.id,
+          reason: reason.trim() || 'تصحيح قيد محاسبي',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({ type: 'error', message: data.error || 'تعذر إصدار القيد العكسي' });
+      } else {
+        setFeedback({ type: 'success', message: data.message || 'تم إصدار القيد العكسي بنجاح' });
         await fetchAllFinancialData();
         onRefreshStore?.();
       }
     } catch {
-      setFeedback({ type: 'error', message: 'خطأ في الاتصال بالخادم أثناء حذف الحركة' });
+      setFeedback({ type: 'error', message: 'خطأ في الاتصال بالخادم أثناء إصدار القيد العكسي' });
+    } finally {
+      setReversingTxId(null);
     }
   };
 
@@ -580,6 +628,61 @@ export default function TreasuryAndLedgersModule({
                 : `${totalSupplierPayables.toLocaleString('ar-EG')} ج.م`}
             </span>
           </div>
+        </div>
+
+        {/* Accounting Period Lock Bar (قفل الفترة المحاسبية ومنع التعديل بأثر رجعي) */}
+        <div
+          className={`rounded-xl p-3 border flex flex-wrap items-center justify-between gap-3 ${
+            accountingLockDate
+              ? 'bg-emerald-50/60 border-emerald-200'
+              : 'bg-[#FAF6F0] border-[#E8E0D5]'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {accountingLockDate ? (
+              <Lock className="w-4 h-4 text-emerald-700 shrink-0" />
+            ) : (
+              <Unlock className="w-4 h-4 text-[#9A6836] shrink-0" />
+            )}
+            <div className="text-xs">
+              <span className="font-bold text-[#231710] block">
+                {accountingLockDate
+                  ? `الفترة المحاسبية مغلقة ومحصّنة حتى تاريخ: ${accountingLockDate}`
+                  : 'قفل الفترة المحاسبية (يومي / شهري): غير مفعّل بعد'}
+              </span>
+              <span className="text-[11px] text-[#6B5A4E]">
+                يمنع أي تعديل أو حذف بأثر رجعي للفواتير وحركات الخزينة والتوريد حتى التاريخ المحدد (التصحيح بقيد عكسي فقط)
+              </span>
+            </div>
+          </div>
+          {!readOnly && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="date"
+                value={lockDateInput}
+                onChange={(e) => setLockDateInput(e.target.value)}
+                className="min-h-[36px] px-2.5 py-1 rounded-lg bg-white border border-[#E8E0D5] text-xs font-bold tabular-nums"
+              />
+              <button
+                type="button"
+                disabled={savingLockDate || !lockDateInput}
+                onClick={() => handleSaveAccountingLock(lockDateInput)}
+                className="min-h-[36px] px-3 py-1 rounded-lg bg-[#231710] hover:bg-[#3A271C] disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+              >
+                {savingLockDate ? 'جاري...' : 'قفل حتى التاريخ'}
+              </button>
+              {accountingLockDate && (
+                <button
+                  type="button"
+                  disabled={savingLockDate}
+                  onClick={() => handleSaveAccountingLock(null)}
+                  className="min-h-[36px] px-2.5 py-1 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
+                >
+                  فك القفل
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Sub-Tabs Navigation */}
@@ -947,7 +1050,19 @@ export default function TreasuryAndLedgersModule({
                           </span>
                         </td>
                         <td className="p-3 font-bold text-[#231710]">
-                          {tx.title}
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className={tx.reversed ? 'line-through opacity-65' : ''}>{tx.title}</span>
+                            {tx.reversed && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                                تم عكسه
+                              </span>
+                            )}
+                            {tx.reversalOfTxId && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-bold">
+                                قيد عكسي
+                              </span>
+                            )}
+                          </div>
                           {tx.notes && (
                             <span className="block text-[11px] text-[#6B5A4E] font-normal">
                               {tx.notes}
@@ -968,25 +1083,31 @@ export default function TreasuryAndLedgersModule({
                         </td>
                         {!readOnly && (
                           <td className="p-3 text-center whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => openEditTxModal(tx)}
-                                className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                                title="تعديل الحركة"
-                              >
-                                <Pencil className="w-3 h-3" />
-                                <span>تعديل</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteTx(tx)}
-                                className="p-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-lg cursor-pointer"
-                                title="حذف الحركة"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                            {tx.reversed || tx.reversalOfTxId ? (
+                              <span className="text-[11px] text-[#6B5A4E] font-bold">مؤرشف</span>
+                            ) : (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditTxModal(tx)}
+                                  className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                  title="تعديل الحركة (خارج الفترة المغلقة)"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  <span>تعديل</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={reversingTxId === tx.id}
+                                  onClick={() => handleReverseTx(tx)}
+                                  className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                                  title="إصدار قيد عكسي محاسبي غير قابل للحذف"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  <span>قيد عكسي</span>
+                                </button>
+                              </div>
+                            )}
                           </td>
                         )}
                       </tr>

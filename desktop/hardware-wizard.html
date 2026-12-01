@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>معالج اختبار وتوصيل أجهزة الكاشير — محمصة حفصة</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #FAF6F0;
+      color: #231710;
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      padding: 18px;
+      line-height: 1.55;
+    }
+    .header {
+      background: #231710;
+      color: #FAF6F0;
+      padding: 16px 20px;
+      border-radius: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .header h1 { font-size: 17px; color: #D4AF37; margin-bottom: 2px; }
+    .header p { font-size: 12px; color: rgba(250, 246, 240, 0.8); }
+    .pill {
+      background: #D4AF37;
+      color: #231710;
+      font-weight: 800;
+      font-size: 11px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .card {
+      background: #FFFFFF;
+      border: 1px solid #E8E0D5;
+      border-radius: 14px;
+      padding: 15px 16px;
+      margin-bottom: 12px;
+    }
+    .card h2 {
+      font-size: 14px;
+      font-weight: 800;
+      color: #231710;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    select, input[type="text"] {
+      flex: 1;
+      min-width: 210px;
+      min-height: 40px;
+      background: #FAF6F0;
+      border: 1px solid #D8CBB8;
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #231710;
+      outline: none;
+    }
+    select:focus, input[type="text"]:focus { border-color: #231710; background: #fff; }
+    button {
+      min-height: 40px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      border: none;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    .btn-primary { background: #231710; color: #FAF6F0; }
+    .btn-gold { background: #D4AF37; color: #231710; border: 1px solid #B89220; }
+    .btn-green { background: #166534; color: #FFFFFF; }
+    .btn-soft { background: #FAF6F0; color: #231710; border: 1px solid #E8E0D5; }
+    .status {
+      margin-top: 8px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      display: none;
+    }
+    .status.ok { display: block; background: #ECFDF5; color: #166534; border: 1px solid #A7F3D0; }
+    .status.err { display: block; background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
+    .status.info { display: block; background: #FFFBEB; color: #92400E; border: 1px solid #FDE68A; }
+    .hint { font-size: 11px; color: #6B5B4E; margin-top: 6px; }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-top: 8px;
+      cursor: pointer;
+    }
+    .check-row input { width: 16px; height: 16px; accent-color: #231710; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>معالج اختبار وتوصيل أجهزة الكاشير — محمصة حفصة</h1>
+      <p>اضبط الطابعة الحرارية 80mm ودرج النقدية (ESC/POS) واختبر الماسح وتذاكر الميزان في دقيقتين</p>
+    </div>
+    <span class="pill" id="connBadge">جاري الفحص...</span>
+  </div>
+
+  <!-- 1. Thermal Printer & Cash Drawer -->
+  <div class="card">
+    <h2>١. الطابعة الحرارية 80mm ودرج النقدية (RJ11 — فتح للنقدي فقط)</h2>
+    <div class="row">
+      <select id="printerSelect">
+        <option value="">الطابعة الافتراضية للويندوز</option>
+      </select>
+      <button class="btn-soft" id="btnRefreshPrinters">تحديث الطابعات</button>
+    </div>
+    <div class="row" style="margin-top: 10px;">
+      <button class="btn-primary" id="btnTestPrint">طباعة بون اختبار 80mm صامت</button>
+      <button class="btn-gold" id="btnTestDrawer">اختبار فتح درج النقدية (ESC/POS بدون ورق)</button>
+    </div>
+    <div id="printerStatus" class="status"></div>
+    <p class="hint">
+      ملاحظة هامة للدرج: وصّل سلك RJ11 خلف الطابعة الحرارية، واجعل خيار فتح الدرج في تعريف ويندوز «معطّلاً» حتى يتحكم نظام حفصة في فتح الدرج للفواتير النقدية فقط (ولا يفتح أبداً مع فيزا أو إنستاباي).
+    </p>
+  </div>
+
+  <!-- 2. Barcode/QR Scanner & Electronic Scale Ticket Live Tester -->
+  <div class="card">
+    <h2>٢. اختبار قارئ الباركود والـ QR وتذاكر الميزان الإلكتروني</h2>
+    <div class="row">
+      <input
+        id="scanTester"
+        type="text"
+        dir="ltr"
+        placeholder="اضغط هنا ثم امسح أي تذكرة ميزان (20...) أو كود QR أو باركود قطعة..."
+      />
+      <button class="btn-soft" id="btnClearScan">مسح</button>
+    </div>
+    <div id="scanStatus" class="status"></div>
+    <p class="hint">
+      الصيغة المدعومة للميزان (EAN-13): بادئة <strong>20</strong> + 4 أرقام كود الصنف (PLU) + 5 أرقام الوزن بالجرام + رقم التحقق (أو <strong>21</strong> للسعر بالقروش / <strong>22</strong> للسعر بالجنيه).
+    </p>
+  </div>
+
+  <!-- 3. Cloud / Local Connection & Startup Settings -->
+  <div class="card">
+    <h2>٣. إعدادات الربط السحابي وبداية التشغيل على جهاز العميل</h2>
+    <div class="grid-2">
+      <div>
+        <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">وضع الاتصال:</label>
+        <select id="modeSelect" style="width:100%;min-width:0;">
+          <option value="remote">السحابي المباشر (hafsahnuts.com + احتياطي محلي تلقائي)</option>
+          <option value="local">الوضع المحلي المدمج فقط (127.0.0.1)</option>
+        </select>
+      </div>
+      <div>
+        <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">شاشة البداية عند فتح البرنامج:</label>
+        <select id="startRouteSelect" style="width:100%;min-width:0;">
+          <option value="/pos">شاشة الكاشير السريعة (/pos)</option>
+          <option value="/admin">لوحة الإدارة الكاملة (/admin)</option>
+        </select>
+      </div>
+    </div>
+    <div style="margin-top: 8px;">
+      <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">رابط السيرفر السحابي:</label>
+      <input id="remoteUrlInput" type="text" dir="ltr" style="width:100%;" placeholder="https://hafsahnuts.com" />
+    </div>
+    <label class="check-row">
+      <input type="checkbox" id="openAtLoginCheck" />
+      <span>تشغيل برنامج محمصة حفصة تلقائياً عند فتح الويندوز</span>
+    </label>
+    <div class="row" style="margin-top: 12px; justify-content: flex-end;">
+      <button class="btn-green" id="btnSaveConfig">حفظ وتطبيق الإعدادات الآن</button>
+    </div>
+    <div id="configStatus" class="status"></div>
+  </div>
+
+  <!-- 4. Local Automatic Daily Backup (Last 30 Days — Strictly Local PC Only) -->
+  <div class="card">
+    <h2>٤. النسخ الاحتياطي المحلي التلقائي على جهاز الكاشير (آخر ٣٠ يوم)</h2>
+    <label class="check-row" style="margin-top:0;">
+      <input type="checkbox" id="autoBackupCheck" checked />
+      <span>تفعيل النسخ الاحتياطي اليومي التلقائي على الهارد مع تنظيف النسخ الأقدم من ٣٠ نسخة</span>
+    </label>
+    <div style="margin-top: 10px;">
+      <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">مجلد حفظ النسخ الاحتياطية:</label>
+      <div class="row">
+        <input id="backupDirInput" type="text" dir="ltr" readonly style="flex:1;" />
+        <button class="btn-soft" id="btnChooseBackupDir">اختيار مجلد...</button>
+        <button class="btn-soft" id="btnOpenBackupDir">فتح المجلد</button>
+      </div>
+    </div>
+    <div style="margin-top: 10px;">
+      <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">
+        رمز النسخ الاحتياطي (يُنسخ مرة واحدة من لوحة المدير ← الإعدادات ← النسخ الاحتياطي):
+      </label>
+      <div class="row">
+        <input
+          id="backupSecretInput"
+          type="password"
+          dir="ltr"
+          style="flex:1;"
+          placeholder="الصق رمز HFSB-... هنا ثم اضغط حفظ وتطبيق"
+        />
+        <button class="btn-primary" id="btnRunBackupNow">أخذ نسخة محلية الآن</button>
+      </div>
+    </div>
+    <div id="backupStatusBox" class="status info" style="display:block;">جاري قراءة حالة النسخ الاحتياطي المحلي...</div>
+    <p class="hint">
+      النسخ الاحتياطي يُحفظ محلياً فقط على قرص هذا الجهاز (منزوع كلمات المرور، ولا يُرسل عبر تليجرام)، دون فتح أي صلاحيات مالية لحساب الكاشير.
+    </p>
+  </div>
+
+  <script>
+    const bridge = window.mizanDesktop;
+    const printerSelect = document.getElementById('printerSelect');
+    const printerStatus = document.getElementById('printerStatus');
+    const scanTester = document.getElementById('scanTester');
+    const scanStatus = document.getElementById('scanStatus');
+    const modeSelect = document.getElementById('modeSelect');
+    const startRouteSelect = document.getElementById('startRouteSelect');
+    const remoteUrlInput = document.getElementById('remoteUrlInput');
+    const openAtLoginCheck = document.getElementById('openAtLoginCheck');
+    const autoBackupCheck = document.getElementById('autoBackupCheck');
+    const backupDirInput = document.getElementById('backupDirInput');
+    const backupSecretInput = document.getElementById('backupSecretInput');
+    const backupStatusBox = document.getElementById('backupStatusBox');
+    const configStatus = document.getElementById('configStatus');
+    const connBadge = document.getElementById('connBadge');
+
+    function showStatus(el, type, msg) {
+      el.className = 'status ' + type;
+      el.textContent = msg;
+    }
+
+    function renderBackupSummary(cfg) {
+      const st = cfg.backupStatus || {};
+      const secretState = cfg.backupSecretConfigured ? 'الرمز مضبوط ✓' : 'الرمز غير مضبوط بعد';
+      const lastStr = st.latestDate
+        ? new Date(st.latestDate).toLocaleString('ar-EG') + ` (${st.latestSizeKb || 0} KB)`
+        : 'لا توجد نسخ محفوظة بعد';
+      showStatus(
+        backupStatusBox,
+        cfg.backupSecretConfigured || st.totalFiles > 0 ? 'ok' : 'info',
+        `${secretState} • المحفوظ: ${st.totalFiles || 0} / ${st.maxFiles || 30} نسخة • آخر نسخة: ${lastStr}`
+      );
+    }
+
+    async function loadState() {
+      if (!bridge) return;
+      const [cfg, printers] = await Promise.all([bridge.getConfig(), bridge.getPrinters()]);
+      printerSelect.innerHTML = '<option value="">الطابعة الافتراضية للويندوز</option>';
+      (printers || []).forEach((p) => {
+        const opt = document.createElement('option');
+        opt.value = p.name;
+        opt.textContent = p.displayName || p.name;
+        if (cfg.printerName === p.name) opt.selected = true;
+        printerSelect.appendChild(opt);
+      });
+      modeSelect.value = cfg.mode === 'local' ? 'local' : 'remote';
+      startRouteSelect.value = cfg.startRoute === '/admin' ? '/admin' : '/pos';
+      remoteUrlInput.value = cfg.remoteUrl || 'https://hafsahnuts.com';
+      openAtLoginCheck.checked = Boolean(cfg.openAtLogin);
+      autoBackupCheck.checked = cfg.autoBackupEnabled !== false;
+      backupDirInput.value = cfg.backupDir || '';
+      backupSecretInput.placeholder = cfg.backupSecretConfigured
+        ? 'تم حفظ رمز النسخ الاحتياطي ✓ (اتركه فارغاً للإبقاء عليه أو الصق رمزاً جديداً للتغيير)'
+        : 'الصق رمز HFSB-... هنا ثم اضغط حفظ وتطبيق';
+      renderBackupSummary(cfg);
+      connBadge.textContent =
+        cfg.activeConnectionKind === 'remote'
+          ? 'متصل باللايف: ' + (cfg.activeBaseUrl || 'hafsahnuts.com')
+          : 'الوضع المحلي: ' + (cfg.activeBaseUrl || '127.0.0.1');
+    }
+
+    document.getElementById('btnChooseBackupDir').addEventListener('click', async () => {
+      const res = await bridge.chooseBackupDir();
+      if (res && res.ok) {
+        backupDirInput.value = res.backupDir;
+        await loadState();
+      }
+    });
+
+    document.getElementById('btnOpenBackupDir').addEventListener('click', async () => {
+      await bridge.openBackupDir();
+    });
+
+    document.getElementById('btnRunBackupNow').addEventListener('click', async () => {
+      if (backupSecretInput.value.trim()) {
+        await bridge.updateConfig({
+          autoBackupEnabled: autoBackupCheck.checked,
+          backupSecret: backupSecretInput.value.trim(),
+        });
+        backupSecretInput.value = '';
+      }
+      showStatus(backupStatusBox, 'info', 'جاري سحب وحفظ النسخة الاحتياطية المحلية الآن...');
+      const res = await bridge.runBackupNow();
+      if (res && res.ok) {
+        showStatus(
+          backupStatusBox,
+          'ok',
+          `تم حفظ النسخة الاحتياطية بنجاح (${res.totalFiles}/${res.maxFiles || 30}) ← ${res.filePath}`
+        );
+      } else {
+        showStatus(backupStatusBox, 'err', res?.error || 'تعذر حفظ النسخة الاحتياطية');
+      }
+    });
+
+    printerSelect.addEventListener('change', async () => {
+      await bridge.setPrinter(printerSelect.value);
+      showStatus(printerStatus, 'ok', 'تم حفظ الطابعة الحرارية المختارة بنجاح.');
+    });
+
+    document.getElementById('btnRefreshPrinters').addEventListener('click', loadState);
+
+    document.getElementById('btnTestPrint').addEventListener('click', async () => {
+      showStatus(printerStatus, 'info', 'جاري إرسال بون اختبار 80mm صامت إلى الطابعة...');
+      const res = await bridge.printTestReceipt(printerSelect.value);
+      if (res && res.ok) {
+        showStatus(printerStatus, 'ok', 'تمت الطباعة الحرارية الصامتة بنجاح! راجع الورقة الخارجة من الطابعة.');
+      } else {
+        showStatus(printerStatus, 'err', 'تعذرت الطباعة: ' + (res?.error || 'تحقق من توصيل الطابعة'));
+      }
+    });
+
+    document.getElementById('btnTestDrawer').addEventListener('click', async () => {
+      showStatus(printerStatus, 'info', 'جاري إرسال نبضة ESC/POS المباشرة لفتح الدرج بدون ورق...');
+      const res = await bridge.openCashDrawer(printerSelect.value);
+      if (res && res.ok) {
+        showStatus(
+          printerStatus,
+          'ok',
+          'تم إرسال نبضة فتح الدرج بنجاح إلى الطابعة: ' + (res.printerName || printerSelect.value || 'الافتراضية')
+        );
+      } else {
+        showStatus(printerStatus, 'err', 'فشل فتح الدرج: ' + (res?.error || 'تأكد من توصيل RJ11 بالطابعة'));
+      }
+    });
+
+    function inspectBarcode(raw, gotEnter) {
+      const clean = String(raw || '').trim();
+      if (!clean) return;
+      const enterNote = gotEnter
+        ? ' • زر Enter التلقائي مفعّل ✓'
+        : ' • (تنبيه: تأكد من تفعيل Enter Suffix في القارئ)';
+
+      if (/^20\d{9,11}$/.test(clean)) {
+        const plu = clean.slice(2, 6);
+        const grams = parseInt(clean.slice(6, 11), 10) || 0;
+        showStatus(
+          scanStatus,
+          'ok',
+          `تذكرة ميزان بالوزن مقروءة بنجاح! كود الصنف PLU: ${plu} • الوزن: ${grams} جم (${(grams / 1000).toFixed(3)} كجم)${enterNote}`
+        );
+      } else if (/^(21|22)\d{9,11}$/.test(clean)) {
+        const prefix = clean.slice(0, 2);
+        const plu = clean.slice(2, 6);
+        const rawVal = parseInt(clean.slice(6, 11), 10) || 0;
+        const price = prefix === '21' ? (rawVal / 100).toFixed(2) : rawVal;
+        showStatus(
+          scanStatus,
+          'ok',
+          `تذكرة ميزان بالسعر مقروءة بنجاح! كود الصنف PLU: ${plu} • السعر: ${price} ج.م${enterNote}`
+        );
+      } else {
+        showStatus(
+          scanStatus,
+          'ok',
+          `كود قطعة / QR مقروء بنجاح: "${clean}" (${clean.length} خانة)${enterNote}`
+        );
+      }
+    }
+
+    scanTester.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        inspectBarcode(scanTester.value, true);
+        scanTester.select();
+      }
+    });
+
+    scanTester.addEventListener('input', () => {
+      if (scanTester.value.trim().length >= 8) {
+        inspectBarcode(scanTester.value, false);
+      }
+    });
+
+    document.getElementById('btnClearScan').addEventListener('click', () => {
+      scanTester.value = '';
+      scanStatus.className = 'status';
+      scanTester.focus();
+    });
+
+    document.getElementById('btnSaveConfig').addEventListener('click', async () => {
+      showStatus(configStatus, 'info', 'جاري حفظ وتطبيق الإعدادات...');
+      const payload = {
+        mode: modeSelect.value,
+        startRoute: startRouteSelect.value,
+        remoteUrl: remoteUrlInput.value.trim() || 'https://hafsahnuts.com',
+        printerName: printerSelect.value,
+        openAtLogin: openAtLoginCheck.checked,
+        autoBackupEnabled: autoBackupCheck.checked,
+      };
+      if (backupSecretInput.value.trim()) {
+        payload.backupSecret = backupSecretInput.value.trim();
+      }
+      const res = await bridge.updateConfig(payload);
+      if (res && res.ok) {
+        backupSecretInput.value = '';
+        showStatus(configStatus, 'ok', 'تم حفظ وتطبيق إعدادات الديسك توب والنسخ الاحتياطي بنجاح!');
+        await loadState();
+      } else {
+        showStatus(configStatus, 'err', 'تعذر حفظ الإعدادات.');
+      }
+    });
+
+    loadState();
+  </script>
+</body>
+</html>
