@@ -200,6 +200,11 @@ export default function PosActiveInvoiceSidebar({
 }: PosActiveInvoiceSidebarProps) {
   const [scanInput, setScanInput] = useState('');
   const [showHeldList, setShowHeldList] = useState(false);
+  useEffect(() => {
+    if (heldInvoices.length === 0 && showHeldList) {
+      setShowHeldList(false);
+    }
+  }, [heldInvoices.length, showHeldList]);
   const [showExtrasDrawer, setShowExtrasDrawer] = useState(false);
   const [showVipNumpad, setShowVipNumpad] = useState(false);
   const [showDebtPayBox, setShowDebtPayBox] = useState(false);
@@ -1041,12 +1046,30 @@ export default function PosActiveInvoiceSidebar({
           </div>
         )}
 
-        {(paymentMethod === 'instapay' ||
-          paymentMethod === 'vodafone_cash' ||
-          paymentMethod === 'card') && (() => {
+        {(() => {
+          const splitHasElectronicReq =
+            paymentMethod === 'split' &&
+            paymentSplits.some(
+              (s) =>
+                (s.method === 'instapay' || s.method === 'vodafone_cash') &&
+                Number(s.amount || 0) > 0
+            );
+          const splitHasCard =
+            paymentMethod === 'split' &&
+            paymentSplits.some((s) => s.method === 'card' && Number(s.amount || 0) > 0);
+          const showRefBox =
+            paymentMethod === 'instapay' ||
+            paymentMethod === 'vodafone_cash' ||
+            paymentMethod === 'card' ||
+            splitHasElectronicReq ||
+            splitHasCard;
+          if (!showRefBox) return null;
+
           const isRefRequired =
             requireElectronicPaymentRef &&
-            (paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash');
+            (paymentMethod === 'instapay' ||
+              paymentMethod === 'vodafone_cash' ||
+              splitHasElectronicReq);
           const isMissingReqRef = isRefRequired && !paymentReference.trim();
           return (
             <div

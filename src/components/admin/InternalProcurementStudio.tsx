@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   Trash2,
@@ -79,6 +79,13 @@ export default function InternalProcurementStudio({
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
+
+  // Auto-dismiss creation banner after 6s or when invoices list updates (prevents stale pending banner after approval)
+  useEffect(() => {
+    if (!feedback) return;
+    const t = setTimeout(() => setFeedback(null), 6000);
+    return () => clearTimeout(t);
+  }, [feedback]);
 
   // Burn-rate (<4 days) & 10-day freshness traffic-light analysis
   const trafficRows = useMemo(() => {

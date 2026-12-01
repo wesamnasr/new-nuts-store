@@ -1989,6 +1989,20 @@ export default function HafsaPosCashierPage() {
     category: string,
     managerPin?: string
   ): Promise<{ ok: boolean; error?: string }> => {
+    // Open Manager PIN prompt proactively BEFORE sending POST when cashier exceeds threshold (prevents wasted 403 & PIN attempt burn)
+    if (!managerPin && !canSeeProfits && amount > maxCashierExpenseWithoutPin) {
+      setPosPinError(null);
+      setPosPinChallenge({
+        title: 'اعتماد مصروف يتجاوز سقف الكاشير',
+        subtitle: `المصروف بقيمة ${amount} ${currency} يتجاوز حد الصرف المباشر (${maxCashierExpenseWithoutPin} ${currency}) ويتطلب كود المدير السري.`,
+        actionLabel: 'اعتماد وتسجيل المصروف',
+        onVerify: async (pin) => {
+          return await handleAddExpense(title, amount, category, pin);
+        },
+      });
+      return { ok: false };
+    }
+
     setPosLoading(true);
     try {
       const res = await fetch('/api/pos', {

@@ -473,6 +473,8 @@ export default function PosShiftSummaryPage({
               hasAnyPkgActual ? parsedPkgActual : undefined
             );
             setClosingNotes('');
+            setClosingActualCash(0);
+            setClosingActualCups('');
             setClosingFloatCarryForward(0);
             setClosingPkgActual({
               turkish_cup: '',

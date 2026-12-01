@@ -76,7 +76,8 @@ import InventoryAdjustmentModal from '@/components/admin/InventoryAdjustmentModa
 import TreasuryAndLedgersModule from '@/components/admin/TreasuryAndLedgersModule';
 import AdvancedCompetitorReports from '@/components/admin/AdvancedCompetitorReports';
 import PartnersAndChannelsPanel from '@/components/admin/PartnersAndChannelsPanel';
-import type { Category } from '@/types/store';
+import AuditLogsViewer from '@/components/admin/AuditLogsViewer';
+import type { AuditLogEntry, Category } from '@/types/store';
 
 export type AccountantReportSubTab =
   | 'executive_pnl'
@@ -88,6 +89,7 @@ export type AccountantReportSubTab =
   | 'supply'
   | 'expenses'
   | 'margins'
+  | 'audit_exceptions'
   | 'advanced_reports';
 
 export type AccountantDisplayMode = 'both' | 'cards' | 'table';
@@ -103,6 +105,8 @@ interface AccountantIsolationPortalProps {
   vipMembers: VipMember[];
   supplyInvoices?: SupplyInvoice[];
   partnerWithdrawals?: PartnerWithdrawal[];
+  auditLogs?: AuditLogEntry[];
+  adminToken?: string;
   settings?: any;
   canMutate?: boolean;
   onRefreshStore?: () => void;
@@ -143,6 +147,7 @@ const VALID_SUBTABS: AccountantReportSubTab[] = [
   'supply',
   'expenses',
   'margins',
+  'audit_exceptions',
   'advanced_reports',
 ];
 
@@ -155,6 +160,8 @@ export default function AccountantIsolationPortal({
   vipMembers,
   supplyInvoices = [],
   partnerWithdrawals = [],
+  auditLogs = [],
+  adminToken = '',
   settings,
   canMutate = false,
   onRefreshStore,
@@ -1113,6 +1120,14 @@ export default function AccountantIsolationPortal({
       supportsViewToggle: true,
       supportsSearch: true,
       icon: Truck,
+    },
+    {
+      id: 'audit_exceptions',
+      group: 'advanced',
+      label: 'سجل الرقابة واستثناءات الكاشير',
+      fullTitle: 'سجل الرقابة الأمني وتقرير استثناءات الكاشير (للمراجعة والتدقيق)',
+      description: 'متابعة حذف السطور، الفواتير المعلقة، المرتجعات، تعديلات الدفع، ومحاولات كود المدير',
+      icon: AlertTriangle,
     },
     {
       id: 'advanced_reports',
@@ -3677,6 +3692,10 @@ export default function AccountantIsolationPortal({
           onOpenSupplyTab={onOpenSupplyInvoicesTab}
           onRefreshStore={onRefreshStore}
         />
+      )}
+
+      {activeSubTab === 'audit_exceptions' && (
+        <AuditLogsViewer adminToken={adminToken} initialLogs={auditLogs} />
       )}
 
       {activeSubTab === 'advanced_reports' && (

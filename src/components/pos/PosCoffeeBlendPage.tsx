@@ -20,6 +20,7 @@ import {
   COFFEE_ORIGINS_CATALOG,
   COFFEE_SPICING_SURCHARGE_PER_KG,
 } from '@/lib/pricing';
+import { READY_COFFEE_CARDS } from '@/lib/pos-coffee-catalog';
 import { getSafeImageUrl } from '@/lib/defaults';
 import { StickerPreviewData } from '@/components/SupermarketReceiptModal';
 
@@ -58,44 +59,6 @@ const GRIND_OPTIONS: Array<{ id: CoffeeGrindSize; label: string }> = [
   { id: 'espresso_medium', label: 'اسبريسو' },
   { id: 'french_coarse', label: 'خشن / فرنش' },
   { id: 'whole_bean', label: 'حصى بدون طحن' },
-];
-
-const READY_COFFEE_CARDS = [
-  {
-    id: 'blend-hafsa-royal',
-    name: 'التوليفة الملكية الخاصة',
-    desc: 'برازيلي + كولومبي + حبشي',
-    pricePerKg: 580,
-    costPerKg: 430,
-  },
-  {
-    id: 'blend-turkish-classic',
-    name: 'توليفة تركي كلاسيك بوش تقيل',
-    desc: 'برازيلي + هندي روبوستا',
-    pricePerKg: 500,
-    costPerKg: 375,
-  },
-  {
-    id: 'blend-espresso-crema',
-    name: 'توليفة اسبريسو إيطالي كريما',
-    desc: 'كولومبي + برازيلي + روبوستا',
-    pricePerKg: 560,
-    costPerKg: 420,
-  },
-  {
-    id: 'blend-arabic-majlis',
-    name: 'توليفة القهوة العربي والديوانية',
-    desc: 'يمني مطري + حبشي ييرغاشيف',
-    pricePerKg: 760,
-    costPerKg: 575,
-  },
-  ...COFFEE_ORIGINS_CATALOG.map((o) => ({
-    id: `single-${o.id}`,
-    name: `${o.name} (صنف صافي)`,
-    desc: o.flavorNote,
-    pricePerKg: o.pricePerKg,
-    costPerKg: o.costPerKg,
-  })),
 ];
 
 const QUICK_WEIGHTS = [
@@ -189,6 +152,19 @@ export default function PosCoffeeBlendPage({
       quantity: 1,
       rawCostEgp: costEgp,
       customWeightGrams: grams,
+      isCoffeeBlend: true,
+      coffeeBlendSpec: {
+        brazilianPercent: 0,
+        indianPercent: 0,
+        colombianPercent: 0,
+        habashiPercent: 0,
+        roastLevel: roastLabel,
+        spicing: spicingLabel,
+        grindType: grindLabel,
+        weightGrams: grams,
+        customBlendName: card.name,
+        baristaLabel: specSummary,
+      },
     });
   };
 
@@ -213,6 +189,20 @@ export default function PosCoffeeBlendPage({
       quantity: 1,
       rawCostEgp: costEgp,
       customWeightGrams: grams,
+      sellByAmountMode: true,
+      isCoffeeBlend: true,
+      coffeeBlendSpec: {
+        brazilianPercent: 0,
+        indianPercent: 0,
+        colombianPercent: 0,
+        habashiPercent: 0,
+        roastLevel: roastLabel,
+        spicing: spicingLabel,
+        grindType: grindLabel,
+        weightGrams: grams,
+        customBlendName: amountModalCard.name,
+        baristaLabel: specSummary,
+      },
     });
     setAmountModalCard(null);
   };

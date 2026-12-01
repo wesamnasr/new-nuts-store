@@ -1681,9 +1681,17 @@ export default function AdminDashboardPage() {
     );
   }
 
-  // Metrics Calculation (Responsive to Date Range Filter)
+  // Metrics Calculation (Responsive to Date Range Filter — Net of POS Returns to match Accounting P&L 100%)
   const validOrders = dateFilteredOrders.filter((o) => o.status !== 'cancelled');
-  const totalRevenue = validOrders.reduce((sum, o) => sum + o.total, 0);
+  const validOrderIds = new Set(validOrders.map((o) => o.id));
+  const dateFilteredReturnsTotal = (storeData?.posReturns || [])
+    .filter((r) => validOrderIds.has(r.orderId))
+    .reduce((sum, r) => sum + Number(r.totalRefundAmount || 0), 0);
+  const grossOrdersRevenue = validOrders.reduce((sum, o) => sum + o.total, 0);
+  const totalRevenue = Math.max(
+    0,
+    Math.round((grossOrdersRevenue - dateFilteredReturnsTotal) * 100) / 100
+  );
   const activeOrdersCount = dateFilteredOrders.filter(
     (o) => o.status !== 'delivered' && o.status !== 'cancelled'
   ).length;
@@ -2906,6 +2914,8 @@ export default function AdminDashboardPage() {
                 coupons={coupons}
                 supplyInvoices={effectiveSupplyInvoices}
                 partnerWithdrawals={storeData?.partnerWithdrawals || []}
+                auditLogs={storeData?.auditLogs || []}
+                adminToken={adminToken}
                 settings={settings}
                 canMutate={isFullAdmin}
                 onRefreshStore={refreshStore}
@@ -3900,16 +3910,49 @@ export default function AdminDashboardPage() {
                               </div>
                               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                                 <span className="inline-block text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710]">
-                                  {order.paymentMethod === 'cod'
-                                    ? 'عند الاستلام'
-                                    : (order.paymentMethod as string) === 'cash'
-                                      ? 'نقدي'
-                                      : order.paymentMethod === 'instapay'
-                                        ? 'إنستا باي'
-                                        : (order.paymentMethod as string) === 'vip_wallet'
-                                          ? 'محفظة VIP'
-                                          : 'فودافون كاش'}
+                                  {order.paymentMethod === 'split'
+                                    ? 'دفع مقسم'
+                                    : order.paymentMethod === 'cod'
+                                      ? order.orderSource === 'pos'
+                                        ? 'نقدي بالدرج'
+                                        : 'عند الاستلام'
+                                      : (order.paymentMethod as string) === 'cash'
+                                        ? 'نقدي'
+                                        : order.paymentMethod === 'instapay'
+                                          ? 'إنستا باي'
+                                          : order.paymentMethod === 'card'
+                                            ? 'فيزا / بطاقة'
+                                            : order.paymentMethod === 'credit'
+                                              ? 'بيع آجل'
+                                              : (order.paymentMethod as string) === 'vip_wallet'
+                                                ? 'محفظة VIP'
+                                                : 'فودافون كاش'}
                                 </span>
+                                {order.paymentMethod === 'split' &&
+                                  Array.isArray(order.paymentSplits) &&
+                                  order.paymentSplits.length > 0 && (
+                                    <span className="inline-block text-[10px] font-bold text-[#6B5A4E]">
+                                      (
+                                      {order.paymentSplits
+                                        .map((sp) => {
+                                          const lbl =
+                                            sp.method === 'cod'
+                                              ? 'نقدي'
+                                              : sp.method === 'instapay'
+                                                ? 'إنستاباي'
+                                                : sp.method === 'vodafone_cash'
+                                                  ? 'فودافون'
+                                                  : sp.method === 'card'
+                                                    ? 'فيزا'
+                                                    : sp.method === 'credit'
+                                                      ? 'آجل'
+                                                      : 'محفظة';
+                                          return `${lbl} ${sp.amount}`;
+                                        })
+                                        .join(' + ')}
+                                      )
+                                    </span>
+                                  )}
                                 {order.paymentReceiptImage && (
                                   <button
                                     type="button"
@@ -4161,8 +4204,50 @@ export default function AdminDashboardPage() {
                       <div>
                         <span className="text-[#6B5A4E] block text-[11px]">الدفع والمرجع</span>
                         <strong className="text-[#231710] block mt-0.5">
-                          {selectedOrderDetail.paymentMethod} • الإجمالي: {selectedOrderDetail.total} ج.م
+                          {selectedOrderDetail.paymentMethod === 'split'
+                            ? 'دفع مقسم متعدد'
+                            : selectedOrderDetail.paymentMethod === 'cod'
+                              ? selectedOrderDetail.orderSource === 'pos'
+                                ? 'نقدي بالدرج'
+                                : 'الدفع عند الاستلام'
+                              : selectedOrderDetail.paymentMethod === 'instapay'
+                                ? 'إنستا باي'
+                                : selectedOrderDetail.paymentMethod === 'vodafone_cash'
+                                  ? 'فودافون كاش'
+                                  : selectedOrderDetail.paymentMethod === 'card'
+                                    ? 'فيزا / بطاقة'
+                                    : selectedOrderDetail.paymentMethod === 'credit'
+                                      ? 'بيع آجل'
+                                      : selectedOrderDetail.paymentMethod === 'vip_wallet'
+                                        ? 'محفظة VIP'
+                                        : selectedOrderDetail.paymentMethod}{' '}
+                          • الإجمالي: {selectedOrderDetail.total} ج.م
                         </strong>
+                        {selectedOrderDetail.paymentMethod === 'split' &&
+                          Array.isArray(selectedOrderDetail.paymentSplits) &&
+                          selectedOrderDetail.paymentSplits.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {selectedOrderDetail.paymentSplits.map((sp, i) => (
+                                <span
+                                  key={i}
+                                  className="px-1.5 py-0.5 rounded bg-white border border-[#E8E0D5] text-[10px] font-bold text-[#231710]"
+                                >
+                                  {sp.method === 'cod'
+                                    ? 'نقدي'
+                                    : sp.method === 'instapay'
+                                      ? 'إنستا باي'
+                                      : sp.method === 'vodafone_cash'
+                                        ? 'فودافون كاش'
+                                        : sp.method === 'card'
+                                          ? 'فيزا'
+                                          : sp.method === 'credit'
+                                            ? 'آجل'
+                                            : 'محفظة VIP'}
+                                  : {sp.amount} ج.م
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         {selectedOrderDetail.paymentReference && (
                           <span className="text-[11px] font-mono text-[#6B5A4E] block mt-1">
                             مرجع: {selectedOrderDetail.paymentReference}

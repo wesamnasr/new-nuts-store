@@ -54,16 +54,42 @@ export function classifyCartItemPackaging(
     return 'gift_box';
   }
 
+  // Ground/whole coffee blends sold by weight in bags are NOT drink cups
+  if (item.isCoffeeBlend) {
+    return null;
+  }
+
   const name = `${item.productName || ''} ${item.weightLabel || ''} ${product?.unitLabel || ''}`.toLowerCase();
+
+  // Exclude retail candy, bonbons, chocolates, and sealed retail bags from cup custody
+  const isSealedCandyOrRetailBag =
+    name.includes('بونبون') ||
+    name.includes('شوكولات') ||
+    name.includes('شوكولا') ||
+    name.includes('كيس') ||
+    name.includes('باكت') ||
+    name.includes('كبسول') ||
+    name.includes('توليفة') ||
+    name.includes('(بالوزن)');
 
   if (
     name.includes('بوكس') ||
-    name.includes('علبة') ||
     name.includes('صندوق') ||
-    name.includes('هدية')
+    name.includes('هدية') ||
+    (name.includes('علبة') && !isSealedCandyOrRetailBag)
   ) {
     return 'gift_box';
   }
+
+  if (isSealedCandyOrRetailBag) {
+    return null;
+  }
+
+  const hasExplicitCupWord =
+    name.includes('كوب') ||
+    name.includes('كوباية') ||
+    name.includes('كأس') ||
+    name.includes('فنجان');
 
   if (
     name.includes('إسبريسو') ||
@@ -83,9 +109,7 @@ export function classifyCartItemPackaging(
   }
 
   if (
-    name.includes('كوب') ||
-    name.includes('كوباية') ||
-    name.includes('كأس') ||
+    hasExplicitCupWord ||
     name.includes('كاندي') ||
     name.includes('مارشميلو') ||
     name.includes('تسالي')
@@ -106,7 +130,9 @@ export function classifyCartItemPackaging(
 
   if (
     product?.sellingMode === 'unit' &&
-    (product.categoryId === 'cat-coffee-espresso' || name.includes('قهوة'))
+    (product.categoryId === 'cat-coffee-bar' ||
+      product.categoryId === 'cat-quick-cups' ||
+      (product.unitLabel && /كوب|كوباية|فنجان/.test(product.unitLabel)))
   ) {
     return 'turkish_cup';
   }

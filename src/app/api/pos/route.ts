@@ -49,6 +49,7 @@ import {
   applyOrderPackagingDeltaToShift,
   reconcileShiftPackagingOnClose,
 } from '@/lib/packaging-custody';
+import { resolvePosCoffeeCardOrBagValuation } from '@/lib/pos-coffee-catalog';
 import { generateSecureOrderNumber, getTrustedClientIp } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
@@ -356,23 +357,45 @@ function resolvePosItemServerValuation(
         return sum + (bProd ? getProductCostForWeight(bProd, g) : 25);
       }, 0)
     );
-  } else if (item.isCoffeeBlend && item.coffeeBlendSpec) {
-    const spec = item.coffeeBlendSpec;
-    const blendCalc = calculateCoffeeBlendPrice({
-      brazilianPercent: Number(spec.brazilianPercent || 0),
-      indianPercent: Number(spec.indianPercent || 0),
-      colombianPercent: Number(spec.colombianPercent || 0),
-      habashiPercent: Number(spec.habashiPercent || 0),
-      roastLevel: spec.roastLevel || 'وسط (مضبوط)',
-      spicing: spec.spicing || 'محوج مخصوص بحبهان وزر ورد',
-      grindType: spec.grindType || 'ماكينة تركي ناعم',
-      weightGrams: spec.weightGrams || 250,
-      customBlendName: spec.customBlendName,
-    });
-    serverBasePrice = blendCalc.isValid && blendCalc.totalPrice > 0 ? blendCalc.totalPrice : clientPrice;
-    const coffeeProd = prod || db.products.find((p) => p.categoryId === 'cat-coffee-espresso');
-    const g = spec.weightGrams || 250;
-    unitRawCost = coffeeProd ? getProductCostForWeight(coffeeProd, g) : Math.round(serverBasePrice * 0.65);
+  } else if (
+    item.isCoffeeBlend ||
+    String(item.productId || '').startsWith('blend-') ||
+    String(item.productId || '').startsWith('single-') ||
+    item.productId === 'custom-coffee-blend'
+  ) {
+    const posCardVal = resolvePosCoffeeCardOrBagValuation(item, Math.max(1, clientPrice - addonsPrice));
+    if (posCardVal && !item.coffeeBlendSpec?.brazilianPercent && !item.coffeeBlendSpec?.colombianPercent) {
+      serverBasePrice = posCardVal.unitPrice;
+      unitRawCost = posCardVal.unitRawCost;
+    } else if (item.coffeeBlendSpec) {
+      const spec = item.coffeeBlendSpec;
+      const blendCalc = calculateCoffeeBlendPrice({
+        brazilianPercent: Number(spec.brazilianPercent || 0),
+        indianPercent: Number(spec.indianPercent || 0),
+        colombianPercent: Number(spec.colombianPercent || 0),
+        habashiPercent: Number(spec.habashiPercent || 0),
+        roastLevel: spec.roastLevel || 'وسط (مضبوط)',
+        spicing: spec.spicing || 'محوج مخصوص بحبهان وزر ورد',
+        grindType: spec.grindType || 'ماكينة تركي ناعم',
+        weightGrams: spec.weightGrams || 250,
+        customBlendName: spec.customBlendName,
+      });
+      serverBasePrice =
+        blendCalc.isValid && blendCalc.totalPrice > 0
+          ? blendCalc.totalPrice
+          : posCardVal?.unitPrice || clientPrice;
+      const coffeeProd = prod || db.products.find((p) => p.categoryId === 'cat-coffee-espresso');
+      const g = spec.weightGrams || 250;
+      unitRawCost = coffeeProd
+        ? getProductCostForWeight(coffeeProd, g)
+        : posCardVal?.unitRawCost || Math.round(serverBasePrice * 0.65);
+    } else if (posCardVal) {
+      serverBasePrice = posCardVal.unitPrice;
+      unitRawCost = posCardVal.unitRawCost;
+    } else {
+      serverBasePrice = Math.max(1, clientPrice - addonsPrice);
+      unitRawCost = Math.round(serverBasePrice * 0.72);
+    }
   } else if (
     (item.isFlashPromo && item.flashPromoId) ||
     (typeof item.productId === 'string' && item.productId.startsWith('flash-promo-'))
@@ -1334,6 +1357,15 @@ export async function POST(request: Request) {
 
         const pinThreshold = Number(db.settings?.maxCashierExpenseWithoutPin ?? 100);
         if (!canSeeProfits && amount > pinThreshold) {
+          if (!body.managerPin || !String(body.managerPin).trim()) {
+            return NextResponse.json(
+              {
+                error: `المصروفات التي تتجاوز ${pinThreshold} ج.م تتطلب اعتماد كود المدير السري`,
+                requiresManagerPin: true,
+              },
+              { status: 403 }
+            );
+          }
           const pinCheck = verifyManagerPinWithLockout(db, body.managerPin, {
             username: auth.username || 'cashier',
             displayName: auth.displayName,
@@ -2113,6 +2145,31 @@ export async function POST(request: Request) {
           );
           activeShift.expectedCash = computeExpectedDrawerCash(activeShift);
           activeShift.expectedCashInDrawer = activeShift.expectedCash;
+          // Reverse packaging custody counts for any returned cups/boxes on the open shift
+          const returnedAsCartItems: CartItem[] = processedItems.map((ri) => ({
+            cartItemId: `ret-${ri.productId}`,
+            productId: ri.productId,
+            productName: ri.productName,
+            productImage: '',
+            weightId: 'ret',
+            weightLabel: ri.unitLabel || '',
+            roastOption: '',
+            unitPrice: ri.returnQty > 0 ? Math.round(ri.refundAmount / ri.returnQty) : 0,
+            quantity: ri.returnQty,
+          }));
+          const revCupDelta = applyOrderPackagingDeltaToShift(
+            activeShift,
+            returnedAsCartItems,
+            db.products,
+            -1
+          );
+          if (revCupDelta < 0) {
+            activeShift.cupsSoldCount = Math.max(0, (activeShift.cupsSoldCount || 0) + revCupDelta);
+            activeShift.cupsExpectedRemaining = Math.max(
+              0,
+              (activeShift.cupsOpeningCount || 0) - activeShift.cupsSoldCount
+            );
+          }
         } else if (refundMethod === 'vip_wallet') {
           const phoneCheck = validateEgyptianPhone(body.customerPhone || order.customerPhone || '');
           const lookupPhone = phoneCheck.isValid ? phoneCheck.normalized : order.customerPhone;
@@ -2702,25 +2759,66 @@ export async function POST(request: Request) {
         }
       }
 
-      // POS In-Store Physical Stock Availability Guard
+      // POS In-Store Physical Stock Availability & Oversell Guard (checks BOTH 0 stock AND requested > available!)
       const outOfStockOverrideRequested = body.allowOutOfStockOverride === true;
       const depletedItemsNames: string[] = [];
+      const requestedStockByProduct = new Map<string, number>();
+
       for (const item of rawItems) {
-        if (item.productId && !item.productId.startsWith('flash-promo-') && !item.isPartitionedBox && !item.isCustomMix && !item.isCoffeeBlend) {
+        if (
+          item.productId &&
+          !item.productId.startsWith('flash-promo-') &&
+          !item.productId.startsWith('blend-') &&
+          !item.productId.startsWith('single-') &&
+          item.productId !== 'custom-coffee-blend' &&
+          !item.isPartitionedBox &&
+          !item.isCustomMix &&
+          !item.isCoffeeBlend
+        ) {
           const prod = db.products.find((p) => p.id === item.productId);
-          if (prod && (prod.inStock === false || (typeof prod.stockKg === 'number' && prod.stockKg <= 0))) {
-            depletedItemsNames.push(prod.name);
-            if (body.allowOutOfStockOverride !== true) {
-              const unitTxt = isUnitProduct(prod) ? (prod.unitLabel?.trim() || 'قطعة') : 'كجم';
-              return NextResponse.json(
-                {
-                  error: `عذراً، الصنف «${prod.name}» نافد تماماً من المخزون (الرصيد: 0 ${unitTxt}). يرجى مراجعة الرف أو تفعيل التجاوز الإداري.`,
-                  outOfStockProductName: prod.name,
-                  requiresManagerPinForOverride: true,
-                },
-                { status: 400 }
-              );
-            }
+          if (!prod) continue;
+          const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+          let itemReqStock = qty;
+          if (!isUnitProduct(prod)) {
+            const resolvedVars = getResolvedProductWeights(prod);
+            const matchedW =
+              resolvedVars.find((w) => w.id === item.weightId || w.label === item.weightLabel) ||
+              prod.weights?.find((w) => w.id === item.weightId || w.label === item.weightLabel);
+            const grams = Number(
+              item.customWeightGrams || matchedW?.weightGrams || matchedW?.grams || 250
+            );
+            itemReqStock = Math.round(((grams * qty) / 1000) * 1000) / 1000;
+          }
+          requestedStockByProduct.set(
+            prod.id,
+            Math.round(((requestedStockByProduct.get(prod.id) || 0) + itemReqStock) * 1000) / 1000
+          );
+        }
+      }
+
+      for (const [prodId, requestedQty] of requestedStockByProduct.entries()) {
+        const prod = db.products.find((p) => p.id === prodId);
+        if (!prod) continue;
+        const availableStock = typeof prod.stockKg === 'number' ? Math.max(0, prod.stockKg) : 0;
+        const isOut = prod.inStock === false || availableStock <= 0;
+        const isInsufficient = requestedQty > availableStock + 0.001;
+        if (isOut || isInsufficient) {
+          depletedItemsNames.push(prod.name);
+          if (body.allowOutOfStockOverride !== true) {
+            const unitTxt = isUnitProduct(prod) ? (prod.unitLabel?.trim() || 'قطعة') : 'كجم';
+            const errorMsg = isOut
+              ? `عذراً، الصنف «${prod.name}» نافد تماماً من المخزون (الرصيد: 0 ${unitTxt}). يرجى مراجعة الرف أو تفعيل التجاوز الإداري.`
+              : `عذراً، الكمية المطلوبة من «${prod.name}» (${requestedQty} ${unitTxt}) تتجاوز الرصيد المتاح بالمخزون (${availableStock} ${unitTxt}). يرجى تعديل الكمية أو التجاوز بكود المدير.`;
+            return NextResponse.json(
+              {
+                error: errorMsg,
+                outOfStockProductName: prod.name,
+                availableStock,
+                requestedStock: requestedQty,
+                requiresManagerPinForOverride: true,
+              },
+              { status: 400 }
+            );
           }
         }
       }

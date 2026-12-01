@@ -53,19 +53,22 @@ export async function GET(request: NextRequest) {
 
   const allOrders = Array.isArray(db.orders) ? db.orders : [];
 
-  // Filter orders relevant for this rider
-  let riderOrders = allOrders.filter((ord) => {
-    // Exclude store pickups and POS in-store orders
-    const isDelivery =
+  // Strict delivery-only predicate: NEVER include in-store counter POS or store_pickup orders in Rider queue/KPIs!
+  const isDeliveryOrder = (ord: Order): boolean => {
+    if (ord.deliveryMethod === 'store_pickup') return false;
+    if (ord.orderSource === 'pos' && ord.posOrderType !== 'phone_delivery') return false;
+    return (
       ord.deliveryMethod === 'bandar_fast' ||
       ord.deliveryMethod === 'villages_scheduled' ||
+      ord.posOrderType === 'phone_delivery' ||
       Boolean(ord.villageName) ||
-      Boolean(ord.riderId) ||
-      Boolean(ord.address && !ord.address.includes('استلام'));
+      Boolean(ord.riderId)
+    );
+  };
 
-    if (!isDelivery && ord.orderSource === 'pos') {
-      return false;
-    }
+  // Filter orders relevant for this rider
+  let riderOrders = allOrders.filter((ord) => {
+    if (!isDeliveryOrder(ord)) return false;
 
     if (isRider) {
       const isAssigned =
@@ -113,8 +116,9 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // Calculate live rider KPIs
+  // Calculate live rider KPIs (strictly scoped to delivery orders ONLY)
   const baseRiderPool = allOrders.filter((o) => {
+    if (!isDeliveryOrder(o)) return false;
     if (isRider) {
       return (
         o.riderId === auth.staffId ||

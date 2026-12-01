@@ -495,10 +495,44 @@ export default function SupermarketReceiptModal({
                     </div>
                   )}
                   <div className="sr-total-box sr-row">
-                    <span>النقدية بالدرج:</span>
+                    <span>النقدية المتوقعة بالدرج:</span>
                     <span>{shift.expectedCashInDrawer} ج.م</span>
                   </div>
-                  {(shift.floatCarriedForward || 0) > 0 && (
+                  {shift.status === 'closed' && typeof shift.actualCash === 'number' && (
+                    <>
+                      <div className="sr-row sr-bold">
+                        <span>النقدية الفعلية المعدودة بالدرج:</span>
+                        <span>{shift.actualCash} ج.م</span>
+                      </div>
+                      <div className="sr-row sr-black">
+                        <span>فارق جرد الدرج (عجز / فائض):</span>
+                        <span>
+                          {(shift.variance || 0) > 0
+                            ? `+${shift.variance}`
+                            : shift.variance || 0}{' '}
+                          ج.م
+                        </span>
+                      </div>
+                      {(shift.floatCarriedForward || 0) > 0 && (
+                        <div className="sr-row sr-bold">
+                          <span>فكّة مرحّلة للوردية القادمة:</span>
+                          <span>{shift.floatCarriedForward} ج.م</span>
+                        </div>
+                      )}
+                      <div className="sr-row sr-black">
+                        <span>صافي التوريد للخزينة الرئيسية:</span>
+                        <span>
+                          {Math.max(
+                            0,
+                            Math.round((shift.actualCash - (shift.floatCarriedForward || 0)) * 100) /
+                              100
+                          )}{' '}
+                          ج.م
+                        </span>
+                      </div>
+                    </>
+                  )}
+                  {shift.status !== 'closed' && (shift.floatCarriedForward || 0) > 0 && (
                     <div className="sr-row sr-bold">
                       <span>فكّة مرحّلة للوردية القادمة:</span>
                       <span>{shift.floatCarriedForward} ج.م</span>
@@ -640,7 +674,9 @@ export default function SupermarketReceiptModal({
                         <td>
                           <div className="sr-black">
                             {ri.productName}
-                            {ri.unitLabel ? ` (${ri.unitLabel})` : ''}
+                            {ri.unitLabel && !ri.productName.includes(ri.unitLabel)
+                              ? ` (${ri.unitLabel})`
+                              : ''}
                           </div>
                           <div className="sr-sub">
                             {ri.condition === 'damaged' ? 'حالة: تالف/هالك' : 'حالة: سليم للمخزن'}
