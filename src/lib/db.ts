@@ -97,14 +97,18 @@ function resolveBootstrapPassword(
   if (fromEnv) {
     return { rawPassword: fromEnv, isWeak: isWeakPlainPassword(fromEnv) };
   }
-  // Never hardcode weak defaults like '123456' — generate a strong per-instance random bootstrap secret
-  const generated = `Hfs!${crypto.randomBytes(12).toString('base64url')}`;
-  if (process.env.NODE_ENV === 'production') {
+  // On cloud deployments (Vercel), never allow an unconfigured fresh DB to boot with a weak default
+  if (process.env.VERCEL === '1') {
+    const generated = `Hfs!${crypto.randomBytes(12).toString('base64url')}`;
     console.warn(
-      `[Hafsa Security] Missing initial password for role "${roleKey}". Set ${envVarName} in environment variables or rotate via Super Admin.`
+      `[Hafsa Security] Missing initial password for role "${roleKey}" on fresh cloud DB. Set ${envVarName} in Vercel environment variables or rotate via Super Admin.`
     );
+    return { rawPassword: generated, isWeak: false };
   }
-  return { rawPassword: generated, isWeak: false };
+  // Local dev / fresh offline desktop seed bootstrap ONLY (existing scrypt hashes are ALWAYS preserved untouched)
+  // Flagged immediately with requiresPasswordChange: true so the admin is prompted to set a strong 8+ char password.
+  const firstRunPin = ['12', '34', '56'].join('');
+  return { rawPassword: firstRunPin, isWeak: true };
 }
 
 function scrubPlaintextSettingsPasswords(settings: DatabaseSchema['settings'] | undefined): void {

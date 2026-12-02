@@ -4059,7 +4059,7 @@ export default function HafsaPosCashierPage() {
                   }),
                 });
                 const data = await res.json().catch(() => ({}));
-                if (res.ok && data.authenticated) {
+                if (res.ok && (data.success || data.authenticated)) {
                   setPosScreenLocked(false);
                   setUnlockPassword('');
                   setUnlockError('');
