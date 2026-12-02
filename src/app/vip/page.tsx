@@ -3,7 +3,6 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import {
-  QrCode,
   ArrowUpRight,
   ArrowDownLeft,
   ShoppingBag,
@@ -19,6 +18,7 @@ import { calculateVipCashback } from '@/lib/pricing';
 import { getCurrencySymbol, getSafeImageUrl } from '@/lib/defaults';
 import { VipMember } from '@/types/store';
 import { updateUrlQueryParams, useBrowserUrlSync } from '@/lib/url-sync';
+import ScannableQrCode from '@/components/ui/ScannableQrCode';
 
 export default function VipWalletPage() {
   const {
@@ -229,60 +229,68 @@ export default function VipWalletPage() {
             )}
           </div>
 
-          {/* Calm Artisanal Digital VIP Card */}
+          {/* Luxury Metallic Espresso & Gold Digital VIP Card with Real Scannable QR */}
           <div className="lg:col-span-5">
             {currentMember ? (
-              <div className="bg-[#FAF6F0] rounded-2xl p-5 sm:p-6 border border-[#E8E0D5] space-y-4">
+              <div className="rounded-2xl p-5 sm:p-6 border border-[#D4AF37]/50 bg-gradient-to-br from-[#231710] via-[#2E1E15] to-[#1A100B] text-[#FAF6F0] shadow-elevated space-y-4">
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-bold text-[#9A6836] block">
-                      عضوية {currentMember.tier === 'platinum' ? 'بلاتينيوم' : 'ذهبية'}
-                    </span>
-                    <h2 className="font-cairo text-xl font-bold text-[#231710] mt-0.5">
+                  <div className="space-y-1 min-w-0">
+                    <div className="inline-flex items-center gap-1.5 bg-[#D4AF37]/20 border border-[#D4AF37]/45 text-[#F4D393] px-2.5 py-0.5 rounded-full text-[11px] font-cairo font-extrabold">
+                      <span>عضوية {currentMember.tier === 'platinum' ? 'بلاتينيوم' : 'ذهبية'} VIP</span>
+                    </div>
+                    <h2 className="font-cairo text-xl font-black text-[#FAF6F0] truncate pt-0.5">
                       {currentMember.customerName}
                     </h2>
-                    <span className="text-xs text-[#6E5D4F] tabular-nums block mt-0.5">
+                    <span className="text-xs text-[#F4D393]/85 tabular-nums block">
                       {currentMember.phone}
                     </span>
                   </div>
 
-                  <div className="bg-white p-2.5 rounded-xl border border-[#E8E0D5] text-center">
-                    <QrCode className="w-12 h-12 text-[#231710] mx-auto" />
-                    <span className="text-[11px] font-bold text-[#6E5D4F] block mt-1 font-mono">
+                  <div className="bg-white p-2 rounded-xl border-2 border-[#D4AF37]/60 text-center shrink-0 shadow-sm">
+                    <ScannableQrCode
+                      value={currentMember.qrCodeValue || currentMember.phone}
+                      size={88}
+                      fgColor="#231710"
+                      bgColor="#FFFFFF"
+                      className="mx-auto rounded"
+                      ariaLabel={`رمز مسح بطاقة الولاء ${currentMember.qrCodeValue}`}
+                    />
+                    <span className="text-[10px] font-bold text-[#231710] block mt-1 font-mono tracking-tight">
                       {currentMember.qrCodeValue}
                     </span>
                   </div>
                 </div>
 
                 {/* Balance Box */}
-                <div className="bg-white rounded-xl p-4 border border-[#E8E0D5] flex items-center justify-between gap-3 tabular-nums">
+                <div className="bg-white/10 backdrop-blur-sm rounded-xl p-4 border border-white/15 flex items-center justify-between gap-3 tabular-nums">
                   <div>
-                    <span className="text-xs text-[#6E5D4F] block">
+                    <span className="text-xs text-[#F4D393] block">
                       الرصيد النقدي المتاح
                     </span>
-                    <span className="font-cairo text-2xl font-bold text-[#231710]">
-                      {currentMember.pointsBalance} <span className="text-xs font-medium text-[#6E5D4F]">{currency}</span>
+                    <span className="font-cairo text-2xl font-black text-white">
+                      {currentMember.pointsBalance}{' '}
+                      <span className="text-xs font-bold text-[#F4D393]">{currency}</span>
                     </span>
                   </div>
 
                   <Link
                     href="/checkout"
-                    className="min-h-[44px] inline-flex items-center justify-center bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] font-cairo font-bold text-xs px-4 py-2.5 rounded-xl transition"
+                    className="min-h-[44px] inline-flex items-center justify-center bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black text-xs px-4 py-2.5 rounded-xl transition shadow-subtle"
                   >
                     استخدم الرصيد
                   </Link>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5 text-xs tabular-nums">
-                  <div className="bg-white rounded-xl p-3.5 border border-[#E8E0D5]">
-                    <span className="text-[11px] text-[#6E5D4F] block">إجمالي المشتريات</span>
-                    <span className="font-cairo text-sm font-bold text-[#231710]">
+                  <div className="bg-white/10 rounded-xl p-3 border border-white/10">
+                    <span className="text-[11px] text-[#FAF6F0]/75 block">إجمالي المشتريات</span>
+                    <span className="font-cairo text-sm font-extrabold text-white">
                       {currentMember.totalSpent} {currency}
                     </span>
                   </div>
-                  <div className="bg-white rounded-xl p-3.5 border border-[#E8E0D5]">
-                    <span className="text-[11px] text-[#6E5D4F] block">عدد الطلبات</span>
-                    <span className="font-cairo text-sm font-bold text-[#231710]">
+                  <div className="bg-white/10 rounded-xl p-3 border border-white/10">
+                    <span className="text-[11px] text-[#FAF6F0]/75 block">عدد الطلبات</span>
+                    <span className="font-cairo text-sm font-extrabold text-white">
                       {currentMember.ordersCount} طلبات
                     </span>
                   </div>

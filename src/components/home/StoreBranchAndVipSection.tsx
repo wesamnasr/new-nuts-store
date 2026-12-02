@@ -89,14 +89,25 @@ export default function StoreBranchAndVipSection() {
                 في قلب بني مزار أمام مسجد ومجمع الزراعيين بمحافظة المنيا — توصيل فوري خلال 30 دقيقة داخل بندر بني مزار، ودورتين يومياً لقرى المركز (القيس، صندفا، بني علي، شلقام، أبشاق، طمبو) وشحن سريع لجميع محافظات مصر.
               </p>
             </div>
-            <div className="w-full sm:w-32 h-28 sm:h-32 rounded-2xl overflow-hidden border border-[#E6DDD0] shrink-0 bg-[#F3ECE1]">
-              <img
-                src={getSafeImageUrl('/images/branch/store-exterior.webp')}
-                alt="واجهة محمصة حفصة للبن والمكسرات — بني مزار أمام مسجد ومجمع الزراعيين، المنيا"
-                loading="lazy"
-                decoding="async"
-                className="w-full h-full object-cover"
-              />
+            <div className="grid grid-cols-2 sm:grid-cols-1 gap-2 w-full sm:w-36 shrink-0">
+              <div className="h-24 sm:h-[76px] rounded-2xl overflow-hidden border border-[#E6DDD0] bg-[#F3ECE1]">
+                <img
+                  src={getSafeImageUrl('/images/branch/store-exterior.webp')}
+                  alt="واجهة محمصة حفصة للبن والمكسرات — بني مزار أمام مسجد ومجمع الزراعيين، المنيا"
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
+                />
+              </div>
+              <div className="h-24 sm:h-[76px] rounded-2xl overflow-hidden border border-[#E6DDD0] bg-[#F3ECE1]">
+                <img
+                  src={getSafeImageUrl('/images/branch/store-interior.webp')}
+                  alt="داخل فرع محمصة حفصة للبن والمكسرات — ركن المكسرات والقهوة في بني مزار"
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
+                />
+              </div>
             </div>
           </div>
 
@@ -210,8 +221,7 @@ export default function StoreBranchAndVipSection() {
             <p>
               زورنا في فرع محمصة حفصة بمركز بني مزار، محافظة المنيا، أمام مسجد
               ومجمع الزراعيين مباشرة، أو اطلب أونلاين بتوصيل سريع لبندر وقرى بني
-              مزار وجميع محافظات مصر. Freshly roasted hazelnuts, pistachios,
-              almonds, Turkish coffee, and Sidr honey from Hafsa Nuts Egypt.
+              مزار وجميع محافظات مصر مع ضمان الطزاجة والتغليف المحكم لكل شحنة.
             </p>
           </div>
         </div>

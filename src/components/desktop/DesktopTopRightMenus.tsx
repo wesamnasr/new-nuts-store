@@ -169,7 +169,7 @@ export default function DesktopTopRightMenus({
         setUpdateInfo(res);
         notify(`يتوفر تحديث جديد v${res.latestVersion}`, res.releaseNotes || 'اضغط على زر التحديث للتثبيت');
       } else {
-        notify('البرنامج محدّث لأحدث إصدار', `الإصدار الحالي v${res.currentVersion || cfg.appVersion || '1.1.0'}`);
+        notify('البرنامج محدّث لأحدث إصدار', `الإصدار الحالي v${res.currentVersion || cfg.appVersion || '1.2.0'}`);
       }
     } finally {
       setCheckingUpdate(false);
@@ -404,7 +404,7 @@ export default function DesktopTopRightMenus({
           <div className="absolute right-0 top-full mt-1.5 w-64 bg-white rounded-xl border border-slate-200 shadow-xl p-1.5 z-[100] space-y-1 text-xs">
             <div className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-700 flex items-center justify-between">
               <span>إصدار الديسك توب:</span>
-              <span dir="ltr">v{cfg.appVersion || '1.1.0'}</span>
+              <span dir="ltr">v{cfg.appVersion || '1.2.0'}</span>
             </div>
 
             <button

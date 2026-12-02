@@ -356,13 +356,17 @@ export default function DeliveryRiderPage() {
       <div className="min-h-screen bg-[#FAF6F0] flex flex-col justify-center items-center p-4" dir="rtl">
         <div className="w-full max-w-md bg-white rounded-2xl p-6 sm:p-8 shadow-sm border border-[#E8E0D5] space-y-6">
           <div className="text-center space-y-2">
-            <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[#FAF6F0] text-[#231710] border border-[#E8E0D5] mb-1">
-              <Bike className="w-6 h-6" />
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-slate-50 border border-slate-200 p-1.5 mb-1 overflow-hidden shadow-xs">
+              <img
+                src="/images/brand/hafsa-sticker-gold.png"
+                alt={storeName}
+                className="w-full h-full object-contain"
+              />
             </div>
-            <h1 className="font-bold text-xl text-[#231710]">
+            <h1 className="font-bold text-xl text-slate-900">
               {storeName}
             </h1>
-            <p className="text-xs text-[#6E5D4F] font-medium">
+            <p className="text-xs text-slate-500 font-semibold">
               بوابة مندوب التوصيل — {cityName}
             </p>
           </div>
@@ -750,14 +754,14 @@ export default function DeliveryRiderPage() {
                         </p>
                       </div>
 
-                      {/* Mobile Fast Action Buttons (Call + WhatsApp) */}
-                      <div className="flex items-center gap-2 pt-2 border-t border-[#E8E0D5]">
+                      {/* High-Contrast Outdoor Mobile Action Buttons (>= 52px Touch Targets: Call + WhatsApp + Google Maps) */}
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200">
                         <a
                           href={`tel:${order.customerPhone}`}
-                          className="flex-1 min-h-[44px] bg-[#231710] hover:bg-[#3A271C] text-white py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                          className="min-h-[52px] bg-blue-700 hover:bg-blue-800 text-white py-2.5 px-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition shadow-xs"
                         >
-                          <Phone className="w-4 h-4" />
-                          <span>اتصال بالعميل</span>
+                          <Phone className="w-4 h-4 shrink-0" />
+                          <span>اتصال</span>
                         </a>
 
                         <a
@@ -770,10 +774,22 @@ export default function DeliveryRiderPage() {
                           )}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="flex-1 min-h-[44px] bg-white hover:bg-[#EFE8DF] text-[#231710] border border-[#E8E0D5] py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                          className="min-h-[52px] bg-emerald-700 hover:bg-emerald-800 text-white py-2.5 px-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition shadow-xs"
                         >
-                          <MessageCircle className="w-4 h-4 text-[#3B6E4C]" />
-                          <span>مراسلة واتساب</span>
+                          <MessageCircle className="w-4 h-4 shrink-0" />
+                          <span>واتساب</span>
+                        </a>
+
+                        <a
+                          href={`https://maps.google.com/?q=${encodeURIComponent(
+                            `${order.address} ${order.governorate || cityName}`
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="min-h-[52px] bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 py-2.5 px-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
+                        >
+                          <Compass className="w-4 h-4 text-blue-700 shrink-0" />
+                          <span>الخريطة</span>
                         </a>
                       </div>
                     </div>

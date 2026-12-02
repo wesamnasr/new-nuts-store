@@ -259,7 +259,7 @@ export default function AccountsAndPermissionsWorkspace({
   onNotify,
 }: AccountsAndPermissionsWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<PermissionsWorkspaceTab>('staff');
-  const [directoryOpen, setDirectoryOpen] = useState<boolean>(true);
+  const [directoryOpen, setDirectoryOpen] = useState<boolean>(false);
 
   // Staff Accounts State
   const [staffList, setStaffList] = useState<StaffAccountPublic[]>([]);
@@ -1213,8 +1213,41 @@ export default function AccountsAndPermissionsWorkspace({
           </aside>
         )}
 
-        {/* LEFT COLUMN: FOCUSED CLEAN WHITE SHEET */}
+        {/* LEFT COLUMN: FOCUSED CLEAN WHITE SHEET (Full Width — Zero Double Sidebar Cramping) */}
         <div className="flex-1 min-w-0 bg-white flex flex-col">
+          {/* HORIZONTAL PERMISSIONS & STAFF QUICK SWITCHER */}
+          <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {[
+              { id: 'staff' as PermissionsWorkspaceTab, label: `حسابات الموظفين (${staffList.length})` },
+              { id: 'matrix_all' as PermissionsWorkspaceTab, label: 'مصفوفة الصلاحيات الشاملة' },
+              ...BUILTIN_EDITABLE_ROLES.map((r) => ({
+                id: `matrix_${r.id}` as PermissionsWorkspaceTab,
+                label: `صلاحيات ${r.title}`,
+              })),
+              ...localCustomRoles.map((cr) => ({
+                id: `custom:${cr.id}` as PermissionsWorkspaceTab,
+                label: cr.name,
+              })),
+              { id: 'system_health' as PermissionsWorkspaceTab, label: 'قاعدة البيانات والمزامنة' },
+            ].map((tabItem) => {
+              const isActive = activeTab === tabItem.id;
+              return (
+                <button
+                  key={tabItem.id}
+                  type="button"
+                  onClick={() => selectWorkspaceTab(tabItem.id)}
+                  className={`min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 transition cursor-pointer border ${
+                    isActive
+                      ? 'bg-blue-700 text-white border-blue-700 font-extrabold shadow-xs'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900 font-semibold'
+                  }`}
+                >
+                  <span>{tabItem.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
           {/* SINGLE SLIM CONTEXTUAL COMMAND BAR */}
           <header className="px-4 py-2.5 bg-white border-b border-[#E8E0D5] flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">

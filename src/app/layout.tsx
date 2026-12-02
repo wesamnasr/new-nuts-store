@@ -9,6 +9,7 @@ import FloatingWhatsApp from '@/components/FloatingWhatsApp';
 import StickyCartBar from '@/components/StickyCartBar';
 import MobileBottomNav from '@/components/MobileBottomNav';
 import MarketingPixels from '@/components/MarketingPixels';
+import DesktopStatusBar from '@/components/desktop/DesktopStatusBar';
 import Footer from '@/components/Footer';
 import {
   BRAND_NAME_AR,
@@ -229,6 +230,7 @@ export default function RootLayout({
         <StoreProvider>
           <MarketingPixels />
           <ThemeController />
+          <DesktopStatusBar />
           <Navbar />
           <main className="flex-1">{children}</main>
           <CartDrawer />

@@ -200,96 +200,97 @@ html {
    by 20%, plus matching compact overrides for fixed-px controls & data tables.
    ========================================================================== */
 html[data-ops-density="compact"] {
-  font-size: 11px;
+  font-size: 12.5px;
 }
 
 @media (min-width: 640px) {
   html[data-ops-density="compact"] {
-    font-size: 12px;
+    font-size: 13px;
   }
 }
 
 @media (min-width: 1280px) {
   html[data-ops-density="compact"] {
-    font-size: 12.8px;
+    font-size: 13.5px;
+  }
+}
+
+/* Field Courier Portal (/rider): Preserve full 16px readability & large >= 52px outdoor touch buttons */
+html[data-ops-density="compact"][data-ops-surface="rider"] {
+  font-size: 15.5px;
+}
+
+@media (min-width: 640px) {
+  html[data-ops-density="compact"][data-ops-surface="rider"] {
+    font-size: 16px;
   }
 }
 
 html[data-ops-density="compact"] body {
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
-html[data-ops-density="compact"] .min-h-\[48px\] {
+/* Compact button scaling applies to desktop Admin/Accountant density — NEVER crushes POS touchscreens or Rider outdoor buttons */
+html[data-ops-density="compact"][data-ops-surface="admin"] .min-h-\[48px\] {
+  min-height: 40px;
+}
+html[data-ops-density="compact"][data-ops-surface="admin"] .min-h-\[44px\] {
   min-height: 38px;
 }
-html[data-ops-density="compact"] .min-h-\[44px\] {
+html[data-ops-density="compact"][data-ops-surface="admin"] .min-h-\[42px\] {
+  min-height: 36px;
+}
+html[data-ops-density="compact"][data-ops-surface="admin"] .min-h-\[40px\] {
   min-height: 35px;
 }
-html[data-ops-density="compact"] .min-h-\[42px\] {
+html[data-ops-density="compact"][data-ops-surface="admin"] .min-h-\[38px\] {
   min-height: 34px;
 }
-html[data-ops-density="compact"] .min-h-\[40px\] {
+html[data-ops-density="compact"][data-ops-surface="admin"] .min-h-\[36px\] {
   min-height: 32px;
 }
-html[data-ops-density="compact"] .min-h-\[38px\] {
-  min-height: 30px;
+
+/* POS Touchscreen Ergonomics (Square / Toast Standard: comfortable >= 44px–52px touch targets) */
+html[data-ops-density="compact"][data-ops-surface="pos"] .pos-touch-btn {
+  min-height: 44px;
 }
-html[data-ops-density="compact"] .min-h-\[36px\] {
-  min-height: 29px;
-}
-html[data-ops-density="compact"] .min-h-\[34px\] {
-  min-height: 27px;
-}
-html[data-ops-density="compact"] .min-h-\[32px\] {
-  min-height: 26px;
+html[data-ops-density="compact"][data-ops-surface="pos"] .pos-touch-lg {
+  min-height: 50px;
 }
 
-@media (min-width: 640px) {
-  html[data-ops-density="compact"] .sm\:min-h-\[44px\] {
-    min-height: 35px;
-  }
-}
-
-html[data-ops-density="compact"] .min-w-\[44px\] {
-  min-width: 35px;
-}
-html[data-ops-density="compact"] .min-w-\[40px\] {
-  min-width: 32px;
-}
-html[data-ops-density="compact"] .min-w-\[38px\] {
-  min-width: 30px;
-}
-html[data-ops-density="compact"] .min-w-\[32px\] {
-  min-width: 26px;
-}
-html[data-ops-density="compact"] .min-w-\[210px\] {
-  min-width: 168px;
-}
-html[data-ops-density="compact"] .min-w-\[200px\] {
-  min-width: 160px;
-}
-html[data-ops-density="compact"] .min-w-\[180px\] {
-  min-width: 144px;
-}
-
+/* Readable Operational Tables with Toggleable Comfortable Density for Accountants */
 html[data-ops-density="compact"] .text-\[11px\] {
-  font-size: 9.5px;
-  line-height: 1.35;
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 html[data-ops-density="compact"] .ds-table-wrap thead th {
-  font-size: 9.5px;
-  padding: 0.45rem 0.6rem;
+  font-size: 11.5px;
+  padding: 0.55rem 0.7rem;
 }
 
 html[data-ops-density="compact"] .ds-table-wrap tbody td {
-  padding: 0.45rem 0.6rem;
+  padding: 0.55rem 0.7rem;
 }
 
-/* Override inline Tailwind p-3/px-3 on operational tables so every row is crisp & compact */
+/* Override inline Tailwind p-3/px-3 on operational tables so every row is crisp & readable */
 html[data-ops-density="compact"] .ds-table-wrap table th,
 html[data-ops-density="compact"] .ds-table-wrap table td {
-  padding: 0.45rem 0.6rem;
+  padding: 0.55rem 0.7rem;
+}
+
+/* Accountant / Admin Comfortable Table Density Toggle */
+html[data-ops-density="compact"][data-table-density="comfortable"] .ds-table-wrap table {
+  font-size: 0.875rem;
+}
+html[data-ops-density="compact"][data-table-density="comfortable"] .ds-table-wrap thead th,
+html[data-ops-density="compact"][data-table-density="comfortable"] .ds-table-wrap table th {
+  font-size: 12.5px;
+  padding: 0.75rem 0.9rem;
+}
+html[data-ops-density="compact"][data-table-density="comfortable"] .ds-table-wrap tbody td,
+html[data-ops-density="compact"][data-table-density="comfortable"] .ds-table-wrap table td {
+  padding: 0.75rem 0.9rem;
 }
 
 /* Storefront theme definitions below; Executive Staff ERP/POS overrides are enforced
@@ -867,14 +868,15 @@ html[data-ops-density="compact"] .hover\:bg-\[\#231710\]:hover {
   color: #FFFFFF !important;
 }
 
-/* Harmonize Stray Metallic Gold Fills into Executive Royal Blue */
-html[data-ops-density="compact"] .bg-\[\#D4AF37\] {
+/* Harmonize Stray Metallic Gold Fills into Executive Royal Blue (except explicit VIP gold badges) */
+html[data-ops-density="compact"] .bg-\[\#D4AF37\]:not(.pos-vip-gold) {
   background-color: #1D4ED8 !important;
   color: #FFFFFF !important;
 }
 
+/* Preserve Authentic Amber Warning (#B45309) — NEVER remap warnings to Royal Blue! */
 html[data-ops-density="compact"] .bg-\[\#B45309\] {
-  background-color: #1D4ED8 !important;
+  background-color: #B45309 !important;
   color: #FFFFFF !important;
 }
 
@@ -932,70 +934,53 @@ html[data-ops-density="compact"] .text-\[\#FACC15\] {
   color: #93C5FD !important;
 }
 
-/* Neutralize Random Off-System Rainbow Colors (Purple, Violet, Indigo, Fuchsia, Pink, Orange, Sky, Cyan) */
-html[data-ops-density="compact"] .bg-purple-50,
-html[data-ops-density="compact"] .bg-violet-50,
-html[data-ops-density="compact"] .bg-indigo-50,
-html[data-ops-density="compact"] .bg-sky-50,
-html[data-ops-density="compact"] .bg-cyan-50,
-html[data-ops-density="compact"] .bg-teal-50 {
-  background-color: #EFF6FF !important;
+/* Refine Semantic Tints in Executive Mode WITHOUT Flattening Warnings or Audit/Role Distinctions */
+html[data-ops-density="compact"] .bg-orange-50 {
+  background-color: #FFFBEB !important;
 }
-
-html[data-ops-density="compact"] .bg-purple-100,
-html[data-ops-density="compact"] .bg-violet-100,
-html[data-ops-density="compact"] .bg-indigo-100,
-html[data-ops-density="compact"] .bg-sky-100,
-html[data-ops-density="compact"] .bg-orange-50,
 html[data-ops-density="compact"] .bg-orange-100 {
-  background-color: #F1F5F9 !important;
+  background-color: #FEF3C7 !important;
 }
-
-html[data-ops-density="compact"] .bg-purple-600,
-html[data-ops-density="compact"] .bg-purple-700,
-html[data-ops-density="compact"] .bg-violet-600,
-html[data-ops-density="compact"] .bg-violet-700,
-html[data-ops-density="compact"] .bg-indigo-600,
-html[data-ops-density="compact"] .bg-indigo-700,
-html[data-ops-density="compact"] .bg-sky-600,
-html[data-ops-density="compact"] .bg-teal-600 {
-  background-color: #1D4ED8 !important;
+html[data-ops-density="compact"] .bg-orange-500 {
+  background-color: #D97706 !important;
   color: #FFFFFF !important;
 }
-
-html[data-ops-density="compact"] .bg-orange-500,
 html[data-ops-density="compact"] .bg-orange-600 {
-  background-color: #0F172A !important;
+  background-color: #B45309 !important;
   color: #FFFFFF !important;
 }
-
-html[data-ops-density="compact"] .border-purple-200,
-html[data-ops-density="compact"] .border-purple-300,
-html[data-ops-density="compact"] .border-violet-200,
-html[data-ops-density="compact"] .border-violet-300,
-html[data-ops-density="compact"] .border-indigo-200,
-html[data-ops-density="compact"] .border-indigo-300,
-html[data-ops-density="compact"] .border-sky-200,
-html[data-ops-density="compact"] .border-orange-200,
+html[data-ops-density="compact"] .border-orange-200 {
+  border-color: #FDE68A !important;
+}
 html[data-ops-density="compact"] .border-orange-300 {
-  border-color: #CBD5E1 !important;
+  border-color: #FCD34D !important;
 }
-
-html[data-ops-density="compact"] .text-purple-700,
-html[data-ops-density="compact"] .text-purple-800,
-html[data-ops-density="compact"] .text-purple-900,
-html[data-ops-density="compact"] .text-violet-700,
-html[data-ops-density="compact"] .text-violet-800,
-html[data-ops-density="compact"] .text-indigo-700,
-html[data-ops-density="compact"] .text-indigo-800,
-html[data-ops-density="compact"] .text-sky-700,
-html[data-ops-density="compact"] .text-teal-700 {
-  color: #1D4ED8 !important;
-}
-
 html[data-ops-density="compact"] .text-orange-700,
 html[data-ops-density="compact"] .text-orange-800 {
   color: #B45309 !important;
+}
+
+/* Preserve Distinct Executive Semantic Accents for Audit Logs, Roles & POS Categories */
+html[data-ops-density="compact"] .bg-purple-50,
+html[data-ops-density="compact"] .bg-violet-50 {
+  background-color: #F5F3FF !important;
+}
+html[data-ops-density="compact"] .bg-indigo-50 {
+  background-color: #EEF2FF !important;
+}
+html[data-ops-density="compact"] .bg-sky-50,
+html[data-ops-density="compact"] .bg-cyan-50 {
+  background-color: #F0F9FF !important;
+}
+html[data-ops-density="compact"] .bg-teal-50 {
+  background-color: #F0FDFA !important;
+}
+
+/* Explicit POS Golden VIP Loyalty Callout (Immune to Executive Blue Remap) */
+html[data-ops-density="compact"] .pos-vip-banner {
+  background-color: #FFFBEB !important;
+  border-color: #F59E0B !important;
+  color: #78350F !important;
 }
 
 /* Crisp Form Controls (Immune to Storefront Dark Mode) */

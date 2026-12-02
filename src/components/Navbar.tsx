@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -62,14 +62,29 @@ export default function Navbar() {
   const featureFlags = getResolvedFeatureFlags(settings);
   const currency = getCurrencySymbol(settings);
   const freeShippingThreshold = settings?.freeShippingThreshold || 300;
-  const cleanAnnouncement = stripUiEmojis(
-    `تحميص يومي طازج في بني مزار • توصيل ٣٠ دقيقة للبندر ودورتين للقرى • شحن مجاني فوق ${freeShippingThreshold} ${currency}`
-  );
+  const customAnnouncement = stripUiEmojis(settings?.announcementText || '').trim();
+  const cleanAnnouncement =
+    customAnnouncement ||
+    stripUiEmojis(
+      `تحميص يومي طازج في بني مزار • توصيل ٣٠ دقيقة للبندر ودورتين للقرى • شحن مجاني فوق ${freeShippingThreshold} ${currency}`
+    );
   const showAnnouncement = Boolean(
     pageContent.showAnnouncementBar &&
       cleanAnnouncement &&
       !announcementDismissed
   );
+
+  const liveSearchMatches = useMemo(() => {
+    const q = searchInput.trim().toLowerCase();
+    if (q.length < 2 || !storeData?.products?.length) return [];
+    return storeData.products
+      .filter((p) => {
+        if (p.showOnline === false) return false;
+        const hay = `${p.name} ${p.description || ''} ${p.slug || ''}`.toLowerCase();
+        return hay.includes(q);
+      })
+      .slice(0, 6);
+  }, [searchInput, storeData?.products]);
 
   useEffect(() => {
     if (isStaffRoute || !topBarsRef.current) return;
@@ -486,6 +501,72 @@ export default function Navbar() {
                   بحث
                 </button>
               </form>
+
+              {/* Live Instant Product Results Preview */}
+              {searchInput.trim().length >= 2 && (
+                <div className="max-w-2xl mx-auto mt-2.5 rounded-card border border-[#E6DDD0] bg-[#FFFDF9] shadow-card overflow-hidden">
+                  {liveSearchMatches.length > 0 ? (
+                    <div className="divide-y divide-[#EFE7DB]">
+                      {liveSearchMatches.map((prod) => {
+                        const lowestPrice =
+                          prod.weights?.length
+                            ? Math.min(...prod.weights.map((w) => w.price))
+                            : typeof prod.unitPrice === 'number' && prod.unitPrice > 0
+                              ? prod.unitPrice
+                              : 0;
+                        return (
+                          <Link
+                            key={prod.id}
+                            href={`/product/${prod.slug || prod.id}`}
+                            onClick={() => {
+                              setSearchOpen(false);
+                              setSearchInput('');
+                            }}
+                            className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-[#FAF6F0] transition-colors text-right"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <img
+                                src={getSafeImageUrl(prod.image)}
+                                alt={prod.name}
+                                className="w-11 h-11 rounded-lg object-cover border border-[#E6DDD0] bg-[#F3ECE1] shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <div className="font-cairo font-extrabold text-xs sm:text-sm text-[#231710] truncate">
+                                  {prod.name}
+                                </div>
+                                {prod.weights?.[0]?.label && (
+                                  <div className="text-[11px] text-[#5C493C] truncate">
+                                    يبدأ من {prod.weights[0].label}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            {lowestPrice > 0 && (
+                              <span className="font-cairo font-black text-xs sm:text-sm text-[#9A6836] whitespace-nowrap tabular-nums shrink-0">
+                                {lowestPrice} {currency}
+                              </span>
+                            )}
+                          </Link>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          router.push(`/shop?q=${encodeURIComponent(searchInput.trim())}`);
+                          setSearchOpen(false);
+                        }}
+                        className="w-full py-2.5 text-center text-xs font-cairo font-extrabold text-[#231710] bg-[#FAF6F0] hover:bg-[#F3ECE1] transition cursor-pointer"
+                      >
+                        عرض كل النتائج لـ «{searchInput.trim()}» في المتجر
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="px-4 py-3 text-xs text-[#5C493C] text-center">
+                      لا توجد أصناف مطابقة لـ «{searchInput.trim()}» — جرّب كلمة أخرى مثل فستق، بندق، بن، عسل.
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -40,8 +40,7 @@ export default function StickyCartBar() {
 
   return (
     <div
-      style={{ bottom: 'calc(var(--bottom-nav-h, 64px) + var(--safe-bottom, 0px) + 8px)' }}
-      className="fixed lg:!bottom-5 inset-x-3 sm:left-auto sm:right-6 z-40 pointer-events-none flex justify-end sm:justify-start print:hidden"
+      className="hidden lg:flex fixed bottom-5 right-6 z-40 pointer-events-none justify-start print:hidden"
     >
       <div className="pointer-events-auto bg-[#231710]/95 backdrop-blur-md text-[#FAF6F0] border border-[#3E2A1E] rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 shadow-elevated flex items-center justify-between gap-2.5 sm:gap-4 w-full sm:w-auto sm:min-w-[350px] max-w-md transition-all duration-300">
         <button

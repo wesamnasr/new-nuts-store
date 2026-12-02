@@ -109,7 +109,7 @@ export default function PosInvoicesTablePage({
   onChangeSourceFilter,
 }: PosInvoicesTablePageProps) {
   const { storeData, showToast } = useStore();
-  const storeName = storeData?.settings?.storeName || 'ميزان كلاود للتجارة الذكية';
+  const storeName = storeData?.settings?.storeName || 'محمصة حفصة للبن والمكسرات';
   const currency = storeData?.settings?.currencySymbol || 'ج.م';
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [internalSourceFilter, setInternalSourceFilter] = useState<

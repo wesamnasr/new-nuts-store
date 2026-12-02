@@ -55,6 +55,7 @@ function ShopCatalogContent() {
   const [selectedSubCategory, setSelectedSubCategory] = useState<string>(initialSub);
   const [searchQuery, setSearchQuery] = useState<string>(initialQuery);
   const [sortBy, setSortBy] = useState<'popular' | 'price_asc' | 'price_desc' | 'rating'>(initialSort);
+  const [quickFilter, setQuickFilter] = useState<'all' | 'offers' | 'in_stock' | 'under_150' | 'raw_unsalted'>('all');
 
   React.useEffect(() => {
     if (!urlSortParam && settingsDefaultSort) {
@@ -117,6 +118,26 @@ function ShopCatalogContent() {
           const prodSub = p.subCategory ? normalizeSubCategoryLabel(p.subCategory) : '';
           if (prodSub !== normalizeSubCategoryLabel(selectedSubCategory)) return false;
         }
+        if (quickFilter === 'offers') {
+          const hasDiscount = p.weights?.some(
+            (w) => Boolean(w.originalPrice && w.originalPrice > w.price)
+          );
+          if (!hasDiscount) return false;
+        } else if (quickFilter === 'in_stock') {
+          if (!p.inStock || (p.stockKg ?? 1) <= 0) return false;
+        } else if (quickFilter === 'under_150') {
+          const minPrice = p.weights?.length
+            ? Math.min(...p.weights.map((w) => w.price))
+            : typeof p.unitPrice === 'number' && p.unitPrice > 0
+              ? p.unitPrice
+              : 9999;
+          if (minPrice > 150) return false;
+        } else if (quickFilter === 'raw_unsalted') {
+          const text = `${p.name} ${p.description || ''} ${(p.roastOptions || []).join(' ')}`;
+          const isUnsalted =
+            text.includes('بدون ملح') || text.includes('نيء') || text.includes('نيئ') || text.includes('طبيعي');
+          if (!isUnsalted) return false;
+        }
         if (searchQuery.trim()) {
           const q = searchQuery.trim().toLowerCase();
           const matchName = p.name.toLowerCase().includes(q);
@@ -136,7 +157,7 @@ function ShopCatalogContent() {
         // 'popular' already preserves sortProductsForStorefront (Nuts -> Coffee -> Seeds -> Honey -> Candy)
         return 0;
       });
-  }, [products, selectedCategory, selectedSubCategory, searchQuery, sortBy, showOutOfStockOnStore, allowOutOfStockSale]);
+  }, [products, selectedCategory, selectedSubCategory, searchQuery, sortBy, quickFilter, showOutOfStockOnStore, allowOutOfStockSale]);
 
   const activeCategoryName = useMemo(() => {
     if (selectedCategory === 'all') return 'جميع الأصناف الطازجة';
@@ -283,6 +304,35 @@ function ShopCatalogContent() {
           </div>
         </div>
 
+        {/* Fast Decision Chips: Offers, In Stock, Under 150, Unsalted/Raw */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          {(
+            [
+              { id: 'all', label: 'الكل' },
+              { id: 'offers', label: 'عروض وتخفيضات' },
+              { id: 'in_stock', label: 'متوفر فقط' },
+              { id: 'under_150', label: 'أقل من ١٥٠ ج.م' },
+              { id: 'raw_unsalted', label: 'بدون ملح / نيء' },
+            ] as const
+          ).map((chip) => {
+            const active = quickFilter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setQuickFilter(chip.id)}
+                className={`min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-cairo font-extrabold whitespace-nowrap border transition cursor-pointer shrink-0 ${
+                  active
+                    ? 'bg-[#D4AF37] text-[#231710] border-[#C39A24] shadow-subtle'
+                    : 'bg-[#FFFDF9] text-[#5C493C] border-[#E6DDD0] hover:border-[#C88A4B] hover:text-[#231710]'
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Clean Single-Row Contextual Sub-Category Strip (only shown inside a chosen category) */}
         {subCategories.length > 1 && (
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
@@ -337,6 +387,7 @@ function ShopCatalogContent() {
                 setSelectedCategory('all');
                 setSelectedSubCategory('all');
                 setSearchQuery('');
+                setQuickFilter('all');
                 updateUrlQueryParams({ cat: null, category: null, sub: null, q: null });
               }}
               className="min-h-[46px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black px-6 py-2.5 rounded-control text-sm cursor-pointer transition"

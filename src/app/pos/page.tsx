@@ -81,7 +81,6 @@ import PosInvoicesTablePage from '@/components/pos/PosInvoicesTablePage';
 import PosShiftSummaryPage from '@/components/pos/PosShiftSummaryPage';
 import PosOnlineOrdersPage from '@/components/pos/PosOnlineOrdersPage';
 import ManagerPinModal from '@/components/pos/ManagerPinModal';
-import DesktopTopRightMenus from '@/components/desktop/DesktopTopRightMenus';
 import { openCashDrawerDirect } from '@/lib/escpos-printer';
 import {
   CUSTOMER_DISPLAY_CHANNEL,
@@ -145,7 +144,7 @@ export default function HafsaPosCashierPage() {
   const featureFlags = getResolvedFeatureFlags(settings);
   const currency = getCurrencySymbol(settings);
   const cityName = getCityName(settings);
-  const storeName = settings?.storeName || 'ميزان كلاود للتجارة الذكية';
+  const storeName = settings?.storeName || 'محمصة حفصة للبن والمكسرات';
 
   // Cashier & Staff Role Isolation Auth State
   const [posAuthChecking, setPosAuthChecking] = useState<boolean>(true);
@@ -2684,13 +2683,16 @@ export default function HafsaPosCashierPage() {
             <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
               {!isEmbeddedInAdmin && (
                 <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-slate-200">
-                  <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
-                    <Scale className="w-3.5 h-3.5" />
+                  <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                    <img
+                      src={getSafeImageUrl('/images/brand/hafsa-sticker-gold.png')}
+                      alt={storeName}
+                      className="w-full h-full object-contain"
+                    />
                   </div>
                   <span className="font-cairo font-extrabold text-xs text-slate-900 max-w-[115px] truncate hidden 2xl:inline">
                     كاشير {storeName}
                   </span>
-                  <DesktopTopRightMenus compact onNotify={showToast} />
                 </div>
               )}
 

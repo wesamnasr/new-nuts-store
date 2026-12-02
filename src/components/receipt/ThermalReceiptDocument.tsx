@@ -1040,7 +1040,7 @@ export function ThermalPrepTicketContent({
   const cfg = getResolvedReceiptConfig(settings);
   const metrics = getReceiptPaperMetrics(cfg, false);
   const storeName =
-    cfg.customStoreName.trim() || settings?.storeName || 'ميزان كلاود للتجارة الذكية';
+    cfg.customStoreName.trim() || settings?.storeName || 'محمصة حفصة للبن والمكسرات';
 
   const orderChannelLabel =
     order.posOrderType === 'glass_bar_dine_in'

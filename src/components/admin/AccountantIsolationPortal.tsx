@@ -187,7 +187,7 @@ export default function AccountantIsolationPortal({
   // Display Mode: Clean Accounting Table by default, switchable to Cards on demand
   const [displayMode, setDisplayMode] = useState<AccountantDisplayMode>('table');
   const [tableDensity, setTableDensity] = useState<AccountantTableDensity>('normal');
-  const [directoryOpen, setDirectoryOpen] = useState<boolean>(true);
+  const [directoryOpen, setDirectoryOpen] = useState<boolean>(false);
   const [showInventoryModal, setShowInventoryModal] = useState<boolean>(false);
   const reportSheetRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -1372,8 +1372,46 @@ export default function AccountantIsolationPortal({
           </aside>
         )}
 
-        {/* LEFT COLUMN: FOCUSED CLEAN WHITE ACCOUNTING REPORT SHEET */}
+        {/* LEFT COLUMN: FOCUSED CLEAN WHITE ACCOUNTING REPORT SHEET (Full Width — Zero Double Sidebar Cramping) */}
         <div className="flex-1 min-w-0 bg-white flex flex-col">
+          {/* FULL-WIDTH HORIZONTAL REPORT SWITCHER STRIP */}
+          <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {reportNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeSubTab === item.id;
+              return (
+                <a
+                  key={item.id}
+                  href={buildUrlWithParams('/admin', {
+                    tab: 'accounting_portal',
+                    subtab: item.id === 'executive_pnl' ? null : item.id,
+                  })}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    selectReportTab(item.id);
+                  }}
+                  className={`min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 transition cursor-pointer border ${
+                    isActive
+                      ? 'bg-blue-700 text-white border-blue-700 font-extrabold shadow-xs'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900 font-semibold'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                  <span>{item.label}</span>
+                  {item.count !== undefined && (
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold tabular-nums ${
+                        isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  )}
+                </a>
+              );
+            })}
+          </div>
+
           {/* SINGLE SLIM CONTEXTUAL REPORT COMMAND BAR */}
           <header className="px-4 py-2.5 bg-white border-b border-[#E8E0D5] flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">

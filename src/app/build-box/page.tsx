@@ -37,13 +37,10 @@ function BuildBoxStudioContent() {
   const initialTabParam = searchParams.get('tab') || searchParams.get('mode');
 
   const [activeMode, setActiveMode] = useState<'mix' | 'partitioned'>(() => {
-    if (initialSizeRaw && ['roqan_4', 'family_6', 'vip_6'].includes(initialSizeRaw)) {
-      return 'partitioned';
+    if (initialTabParam === 'mix' || (initialSizeRaw && ['500', '1000', '2000'].includes(initialSizeRaw))) {
+      return 'mix';
     }
-    if (initialTabParam === 'partitioned') {
-      return 'partitioned';
-    }
-    return 'mix';
+    return 'partitioned';
   });
 
   const customMixInitialCapacity = useMemo(() => {
@@ -70,6 +67,7 @@ function BuildBoxStudioContent() {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [justAdded, setJustAdded] = useState(false);
   const [highlightedEmptySlotIdx, setHighlightedEmptySlotIdx] = useState<number | null>(null);
+  const [giftNote, setGiftNote] = useState<string>('');
 
   useBrowserUrlSync((params) => {
     const tab = params.get('tab') || params.get('mode');
@@ -234,9 +232,31 @@ function BuildBoxStudioContent() {
     [boxSize, filledSlots]
   );
 
+  const promptNextEmptySlot = () => {
+    const firstEmpty = slots.findIndex((s) => s === null);
+    if (firstEmpty !== -1) {
+      setActiveSlotIdx(firstEmpty);
+      setHighlightedEmptySlotIdx(firstEmpty);
+      updateUrlQueryParams({ slot: firstEmpty + 1 });
+      setTimeout(() => setHighlightedEmptySlotIdx(null), 3500);
+    }
+  };
+
   const handleAddBoxToCart = () => {
-    if (!pricingCalc.isValid) return;
-    addPartitionedBoxToCart(boxSize, filledSlots, pricingCalc.finalPrice, 1);
+    if (!pricingCalc.isValid) {
+      promptNextEmptySlot();
+      return;
+    }
+    setHighlightedEmptySlotIdx(null);
+    const trimmedGift = giftNote.trim();
+    const slotsToSave = trimmedGift
+      ? filledSlots.map((s, idx) =>
+          idx === 0
+            ? { ...s, roastOption: `${s.roastOption} • كارت إهداء: ${trimmedGift}` as RoastOption }
+            : s
+        )
+      : filledSlots;
+    addPartitionedBoxToCart(boxSize, slotsToSave, pricingCalc.finalPrice, 1);
     setJustAdded(true);
     setTimeout(() => {
       setJustAdded(false);
@@ -395,11 +415,10 @@ function BuildBoxStudioContent() {
               </div>
               <button
                 type="button"
-                disabled={!pricingCalc.isValid}
                 onClick={handleAddBoxToCart}
                 className={`min-h-[46px] px-5 py-2.5 rounded-control font-cairo font-black text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer shadow-subtle ${
                   !pricingCalc.isValid
-                    ? 'bg-[#F3ECE1] text-[#7A6859] cursor-not-allowed'
+                    ? 'bg-[#D4AF37]/30 hover:bg-[#D4AF37]/45 text-[#231710] border border-[#C88A4B]'
                     : justAdded
                       ? 'bg-[#2F5D46] text-white'
                       : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710]'
@@ -562,28 +581,39 @@ function BuildBoxStudioContent() {
                   </div>
                 )}
 
+                {/* Optional Personal Gift Note Card (Patchi / Bateel Luxury Touch) */}
+                <div className="bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl p-3 space-y-2">
+                  <label className="text-xs font-cairo font-extrabold text-[#231710] flex items-center gap-1.5">
+                    <Gift className="w-3.5 h-3.5 text-[#9A6836]" />
+                    <span>إضافة كارت إهداء شخصي مجاناً (اختياري)</span>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={giftNote}
+                    onChange={(e) => setGiftNote(e.target.value)}
+                    placeholder="مثال: كل سنة وأنت طيب.. سهرة سعيدة!"
+                    className="w-full min-h-[40px] bg-white border border-[#E6DDD0] focus:border-[#C88A4B] rounded-lg px-3 py-1.5 text-xs text-[#231710] outline-none"
+                  />
+                  {giftNote.trim() && (
+                    <div className="bg-[#231710] text-[#FAF6F0] rounded-lg px-3 py-2 border border-[#D4AF37]/50 text-center space-y-0.5">
+                      <span className="text-[10px] text-[#F4D393] font-bold block">
+                        معاينة كارت الإهداء داخل البوكس
+                      </span>
+                      <p className="font-cairo text-xs font-bold">«{giftNote.trim()}»</p>
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!pricingCalc.isValid) {
-                      const firstEmpty = slots.findIndex((s) => s === null);
-                      if (firstEmpty !== -1) {
-                        setActiveSlotIdx(firstEmpty);
-                        setHighlightedEmptySlotIdx(firstEmpty);
-                        updateUrlQueryParams({ slot: firstEmpty + 1 });
-                        setTimeout(() => setHighlightedEmptySlotIdx(null), 3500);
-                      }
-                      return;
-                    }
-                    setHighlightedEmptySlotIdx(null);
-                    handleAddBoxToCart();
-                  }}
-                  className={`w-full min-h-[52px] py-3.5 px-4 rounded-xl font-cairo font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer ${
+                  onClick={handleAddBoxToCart}
+                  className={`w-full min-h-[52px] py-3.5 px-4 rounded-xl font-cairo font-black text-sm flex items-center justify-center gap-2 transition cursor-pointer shadow-subtle ${
                     !pricingCalc.isValid
                       ? 'bg-[#D4AF37]/30 hover:bg-[#D4AF37]/45 text-[#231710] border border-[#C88A4B]'
                       : justAdded
-                        ? 'bg-[#166534] text-white'
-                        : 'bg-[#231710] hover:bg-[#3A2519] text-white'
+                        ? 'bg-[#2F5D46] text-white'
+                        : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710]'
                   }`}
                 >
                   {justAdded ? (

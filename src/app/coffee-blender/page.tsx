@@ -35,6 +35,66 @@ export default function CoffeeBlenderPage() {
   const [colombianPercent, setColombianPercent] = useState<number>(30);
   const [habashiPercent, setHabashiPercent] = useState<number>(0);
   const [indianPercent, setIndianPercent] = useState<number>(20);
+  const [autoBalance, setAutoBalance] = useState<boolean>(true);
+
+  const handleOriginChange = (
+    key: 'brazilian' | 'colombian' | 'habashi' | 'indian',
+    nextValRaw: number
+  ) => {
+    const nextVal = Math.max(0, Math.min(100, Math.round(nextValRaw / 5) * 5));
+    const current = {
+      brazilian: brazilianPercent,
+      colombian: colombianPercent,
+      habashi: habashiPercent,
+      indian: indianPercent,
+    };
+
+    if (!autoBalance) {
+      if (key === 'brazilian') setBrazilianPercent(nextVal);
+      else if (key === 'colombian') setColombianPercent(nextVal);
+      else if (key === 'habashi') setHabashiPercent(nextVal);
+      else setIndianPercent(nextVal);
+      return;
+    }
+
+    const others = (['brazilian', 'colombian', 'habashi', 'indian'] as const).filter(
+      (k) => k !== key
+    );
+    const remaining = 100 - nextVal;
+    const otherSum = others.reduce((acc, k) => acc + current[k], 0);
+    const updated: Record<'brazilian' | 'colombian' | 'habashi' | 'indian', number> = {
+      ...current,
+      [key]: nextVal,
+    };
+
+    if (remaining === 0) {
+      others.forEach((k) => {
+        updated[k] = 0;
+      });
+    } else if (otherSum === 0) {
+      updated[others[0]] = remaining;
+      others.slice(1).forEach((k) => {
+        updated[k] = 0;
+      });
+    } else {
+      let distributed = 0;
+      others.forEach((k, idx) => {
+        if (idx === others.length - 1) {
+          updated[k] = Math.max(0, remaining - distributed);
+        } else {
+          const share = Math.round(((current[k] / otherSum) * remaining) / 5) * 5;
+          const clamped = Math.max(0, Math.min(remaining - distributed, share));
+          updated[k] = clamped;
+          distributed += clamped;
+        }
+      });
+    }
+
+    setBrazilianPercent(updated.brazilian);
+    setColombianPercent(updated.colombian);
+    setHabashiPercent(updated.habashi);
+    setIndianPercent(updated.indian);
+  };
 
   // Step 2, 3, 4 states
   const [roastLevel, setRoastLevel] = useState<CoffeeRoastLevel>('وسط (مضبوط)');
@@ -148,7 +208,7 @@ export default function CoffeeBlenderPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-16">
+    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-36 lg:pb-16">
       {/* Compact Header + 3-Step Indicator */}
       <div className="bg-white border-b border-[#E8E0D5] py-6 px-4">
         <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -191,15 +251,26 @@ export default function CoffeeBlenderPage() {
                 </span>
                 <span>اختر خلطة جاهزة أو اضبط نسب البن (100%)</span>
               </h2>
-              <span
-                className={`px-3 py-1.5 rounded-full text-xs font-bold tabular-nums ${
-                  blendCalc.totalPercentage === 100
-                    ? 'bg-[#3B6E4C]/10 text-[#3B6E4C]'
-                    : 'bg-[#B83B2B]/10 text-[#B83B2B]'
-                }`}
-              >
-                المجموع: {blendCalc.totalPercentage}%
-              </span>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5C493C] bg-[#FAF6F0] border border-[#E6DDD0] px-2.5 py-1 rounded-full cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoBalance}
+                    onChange={(e) => setAutoBalance(e.target.checked)}
+                    className="accent-[#231710] w-3.5 h-3.5"
+                  />
+                  <span>توازن تلقائي ١٠٠٪</span>
+                </label>
+                <span
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold tabular-nums ${
+                    blendCalc.totalPercentage === 100
+                      ? 'bg-[#3B6E4C]/10 text-[#3B6E4C]'
+                      : 'bg-[#B83B2B]/10 text-[#B83B2B]'
+                  }`}
+                >
+                  المجموع: {blendCalc.totalPercentage}%
+                </span>
+              </div>
             </div>
 
             {/* Quick Ready Blends */}
@@ -259,28 +330,30 @@ export default function CoffeeBlenderPage() {
             </div>
 
             <div className="space-y-3">
-              {[
-                {
-                  origin: COFFEE_ORIGINS[0],
-                  val: brazilianPercent,
-                  setter: setBrazilianPercent,
-                },
-                {
-                  origin: COFFEE_ORIGINS[1],
-                  val: colombianPercent,
-                  setter: setColombianPercent,
-                },
-                {
-                  origin: COFFEE_ORIGINS[2],
-                  val: habashiPercent,
-                  setter: setHabashiPercent,
-                },
-                {
-                  origin: COFFEE_ORIGINS[3],
-                  val: indianPercent,
-                  setter: setIndianPercent,
-                },
-              ].map(({ origin, val, setter }) => (
+              {(
+                [
+                  {
+                    key: 'brazilian' as const,
+                    origin: COFFEE_ORIGINS[0],
+                    val: brazilianPercent,
+                  },
+                  {
+                    key: 'colombian' as const,
+                    origin: COFFEE_ORIGINS[1],
+                    val: colombianPercent,
+                  },
+                  {
+                    key: 'habashi' as const,
+                    origin: COFFEE_ORIGINS[2],
+                    val: habashiPercent,
+                  },
+                  {
+                    key: 'indian' as const,
+                    origin: COFFEE_ORIGINS[3],
+                    val: indianPercent,
+                  },
+                ]
+              ).map(({ key, origin, val }) => (
                 <div
                   key={origin.id}
                   className="bg-[#FAF6F0] p-3.5 rounded-xl border border-[#E8E0D5] space-y-2.5"
@@ -297,7 +370,7 @@ export default function CoffeeBlenderPage() {
                         <button
                           key={pct}
                           type="button"
-                          onClick={() => setter(pct)}
+                          onClick={() => handleOriginChange(key, pct)}
                           className={`min-h-[40px] min-w-[44px] px-2.5 py-1.5 rounded-lg text-xs font-bold tabular-nums cursor-pointer transition ${
                             val === pct
                               ? 'bg-[#231710] text-white'
@@ -317,7 +390,7 @@ export default function CoffeeBlenderPage() {
                       step={5}
                       value={val}
                       aria-label={origin.name}
-                      onChange={(e) => setter(Number(e.target.value))}
+                      onChange={(e) => handleOriginChange(key, Number(e.target.value))}
                       className="w-full h-3 accent-[#231710] cursor-pointer"
                     />
                   </div>
@@ -609,6 +682,46 @@ export default function CoffeeBlenderPage() {
               </button>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Sticky Live Mobile Summary Bar while Adjusting Coffee Blend */}
+      <div
+        style={{ bottom: 'calc(var(--bottom-nav-h, 64px) + var(--safe-bottom, 0px))' }}
+        className="lg:hidden fixed inset-x-0 z-30 bg-[#FFFDF9]/95 backdrop-blur-md border-t border-[#E6DDD0] px-4 py-2.5 shadow-[0_-6px_20px_-8px_rgba(35,23,16,0.12)]"
+      >
+        <div className="max-w-lg mx-auto flex items-center justify-between gap-3">
+          <div className="min-w-0 tabular-nums">
+            <div className="text-[11px] font-bold text-[#5C493C] flex items-center gap-1.5">
+              <span>{weightGrams} جم</span>
+              <span>•</span>
+              <span
+                className={
+                  blendCalc.totalPercentage === 100 ? 'text-[#2F5D46]' : 'text-[#A8382B]'
+                }
+              >
+                {blendCalc.totalPercentage}%
+              </span>
+            </div>
+            <div className="font-cairo text-base font-black text-[#231710]">
+              {blendCalc.totalPrice} ج.م
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={!blendCalc.isValid}
+            onClick={handleAddBlend}
+            className={`min-h-[44px] px-4 py-2 rounded-control font-cairo font-black text-xs flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+              !blendCalc.isValid
+                ? 'bg-[#F3ECE1] text-[#7A6859] cursor-not-allowed'
+                : justAdded
+                  ? 'bg-[#2F5D46] text-white'
+                  : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710]'
+            }`}
+          >
+            <ShoppingBag className="w-4 h-4" />
+            <span>{justAdded ? 'تمت الإضافة' : 'أضف التوليفة'}</span>
+          </button>
         </div>
       </div>
     </div>

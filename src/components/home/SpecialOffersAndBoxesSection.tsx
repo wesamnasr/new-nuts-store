@@ -198,7 +198,8 @@ export default function SpecialOffersAndBoxesSection({
       )}
 
       {/* 3. Partitioned Gift Boxes Section */}
-      {featureFlags.enableCustomBoxes && (
+      {featureFlags.enableCustomBoxes &&
+        pageContent.showMixedBoxesSection !== false && (
         <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div>

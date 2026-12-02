@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { ShoppingBag, Check, ArrowLeft } from 'lucide-react';
+import { ShoppingBag, Check, ArrowLeft, Plus, Minus } from 'lucide-react';
 import { Product, RoastOption, WeightVariant } from '@/types/store';
 import { useStore } from '@/context/StoreContext';
 import { getCurrencySymbol, getSafeImageUrl } from '@/lib/defaults';
@@ -35,7 +35,7 @@ function formatCompactWeightLabel(
 }
 
 export default function ProductCard({ product, priority = false }: ProductCardProps) {
-  const { addToCart, storeData } = useStore();
+  const { addToCart, cart, updateQuantity, storeData } = useStore();
   const currency = getCurrencySymbol(storeData?.settings);
   const unitMode = isUnitProduct(product);
   const canBuyNow = Boolean(product.inStock) || storeData?.settings?.allowOutOfStockSale === true;
@@ -56,6 +56,20 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
   const defaultRoast: RoastOption = product.roastOptions?.[0] || '';
   const [justAdded, setJustAdded] = useState(false);
   const [imgSrc, setImgSrc] = useState(() => getSafeImageUrl(product.image));
+
+  const existingCartItem = React.useMemo(
+    () =>
+      cart.find(
+        (item) =>
+          !item.isCustomMix &&
+          !item.isPartitionedBox &&
+          !item.isCoffeeBlend &&
+          item.productId === product.id &&
+          item.weightId === selectedWeight?.id &&
+          (item.roastOption || '') === (defaultRoast || '')
+      ),
+    [cart, product.id, selectedWeight?.id, defaultRoast]
+  );
 
   React.useEffect(() => {
     setImgSrc(getSafeImageUrl(product.image));
@@ -219,40 +233,74 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
             )}
           </div>
 
-          {/* Primary Royal Gold Add-to-Cart CTA (UX Constitution §5: #D4AF37 + #231710) + Details Link */}
+          {/* Primary Royal Gold Add-to-Cart CTA or Live In-Cart Stepper (+ 1 -) + Mobile-Visible Details Link */}
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={!canBuyNow}
-              onClick={handleAdd}
-              className={`flex-1 min-h-[46px] px-2.5 sm:px-3.5 py-2 rounded-control font-cairo font-black text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-[0.98] cursor-pointer whitespace-nowrap ${
-                !canBuyNow
-                  ? 'bg-[#F3ECE1] text-[#7A6859] border border-[#E6DDD0] cursor-not-allowed'
-                  : justAdded
-                    ? 'bg-[#2F5D46] text-white shadow-subtle'
-                    : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] shadow-subtle'
-              }`}
-            >
-              {!canBuyNow ? (
-                <span>نفد المخزون</span>
-              ) : justAdded ? (
-                <>
-                  <Check className="w-4 h-4 shrink-0" />
-                  <span>تمت الإضافة</span>
-                </>
-              ) : (
-                <>
-                  <ShoppingBag className="w-4 h-4 shrink-0" />
-                  <span>أضف للسلة</span>
-                </>
-              )}
-            </button>
+            {existingCartItem && canBuyNow ? (
+              <div className="flex-1 min-h-[46px] rounded-control bg-[#231710] text-[#FAF6F0] flex items-center justify-between px-1 shadow-subtle">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateQuantity(
+                      existingCartItem.cartItemId,
+                      existingCartItem.quantity + 1
+                    )
+                  }
+                  aria-label={`زيادة كمية ${product.name}`}
+                  className="min-h-[40px] min-w-[38px] flex items-center justify-center rounded-lg bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] transition cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+                <span className="font-cairo font-black text-xs sm:text-sm tabular-nums px-1.5">
+                  {existingCartItem.quantity} بالسلة
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateQuantity(
+                      existingCartItem.cartItemId,
+                      existingCartItem.quantity - 1
+                    )
+                  }
+                  aria-label={`تقليل كمية ${product.name}`}
+                  className="min-h-[40px] min-w-[38px] flex items-center justify-center rounded-lg bg-white/15 hover:bg-white/25 text-[#FAF6F0] transition cursor-pointer"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={!canBuyNow}
+                onClick={handleAdd}
+                className={`flex-1 min-h-[46px] px-2.5 sm:px-3.5 py-2 rounded-control font-cairo font-black text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-[0.98] cursor-pointer whitespace-nowrap ${
+                  !canBuyNow
+                    ? 'bg-[#F3ECE1] text-[#7A6859] border border-[#E6DDD0] cursor-not-allowed'
+                    : justAdded
+                      ? 'bg-[#2F5D46] text-white shadow-subtle'
+                      : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] shadow-subtle'
+                }`}
+              >
+                {!canBuyNow ? (
+                  <span>نفد المخزون</span>
+                ) : justAdded ? (
+                  <>
+                    <Check className="w-4 h-4 shrink-0" />
+                    <span>تمت الإضافة</span>
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag className="w-4 h-4 shrink-0" />
+                    <span>أضف للسلة</span>
+                  </>
+                )}
+              </button>
+            )}
 
             <Link
               href={productDetailHref}
-              title="التفاصيل والطلب السريع"
+              title="التفاصيل ودرجة التحميص"
               aria-label={`التفاصيل والطلب السريع لـ ${product.name}`}
-              className="hidden sm:flex min-h-[46px] min-w-[44px] px-2 rounded-control bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] hover:border-[#C88A4B] items-center justify-center transition-colors shrink-0"
+              className="flex min-h-[46px] min-w-[42px] sm:min-w-[44px] px-2 rounded-control bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] hover:border-[#C88A4B] items-center justify-center transition-colors shrink-0"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
             </Link>

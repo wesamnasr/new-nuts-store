@@ -5,11 +5,12 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, Store, Gift, Crown, ShoppingBag } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
+import { getResolvedFeatureFlags } from '@/lib/defaults';
 import { useIsProductLanding } from '@/lib/ad-mode';
 
 /**
  * Single Authoritative Mobile Bottom Navigation Bar (UX Constitution §4.1)
- * - Strictly 5 destinations inside the thumb zone on screens < lg.
+ * - Clean destinations inside the thumb zone on screens < lg, respecting Store feature flags.
  * - Auto-hides on staff portals, /product/* (so PDP sticky CTA is 100% unobstructed),
  *   and /checkout (so checkout inputs & final confirm CTA stay uncluttered).
  * - Respects iOS safe-area-inset-bottom.
@@ -17,7 +18,8 @@ import { useIsProductLanding } from '@/lib/ad-mode';
 export default function MobileBottomNav() {
   const pathname = usePathname();
   const isProductLanding = useIsProductLanding();
-  const { cartCount } = useStore();
+  const { cartCount, storeData } = useStore();
+  const featureFlags = getResolvedFeatureFlags(storeData?.settings);
 
   if (
     isProductLanding ||
@@ -33,18 +35,34 @@ export default function MobileBottomNav() {
   }
 
   const navLinks = [
-    { href: '/', label: 'الرئيسية', icon: Home, match: pathname === '/' },
-    { href: '/shop', label: 'المتجر', icon: Store, match: pathname?.startsWith('/shop') },
-    { href: '/build-box', label: 'صمّم بوكسك', icon: Gift, match: pathname?.startsWith('/build-box') },
-    { href: '/vip', label: 'محفظة VIP', icon: Crown, match: pathname?.startsWith('/vip') },
-  ];
+    { href: '/', label: 'الرئيسية', icon: Home, match: pathname === '/', enabled: true },
+    { href: '/shop', label: 'المتجر', icon: Store, match: pathname?.startsWith('/shop'), enabled: true },
+    {
+      href: '/build-box',
+      label: 'صمّم بوكسك',
+      icon: Gift,
+      match: pathname?.startsWith('/build-box'),
+      enabled: featureFlags.enableCustomBoxes,
+    },
+    {
+      href: '/vip',
+      label: 'محفظة VIP',
+      icon: Crown,
+      match: pathname?.startsWith('/vip'),
+      enabled: featureFlags.enableVipWallet,
+    },
+  ].filter((item) => item.enabled);
+
+  const totalCols = navLinks.length + 1;
+  const gridColsClass =
+    totalCols === 5 ? 'grid-cols-5' : totalCols === 4 ? 'grid-cols-4' : 'grid-cols-3';
 
   return (
     <nav
       aria-label="التنقل السريع للهاتف"
       className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF9]/95 backdrop-blur-md border-t border-[#E6DDD0] shadow-[0_-6px_22px_-8px_rgba(35,23,16,0.12)] pb-safe-bottom print:hidden"
     >
-      <div className="grid grid-cols-5 items-center max-w-lg mx-auto px-1.5 h-[64px]">
+      <div className={`grid ${gridColsClass} items-center max-w-lg mx-auto px-1.5 h-[64px]`}>
         {navLinks.map((item) => {
           const Icon = item.icon;
           return (

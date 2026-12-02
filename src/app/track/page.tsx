@@ -10,9 +10,12 @@ import {
   CheckCircle2,
   Clock,
   RotateCcw,
+  MessageCircle,
+  AlertTriangle,
 } from 'lucide-react';
 import { Order, OrderStatus } from '@/types/store';
 import { useStore } from '@/context/StoreContext';
+import { formatWhatsAppPhone } from '@/lib/validation';
 import { updateUrlQueryParams, useBrowserUrlSync } from '@/lib/url-sync';
 
 const STATUS_STEPS: { key: OrderStatus; label: string; desc: string; icon: React.ReactNode }[] = [
@@ -279,19 +282,37 @@ function TrackContent() {
           <div className="space-y-5">
             {orders.map((order) => {
               const currentStepIdx = getStepIndex(order.status);
+              const isCancelledOrReturned =
+                order.status === 'cancelled' || (order.status as string) === 'returned';
+              const waPhone = formatWhatsAppPhone(
+                storeData?.settings?.whatsappNumber || '01107677672'
+              );
+              const waSupportUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(
+                `مرحباً، أستفسر عن طلبي رقم #${order.orderNumber}`
+              )}`;
               return (
                 <div
                   key={order.id}
-                  className="bg-white rounded-2xl p-6 border border-[#E8E0D5] space-y-5"
+                  className="bg-white rounded-2xl p-6 border border-[#E8E0D5] space-y-5 shadow-subtle"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F0EAE0] pb-4">
                     <div>
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 flex-wrap">
                         <span className="font-cairo text-lg font-bold text-[#231710] font-mono">
                           #{order.orderNumber}
                         </span>
-                        <span className="bg-[#EEF5F0] text-[#3B6E4C] text-xs font-bold px-3 py-0.5 rounded-lg">
-                          {STATUS_STEPS[currentStepIdx]?.label}
+                        <span
+                          className={`text-xs font-bold px-3 py-0.5 rounded-lg ${
+                            isCancelledOrReturned
+                              ? 'bg-[#FDF2F0] text-[#A8382B] border border-[#F2D6D0]'
+                              : 'bg-[#EEF5F0] text-[#2F5D46]'
+                          }`}
+                        >
+                          {order.status === 'cancelled'
+                            ? 'تم إلغاء الطلب'
+                            : (order.status as string) === 'returned'
+                              ? 'مرتجع'
+                              : STATUS_STEPS[currentStepIdx]?.label}
                         </span>
                       </div>
                       <p className="text-xs text-[#5C4A3D] mt-1">
@@ -300,50 +321,96 @@ function TrackContent() {
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleReorder(order)}
-                      className="bg-[#FAF6F0] hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer transition"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>إعادة طلب نفس السلة</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={waSupportUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="min-h-[42px] bg-[#EEF5F0] hover:bg-[#D4E8DA] text-[#2F5D46] border border-[#D4E8DA] font-cairo font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>استفسار واتساب</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleReorder(order)}
+                        className="min-h-[42px] bg-[#FAF6F0] hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer transition"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>إعادة طلب نفس السلة</span>
+                      </button>
+                    </div>
                   </div>
 
-                  {/* 4-Step Visual Progress Tracker */}
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                    {STATUS_STEPS.map((step, idx) => {
-                      const isCompleted = idx <= currentStepIdx;
-                      const isCurrent = idx === currentStepIdx;
-                      return (
+                  {/* Connected Visual Timeline (or Clear Cancelled/Returned State) */}
+                  {isCancelledOrReturned ? (
+                    <div className="bg-[#FDF2F0] border border-[#F2D6D0] rounded-xl p-4 flex items-start gap-3 text-xs text-[#A8382B]">
+                      <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+                      <div className="space-y-1">
+                        <div className="font-cairo font-extrabold text-sm">
+                          {order.status === 'cancelled'
+                            ? 'هذا الطلب تم إلغاؤه'
+                            : 'تم تسجيل هذا الطلب كمرتجع'}
+                        </div>
+                        <p className="text-[#5C493C]">
+                          يمكنك التواصل معنا عبر واتساب لأي توضيح أو إعادة طلب نفس السلة بضغطة واحدة.
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="relative">
+                      {/* Connected Horizontal Track on Desktop */}
+                      <div className="hidden sm:block absolute top-6 right-8 left-8 h-1 bg-[#EFE7DB] rounded-full overflow-hidden">
                         <div
-                          key={step.key}
-                          className={`p-3.5 rounded-xl border transition ${
-                            isCurrent
-                              ? 'bg-[#231710] text-[#FAF6F0] border-[#231710]'
-                              : isCompleted
-                                ? 'bg-[#EEF5F0] text-[#231710] border-[#D4E8DA]'
-                                : 'bg-[#FAF6F0] text-[#8A7968] border-[#E8E0D5]'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 font-cairo text-xs font-bold">
-                            <span
-                              className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                          className="h-full bg-gradient-to-l from-[#2F5D46] to-[#D4AF37] transition-all duration-500"
+                          style={{
+                            width: `${(currentStepIdx / (STATUS_STEPS.length - 1)) * 100}%`,
+                          }}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 relative z-10">
+                        {STATUS_STEPS.map((step, idx) => {
+                          const isCompleted = idx <= currentStepIdx;
+                          const isCurrent = idx === currentStepIdx;
+                          return (
+                            <div
+                              key={step.key}
+                              className={`p-3.5 rounded-xl border transition ${
                                 isCurrent
-                                  ? 'bg-white/15 text-white'
+                                  ? 'bg-[#231710] text-[#FAF6F0] border-[#231710] shadow-card'
                                   : isCompleted
-                                    ? 'bg-[#3B6E4C] text-white'
-                                    : 'bg-white text-[#8A7968] border border-[#E8E0D5]'
+                                    ? 'bg-[#EEF5F0] text-[#231710] border-[#D4E8DA]'
+                                    : 'bg-[#FAF6F0] text-[#8A7968] border-[#E8E0D5]'
                               }`}
                             >
-                              {step.icon}
-                            </span>
-                            <span>{step.label}</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                              <div className="flex items-center gap-2 font-cairo text-xs font-extrabold">
+                                <span
+                                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                                    isCurrent
+                                      ? 'bg-[#D4AF37] text-[#231710] ring-4 ring-[#D4AF37]/30'
+                                      : isCompleted
+                                        ? 'bg-[#2F5D46] text-white'
+                                        : 'bg-white text-[#8A7968] border border-[#E8E0D5]'
+                                  }`}
+                                >
+                                  {step.icon}
+                                </span>
+                                <span>{step.label}</span>
+                              </div>
+                              <p
+                                className={`text-[11px] mt-2 leading-relaxed ${
+                                  isCurrent ? 'text-[#FAF6F0]/80' : 'text-[#5C493C]'
+                                }`}
+                              >
+                                {step.desc}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Order Items Summary */}
                   <div className="bg-[#FAF6F0] rounded-xl p-4 border border-[#E8E0D5] space-y-2.5">

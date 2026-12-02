@@ -35,11 +35,30 @@ export default function HeroSection({
     pageContent.heroImage || '/images/products/royal-mix.webp'
   );
 
-  const secondaryCta = featureFlags.enableCoffeeBlender
-    ? { label: 'اختر توليفتك', href: '/coffee-blender' }
-    : featureFlags.enableCustomBoxes
-      ? { label: 'صمّم بوكس السهرة', href: '/build-box' }
-      : { label: 'تواصل معنا', href: '/about' };
+  const heroBadgeText =
+    stripUiEmojis(pageContent.heroBadge) ||
+    'محمصة حفصة — بني مزار • تحميص يومي طازة';
+  const heroTitlePrefix = stripUiEmojis(pageContent.heroTitlePrefix);
+  const heroTitleHighlight = stripUiEmojis(pageContent.heroTitleHighlight);
+  const heroTitleSuffix = stripUiEmojis(pageContent.heroTitleSuffix);
+  const hasCustomTitle = Boolean(
+    heroTitlePrefix || heroTitleHighlight || heroTitleSuffix
+  );
+  const heroDescription =
+    stripUiEmojis(pageContent.heroDescription) ||
+    'فستق ولوز وتسالي وبن مطحون وعسل طبيعي — توصيل ٣٠ دقيقة للبندر ودورتين للقرى والدفع عند الاستلام.';
+  const heroPrimaryCtaText =
+    stripUiEmojis(pageContent.heroPrimaryCtaText) || 'اطلب الآن';
+
+  const secondaryCta =
+    featureFlags.enableCoffeeBlender && pageContent.showCoffeeBlenderBanner !== false
+      ? {
+          label: stripUiEmojis(pageContent.heroSecondaryCtaText) || 'اختر توليفتك',
+          href: '/coffee-blender',
+        }
+      : featureFlags.enableCustomBoxes && pageContent.showCustomBoxBanner !== false
+        ? { label: 'صمّم بوكس السهرة', href: '/build-box' }
+        : { label: 'تواصل معنا', href: '/about' };
 
   return (
     <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-6 space-y-4 sm:space-y-5">
@@ -62,15 +81,25 @@ export default function HeroSection({
           <div className="max-w-xl space-y-3 sm:space-y-4 text-right text-[#FAF6F0]">
             <div className="inline-flex items-center gap-1.5 bg-[#231710]/75 backdrop-blur-md text-[#F4D393] border border-[#D4AF37]/35 px-3 py-1 rounded-full text-xs font-cairo font-bold">
               <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#D4AF37]" />
-              <span>محمصة حفصة — بني مزار • تحميص يومي طازة</span>
+              <span>{heroBadgeText}</span>
             </div>
 
             <h1 className="font-cairo text-[24px] sm:text-[36px] lg:text-[44px] font-black leading-[1.24] tracking-tight text-[#FAF6F0]">
-              مكسرات وبن محمّص طازة يومياً في بني مزار
+              {hasCustomTitle ? (
+                <>
+                  {heroTitlePrefix && <span>{heroTitlePrefix} </span>}
+                  {heroTitleHighlight && (
+                    <span className="text-[#F4D393]">{heroTitleHighlight}</span>
+                  )}
+                  {heroTitleSuffix && <span> {heroTitleSuffix}</span>}
+                </>
+              ) : (
+                'مكسرات وبن محمّص طازة يومياً في بني مزار'
+              )}
             </h1>
 
             <p className="text-[13.5px] sm:text-base text-[#FAF6F0]/90 leading-[1.6] max-w-lg font-normal">
-              فستق ولوز وتسالي وبن مطحون وعسل طبيعي — توصيل ٣٠ دقيقة للبندر ودورتين للقرى والدفع عند الاستلام.
+              {heroDescription}
             </p>
 
             <div className="flex flex-wrap items-center gap-2.5 sm:gap-3.5 pt-1.5">
@@ -78,7 +107,7 @@ export default function HeroSection({
                 href="/shop"
                 className="min-h-[48px] sm:min-h-[52px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black text-sm sm:text-[15px] px-6 sm:px-8 py-3 rounded-control flex items-center gap-2 shadow-card transition-all duration-200 active:scale-[0.98]"
               >
-                <span>اطلب الآن</span>
+                <span>{heroPrimaryCtaText}</span>
                 <ArrowLeft className="w-4 h-4 shrink-0" />
               </Link>
 
@@ -87,7 +116,7 @@ export default function HeroSection({
                 className="min-h-[48px] sm:min-h-[52px] bg-white/15 hover:bg-white/25 backdrop-blur-md text-[#FAF6F0] border border-white/30 font-cairo font-bold text-sm sm:text-[15px] px-5 sm:px-6 py-3 rounded-control flex items-center gap-2 transition-all duration-200"
               >
                 <Coffee className="w-4 h-4 shrink-0 text-[#F4D393]" />
-                <span>{stripUiEmojis(secondaryCta.label)}</span>
+                <span>{secondaryCta.label}</span>
               </Link>
             </div>
           </div>
@@ -95,6 +124,7 @@ export default function HeroSection({
       </div>
 
       {/* Calm Elevated Trust & Value Highlights Bar */}
+      {pageContent.showTrustSection !== false && (
       <div className="bg-[#FFFDF9] rounded-card border border-[#E6DDD0] px-4 sm:px-6 py-4 shadow-card grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
         <div className="flex items-center gap-3">
           <span className="w-10 h-10 rounded-control bg-[#F3ECE1] border border-[#E6DDD0] text-[#9A6836] flex items-center justify-center shrink-0">
@@ -152,6 +182,7 @@ export default function HeroSection({
           </div>
         </div>
       </div>
+      )}
     </section>
   );
 }

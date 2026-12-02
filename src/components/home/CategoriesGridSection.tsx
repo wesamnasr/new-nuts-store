@@ -8,6 +8,7 @@ import { useStore } from '@/context/StoreContext';
 import {
   formatCategoryName,
   getResolvedFeatureFlags,
+  getResolvedPageContent,
   getSafeImageUrl,
 } from '@/lib/defaults';
 import { sortCategoriesForStorefront } from '@/lib/storefront-order';
@@ -39,6 +40,13 @@ export default function CategoriesGridSection({
 }: CategoriesGridSectionProps) {
   const { storeData } = useStore();
   const featureFlags = getResolvedFeatureFlags(storeData?.settings);
+  const pageContent = getResolvedPageContent(storeData?.settings);
+  const showCoffeeCard =
+    featureFlags.enableCoffeeBlender &&
+    pageContent.showCoffeeBlenderBanner !== false;
+  const showBoxCard =
+    featureFlags.enableCustomBoxes &&
+    pageContent.showCustomBoxBanner !== false;
 
   const orderedCategories = useMemo(
     () => sortCategoriesForStorefront(categories),
@@ -104,9 +112,9 @@ export default function CategoriesGridSection({
       </div>
 
       {/* Compact 2-Card Custom Experience Strip (Replaces heavy stacked banners) */}
-      {(featureFlags.enableCustomBoxes || featureFlags.enableCoffeeBlender) && (
+      {(showBoxCard || showCoffeeCard) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {featureFlags.enableCoffeeBlender && (
+          {showCoffeeCard && (
             <Link
               href="/coffee-blender"
               className="group bg-[#FFFDF9] rounded-card p-5 border border-[#E6DDD0] hover:border-[#C88A4B] shadow-subtle hover:shadow-card transition-all flex items-center justify-between gap-4"
@@ -128,7 +136,7 @@ export default function CategoriesGridSection({
             </Link>
           )}
 
-          {featureFlags.enableCustomBoxes && (
+          {showBoxCard && (
             <Link
               href="/build-box"
               className="group bg-[#FFFDF9] rounded-card p-5 border border-[#E6DDD0] hover:border-[#C88A4B] shadow-subtle hover:shadow-card transition-all flex items-center justify-between gap-4"

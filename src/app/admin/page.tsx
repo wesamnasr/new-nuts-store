@@ -52,6 +52,8 @@ import {
   MoreHorizontal,
   Globe,
   ShieldAlert,
+  Command,
+  Rows3,
 } from 'lucide-react';
 import StatCard from '@/components/ui/StatCard';
 import SlideOverDrawer from '@/components/ui/SlideOverDrawer';
@@ -133,9 +135,10 @@ import AccountsAndPermissionsWorkspace from '@/components/admin/AccountsAndPermi
 import ReceiptSettingsStudio from '@/components/admin/ReceiptSettingsStudio';
 import SupplyInvoicesApprovalModule from '@/components/admin/SupplyInvoicesApprovalModule';
 import SalesInvoiceEditModal from '@/components/admin/SalesInvoiceEditModal';
-import DesktopTopRightMenus from '@/components/desktop/DesktopTopRightMenus';
 import StorefrontCmsWorkspace from '@/components/admin/StorefrontCmsWorkspace';
 import OrderReturnModal from '@/components/admin/OrderReturnModal';
+import AdminCommandPalette from '@/components/admin/AdminCommandPalette';
+import AdminOverviewCharts from '@/components/admin/AdminOverviewCharts';
 import { preventEnterFormSubmit } from '@/lib/form-guards';
 import dynamic from 'next/dynamic';
 import {
@@ -549,6 +552,38 @@ export default function AdminDashboardPage() {
   const [desktopUpdateNotesDraft, setDesktopUpdateNotesDraft] = useState<string>(
     storeData?.settings?.desktopUpdateNotes || ''
   );
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
+  const [tableDensityPref, setTableDensityPref] = useState<'compact' | 'comfortable'>('compact');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = window.localStorage.getItem('hafsa_table_density');
+      if (saved === 'comfortable' || saved === 'compact') {
+        setTableDensityPref(saved);
+        document.documentElement.setAttribute('data-table-density', saved);
+      }
+    } catch {}
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, []);
+
+  const toggleTableDensityPref = () => {
+    const next = tableDensityPref === 'compact' ? 'comfortable' : 'compact';
+    setTableDensityPref(next);
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-table-density', next);
+    }
+    try {
+      window.localStorage.setItem('hafsa_table_density', next);
+    } catch {}
+  };
   const lastSyncedSettingsSigRef = useRef<string>('');
 
   // Sync CMS, Theme & Blueprint drafts ONLY when storeData.settings content actually changes
@@ -1692,22 +1727,26 @@ export default function AdminDashboardPage() {
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-[#FAF6F0] flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-md bg-white rounded-2xl p-6 sm:p-8 border border-[#E8E0D5] space-y-6">
-          <div className="text-center space-y-1.5">
-            <div className="w-12 h-12 bg-[#FAF6F0] text-[#231710] rounded-xl mx-auto flex items-center justify-center border border-[#E8E0D5]">
-              <ShieldCheck className="w-6 h-6 text-[#9A6836]" />
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-md bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-lg space-y-6">
+          <div className="text-center space-y-2">
+            <div className="w-16 h-16 bg-slate-50 rounded-2xl mx-auto flex items-center justify-center border border-slate-200 p-1.5 shadow-xs overflow-hidden">
+              <img
+                src={getSafeImageUrl('/images/brand/hafsa-sticker-gold.png')}
+                alt={settings?.storeName || 'محمصة حفصة للبن والمكسرات'}
+                className="w-full h-full object-contain"
+              />
             </div>
-            <h1 className="font-cairo text-xl font-bold text-[#231710]">
+            <h1 className="font-cairo text-xl font-black text-slate-900">
               تسجيل دخول الإدارة
             </h1>
-            <p className="text-xs text-[#6E5D4F]">
+            <p className="text-xs font-semibold text-slate-500">
               {settings?.storeName || 'محمصة حفصة للبن والمكسرات'}
             </p>
           </div>
 
           {loginError && (
-            <div className="bg-red-50 border border-red-200 text-[#B83B2B] text-xs font-bold p-3 rounded-xl flex items-center gap-2">
+            <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold p-3 rounded-xl flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{loginError}</span>
             </div>
@@ -1715,7 +1754,7 @@ export default function AdminDashboardPage() {
 
           <form onSubmit={handleLogin} noValidate className="space-y-4">
             <div>
-              <label className="block text-xs font-bold text-[#231710] mb-1.5">
+              <label className="block text-xs font-bold text-slate-800 mb-1.5">
                 اسم المستخدم
               </label>
               <input
@@ -1723,12 +1762,12 @@ export default function AdminDashboardPage() {
                 value={loginUsername}
                 onChange={(e) => setLoginUsername(e.target.value)}
                 placeholder="أدخل اسم المستخدم"
-                className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] focus:bg-white rounded-xl px-3.5 py-2.5 text-sm font-mono font-medium text-[#231710] focus:outline-none transition"
+                className="w-full bg-white border border-slate-300 focus:border-blue-600 rounded-xl px-3.5 py-2.5 text-sm font-mono font-medium text-slate-900 focus:outline-none transition"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#231710] mb-1.5">
+              <label className="block text-xs font-bold text-slate-800 mb-1.5">
                 كلمة المرور
               </label>
               <input
@@ -1736,14 +1775,14 @@ export default function AdminDashboardPage() {
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 placeholder="أدخل كلمة المرور"
-                className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] focus:bg-white rounded-xl px-3.5 py-2.5 text-sm font-mono font-medium text-[#231710] focus:outline-none transition"
+                className="w-full bg-white border border-slate-300 focus:border-blue-600 rounded-xl px-3.5 py-2.5 text-sm font-mono font-medium text-slate-900 focus:outline-none transition"
               />
             </div>
 
             <button
               type="submit"
               disabled={loginSubmitting}
-              className="w-full bg-[#231710] hover:bg-[#3A2519] text-white font-cairo font-bold text-sm py-3 rounded-xl transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+              className="w-full min-h-[46px] bg-blue-700 hover:bg-blue-800 text-white font-cairo font-extrabold text-sm py-3 rounded-xl transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-xs"
             >
               {loginSubmitting ? (
                 <span>جاري التحقق...</span>
@@ -1756,11 +1795,11 @@ export default function AdminDashboardPage() {
             </button>
           </form>
 
-          <div className="pt-4 border-t border-[#E8E0D5] flex items-center justify-between gap-2 text-xs">
-            <span className="text-[#6E5D4F]">العودة لواجهة المتجر:</span>
+          <div className="pt-4 border-t border-slate-200 flex items-center justify-between gap-2 text-xs">
+            <span className="text-slate-500">العودة لواجهة المتجر:</span>
             <Link
               href="/"
-              className="font-bold text-[#231710] hover:text-[#9A6836] flex items-center gap-1 transition"
+              className="font-bold text-blue-700 hover:text-blue-800 flex items-center gap-1 transition"
             >
               <span>تصفح المتجر</span>
               <ExternalLink className="w-3.5 h-3.5" />
@@ -1820,7 +1859,7 @@ export default function AdminDashboardPage() {
     const dateStr = new Date().toISOString().split('T')[0];
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `golden-oasis-orders-${overviewDatePreset}-${dateStr}.csv`);
+    link.setAttribute('download', `hafsa-roastery-orders-${overviewDatePreset}-${dateStr}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1842,7 +1881,7 @@ export default function AdminDashboardPage() {
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.setAttribute('href', url);
-        link.setAttribute('download', `mizan-full-backup-${dateStr}.json`);
+        link.setAttribute('download', `hafsa-roastery-backup-${dateStr}.json`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -2554,14 +2593,7 @@ export default function AdminDashboardPage() {
       label: currentRole === 'accountant' ? 'فواتير الشراء والتوريد' : 'فواتير التوريد',
       icon: <ClipboardList className="w-4 h-4" />,
       urgentCount: pendingSupplyInvoicesCount > 0 ? pendingSupplyInvoicesCount : undefined,
-      roles: ['super_admin', 'admin', 'accountant'],
-    },
-    {
-      id: 'supply_portal',
-      group: 'inventory',
-      label: 'بوابة المورد',
-      icon: <Truck className="w-4 h-4" />,
-      roles: ['super_admin', 'admin', 'supplier'],
+      roles: ['super_admin', 'admin', 'accountant', 'supplier'],
     },
     {
       id: 'operations',
@@ -2644,7 +2676,6 @@ export default function AdminDashboardPage() {
     'accounting_portal',
     'supply_invoices',
     'cashier_portal',
-    'supply_portal',
   ];
   const prioritizedNavItems = [...navItems].sort((a, b) => {
     const idxA = PRIMARY_NAV_PRIORITY.indexOf(a.id);
@@ -2689,11 +2720,15 @@ export default function AdminDashboardPage() {
           sidebarOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'
         }`}
       >
-        {/* Top Brand Identity */}
+        {/* Top Brand Identity with Official Hafsa Emblem */}
         <div className="px-4 py-3.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center font-cairo font-black text-sm shrink-0">
-              {(settings.storeName || 'م').trim().charAt(0)}
+            <div className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+              <img
+                src={getSafeImageUrl('/images/brand/hafsa-sticker-gold.png')}
+                alt={settings.storeName}
+                className="w-full h-full object-contain"
+              />
             </div>
             <div className="min-w-0">
               <h2 className="font-cairo text-xs font-extrabold text-slate-900 truncate">
@@ -2832,8 +2867,6 @@ export default function AdminDashboardPage() {
                 <h1 className="font-cairo text-sm sm:text-base font-extrabold text-slate-900 truncate">
                   {currentNav?.label}
                 </h1>
-                {/* Task 15: Integrated Arabic RTL Desktop Menus aligned top-right on the exact same row */}
-                <DesktopTopRightMenus compact onNotify={showToast} />
                 {saving && (
                   <span className="inline-flex items-center gap-1.5 text-[11px] bg-blue-50 text-blue-700 border border-blue-200 font-bold px-2.5 py-0.5 rounded-full shrink-0">
                     <RotateCcw className="w-3 h-3 animate-spin" />
@@ -2843,7 +2876,40 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setCommandPaletteOpen(true)}
+                title="البحث والأوامر السريعة (Ctrl + K)"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold transition cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5 text-blue-700" />
+                <span className="hidden md:inline">بحث سريع</span>
+                <span className="hidden lg:inline-flex items-center gap-0.5 text-[10px] font-mono text-slate-500 bg-white border border-slate-200 px-1 py-0.2 rounded">
+                  <Command className="w-2.5 h-2.5" />K
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleTableDensityPref}
+                title={
+                  tableDensityPref === 'compact'
+                    ? 'تبديل كثافة الجداول إلى الوضع المريح'
+                    : 'تبديل كثافة الجداول إلى الوضع المضغوط'
+                }
+                className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition cursor-pointer ${
+                  tableDensityPref === 'comfortable'
+                    ? 'bg-blue-50 text-blue-700 border-blue-200'
+                    : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                <Rows3 className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">
+                  {tableDensityPref === 'comfortable' ? 'جداول مريحة' : 'جداول مضغوطة'}
+                </span>
+              </button>
+
               <span
                 className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border ${roleHeaderBadge.cls}`}
               >
@@ -2868,8 +2934,8 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* Unified Top Navigation Bar for Mobile/Tablet (< lg); Desktop uses the Right Sidebar */}
-          <div className="lg:hidden flex items-center justify-between gap-2 px-4 sm:px-6 py-2 bg-[#FAF6F0] border-t border-[#E8E0D5]">
+          {/* Unified Top Navigation Bar for Mobile/Tablet (< lg); Harmonized with Executive Slate & Royal Blue */}
+          <div className="lg:hidden flex items-center justify-between gap-2 px-4 sm:px-6 py-2 bg-slate-50 border-t border-slate-200">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
               {primaryTopNavItems.map((item) => {
                 const isActive = activeTab === item.id;
@@ -2892,8 +2958,8 @@ export default function AdminDashboardPage() {
                     }}
                     className={`min-h-[40px] flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs whitespace-nowrap shrink-0 transition cursor-pointer ${
                       isActive
-                        ? 'bg-[#231710] text-white font-bold shadow-subtle'
-                        : 'bg-white text-[#231710] border border-[#E8E0D5] hover:bg-[#F4EFE6] font-medium'
+                        ? 'bg-blue-700 text-white font-extrabold shadow-xs'
+                        : 'bg-white text-slate-800 border border-slate-200 hover:bg-slate-100 font-semibold'
                     }`}
                   >
                     <span className="shrink-0">{item.icon}</span>
@@ -2901,7 +2967,7 @@ export default function AdminDashboardPage() {
                     {item.urgentCount !== undefined && item.urgentCount > 0 && (
                       <span
                         className={`text-[11px] font-bold px-1.5 py-0.5 rounded-full tabular-nums ${
-                          isActive ? 'bg-white text-[#231710]' : 'bg-[#B83B2B] text-white'
+                          isActive ? 'bg-white text-blue-700' : 'bg-rose-600 text-white'
                         }`}
                       >
                         {item.urgentCount}
@@ -2920,8 +2986,8 @@ export default function AdminDashboardPage() {
                   aria-expanded={moreNavOpen}
                   className={`min-h-[40px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs whitespace-nowrap transition cursor-pointer border ${
                     isSecondaryTabActive || moreNavOpen
-                      ? 'bg-[#231710] text-white border-[#231710] font-bold'
-                      : 'bg-white text-[#231710] border-[#E8E0D5] hover:bg-[#F4EFE6] font-bold'
+                      ? 'bg-blue-700 text-white border-blue-700 font-extrabold'
+                      : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-100 font-bold'
                   }`}
                 >
                   <MoreHorizontal className="w-4 h-4 shrink-0" />
@@ -2929,7 +2995,7 @@ export default function AdminDashboardPage() {
                 </button>
 
                 {moreNavOpen && (
-                  <div className="absolute left-0 mt-2 w-64 rounded-2xl bg-white border border-[#E8E0D5] shadow-xl p-1.5 z-50 space-y-1">
+                  <div className="absolute left-0 mt-2 w-64 rounded-2xl bg-white border border-slate-200 shadow-xl p-1.5 z-50 space-y-1">
                     {secondaryTopNavItems.map((item) => {
                       const isActive = activeTab === item.id;
                       const tabHref = buildUrlWithParams('/admin', {
@@ -2951,12 +3017,12 @@ export default function AdminDashboardPage() {
                           }}
                           className={`min-h-[40px] w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition ${
                             isActive
-                              ? 'bg-[#231710] text-white font-bold'
-                              : 'text-[#231710] hover:bg-[#FAF6F0] font-medium'
+                              ? 'bg-blue-50 text-blue-700 font-extrabold border border-blue-200'
+                              : 'text-slate-800 hover:bg-slate-100 font-semibold'
                           }`}
                         >
                           <span className="flex items-center gap-2 min-w-0">
-                            <span className={isActive ? 'text-white' : 'text-[#6E5D4F]'}>
+                            <span className={isActive ? 'text-blue-700' : 'text-slate-400'}>
                               {item.icon}
                             </span>
                             <span className="truncate">{item.label}</span>
@@ -2964,7 +3030,7 @@ export default function AdminDashboardPage() {
                           {item.urgentCount !== undefined && item.urgentCount > 0 && (
                             <span
                               className={`text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
-                                isActive ? 'bg-white text-[#231710]' : 'bg-[#B83B2B] text-white'
+                                isActive ? 'bg-blue-700 text-white' : 'bg-rose-600 text-white'
                               }`}
                             >
                               {item.urgentCount}
@@ -3236,6 +3302,12 @@ export default function AdminDashboardPage() {
                   }
                 />
               </div>
+
+              {/* Executive Visual Analytics Charts (7-Day Revenue, POS vs Online Split, Top 5 Items) */}
+              <AdminOverviewCharts
+                orders={dateFilteredOrders}
+                currencySymbol={currencySymbolDraft}
+              />
 
               {/* Progressive Disclosure Toggle for Secondary Breakdowns & Auxiliary Metrics */}
               <div className="bg-white rounded-2xl border border-[#E8E0D5] overflow-hidden">
@@ -9306,6 +9378,26 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       )}
+
+      {/* Global Executive Command Palette (Ctrl + K) */}
+      <AdminCommandPalette
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        navItems={navItems.map((n) => ({ id: n.id, label: n.label }))}
+        orders={orders}
+        products={products}
+        currencySymbol={currencySymbolDraft}
+        canAccessAccounting={canAccessTab('accounting_portal')}
+        onSelectTab={(tabId, extra) => selectTab(tabId as AdminTab, extra)}
+        onSelectOrder={(ord) => {
+          selectTab('orders');
+          setOrderSearch(ord.orderNumber);
+        }}
+        onSelectProduct={(prod) => {
+          selectTab('products');
+          setProductSearch(prod.name);
+        }}
+      />
     </div>
   );
 }

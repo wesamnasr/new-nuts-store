@@ -21,6 +21,8 @@ import {
   Trash2,
   Plus,
   Minus,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import { sortProductsForStorefront } from '@/lib/storefront-order';
@@ -174,6 +176,7 @@ export default function CheckoutPage() {
   // 3. Payment & VIP Wallet states
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
   const [paymentReference, setPaymentReference] = useState('');
+  const [copiedTransferTarget, setCopiedTransferTarget] = useState(false);
   const [paymentReceiptImage, setPaymentReceiptImage] = useState<string | null>(null);
   const [compressingReceipt, setCompressingReceipt] = useState(false);
   const [useVipWallet, setUseVipWallet] = useState<boolean>(false);
@@ -1165,15 +1168,58 @@ export default function CheckoutPage() {
 
                 {(paymentMethod === 'vodafone_cash' || paymentMethod === 'instapay') && (
                   <div className="bg-[#FAF6F0] p-4 rounded-xl border border-[#E8E0D5] space-y-3 text-xs">
-                    <p className="font-bold text-[#231710]">
-                      {paymentMethod === 'vodafone_cash'
-                        ? `حوّل المبلغ إلى رقم فودافون كاش: ${
-                            settings?.vodafoneCashNumber || '01107677672'
-                          }`
-                        : `حوّل المبلغ عبر InstaPay إلى عنوان: ${
-                            settings?.instapayAddress || 'hafsa.roastery@instapay'
-                          }`}
-                    </p>
+                    {(() => {
+                      const transferTarget =
+                        paymentMethod === 'vodafone_cash'
+                          ? settings?.vodafoneCashNumber || '01107677672'
+                          : settings?.instapayAddress || 'hafsa.roastery@instapay';
+                      return (
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#E8E0D5] rounded-xl px-3 py-2.5">
+                          <div className="min-w-0">
+                            <span className="text-[11px] text-[#5C493C] block">
+                              {paymentMethod === 'vodafone_cash'
+                                ? 'حوّل المبلغ إلى رقم فودافون كاش:'
+                                : 'حوّل المبلغ عبر InstaPay إلى عنوان:'}
+                            </span>
+                            <span
+                              dir="ltr"
+                              className="font-mono font-black text-sm text-[#231710] block"
+                            >
+                              {transferTarget}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(transferTarget);
+                                setCopiedTransferTarget(true);
+                                setTimeout(() => setCopiedTransferTarget(false), 2000);
+                              } catch {
+                                // ignore clipboard permissions error
+                              }
+                            }}
+                            className={`min-h-[40px] px-3 py-1.5 rounded-lg font-cairo font-bold text-xs flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+                              copiedTransferTarget
+                                ? 'bg-[#2F5D46] text-white'
+                                : 'bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0]'
+                            }`}
+                          >
+                            {copiedTransferTarget ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                <span>تم النسخ</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5 text-[#9A6836]" />
+                                <span>نسخ</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })()}
                     <input
                       type="text"
                       value={paymentReference}
@@ -1387,7 +1433,7 @@ export default function CheckoutPage() {
                           if (result.success) setCouponInput('');
                         }
                       }}
-                      placeholder="أدخل كود الخصم مثل QA10"
+                      placeholder="أدخل كود الخصم إن وُجد"
                       className="flex-1 min-w-0 min-h-[44px] bg-[#FAF6F0] border border-[#E6DDD0] focus:border-[#231710] rounded-control px-3.5 py-2 text-sm font-mono font-bold text-[#231710] outline-none"
                     />
                     <button

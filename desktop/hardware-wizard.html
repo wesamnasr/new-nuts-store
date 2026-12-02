@@ -6,64 +6,113 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #FAF6F0;
-      color: #231710;
-      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
-      padding: 18px;
+      background: #F1F5F9;
+      color: #0F172A;
+      font-family: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
+      padding: 16px;
       line-height: 1.55;
     }
     .header {
-      background: #231710;
-      color: #FAF6F0;
-      padding: 16px 20px;
+      background: #0F172A;
+      color: #F8FAFC;
+      padding: 14px 18px;
       border-radius: 16px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 14px;
+      gap: 12px;
+      margin-bottom: 12px;
+      border: 1px solid #1E293B;
     }
-    .header h1 { font-size: 17px; color: #D4AF37; margin-bottom: 2px; }
-    .header p { font-size: 12px; color: rgba(250, 246, 240, 0.8); }
+    .header-brand { display: flex; align-items: center; gap: 12px; }
+    .header-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(212, 175, 55, 0.55);
+      padding: 4px;
+      flex-shrink: 0;
+    }
+    .header-logo img { width: 100%; height: 100%; object-fit: contain; }
+    .header h1 { font-size: 16px; color: #FFFFFF; margin-bottom: 2px; font-weight: 900; }
+    .header p { font-size: 11.5px; color: #CBD5E1; }
     .pill {
-      background: #D4AF37;
-      color: #231710;
+      background: rgba(16, 185, 129, 0.16);
+      color: #6EE7B7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
       font-weight: 800;
       font-size: 11px;
       padding: 5px 12px;
       border-radius: 999px;
       white-space: nowrap;
     }
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+      background: #FFFFFF;
+      border: 1px solid #CBD5E1;
+      border-radius: 12px;
+      padding: 6px;
+    }
+    .tab-btn {
+      flex: 1;
+      min-width: 120px;
+      min-height: 36px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: transparent;
+      color: #475569;
+      font-size: 12px;
+      font-weight: 800;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { background: #F1F5F9; color: #0F172A; }
+    .tab-btn.active { background: #1D4ED8; color: #FFFFFF; border-color: #1D4ED8; }
     .card {
       background: #FFFFFF;
-      border: 1px solid #E8E0D5;
+      border: 1px solid #CBD5E1;
       border-radius: 14px;
-      padding: 15px 16px;
+      padding: 16px 18px;
       margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
     }
+    .card.tab-panel { display: none; }
+    .card.tab-panel.active { display: block; }
     .card h2 {
       font-size: 14px;
-      font-weight: 800;
-      color: #231710;
-      margin-bottom: 10px;
+      font-weight: 900;
+      color: #0F172A;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #E2E8F0;
       display: flex;
       align-items: center;
       gap: 8px;
     }
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    select, input[type="text"] {
+    select, input[type="text"], input[type="password"] {
       flex: 1;
       min-width: 210px;
       min-height: 40px;
-      background: #FAF6F0;
-      border: 1px solid #D8CBB8;
+      background: #F8FAFC;
+      border: 1px solid #CBD5E1;
       border-radius: 10px;
       padding: 6px 12px;
       font-size: 13px;
       font-weight: 700;
-      color: #231710;
+      color: #0F172A;
       outline: none;
     }
-    select:focus, input[type="text"]:focus { border-color: #231710; background: #fff; }
+    select:focus, input[type="text"]:focus, input[type="password"]:focus {
+      border-color: #2563EB;
+      background: #FFFFFF;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    }
     button {
       min-height: 40px;
       padding: 8px 14px;
@@ -74,48 +123,63 @@
       cursor: pointer;
       transition: opacity 0.15s;
     }
-    button:hover { opacity: 0.9; }
-    .btn-primary { background: #231710; color: #FAF6F0; }
-    .btn-gold { background: #D4AF37; color: #231710; border: 1px solid #B89220; }
-    .btn-green { background: #166534; color: #FFFFFF; }
-    .btn-soft { background: #FAF6F0; color: #231710; border: 1px solid #E8E0D5; }
+    button:hover { opacity: 0.92; }
+    .btn-primary { background: #1D4ED8; color: #FFFFFF; }
+    .btn-gold { background: #0F172A; color: #FFFFFF; border: 1px solid #1E293B; }
+    .btn-green { background: #047857; color: #FFFFFF; }
+    .btn-soft { background: #F8FAFC; color: #0F172A; border: 1px solid #CBD5E1; }
     .status {
-      margin-top: 8px;
-      padding: 8px 12px;
+      margin-top: 10px;
+      padding: 9px 12px;
       border-radius: 10px;
       font-size: 12px;
       font-weight: 700;
       display: none;
     }
-    .status.ok { display: block; background: #ECFDF5; color: #166534; border: 1px solid #A7F3D0; }
+    .status.ok { display: block; background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }
     .status.err { display: block; background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
     .status.info { display: block; background: #FFFBEB; color: #92400E; border: 1px solid #FDE68A; }
-    .hint { font-size: 11px; color: #6B5B4E; margin-top: 6px; }
+    .hint { font-size: 11.5px; color: #475569; margin-top: 8px; }
     .check-row {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 700;
-      margin-top: 8px;
+      margin-top: 10px;
       cursor: pointer;
+      color: #0F172A;
     }
-    .check-row input { width: 16px; height: 16px; accent-color: #231710; }
+    .check-row input { width: 16px; height: 16px; accent-color: #1D4ED8; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
   <div class="header">
-    <div>
-      <h1>معالج اختبار وتوصيل أجهزة الكاشير — محمصة حفصة</h1>
-      <p>اضبط الطابعة الحرارية 80mm ودرج النقدية (ESC/POS) واختبر الماسح وتذاكر الميزان في دقيقتين</p>
+    <div class="header-brand">
+      <div class="header-logo">
+        <img src="../public/images/brand/hafsa-sticker-gold.png" alt="محمصة حفصة" onerror="this.style.display='none'" />
+      </div>
+      <div>
+        <h1>مركز إعداد وفحص أجهزة الكاشير — محمصة حفصة</h1>
+        <p>الطابعة الحرارية 80mm • درج النقدية • قارئ الميزان • السحابة والنسخ الاحتياطي</p>
+      </div>
     </div>
     <span class="pill" id="connBadge">جاري الفحص...</span>
   </div>
 
+  <!-- Clean 5-Tab Hardware & Diagnostics Bar -->
+  <div class="tabs-bar" role="tablist">
+    <button type="button" class="tab-btn active" data-tab="panel-printer">١. الطابعة والدرج</button>
+    <button type="button" class="tab-btn" data-tab="panel-scanner">٢. الماسح والميزان</button>
+    <button type="button" class="tab-btn" data-tab="panel-cloud">٣. الربط والتشغيل</button>
+    <button type="button" class="tab-btn" data-tab="panel-backup">٤. النسخ الاحتياطي</button>
+    <button type="button" class="tab-btn" data-tab="panel-updates">٥. التحديثات</button>
+  </div>
+
   <!-- 1. Thermal Printer & Cash Drawer -->
-  <div class="card">
+  <div class="card tab-panel active" id="panel-printer">
     <h2>١. الطابعة الحرارية 80mm ودرج النقدية (RJ11 — فتح للنقدي فقط)</h2>
     <div class="row">
       <select id="printerSelect">
@@ -143,7 +207,7 @@
   </div>
 
   <!-- 2. Barcode/QR Scanner & Electronic Scale Ticket Live Tester -->
-  <div class="card">
+  <div class="card tab-panel" id="panel-scanner">
     <h2>٢. اختبار قارئ الباركود والـ QR وتذاكر الميزان الإلكتروني</h2>
     <div class="row">
       <input
@@ -161,7 +225,7 @@
   </div>
 
   <!-- 3. Cloud / Local Connection & Startup Settings -->
-  <div class="card">
+  <div class="card tab-panel" id="panel-cloud">
     <h2>٣. إعدادات الربط السحابي وبداية التشغيل على جهاز العميل</h2>
     <div class="grid-2">
       <div>
@@ -194,7 +258,7 @@
   </div>
 
   <!-- 4. Local Automatic Daily Backup (Last 30 Days — Strictly Local PC Only) -->
-  <div class="card">
+  <div class="card tab-panel" id="panel-backup">
     <h2>٤. النسخ الاحتياطي المحلي التلقائي على جهاز الكاشير (آخر ٣٠ يوم)</h2>
     <label class="check-row" style="margin-top:0;">
       <input type="checkbox" id="autoBackupCheck" checked />
@@ -230,10 +294,10 @@
   </div>
 
   <!-- 5. Online Auto-Updater & Persistent Data Protection -->
-  <div class="card">
+  <div class="card tab-panel" id="panel-updates">
     <h2>٥. التحديثات الأونلاين وحماية البيانات (لا تُمسح البيانات عند التحديث أبداً)</h2>
     <div class="row" style="margin-bottom: 8px;">
-      <span style="font-size:12px;font-weight:800;">الإصدار الحالي: <span id="appVersionBadge">1.1.0</span></span>
+      <span style="font-size:12px;font-weight:800;">الإصدار الحالي: <span id="appVersionBadge">1.2.0</span></span>
       <button class="btn-primary" id="btnCheckUpdates">التحقق من وجود تحديثات أونلاين الآن</button>
       <button class="btn-green" id="btnInstallUpdate" style="display:none;">تحميل وتثبيت التحديث الجديد</button>
     </div>
@@ -253,6 +317,17 @@
   </div>
 
   <script>
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-tab');
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        const panel = document.getElementById(targetId);
+        if (panel) panel.classList.add('active');
+      });
+    });
+
     const bridge = window.mizanDesktop;
     const printerSelect = document.getElementById('printerSelect');
     const drawerProfileSelect = document.getElementById('drawerProfileSelect');
@@ -313,7 +388,7 @@
       openAtLoginCheck.checked = Boolean(cfg.openAtLogin);
       autoBackupCheck.checked = cfg.autoBackupEnabled !== false;
       backupDirInput.value = cfg.backupDir || '';
-      appVersionBadge.textContent = 'v' + (cfg.appVersion || '1.1.0');
+      appVersionBadge.textContent = 'v' + (cfg.appVersion || '1.2.0');
       persistentDbPathInput.value = cfg.persistentDbPath || '';
       updateManifestInput.value = cfg.updateManifestUrl || '';
       autoCheckUpdatesCheck.checked = cfg.autoCheckUpdates !== false;

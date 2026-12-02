@@ -69,7 +69,7 @@ type SellingTypeFilter = 'all' | 'weight' | 'unit' | 'low_stock';
 const fmtNum = (val: number) =>
   Number.isFinite(val) ? Number(Math.round(val * 100) / 100).toLocaleString('en-US') : '0';
 
-// Subtle Restrained Category Indicator Dots (Zero Neon / Carnival Color Clutter)
+// Disciplined 6-Category Muscle-Memory Color Accents (Square POS / UX Constitution Standard)
 function getCategoryAccentColor(categoryId?: string, categoryName?: string): {
   bar: string;
   dot: string;
@@ -77,21 +77,21 @@ function getCategoryAccentColor(categoryId?: string, categoryName?: string): {
   const id = (categoryId || '').toLowerCase();
   const name = (categoryName || '').toLowerCase();
   if (id.includes('box') || name.includes('بوكس') || name.includes('هدايا')) {
-    return { bar: 'bg-slate-400', dot: 'bg-slate-600' };
+    return { bar: 'bg-violet-600', dot: 'bg-violet-600' };
   }
   if (id.includes('coffee') || name.includes('بن') || name.includes('قهوة') || name.includes('إسبريسو')) {
-    return { bar: 'bg-slate-700', dot: 'bg-slate-800' };
+    return { bar: 'bg-amber-900', dot: 'bg-amber-900' };
   }
   if (id.includes('honey') || id.includes('date') || id.includes('spice') || name.includes('عسل') || name.includes('تمر') || name.includes('عطارة')) {
-    return { bar: 'bg-amber-600/70', dot: 'bg-amber-600' };
+    return { bar: 'bg-amber-500', dot: 'bg-amber-500' };
   }
   if (id.includes('offer') || id.includes('promo') || name.includes('عرض') || name.includes('عروض')) {
-    return { bar: 'bg-blue-600', dot: 'bg-blue-600' };
+    return { bar: 'bg-rose-600', dot: 'bg-rose-600' };
   }
   if (id.includes('cup') || id.includes('snack') || id.includes('candy') || name.includes('كاندي') || name.includes('كوبا') || name.includes('تسالي')) {
-    return { bar: 'bg-emerald-600/70', dot: 'bg-emerald-600' };
+    return { bar: 'bg-sky-600', dot: 'bg-sky-600' };
   }
-  return { bar: 'bg-slate-300', dot: 'bg-slate-400' };
+  return { bar: 'bg-emerald-600', dot: 'bg-emerald-600' };
 }
 
 export default function PosDirectSalesPage({
@@ -673,7 +673,7 @@ export default function PosDirectSalesPage({
                             handleQuickAddWeight(prod, activeWeightObj.grams);
                           }
                         }}
-                        className={`flex-1 min-w-0 min-h-[40px] rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-1.5 transition group ${
+                        className={`flex-1 min-w-0 pos-touch-btn min-h-[44px] rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-1.5 transition group ${
                           isBlockedOutOfStock
                             ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
                             : 'bg-slate-50 hover:bg-blue-700 text-slate-900 hover:text-white border border-slate-200 hover:border-blue-700 cursor-pointer'
@@ -688,7 +688,7 @@ export default function PosDirectSalesPage({
                         {activeWeightCalc && (
                           <span
                             className={`text-xs font-extrabold tabular-nums shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md ${
-                              isOutOfStock
+                              isBlockedOutOfStock
                                 ? 'text-slate-400'
                                 : 'bg-slate-900 text-white group-hover:bg-white group-hover:text-blue-700'
                             }`}
@@ -700,17 +700,17 @@ export default function PosDirectSalesPage({
 
                       <button
                         type="button"
-                        disabled={isOutOfStock}
+                        disabled={isBlockedOutOfStock}
                         onClick={() => openProductScaleModal(prod, 'by_grams')}
                         title={
                           activeRoast
                             ? `تعديل التحميص (${activeRoast}) أو إدخال وزن / مبلغ حر`
                             : 'تعديل التحميص أو وزن / مبلغ حر'
                         }
-                        className={`min-h-[40px] w-10 rounded-xl border flex items-center justify-center shrink-0 transition ${
-                          isOutOfStock
-                            ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
-                            : 'bg-white hover:bg-[#FAF6F0] text-[#6B5644] hover:text-[#231710] border-[#E8E0D5] cursor-pointer'
+                        className={`pos-touch-btn min-h-[44px] w-11 rounded-xl border flex items-center justify-center shrink-0 transition ${
+                          isBlockedOutOfStock
+                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                            : 'bg-white hover:bg-slate-100 text-slate-700 hover:text-slate-900 border-slate-300 cursor-pointer'
                         }`}
                       >
                         <SlidersHorizontal className="w-4 h-4" />

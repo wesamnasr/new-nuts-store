@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { Crown, ShoppingBag, CheckCircle2, Sparkles } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
-import { getCurrencySymbol } from '@/lib/defaults';
+import { getCurrencySymbol, getSafeImageUrl } from '@/lib/defaults';
+import ScannableQrCode from '@/components/ui/ScannableQrCode';
 import {
   CUSTOMER_DISPLAY_CHANNEL,
   CUSTOMER_DISPLAY_STORAGE_KEY,
@@ -29,7 +30,7 @@ export default function PosCustomerDisplayPage() {
   const [nowClock, setNowClock] = useState<string>('');
 
   const storeName =
-    snapshot.storeName || storeData?.settings?.storeName || 'ميزان كلاود للتجارة الذكية';
+    snapshot.storeName || storeData?.settings?.storeName || 'محمصة حفصة للبن والمكسرات';
   const currency = snapshot.currency || getCurrencySymbol(storeData?.settings);
   const cashbackPct =
     storeData?.settings?.vipCashbackPercent ?? storeData?.settings?.vipCashbackPercentage ?? 5;
@@ -108,11 +109,15 @@ export default function PosCustomerDisplayPage() {
       dir="rtl"
       className="min-h-screen bg-[#1B120C] text-[#FAF6F0] flex flex-col justify-between p-6 sm:p-8 select-none"
     >
-      {/* Top Header */}
+      {/* Top Header with Official Hafsa Brand Logo */}
       <header className="flex items-center justify-between border-b border-[#D4AF37]/30 pb-4">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-[#D4AF37] text-[#231710] flex items-center justify-center font-cairo font-black text-xl shadow-lg">
-            <Crown className="w-6 h-6" />
+          <div className="w-14 h-14 rounded-2xl bg-[#231710] border-2 border-[#D4AF37]/70 p-1 flex items-center justify-center shadow-lg overflow-hidden shrink-0">
+            <img
+              src={getSafeImageUrl('/images/brand/hafsa-sticker-gold.png')}
+              alt={storeName}
+              className="w-full h-full object-contain"
+            />
           </div>
           <div>
             <h1 className="font-cairo font-black text-xl sm:text-2xl text-[#FAF6F0]">
@@ -180,15 +185,30 @@ export default function PosCustomerDisplayPage() {
             <h2 className="font-cairo font-black text-4xl sm:text-5xl text-white leading-tight">
               بن طازج ومكسرات محمصة يومياً بأعلى جودة
             </h2>
-            <div className="bg-[#2B1D14] border-2 border-[#D4AF37]/50 rounded-3xl p-6 max-w-xl mx-auto space-y-2 shadow-xl">
-              <div className="flex items-center justify-center gap-2 text-[#D4AF37] font-cairo font-black text-xl">
-                <Crown className="w-6 h-6" />
-                <span>انضم لنادي الولاء واسترد {cashbackPct}% كاش باك فوري!</span>
+            <div className="bg-[#2B1D14] border-2 border-[#D4AF37]/50 rounded-3xl p-6 max-w-2xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-5 shadow-xl text-right">
+              <div className="space-y-2 flex-1">
+                <div className="flex items-center gap-2 text-[#D4AF37] font-cairo font-black text-xl">
+                  <Crown className="w-6 h-6 shrink-0" />
+                  <span>انضم لنادي الولاء واسترد {cashbackPct}% كاش باك فوري!</span>
+                </div>
+                <p className="text-sm text-[#E8DDD0] leading-relaxed">
+                  اذكر رقم موبايلك للكاشير مع أي فاتورة تبدأ من {minCashbackOrder} {currency} ليضاف
+                  الكاش باك تلقائياً لمحفظتك، أو امسح الكود بكاميرا هاتفك لفتح محفظة VIP والمتجر.
+                </p>
               </div>
-              <p className="text-sm text-[#E8DDD0]">
-                اذكر رقم موبايلك للكاشير مع أي فاتورة تبدأ من {minCashbackOrder} {currency} ليضاف
-                الكاش باك تلقائياً لمحفظتك وتستخدمه في زيارتك القادمة.
-              </p>
+              <div className="bg-white p-2.5 rounded-2xl border-2 border-[#D4AF37] text-center shrink-0 shadow-lg">
+                <ScannableQrCode
+                  value="https://hafsahnuts.com/vip"
+                  size={96}
+                  fgColor="#231710"
+                  bgColor="#FFFFFF"
+                  className="mx-auto rounded"
+                  ariaLabel="امسح لفتح محفظة VIP محمصة حفصة"
+                />
+                <span className="text-[11px] font-cairo font-black text-[#231710] block mt-1">
+                  امسح لمحفظة VIP
+                </span>
+              </div>
             </div>
           </div>
         ) : (
@@ -210,33 +230,50 @@ export default function PosCustomerDisplayPage() {
               </div>
 
               <div className="space-y-2.5 overflow-y-auto max-h-[55vh] pl-1">
-                {snapshot.items.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="bg-[#1B120C] border border-[#3B2A1E] rounded-2xl px-4 py-3 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-cairo font-bold text-base sm:text-lg text-white truncate">
-                        {item.name}
-                      </div>
-                      <div className="text-xs sm:text-sm text-[#D7C7B7]">
-                        {item.weightLabel ? `${item.weightLabel} • ` : ''}
-                        الكمية: {item.quantity}
-                        {item.roastOption ? ` • ${item.roastOption}` : ''}
-                      </div>
-                    </div>
-                    <div className="text-left shrink-0 tabular-nums">
-                      <div className="font-cairo font-black text-lg sm:text-xl text-[#D4AF37]">
-                        {item.lineTotal} {currency}
-                      </div>
-                      {item.quantity > 1 && (
-                        <div className="text-xs text-[#A99888]">
-                          {item.unitPrice} × {item.quantity}
+                {snapshot.items.map((item, idx) => {
+                  const matchedProd = storeData?.products?.find(
+                    (p) => p.name === item.name
+                  );
+                  const thumbSrc = matchedProd?.image
+                    ? getSafeImageUrl(matchedProd.image)
+                    : null;
+                  return (
+                    <div
+                      key={idx}
+                      className="bg-[#1B120C] border border-[#3B2A1E] rounded-2xl px-4 py-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {thumbSrc && (
+                          <img
+                            src={thumbSrc}
+                            alt={item.name}
+                            className="w-12 h-12 rounded-xl object-cover border border-[#D4AF37]/35 bg-[#2B1D14] shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-cairo font-bold text-base sm:text-lg text-white truncate">
+                            {item.name}
+                          </div>
+                          <div className="text-xs sm:text-sm text-[#D7C7B7]">
+                            {item.weightLabel ? `${item.weightLabel} • ` : ''}
+                            الكمية: {item.quantity}
+                            {item.roastOption ? ` • ${item.roastOption}` : ''}
+                          </div>
                         </div>
-                      )}
+                      </div>
+                      <div className="text-left shrink-0 tabular-nums">
+                        <div className="font-cairo font-black text-lg sm:text-xl text-[#D4AF37]">
+                          {item.lineTotal} {currency}
+                        </div>
+                        {item.quantity > 1 && (
+                          <div className="text-xs text-[#A99888]">
+                            {item.unitPrice} × {item.quantity}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 

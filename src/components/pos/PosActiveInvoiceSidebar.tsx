@@ -15,6 +15,7 @@ import {
   Plus,
   Printer,
   QrCode,
+  RotateCcw,
   ShoppingBag,
   SlidersHorizontal,
   Split,
@@ -219,6 +220,48 @@ export default function PosActiveInvoiceSidebar({
   const [debtPayAmount, setDebtPayAmount] = useState<number | ''>('');
   const [debtPayMethod, setDebtPayMethod] = useState<PaymentMethod>('cod');
   const [debtPayBusy, setDebtPayBusy] = useState(false);
+  const [recentlyDeletedItem, setRecentlyDeletedItem] = useState<CartItem | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  const stageDeletedItemForUndo = (item: CartItem) => {
+    setRecentlyDeletedItem(item);
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    undoTimerRef.current = window.setTimeout(() => {
+      setRecentlyDeletedItem(null);
+      undoTimerRef.current = null;
+    }, 5500);
+  };
+
+  const handleUndoDeletedItem = () => {
+    if (!recentlyDeletedItem) return;
+    const restore = recentlyDeletedItem;
+    setPosItems((prev) => {
+      const exists = prev.find((i) => i.cartItemId === restore.cartItemId);
+      if (exists) {
+        return prev.map((i) =>
+          i.cartItemId === restore.cartItemId
+            ? { ...i, quantity: i.quantity + restore.quantity }
+            : i
+        );
+      }
+      return [...prev, restore];
+    });
+    setRecentlyDeletedItem(null);
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+    };
+  }, []);
 
   const hasExtrasActive =
     posOrderType === 'phone_delivery' ||
@@ -536,7 +579,23 @@ export default function PosActiveInvoiceSidebar({
       {/* ================================================================= */}
       {/* 2. PROFESSIONAL LIVE INVOICE TABLE (SCROLLABLE CORE AREA)         */}
       {/* ================================================================= */}
-      <div className="flex-1 overflow-y-auto min-h-[96px] bg-white">
+      {recentlyDeletedItem && (
+        <div className="px-3 py-2 bg-slate-900 text-white border-b border-slate-700 flex items-center justify-between gap-2 text-xs shrink-0">
+          <span className="truncate font-semibold">
+            تم حذف «{recentlyDeletedItem.productName}» من الفاتورة
+          </span>
+          <button
+            type="button"
+            onClick={handleUndoDeletedItem}
+            className="min-h-[32px] px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-cairo font-black text-xs flex items-center gap-1 cursor-pointer shrink-0 transition"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>تراجع</span>
+          </button>
+        </div>
+      )}
+
+      <div className="flex-1 overflow-y-auto min-h-[150px] bg-white">
         {posItems.length === 0 ? (
           <div className="h-full min-h-[110px] flex flex-col items-center justify-center text-center p-4">
             <div className="w-12 h-12 rounded-2xl bg-[#FAF6F0] border border-[#E8E0D5] flex items-center justify-center mb-3">
@@ -608,7 +667,10 @@ export default function PosActiveInvoiceSidebar({
                       <div className="inline-flex items-center justify-center bg-[#FAF6F0] rounded-lg border border-[#E8E0D5] p-0.5 mx-auto">
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            if (item.quantity <= 1) {
+                              stageDeletedItemForUndo(item);
+                            }
                             setPosItems((prev) =>
                               prev
                                 .map((i) =>
@@ -617,8 +679,8 @@ export default function PosActiveInvoiceSidebar({
                                     : i
                                 )
                                 .filter((i) => i.quantity > 0)
-                            )
-                          }
+                            );
+                          }}
                           className="w-8 h-8 rounded-md hover:bg-white flex items-center justify-center text-[#231710] cursor-pointer"
                         >
                           <Minus className="w-3.5 h-3.5" />
@@ -662,6 +724,7 @@ export default function PosActiveInvoiceSidebar({
                         <button
                           type="button"
                           onClick={() => {
+                            stageDeletedItemForUndo(item);
                             onItemRemovedFromCart?.(item);
                             setPosItems((prev) =>
                               prev.filter((i) => i.cartItemId !== item.cartItemId)
@@ -1255,12 +1318,12 @@ export default function PosActiveInvoiceSidebar({
           </div>
         )}
 
-        {/* Clean Executive VIP Cashback Prompt Bar */}
+        {/* Standout Golden VIP Cashback Prompt Bar (Immune to Executive Blue Remap) */}
         {showVip150Prompt && (
-          <div className="bg-blue-50 text-slate-900 border border-blue-200 rounded-xl p-2 space-y-1.5">
+          <div className="pos-vip-banner bg-amber-50 text-amber-950 border-2 border-amber-400 rounded-xl p-2 space-y-1.5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-cairo font-bold text-blue-900">
-                <Crown className="w-4 h-4 text-blue-700 shrink-0" />
+              <div className="flex items-center gap-1.5 text-[11px] font-cairo font-black text-amber-950">
+                <Crown className="w-4 h-4 text-amber-600 shrink-0" />
                 <span>
                   الفاتورة مؤهلة لكاش باك 5% — أدخل رقم هاتف العميل
                 </span>
@@ -1336,7 +1399,7 @@ export default function PosActiveInvoiceSidebar({
           type="button"
           disabled={posItems.length === 0 || posLoading || isSplitMismatch || isCashShort}
           onClick={() => onCompleteInvoice()}
-          className="w-full min-h-[42px] disabled:opacity-40 disabled:cursor-not-allowed bg-[#047857] hover:bg-[#065F46] border border-[#065F46] text-white font-cairo font-black text-sm py-2 px-3 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer shadow-sm"
+          className="w-full pos-touch-lg min-h-[48px] disabled:opacity-40 disabled:cursor-not-allowed bg-[#047857] hover:bg-[#065F46] border border-[#065F46] text-white font-cairo font-black text-sm py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer shadow-sm"
         >
           {paymentMethod === 'cod' ? (
             <Zap className="w-5 h-5 shrink-0" />
