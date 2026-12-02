@@ -33,7 +33,8 @@ import { verifyManagerPinWithLockout } from '@/lib/manager-pin';
 import { calculateOrderCogs, roundCurrency } from '@/lib/financials';
 import { verifyVipPin } from '@/lib/vip-pin';
 import { sendStoreTelegramAlert, type LowStockAlertItem } from '@/lib/telegram';
-import { calculateOrderTaxBreakdown, generateEtaReceiptUuid } from '@/lib/tax';
+import { calculateOrderTaxBreakdown } from '@/lib/tax';
+import { buildSignedEtaReceiptV12 } from '@/lib/eta-ereceipt';
 import {
   findGovernorateRate,
   getFreeShippingThresholdForMethod,
@@ -43,6 +44,8 @@ import { sendMetaCapiPurchase } from '@/lib/meta-capi';
 import { stripOrderCosts } from '@/lib/order-sanitize';
 import { appendAuditLog } from '@/lib/audit-log';
 import { getAccountingLockError } from '@/lib/accounting-lock';
+import { applyStockMovement } from '@/lib/inventory-ledger';
+import { postSaleOrderJournal } from '@/lib/journal-engine';
 import {
   checkMemoryRateLimit,
   countRecentAuditFailures,
@@ -55,14 +58,47 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-function depleteProductStock(product: Product, consumedKg: number, crossedAlerts?: LowStockAlertItem[]) {
-  const prevStockKg = typeof product.stockKg === 'number' ? product.stockKg : 50;
-  const currentStock = typeof product.stockKg === 'number' ? product.stockKg : 50;
-  product.stockKg = Math.max(0, Math.round((currentStock - consumedKg) * 1000) / 1000);
-  if (product.stockKg <= 0) {
-    product.inStock = false;
+function depleteProductStock(
+  product: Product,
+  consumedKg: number,
+  crossedAlerts?: LowStockAlertItem[],
+  warehouseId = 'wh-pos',
+  ledgerCtx?: {
+    db: import('@/types/store').DatabaseSchema;
+    referenceId: string;
+    movementType?: 'online_sale_out' | 'bom_consumption_out';
   }
-  const nextStockKg = product.stockKg;
+) {
+  const prevStockKg = typeof product.stockKg === 'number' ? product.stockKg : 50;
+  if (ledgerCtx) {
+    applyStockMovement(ledgerCtx.db, {
+      product,
+      warehouseId,
+      movementType: ledgerCtx.movementType || 'online_sale_out',
+      qtyDelta: -consumedKg,
+      referenceType: 'order',
+      referenceId: ledgerCtx.referenceId,
+      actorUsername: 'storefront',
+      notes:
+        ledgerCtx.movementType === 'bom_consumption_out'
+          ? `استهلاك مكونات وصفة لطلب أونلاين #${ledgerCtx.referenceId}`
+          : `طلب متجر إلكتروني #${ledgerCtx.referenceId}`,
+    });
+  } else {
+    // Track exact negative stock algebraically — NEVER clamp silently at 0
+    product.stockKg = Math.round((prevStockKg - consumedKg) * 1000) / 1000;
+    if (product.warehouseStocks && typeof product.warehouseStocks === 'object') {
+      const prevWh =
+        typeof product.warehouseStocks[warehouseId] === 'number'
+          ? product.warehouseStocks[warehouseId]
+          : prevStockKg;
+      product.warehouseStocks[warehouseId] = Math.round((prevWh - consumedKg) * 1000) / 1000;
+    }
+    if (product.stockKg <= 0) {
+      product.inStock = false;
+    }
+  }
+  const nextStockKg = product.stockKg ?? 0;
   if (
     crossedAlerts &&
     ((prevStockKg > 5 && nextStockKg <= 5) || (prevStockKg > 0 && nextStockKg <= 0))
@@ -935,10 +971,6 @@ export async function POST(request: NextRequest) {
     const sanitizedReceiptImage =
       receiptValidation?.valid ? receiptValidation.cleanDataUrl : undefined;
 
-    const etaReceiptUuid = taxBreakdown.taxEnabled
-      ? generateEtaReceiptUuid(orderNumber, db.settings.taxRegistrationNumber, serverTotal, nowIso)
-      : undefined;
-
     // 8. Persist order
     const metaEventId =
       typeof body.metaEventId === 'string' && body.metaEventId.trim()
@@ -971,7 +1003,6 @@ export async function POST(request: NextRequest) {
       taxAmount: taxBreakdown.taxEnabled ? taxBreakdown.taxAmount : undefined,
       taxRatePercent: taxBreakdown.taxEnabled ? taxBreakdown.taxRatePercent : undefined,
       taxInclusive: taxBreakdown.taxEnabled ? taxBreakdown.taxInclusive : undefined,
-      etaReceiptUuid,
       total: serverTotal,
       paymentMethod: resolvedPaymentMethod,
       paymentReference: body.paymentReference ? String(body.paymentReference).trim() : undefined,
@@ -980,8 +1011,21 @@ export async function POST(request: NextRequest) {
       createdAt: nowIso,
     };
 
-    // 9. Atomic Stock Depletion across all items (including BOM raw materials!)
+    if (taxBreakdown.taxEnabled) {
+      const prevEtaOrder = (db.orders || []).find((o) => Boolean(o.etaCanonicalHash || o.etaReceiptUuid));
+      const previousUUID = prevEtaOrder?.etaCanonicalHash || prevEtaOrder?.etaReceiptUuid || '';
+      const signedEta = buildSignedEtaReceiptV12(newOrder, db.settings, previousUUID);
+      newOrder.etaReceiptUuid = signedEta.uuid;
+      newOrder.etaCanonicalHash = signedEta.uuid;
+      newOrder.etaPreviousUuid = previousUUID || undefined;
+      newOrder.etaSubmissionStatus = 'pending';
+    }
+
+    // 9. Atomic Stock Depletion via Immutable Stock Ledger across all items (including BOM raw materials!)
     const crossedLowStockAlerts: LowStockAlertItem[] = [];
+    const orderWhId = newOrder.warehouseId || 'wh-pos';
+    const orderLedgerCtx = { db, referenceId: newOrder.orderNumber, movementType: 'online_sale_out' as const };
+    const bomLedgerCtx = { db, referenceId: newOrder.orderNumber, movementType: 'bom_consumption_out' as const };
     const depleteBomOnline = (parentProductId: string, qtyCount: number) => {
       const bomRecipe = (db.bomRecipes || []).find((r) => r.parentProductId === parentProductId);
       if (!bomRecipe || !Array.isArray(bomRecipe.ingredients)) return;
@@ -992,7 +1036,7 @@ export async function POST(request: NextRequest) {
           ing.isUnitRaw || isUnitProduct(rawProd)
             ? ing.deductGramsOrUnits * qtyCount
             : (ing.deductGramsOrUnits * qtyCount) / 1000;
-        depleteProductStock(rawProd, rawConsumed, crossedLowStockAlerts);
+        depleteProductStock(rawProd, rawConsumed, crossedLowStockAlerts, orderWhId, bomLedgerCtx);
       }
     };
 
@@ -1004,7 +1048,7 @@ export async function POST(request: NextRequest) {
           if (slotProd) {
             const slotGrams = slot.slotGrams || slot.weightGrams || (item.partitionedBoxSize === 'roqan_4' ? 100 : 125);
             const consumedKg = (slotGrams * qty) / 1000;
-            depleteProductStock(slotProd, consumedKg, crossedLowStockAlerts);
+            depleteProductStock(slotProd, consumedKg, crossedLowStockAlerts, orderWhId, orderLedgerCtx);
           }
         }
       } else if (item.isCustomMix && Array.isArray(item.customBreakdown)) {
@@ -1013,14 +1057,14 @@ export async function POST(request: NextRequest) {
           if (bProd) {
             const constituentGrams = b.weightGrams || ((b.percentage || 0) * (item.boxCapacityGrams || 500) / 100);
             const consumedKg = (constituentGrams * qty) / 1000;
-            depleteProductStock(bProd, consumedKg, crossedLowStockAlerts);
+            depleteProductStock(bProd, consumedKg, crossedLowStockAlerts, orderWhId, orderLedgerCtx);
           }
         }
       } else if (item.isCoffeeBlend && item.coffeeBlendSpec) {
         const totalGrams = item.coffeeBlendSpec.weightGrams || 250;
         const prod = db.products.find((p) => p.id === item.productId || p.categoryId === 'cat-coffee-espresso');
         if (prod) {
-          depleteProductStock(prod, (totalGrams * qty) / 1000, crossedLowStockAlerts);
+          depleteProductStock(prod, (totalGrams * qty) / 1000, crossedLowStockAlerts, orderWhId, orderLedgerCtx);
           depleteBomOnline(prod.id, qty);
         }
       } else if (typeof item.productId === 'string' && item.productId.startsWith('flash-promo-')) {
@@ -1031,7 +1075,7 @@ export async function POST(request: NextRequest) {
             const promoProd = db.products.find((p) => p.id === pi.productId);
             if (promoProd) {
               const consumedKg = (pi.weightGrams * (pi.quantity || 1) * qty) / 1000;
-              depleteProductStock(promoProd, consumedKg, crossedLowStockAlerts);
+              depleteProductStock(promoProd, consumedKg, crossedLowStockAlerts, orderWhId, orderLedgerCtx);
             }
           }
         }
@@ -1046,11 +1090,11 @@ export async function POST(request: NextRequest) {
             const units =
               matchedW?.unitsCount ||
               (matchedW?.weightGrams ? Math.max(1, Math.round(matchedW.weightGrams / 1000)) : 1);
-            depleteProductStock(prod, units * qty, crossedLowStockAlerts);
+            depleteProductStock(prod, units * qty, crossedLowStockAlerts, orderWhId, orderLedgerCtx);
           } else {
             const grams = item.customWeightGrams || matchedW?.weightGrams || matchedW?.grams || (item.weightId === 'w-2000' ? 2000 : 250);
             const consumedKg = (grams * qty) / 1000;
-            depleteProductStock(prod, consumedKg, crossedLowStockAlerts);
+            depleteProductStock(prod, consumedKg, crossedLowStockAlerts, orderWhId, orderLedgerCtx);
           }
           depleteBomOnline(prod.id, qty);
         }
@@ -1363,6 +1407,12 @@ export async function PATCH(request: NextRequest) {
             db.orders[orderIndex].cashCollected = db.orders[orderIndex].total;
           }
           awardPendingVipCashback(db, db.orders[orderIndex]);
+          // Certified revenue recognition: post double-entry journal ONLY once online order is delivered
+          try {
+            postSaleOrderJournal(db, db.orders[orderIndex], auth.displayName || auth.username || 'admin');
+          } catch (jeErr) {
+            console.warn('Online delivery journal skipped:', jeErr);
+          }
         }
       }
       if (typeof notes === 'string') {

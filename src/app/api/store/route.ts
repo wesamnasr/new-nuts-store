@@ -6,7 +6,6 @@ import {
   verifyAdminRequest,
   sanitizePublicStoreData,
   sanitizeStoreDataForRole,
-  generateAdminToken,
   getResolvedCustomRoles,
   getResolvedRolePermissions,
   hasRolePermission,
@@ -276,8 +275,6 @@ export async function PUT(request: NextRequest) {
         }
       }
 
-      let rotatedToken: string | null = null;
-
       if (body.rolePermissions && role === 'super_admin') {
         db.settings = {
           ...db.settings,
@@ -408,26 +405,12 @@ export async function PUT(request: NextRequest) {
             ? body.settings.adminUsername.trim()
             : db.settings.adminUsername || 'admin';
 
-        const newPassword =
-          role === 'super_admin' &&
-          typeof body.settings.adminPassword === 'string' &&
-          body.settings.adminPassword.trim()
-            ? body.settings.adminPassword.trim()
-            : db.settings.adminPassword || '123456';
-
         const newSupplierUsername =
           role === 'super_admin' &&
           typeof body.settings.supplierUsername === 'string' &&
           body.settings.supplierUsername.trim()
             ? body.settings.supplierUsername.trim()
             : db.settings.supplierUsername || 'sup';
-
-        const newSupplierPassword =
-          role === 'super_admin' &&
-          typeof body.settings.supplierPassword === 'string' &&
-          body.settings.supplierPassword.trim()
-            ? body.settings.supplierPassword.trim()
-            : db.settings.supplierPassword || '123456';
 
         const newCashierUsername =
           role === 'super_admin' &&
@@ -436,26 +419,12 @@ export async function PUT(request: NextRequest) {
             ? body.settings.cashierUsername.trim()
             : db.settings.cashierUsername || 'cash';
 
-        const newCashierPassword =
-          role === 'super_admin' &&
-          typeof body.settings.cashierPassword === 'string' &&
-          body.settings.cashierPassword.trim()
-            ? body.settings.cashierPassword.trim()
-            : db.settings.cashierPassword || '123456';
-
         const newAccountantUsername =
           role === 'super_admin' &&
           typeof body.settings.accountantUsername === 'string' &&
           body.settings.accountantUsername.trim()
             ? body.settings.accountantUsername.trim()
             : db.settings.accountantUsername || 'acc';
-
-        const newAccountantPassword =
-          role === 'super_admin' &&
-          typeof body.settings.accountantPassword === 'string' &&
-          body.settings.accountantPassword.trim()
-            ? body.settings.accountantPassword.trim()
-            : db.settings.accountantPassword || '123456';
 
         const newRiderUsername =
           role === 'super_admin' &&
@@ -464,34 +433,30 @@ export async function PUT(request: NextRequest) {
             ? body.settings.riderUsername.trim()
             : db.settings.riderUsername || 'rider';
 
-        const newRiderPassword =
-          role === 'super_admin' &&
-          typeof body.settings.riderPassword === 'string' &&
-          body.settings.riderPassword.trim()
-            ? body.settings.riderPassword.trim()
-            : db.settings.riderPassword || '123456';
-
-        if (role === 'super_admin' && newPassword !== (db.settings.adminPassword || '123456')) {
-          rotatedToken = generateAdminToken(newPassword).token;
-        }
-
         const prevStoreName = db.settings.storeName;
         const prevEnableTax = db.settings.enableTax;
         const prevEnableCredit = db.settings.enableCreditSales;
 
-        db.settings = {
+        // Strip any incoming plaintext password keys — passwords are managed strictly via /api/admin/staff (scrypt)
+        const cleanIncomingSettings = { ...body.settings } as Record<string, unknown>;
+        delete cleanIncomingSettings.adminPassword;
+        delete cleanIncomingSettings.supplierPassword;
+        delete cleanIncomingSettings.cashierPassword;
+        delete cleanIncomingSettings.accountantPassword;
+        delete cleanIncomingSettings.riderPassword;
+        delete cleanIncomingSettings.customerPassword;
+        delete cleanIncomingSettings.managerPassword;
+        delete cleanIncomingSettings.promoPartnerPassword;
+        delete cleanIncomingSettings.wesamAdminPassword;
+
+        const nextSettings = {
           ...db.settings,
-          ...body.settings,
+          ...cleanIncomingSettings,
           adminUsername: newAdminUsername,
-          adminPassword: newPassword,
           supplierUsername: newSupplierUsername,
-          supplierPassword: newSupplierPassword,
           cashierUsername: newCashierUsername,
-          cashierPassword: newCashierPassword,
           accountantUsername: newAccountantUsername,
-          accountantPassword: newAccountantPassword,
           riderUsername: newRiderUsername,
-          riderPassword: newRiderPassword,
           pageContent: incomingPageContent,
           themeConfig: incomingThemeConfig,
           receiptConfig: {
@@ -501,7 +466,13 @@ export async function PUT(request: NextRequest) {
           thermalPaperWidthMm: resolvedPaperWidthMm,
           rolePermissions: incomingRolePermissions,
           customRoles: incomingCustomRoles,
-        };
+        } as Record<string, unknown>;
+        delete nextSettings.adminPassword;
+        delete nextSettings.supplierPassword;
+        delete nextSettings.cashierPassword;
+        delete nextSettings.accountantPassword;
+        delete nextSettings.riderPassword;
+        db.settings = nextSettings as unknown as typeof db.settings;
 
         appendAuditLog(db, {
           action: 'settings_update',
@@ -615,22 +586,7 @@ export async function PUT(request: NextRequest) {
         // Ignore revalidate errors outside Next request lifecycle
       }
 
-      const response = NextResponse.json(sanitizeStoreDataForRole(db, role));
-
-      if (rotatedToken) {
-        response.headers.set('x-new-admin-token', rotatedToken);
-        response.cookies.set({
-          name: 'admin_session',
-          value: rotatedToken,
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'lax',
-          path: '/',
-          maxAge: 24 * 60 * 60,
-        });
-      }
-
-      return response;
+      return NextResponse.json(sanitizeStoreDataForRole(db, role));
     });
   } catch (error) {
     console.error('Error updating store:', error);

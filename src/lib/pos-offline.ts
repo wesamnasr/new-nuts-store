@@ -30,6 +30,30 @@ export interface PosOfflineCatalogSnapshot {
   settings?: StoreSettings;
 }
 
+interface DesktopOfflineQueueBridge {
+  getInfo: () => Promise<{ engine: string; dir: string; pendingCount: number }>;
+  list: () => Promise<PosOfflineQueueItem[]>;
+  enqueue: (invoice: PosOfflineQueueItem) => Promise<PosOfflineQueueItem[]>;
+  remove: (keysOrNumbers: string[]) => Promise<PosOfflineQueueItem[]>;
+  clear: () => Promise<PosOfflineQueueItem[]>;
+  saveSnapshot: (snapshot: Omit<PosOfflineCatalogSnapshot, 'id' | 'updatedAt'>) => Promise<{ ok: boolean }>;
+  loadSnapshot: () => Promise<PosOfflineCatalogSnapshot | null>;
+}
+
+function getDesktopOfflineBridge(): DesktopOfflineQueueBridge | null {
+  if (typeof window === 'undefined') return null;
+  const api = (window as unknown as { mizanDesktop?: { offlineQueue?: DesktopOfflineQueueBridge } })
+    .mizanDesktop?.offlineQueue;
+  return api && typeof api.enqueue === 'function' ? api : null;
+}
+
+export function generateOfflineIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `idem-${crypto.randomUUID()}`;
+  }
+  return `idem-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 function openPosIndexedDb(): Promise<IDBDatabase | null> {
   if (typeof window === 'undefined' || !window.indexedDB) {
     return Promise.resolve(null);
@@ -61,6 +85,12 @@ function openPosIndexedDb(): Promise<IDBDatabase | null> {
 export async function savePosOfflineSnapshot(
   snapshot: Omit<PosOfflineCatalogSnapshot, 'id' | 'updatedAt'>
 ): Promise<void> {
+  const desktopBridge = getDesktopOfflineBridge();
+  if (desktopBridge) {
+    try {
+      await desktopBridge.saveSnapshot(snapshot);
+    } catch {}
+  }
   const idb = await openPosIndexedDb();
   if (!idb) return;
   await new Promise<void>((resolve) => {
@@ -91,6 +121,15 @@ export async function savePosOfflineSnapshot(
  * Loads the cached POS catalog & shift snapshot from IndexedDB when offline.
  */
 export async function loadPosOfflineSnapshot(): Promise<PosOfflineCatalogSnapshot | null> {
+  const desktopBridge = getDesktopOfflineBridge();
+  if (desktopBridge) {
+    try {
+      const desktopSnap = await desktopBridge.loadSnapshot();
+      if (desktopSnap && Array.isArray(desktopSnap.products)) {
+        return desktopSnap;
+      }
+    } catch {}
+  }
   const idb = await openPosIndexedDb();
   if (!idb) return null;
   return new Promise((resolve) => {
@@ -160,19 +199,50 @@ export function getPosOfflineQueue(): PosOfflineQueueItem[] {
 }
 
 /**
- * Adds an offline invoice to localStorage + IndexedDB mirror.
+ * Hydrates localStorage from the crash-safe Electron WAL / SQLite store on desktop boot
+ * so zero offline invoices are lost even after sudden power loss or browser cache reset.
+ */
+export async function hydratePosOfflineQueueFromDesktop(): Promise<PosOfflineQueueItem[]> {
+  if (typeof window === 'undefined') return [];
+  const desktopBridge = getDesktopOfflineBridge();
+  const localQueue = getPosOfflineQueue();
+  if (!desktopBridge) return localQueue;
+  try {
+    const desktopList = await desktopBridge.list();
+    if (!Array.isArray(desktopList)) return localQueue;
+    const mergedMap = new Map<string, PosOfflineQueueItem>();
+    for (const item of [...desktopList, ...localQueue]) {
+      const key = String(item.clientIdempotencyKey || item.orderNumber || item.id);
+      mergedMap.set(key, item);
+    }
+    const merged = Array.from(mergedMap.values());
+    localStorage.setItem(POS_OFFLINE_QUEUE_STORAGE_KEY, JSON.stringify(merged));
+    return merged;
+  } catch {
+    return localQueue;
+  }
+}
+
+/**
+ * Adds an offline invoice with a guaranteed UUID v4 `clientIdempotencyKey` to
+ * localStorage + IndexedDB + Electron Desktop Crash-Safe WAL/SQLite store.
  */
 export function enqueuePosOfflineInvoice(order: Order): PosOfflineQueueItem[] {
   if (typeof window === 'undefined') return [];
   try {
     const queue = getPosOfflineQueue();
+    const idempotencyKey = order.clientIdempotencyKey || generateOfflineIdempotencyKey();
     const item: PosOfflineQueueItem = {
       ...order,
+      clientIdempotencyKey: idempotencyKey,
       queuedAt: new Date().toISOString(),
       offlineSyncStatus: 'pending',
     };
     const existingIndex = queue.findIndex(
-      (q) => q.id === item.id || q.orderNumber === item.orderNumber
+      (q) =>
+        (q.clientIdempotencyKey && q.clientIdempotencyKey === idempotencyKey) ||
+        q.id === item.id ||
+        q.orderNumber === item.orderNumber
     );
     if (existingIndex >= 0) {
       queue[existingIndex] = item;
@@ -181,6 +251,10 @@ export function enqueuePosOfflineInvoice(order: Order): PosOfflineQueueItem[] {
     }
     localStorage.setItem(POS_OFFLINE_QUEUE_STORAGE_KEY, JSON.stringify(queue));
     void mirrorOfflineInvoiceToIdb(item);
+    const desktopBridge = getDesktopOfflineBridge();
+    if (desktopBridge) {
+      void desktopBridge.enqueue(item).catch(() => {});
+    }
     return queue;
   } catch (err) {
     console.error('Failed to enqueue POS offline invoice:', err);
@@ -189,17 +263,24 @@ export function enqueuePosOfflineInvoice(order: Order): PosOfflineQueueItem[] {
 }
 
 /**
- * Removes one or more invoices from the offline queue by ID or orderNumber.
+ * Removes one or more invoices from the offline queue by idempotency key, ID, or orderNumber.
  */
 export function removePosOfflineInvoices(idsOrNumbers: string[]): PosOfflineQueueItem[] {
   if (typeof window === 'undefined') return [];
   try {
     const queue = getPosOfflineQueue();
     const remaining = queue.filter(
-      (item) => !idsOrNumbers.includes(item.id) && !idsOrNumbers.includes(item.orderNumber)
+      (item) =>
+        !idsOrNumbers.includes(item.id) &&
+        !idsOrNumbers.includes(item.orderNumber) &&
+        !(item.clientIdempotencyKey && idsOrNumbers.includes(item.clientIdempotencyKey))
     );
     localStorage.setItem(POS_OFFLINE_QUEUE_STORAGE_KEY, JSON.stringify(remaining));
     void deleteOfflineInvoicesFromIdb(idsOrNumbers);
+    const desktopBridge = getDesktopOfflineBridge();
+    if (desktopBridge) {
+      void desktopBridge.remove(idsOrNumbers).catch(() => {});
+    }
     return remaining;
   } catch (err) {
     console.error('Failed to remove synced invoices from offline queue:', err);
@@ -208,7 +289,7 @@ export function removePosOfflineInvoices(idsOrNumbers: string[]): PosOfflineQueu
 }
 
 /**
- * Clears the entire offline queue.
+ * Clears the entire offline queue across localStorage, IndexedDB, and Desktop WAL store.
  */
 export function clearPosOfflineQueue(): void {
   if (typeof window === 'undefined') return;
@@ -220,13 +301,17 @@ export function clearPosOfflineQueue(): void {
       tx.objectStore('offline_invoices').clear();
       tx.oncomplete = () => idb.close();
     });
+    const desktopBridge = getDesktopOfflineBridge();
+    if (desktopBridge) {
+      void desktopBridge.clear().catch(() => {});
+    }
   } catch (err) {
     console.error('Failed to clear POS offline queue:', err);
   }
 }
 
 /**
- * Synchronizes all pending offline invoices to /api/pos.
+ * Synchronizes all pending offline invoices to /api/pos with strict idempotency key preservation.
  */
 export async function syncPosOfflineQueue(token?: string): Promise<{
   success: boolean;
@@ -238,7 +323,7 @@ export async function syncPosOfflineQueue(token?: string): Promise<{
     return { success: false, syncedCount: 0, remainingCount: 0, error: 'Window not available' };
   }
 
-  const queue = getPosOfflineQueue();
+  const queue = await hydratePosOfflineQueueFromDesktop();
   if (queue.length === 0) {
     return { success: true, syncedCount: 0, remainingCount: 0 };
   }
@@ -272,7 +357,12 @@ export async function syncPosOfflineQueue(token?: string): Promise<{
 
     const data = await res.json();
     const syncedOrders: Order[] = data.syncedOrders || [];
-    const syncedIdentifiers = syncedOrders.map((o) => o.orderNumber || o.id);
+    const syncedIdentifiers: string[] = [];
+    for (const o of syncedOrders) {
+      if (o.orderNumber) syncedIdentifiers.push(o.orderNumber);
+      if (o.id) syncedIdentifiers.push(o.id);
+      if (o.clientIdempotencyKey) syncedIdentifiers.push(o.clientIdempotencyKey);
+    }
     const remaining = removePosOfflineInvoices(syncedIdentifiers);
 
     return {

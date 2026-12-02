@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -16,7 +17,11 @@ import {
 import {
   computeSettingsFingerprint,
   hashPasswordScrypt,
+  isKnownWeakScryptHash,
+  isWeakFingerprint,
+  isWeakPlainPassword,
 } from '@/lib/password-hash';
+import { normalizeCanonicalAliasesAcrossDb } from '@/lib/legacy-aliases';
 import {
   ensurePostgresSchema,
   executeAtomicPostgresTransaction,
@@ -79,6 +84,44 @@ function getCachedPrimaryScryptHash(role: AdminRole, rawPassword: string, fp: st
   return hashed;
 }
 
+function resolveBootstrapPassword(
+  roleKey: string,
+  legacyPlain: string | undefined,
+  envVarName: string
+): { rawPassword: string; isWeak: boolean } {
+  const fromLegacy = typeof legacyPlain === 'string' ? legacyPlain.trim() : '';
+  if (fromLegacy) {
+    return { rawPassword: fromLegacy, isWeak: isWeakPlainPassword(fromLegacy) };
+  }
+  const fromEnv = (process.env[envVarName] || '').trim();
+  if (fromEnv) {
+    return { rawPassword: fromEnv, isWeak: isWeakPlainPassword(fromEnv) };
+  }
+  // Never hardcode weak defaults like '123456' — generate a strong per-instance random bootstrap secret
+  const generated = `Hfs!${crypto.randomBytes(12).toString('base64url')}`;
+  if (process.env.NODE_ENV === 'production') {
+    console.warn(
+      `[Hafsa Security] Missing initial password for role "${roleKey}". Set ${envVarName} in environment variables or rotate via Super Admin.`
+    );
+  }
+  return { rawPassword: generated, isWeak: false };
+}
+
+function scrubPlaintextSettingsPasswords(settings: DatabaseSchema['settings'] | undefined): void {
+  if (!settings) return;
+  const s = settings as unknown as Record<string, unknown>;
+  delete s.adminPassword;
+  delete s.supplierPassword;
+  delete s.cashierPassword;
+  delete s.accountantPassword;
+  delete s.riderPassword;
+  delete s.customerUsername;
+  delete s.customerPassword;
+  delete s.managerPassword;
+  delete s.promoPartnerPassword;
+  delete s.wesamAdminPassword;
+}
+
 function syncStaffAccounts(parsed: DatabaseSchema): void {
   const settings = parsed.settings;
   if (!settings) return;
@@ -91,42 +134,48 @@ function syncStaffAccounts(parsed: DatabaseSchema): void {
     id: string;
     role: AdminRole;
     username: string;
-    rawPassword: string;
+    legacyPlain?: string;
+    envVar: string;
     defaultDisplayName: string;
   }> = [
     {
       id: 'staff-primary-super_admin',
       role: 'super_admin',
       username: settings.adminUsername || 'admin',
-      rawPassword: settings.adminPassword || '123456',
+      legacyPlain: settings.adminPassword,
+      envVar: 'BOOTSTRAP_ADMIN_PASSWORD',
       defaultDisplayName: 'إدارة النظام (المدير العام)',
     },
     {
       id: 'staff-primary-accountant',
       role: 'accountant',
       username: settings.accountantUsername || 'acc',
-      rawPassword: settings.accountantPassword || '123456',
+      legacyPlain: settings.accountantPassword,
+      envVar: 'BOOTSTRAP_ACCOUNTANT_PASSWORD',
       defaultDisplayName: 'المحاسب المالي الرئيسي',
     },
     {
       id: 'staff-primary-cashier',
       role: 'cashier',
       username: settings.cashierUsername || 'cash',
-      rawPassword: settings.cashierPassword || '123456',
+      legacyPlain: settings.cashierPassword,
+      envVar: 'BOOTSTRAP_CASHIER_PASSWORD',
       defaultDisplayName: 'كاشير نقطة البيع (أساسي)',
     },
     {
       id: 'staff-primary-supplier',
       role: 'supplier',
       username: settings.supplierUsername || 'sup',
-      rawPassword: settings.supplierPassword || '123456',
+      legacyPlain: settings.supplierPassword,
+      envVar: 'BOOTSTRAP_SUPPLIER_PASSWORD',
       defaultDisplayName: 'مسؤول التوريد والمخزون الرئيسي',
     },
     {
       id: 'staff-primary-delivery_rider',
       role: 'delivery_rider',
       username: settings.riderUsername || 'rider',
-      rawPassword: settings.riderPassword || '123456',
+      legacyPlain: settings.riderPassword,
+      envVar: 'BOOTSTRAP_RIDER_PASSWORD',
       defaultDisplayName: 'مندوب التوصيل الرئيسي',
     },
   ];
@@ -141,18 +190,30 @@ function syncStaffAccounts(parsed: DatabaseSchema): void {
       existingList.find((acc) => acc.id === def.id) ||
       existingList.find((acc) => acc.isPrimary && acc.role === def.role);
 
-    const fp = computeSettingsFingerprint(def.rawPassword);
-    const hasReusableHash =
-      existing &&
-      existing.settingsFingerprint === fp &&
-      typeof existing.passwordHash === 'string' &&
-      existing.passwordHash.startsWith('scrypt$');
+    const existingHasValidHash =
+      Boolean(existing) &&
+      typeof existing!.passwordHash === 'string' &&
+      existing!.passwordHash.startsWith('scrypt$');
 
-    const passwordHash = hasReusableHash
-      ? existing.passwordHash
-      : getCachedPrimaryScryptHash(def.role, def.rawPassword, fp);
+    let passwordHash: string;
+    let requiresPasswordChange: boolean;
 
-    const normalizedUsername = def.username.trim();
+    if (existingHasValidHash) {
+      // Preserve existing scrypt hash strictly — NEVER overwrite or downgrade to defaults
+      passwordHash = existing!.passwordHash;
+      requiresPasswordChange =
+        existing!.requiresPasswordChange !== undefined
+          ? Boolean(existing!.requiresPasswordChange)
+          : isWeakFingerprint(existing!.settingsFingerprint) ||
+            isKnownWeakScryptHash(existing!.passwordHash);
+    } else {
+      const boot = resolveBootstrapPassword(def.role, def.legacyPlain, def.envVar);
+      const fp = computeSettingsFingerprint(boot.rawPassword);
+      passwordHash = getCachedPrimaryScryptHash(def.role, boot.rawPassword, fp);
+      requiresPasswordChange = boot.isWeak;
+    }
+
+    const normalizedUsername = (existing?.username || def.username).trim();
     usedUsernames.add(normalizedUsername.toLowerCase());
 
     nextAccounts.push({
@@ -164,8 +225,8 @@ function syncStaffAccounts(parsed: DatabaseSchema): void {
       phone: existing?.phone,
       active: existing?.active !== false,
       isPrimary: true,
+      requiresPasswordChange,
       notes: existing?.notes,
-      settingsFingerprint: fp,
       createdAt: existing?.createdAt || nowIso,
       updatedAt: existing?.updatedAt || nowIso,
       lastLoginAt: existing?.lastLoginAt,
@@ -179,12 +240,29 @@ function syncStaffAccounts(parsed: DatabaseSchema): void {
     if (!uname || usedUsernames.has(uname.toLowerCase())) continue;
     usedUsernames.add(uname.toLowerCase());
 
+    const hasValidHash =
+      typeof acc.passwordHash === 'string' && acc.passwordHash.startsWith('scrypt$');
+    const resolvedHash = hasValidHash
+      ? acc.passwordHash
+      : hashPasswordScrypt(
+          acc.passwordHash && acc.passwordHash.trim()
+            ? acc.passwordHash
+            : `Hfs!${crypto.randomBytes(12).toString('base64url')}`
+        );
+    const isWeak =
+      acc.requiresPasswordChange !== undefined
+        ? Boolean(acc.requiresPasswordChange)
+        : hasValidHash
+          ? isKnownWeakScryptHash(resolvedHash)
+          : isWeakPlainPassword(acc.passwordHash || '');
+
     nextAccounts.push({
       ...acc,
       username: uname,
-      passwordHash: hashPasswordScrypt(acc.passwordHash || '123456'),
+      passwordHash: resolvedHash,
       active: acc.active !== false,
       isPrimary: false,
+      requiresPasswordChange: isWeak,
       displayName: acc.displayName?.trim() || uname,
       createdAt: acc.createdAt || nowIso,
     });
@@ -195,15 +273,31 @@ function syncStaffAccounts(parsed: DatabaseSchema): void {
   const existingWesam =
     existingList.find((acc) => acc.id === 'staff-immutable-wesam') ||
     existingList.find((acc) => acc.username.trim().toLowerCase() === 'wesam');
-  const wesamDefaultPass = (process.env.WESAM_SUPER_ADMIN_PASSWORD || 'Wesam@2026').trim();
-  const wesamFp = computeSettingsFingerprint(`wesam:${wesamDefaultPass}`);
   const wesamHasValidHash =
     existingWesam &&
     typeof existingWesam.passwordHash === 'string' &&
     existingWesam.passwordHash.startsWith('scrypt$');
-  const wesamHash = wesamHasValidHash
-    ? existingWesam.passwordHash
-    : getCachedPrimaryScryptHash('super_admin', wesamDefaultPass, wesamFp);
+
+  let wesamHash: string;
+  let wesamNeedsChange = false;
+  if (wesamHasValidHash) {
+    wesamHash = existingWesam!.passwordHash;
+    wesamNeedsChange =
+      existingWesam!.requiresPasswordChange !== undefined
+        ? Boolean(existingWesam!.requiresPasswordChange)
+        : isKnownWeakScryptHash(wesamHash);
+  } else {
+    const envWesamPass = (process.env.WESAM_SUPER_ADMIN_PASSWORD || '').trim();
+    const bootPass = envWesamPass || `Wsm!${crypto.randomBytes(14).toString('base64url')}`;
+    if (!envWesamPass && process.env.NODE_ENV === 'production') {
+      console.warn(
+        '[Hafsa Security] WESAM_SUPER_ADMIN_PASSWORD not set on fresh DB — generated random hash; set env var or rotate password.'
+      );
+    }
+    const wesamFp = computeSettingsFingerprint(`wesam:${bootPass}`);
+    wesamHash = getCachedPrimaryScryptHash('super_admin', bootPass, wesamFp);
+    wesamNeedsChange = isWeakPlainPassword(bootPass);
+  }
 
   const filteredWithoutWesam = nextAccounts.filter(
     (a) => a.id !== 'staff-immutable-wesam' && a.username.trim().toLowerCase() !== 'wesam'
@@ -219,14 +313,16 @@ function syncStaffAccounts(parsed: DatabaseSchema): void {
     active: true,
     isPrimary: false,
     isImmutableSuperAdmin: true,
+    requiresPasswordChange: wesamNeedsChange,
     notes: 'حساب أدمن مطلق محصّن — لا يمكن تقليل صلاحياته أو تعطيله أو حذفه',
-    settingsFingerprint: existingWesam?.settingsFingerprint || wesamFp,
     createdAt: existingWesam?.createdAt || nowIso,
     updatedAt: existingWesam?.updatedAt || nowIso,
     lastLoginAt: existingWesam?.lastLoginAt,
   });
 
   parsed.staffAccounts = filteredWithoutWesam;
+  // Once migrated to scrypt staff_accounts, strip all plaintext password fields from settings permanently
+  scrubPlaintextSettingsPasswords(settings);
 }
 
 export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
@@ -247,15 +343,10 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
     parsed.settings = {
       ...structuredClone(initialDatabase.settings),
       adminUsername: parsed.settings?.adminUsername || 'admin',
-      adminPassword: parsed.settings?.adminPassword || '123456',
       supplierUsername: parsed.settings?.supplierUsername || 'sup',
-      supplierPassword: parsed.settings?.supplierPassword || '123456',
       cashierUsername: parsed.settings?.cashierUsername || 'cash',
-      cashierPassword: parsed.settings?.cashierPassword || '123456',
       accountantUsername: parsed.settings?.accountantUsername || 'acc',
-      accountantPassword: parsed.settings?.accountantPassword || '123456',
       riderUsername: parsed.settings?.riderUsername || 'rider',
-      riderPassword: parsed.settings?.riderPassword || '123456',
     };
   }
 
@@ -264,15 +355,10 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
       parsed.settings = {
         ...structuredClone(initialDatabase.settings),
         adminUsername: parsed.settings.adminUsername || 'admin',
-        adminPassword: parsed.settings.adminPassword || '123456',
         supplierUsername: parsed.settings.supplierUsername || 'sup',
-        supplierPassword: parsed.settings.supplierPassword || '123456',
         cashierUsername: parsed.settings.cashierUsername || 'cash',
-        cashierPassword: parsed.settings.cashierPassword || '123456',
         accountantUsername: parsed.settings.accountantUsername || 'acc',
-        accountantPassword: parsed.settings.accountantPassword || '123456',
         riderUsername: parsed.settings.riderUsername || 'rider',
-        riderPassword: parsed.settings.riderPassword || '123456',
       };
       parsed.categories = structuredClone(initialDatabase.categories);
       parsed.shippingRates = structuredClone(initialDatabase.shippingRates);
@@ -284,25 +370,11 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
       parsed.settings.adminUsername = 'admin';
     }
     if (
-      !parsed.settings.adminPassword ||
-      parsed.settings.adminPassword === 'admin' ||
-      parsed.settings.adminPassword === 'Hafsa@Admin2026'
-    ) {
-      parsed.settings.adminPassword = '123456';
-    }
-    if (
       !parsed.settings.supplierUsername ||
       parsed.settings.supplierUsername === 'supplier' ||
       parsed.settings.supplierUsername === 'supplier_arafat'
     ) {
       parsed.settings.supplierUsername = 'sup';
-    }
-    if (
-      !parsed.settings.supplierPassword ||
-      parsed.settings.supplierPassword === 'supplier' ||
-      parsed.settings.supplierPassword === 'Sup#Arafat2026'
-    ) {
-      parsed.settings.supplierPassword = '123456';
     }
     if (
       !parsed.settings.cashierUsername ||
@@ -312,41 +384,17 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
       parsed.settings.cashierUsername = 'cash';
     }
     if (
-      !parsed.settings.cashierPassword ||
-      parsed.settings.cashierPassword === 'cashier' ||
-      parsed.settings.cashierPassword === 'Cash#Pos2026'
-    ) {
-      parsed.settings.cashierPassword = '123456';
-    }
-    if (
       !parsed.settings.accountantUsername ||
       parsed.settings.accountantUsername === 'accountant' ||
       parsed.settings.accountantUsername === 'accountant_fin'
     ) {
       parsed.settings.accountantUsername = 'acc';
     }
-    if (
-      !parsed.settings.accountantPassword ||
-      parsed.settings.accountantPassword === 'accountant' ||
-      parsed.settings.accountantPassword === 'Acc#Fin2026'
-    ) {
-      parsed.settings.accountantPassword = '123456';
-    }
     if (!parsed.settings.riderUsername || parsed.settings.riderUsername === 'rider_delivery') {
       parsed.settings.riderUsername = 'rider';
     }
-    if (
-      !parsed.settings.riderPassword ||
-      parsed.settings.riderPassword === 'rider' ||
-      parsed.settings.riderPassword === 'Rider#Hafsa2026'
-    ) {
-      parsed.settings.riderPassword = '123456';
-    }
-    delete (parsed.settings as any).customerUsername;
-    delete (parsed.settings as any).customerPassword;
-    delete (parsed.settings as any).managerPassword;
-    delete (parsed.settings as any).promoPartnerPassword;
-    delete (parsed.settings as any).wesamAdminPassword;
+    // Never downgrade or reset passwords here; syncStaffAccounts() migrates any legacy plaintext
+    // password once into scrypt staffAccounts and then scrubs plaintext keys from settings.
     if (typeof parsed.settings.vipCashbackPercent !== 'number') {
       parsed.settings.vipCashbackPercent =
         typeof parsed.settings.vipCashbackPercentage === 'number'
@@ -503,12 +551,12 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
       },
     ];
   }
-  // Single-location inventory hygiene: keep `warehouseStocks` strictly mirrored to `stockKg` when operating a single location
+  // Single-location inventory hygiene: keep `warehouseStocks` strictly mirrored to `stockKg` (preserving exact negative shortages!)
   const activeWarehouses = parsed.warehouses.filter((w) => w.active !== false);
   if (activeWarehouses.length === 1 && Array.isArray(parsed.products)) {
     const singleWhId = activeWarehouses[0].id;
     for (const prod of parsed.products) {
-      const normalizedQty = typeof prod.stockKg === 'number' ? Math.max(0, prod.stockKg) : 0;
+      const normalizedQty = typeof prod.stockKg === 'number' ? Math.round(prod.stockKg * 1000) / 1000 : 0;
       if (prod.warehouseStocks && typeof prod.warehouseStocks === 'object') {
         prod.warehouseStocks = { [singleWhId]: normalizedQty };
       }
@@ -574,6 +622,21 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
   }
   if (!Array.isArray(parsed.roastingBatches)) {
     parsed.roastingBatches = [];
+  }
+  if (!Array.isArray(parsed.stockMovements)) {
+    parsed.stockMovements = [];
+  }
+  if (!Array.isArray(parsed.inventoryBatches)) {
+    parsed.inventoryBatches = [];
+  }
+  if (!Array.isArray(parsed.journalEntries)) {
+    parsed.journalEntries = [];
+  }
+  if (!parsed.sequences || typeof parsed.sequences !== 'object') {
+    parsed.sequences = {};
+  }
+  if (!parsed.idempotencyKeys || typeof parsed.idempotencyKeys !== 'object') {
+    parsed.idempotencyKeys = {};
   }
   parsed.isSeeded = true;
 
@@ -681,6 +744,7 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
   }
 
   syncStaffAccounts(parsed);
+  normalizeCanonicalAliasesAcrossDb(parsed);
 
   return parsed;
 }

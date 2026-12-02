@@ -5,6 +5,9 @@ import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import { sendStoreTelegramAlert } from '@/lib/telegram';
 import { appendAuditLog } from '@/lib/audit-log';
 import { computeInventoryVelocities } from '@/lib/inventory-velocity';
+import { applyStockMovement, nextDocumentSequence } from '@/lib/inventory-ledger';
+import { createInventoryBatch } from '@/lib/batch-fefo';
+import { postInventoryAdjustmentJournal } from '@/lib/journal-engine';
 import {
   InventoryAdjustment,
   InventoryAdjustmentReason,
@@ -183,7 +186,7 @@ export async function POST(request: Request) {
           const product = db.products.find((p) => p.id === pid);
           if (!product) continue;
 
-          const prevStock = typeof product.stockKg === 'number' ? Math.max(0, product.stockKg) : 0;
+          const prevStock = typeof product.stockKg === 'number' ? product.stockKg : 0;
           const targetStock = Math.round(nextStock * 1000) / 1000;
           const diffKg = Math.round((targetStock - prevStock) * 1000) / 1000;
           if (Math.abs(diffKg) < 0.0005) continue;
@@ -197,8 +200,17 @@ export async function POST(request: Request) {
           const costImpact = Math.round(diffKg * unitCost * 100) / 100;
           batchNetCostImpact = Math.round((batchNetCostImpact + costImpact) * 100) / 100;
 
-          product.stockKg = targetStock;
-          product.inStock = targetStock > 0;
+          const adjNum = `${batchNumber}-${createdAdjustments.length + 1}`;
+          applyStockMovement(db, {
+            product,
+            movementType: 'stock_adjustment',
+            qtyDelta: diffKg,
+            referenceType: 'adjustment',
+            referenceId: adjNum,
+            actorUsername: auth.username || adjustedBy,
+            notes: batchNotes ? `[جلسة جرد ${batchNumber}] ${batchNotes}` : `جلسة جرد جماعي #${batchNumber}`,
+            createdAt: nowIso,
+          });
 
           const adj: InventoryAdjustment = {
             id: `adj-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
@@ -218,6 +230,11 @@ export async function POST(request: Request) {
             createdAt: nowIso,
           };
           db.inventoryAdjustments.unshift(adj);
+          try {
+            postInventoryAdjustmentJournal(db, adj, adjustedBy);
+          } catch (jeErr) {
+            console.warn('Batch adjustment journal skipped:', jeErr);
+          }
           createdAdjustments.push(adj);
         }
 
@@ -317,28 +334,42 @@ export async function POST(request: Request) {
 
         const nowIso = new Date().toISOString();
         const performedBy = auth.displayName || auth.username || 'إدارة المحمصة';
-        const batchNumber = `RST-${Math.floor(1000 + Math.random() * 9000)}`;
+        const batchNumber = nextDocumentSequence(db, 'roasting_batch', 'RST');
 
-        // 1. Deduct raw input & add roasted output with WAC recalculation
-        rawProd.stockKg = Math.max(0, Math.round((prevRawStock - rawInputKg) * 1000) / 1000);
-        rawProd.inStock = rawProd.stockKg > 0;
-
-        const existingRoastedStock =
-          typeof roastedProd.stockKg === 'number' ? Math.max(0, roastedProd.stockKg) : 0;
-        const existingRoastedCost =
-          typeof roastedProd.costPerKg === 'number' && roastedProd.costPerKg > 0
-            ? roastedProd.costPerKg
-            : effectiveRoastedCostPerKg;
-        const newRoastedStock = Math.round((existingRoastedStock + roastedOutputKg) * 1000) / 1000;
-        const totalRoastedVal =
-          existingRoastedStock * existingRoastedCost + roastedOutputKg * effectiveRoastedCostPerKg;
-        roastedProd.stockKg = newRoastedStock;
-        roastedProd.inStock = newRoastedStock > 0;
-        roastedProd.costPerKg =
-          newRoastedStock > 0
-            ? Math.round((totalRoastedVal / newRoastedStock) * 100) / 100
-            : effectiveRoastedCostPerKg;
-        roastedProd.lastRestockedAt = nowIso;
+        // 1. Deduct raw input & add roasted output via immutable stock ledger + FEFO lot batch
+        applyStockMovement(db, {
+          product: rawProd,
+          movementType: 'roasting_raw_out',
+          qtyDelta: -rawInputKg,
+          referenceType: 'roasting_batch',
+          referenceId: batchNumber,
+          actorUsername: auth.username || performedBy,
+          notes: `سحب خام لأمر تحميص #${batchNumber}`,
+          createdAt: nowIso,
+        });
+        const roastedLot = createInventoryBatch(db, {
+          product: roastedProd,
+          warehouseId: 'wh-pos',
+          sourceType: 'roasting',
+          sourceReferenceId: batchNumber,
+          qty: roastedOutputKg,
+          unitCost: effectiveRoastedCostPerKg,
+          receivedAt: nowIso,
+          roastedAt: nowIso,
+          notes: `إنتاج محمص لأمر تحميص #${batchNumber} (فاقد ${shrinkagePercent}%)`,
+        });
+        applyStockMovement(db, {
+          product: roastedProd,
+          movementType: 'roasting_output_in',
+          qtyDelta: roastedOutputKg,
+          inboundUnitCost: effectiveRoastedCostPerKg,
+          referenceType: 'roasting_batch',
+          referenceId: batchNumber,
+          batchId: roastedLot?.id,
+          actorUsername: auth.username || performedBy,
+          notes: `إنتاج محمص لأمر تحميص #${batchNumber} (فاقد ${shrinkagePercent}%)`,
+          createdAt: nowIso,
+        });
 
         const newBatch: RoastingBatch = {
           id: `rst-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -372,7 +403,7 @@ export async function POST(request: Request) {
             productId: rawProd.id,
             productName: rawProd.name,
             previousStockKg: prevRawStock,
-            newStockKg: rawProd.stockKg,
+            newStockKg: typeof rawProd.stockKg === 'number' ? rawProd.stockKg : 0,
             differenceKg: -shrinkageKg,
             unitCostPerKg: rawUnitCostPerKg,
             totalCostImpact: Math.round(-shrinkageKg * rawUnitCostPerKg * 100) / 100,
@@ -452,7 +483,7 @@ export async function POST(request: Request) {
       }
 
       const previousStockKg =
-        typeof product.stockKg === 'number' ? Math.max(0, product.stockKg) : 0;
+        typeof product.stockKg === 'number' ? product.stockKg : 0;
       const targetStockKg = Math.round(newStockKg * 1000) / 1000;
       const differenceKg = Math.round((targetStockKg - previousStockKg) * 1000) / 1000;
 
@@ -464,13 +495,19 @@ export async function POST(request: Request) {
             : 300;
 
       const totalCostImpact = Math.round(differenceKg * unitCostPerKg * 100) / 100;
-
-      // Atomic mutation of physical product stock
-      product.stockKg = targetStockKg;
-      product.inStock = targetStockKg > 0;
-
-      const adjustmentNumber = `ADJ-${Math.floor(1000 + Math.random() * 9000)}`;
+      const adjustmentNumber = nextDocumentSequence(db, 'inventory_adjustment', 'ADJ');
       const adjustedBy = auth.displayName || auth.username || 'إدارة المحمصة';
+
+      // Atomic mutation via immutable stock ledger
+      applyStockMovement(db, {
+        product,
+        movementType: 'stock_adjustment',
+        qtyDelta: differenceKg,
+        referenceType: 'adjustment',
+        referenceId: adjustmentNumber,
+        actorUsername: auth.username || adjustedBy,
+        notes: `${REASON_LABELS[reason]}${typeof body.notes === 'string' && body.notes.trim() ? ` — ${body.notes.trim()}` : ''}`,
+      });
 
       const newAdjustment: InventoryAdjustment = {
         id: `adj-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -494,6 +531,11 @@ export async function POST(request: Request) {
         db.inventoryAdjustments = [];
       }
       db.inventoryAdjustments.unshift(newAdjustment);
+      try {
+        postInventoryAdjustmentJournal(db, newAdjustment, adjustedBy);
+      } catch (jeErr) {
+        console.warn('Single adjustment journal skipped:', jeErr);
+      }
 
       appendAuditLog(db, {
         action: 'inventory_adjustment',

@@ -135,16 +135,35 @@ function encodeTlvField(tag: number, value: string): number[] {
 }
 
 /**
- * Encodes a standard TLV Base64 tax receipt QR string (Seller, RIN, Timestamp, Total, VAT, UUID)
- * compatible with Egyptian e-receipt & Middle East fiscal scanners.
+ * Builds the official Egyptian Tax Authority (ETA) e-Receipt v1.2 verification portal URL
+ * safe for both browser/client and Node.js runtimes.
+ */
+export function buildEtaPortalQrUrl(uuid: string, dateTimeIssuedIso: string): string {
+  const cleanTs = String(dateTimeIssuedIso || new Date().toISOString())
+    .replace(/\.\d{3}Z$/, 'Z')
+    .replace(/[:-]/g, '');
+  return `https://invoicing.eta.gov.eg/receipts/search/${encodeURIComponent(uuid)}/share/${encodeURIComponent(cleanTs)}`;
+}
+
+/**
+ * Encodes a tax receipt QR value:
+ * - If the order carries an official ETA e-Receipt v1.2 SHA-256 UUID (`etaCanonicalHash` or 64-hex `etaReceiptUuid`),
+ *   emits the official ETA verification portal URL (`https://invoicing.eta.gov.eg/receipts/search/{uuid}/share/{ts}`).
+ * - Otherwise preserves backwards-compatible TLV Base64 encoding (Seller, RIN, Timestamp, Total, VAT, UUID).
  */
 export function buildTaxReceiptQrValue(order: Order, settings?: StoreSettings): string {
   if (!settings?.enableTax) {
     return order.orderNumber;
   }
+  const timestamp = order.createdAt || new Date().toISOString();
+  const v12Uuid =
+    order.etaCanonicalHash ||
+    (order.etaReceiptUuid && /^[a-f0-9]{64}$/i.test(order.etaReceiptUuid) ? order.etaReceiptUuid : '');
+  if (v12Uuid) {
+    return buildEtaPortalQrUrl(v12Uuid, timestamp);
+  }
   const seller = settings.storeName || 'محمصة حفصة للبن والمكسرات';
   const rin = (settings.taxRegistrationNumber || '000-000-000').replace(/\s+/g, '');
-  const timestamp = order.createdAt || new Date().toISOString();
   const totalStr = (Number(order.total) || 0).toFixed(2);
   const vatStr = (Number(order.taxAmount) || 0).toFixed(2);
   const uuid = order.etaReceiptUuid || order.orderNumber;

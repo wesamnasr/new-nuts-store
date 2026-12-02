@@ -1562,6 +1562,11 @@ export default function AccountsAndPermissionsWorkspace({
                                         تأسيسي
                                       </span>
                                     )}
+                                    {acc.requiresPasswordChange && (
+                                      <span className="rounded-md bg-rose-50 border border-rose-300 px-2 py-0.5 text-[11px] font-extrabold text-rose-800">
+                                        كلمة مرور ضعيفة — يلزم التغيير
+                                      </span>
+                                    )}
                                   </div>
                                   {(acc.phone || acc.notes) && (
                                     <div className="mt-0.5 text-[11px] text-[#6B5A4E]">

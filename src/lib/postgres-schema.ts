@@ -7,6 +7,7 @@ export const RELATIONAL_TABLES = [
   'categories',
   'products',
   'orders',
+  'order_items',
   'pos_shifts',
   'pos_expenses',
   'supply_invoices',
@@ -18,6 +19,11 @@ export const RELATIONAL_TABLES = [
   'pos_returns',
   'treasury_transactions',
   'audit_logs',
+  'stock_movements',
+  'inventory_batches',
+  'journal_entries',
+  'journal_lines',
+  'idempotency_keys',
 ] as const;
 
 declare global {
@@ -318,6 +324,103 @@ const SCHEMA_DDL_STATEMENTS: string[] = [
     payload JSONB NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_supplier_payments_inv ON supplier_payments (supply_invoice_id, created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS order_items (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    order_number TEXT NOT NULL,
+    product_id TEXT NOT NULL,
+    product_name TEXT NOT NULL,
+    weight_grams NUMERIC(12, 3) NOT NULL DEFAULT 0,
+    quantity NUMERIC(12, 3) NOT NULL DEFAULT 1,
+    unit_price NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    unit_cost_snapshot NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    line_total NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items (order_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_order_items_product_created ON order_items (product_id, created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS stock_movements (
+    id TEXT PRIMARY KEY,
+    movement_number TEXT NOT NULL,
+    product_id TEXT NOT NULL,
+    product_name TEXT NOT NULL,
+    warehouse_id TEXT NOT NULL DEFAULT 'wh-pos',
+    movement_type TEXT NOT NULL,
+    qty_delta NUMERIC(12, 3) NOT NULL,
+    balance_before NUMERIC(12, 3) NOT NULL,
+    balance_after NUMERIC(12, 3) NOT NULL,
+    unit_cost_wac NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    total_cost_value NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    reference_type TEXT NOT NULL,
+    reference_id TEXT NOT NULL,
+    batch_id TEXT,
+    actor_username TEXT NOT NULL DEFAULT 'system',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    payload JSONB NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_stock_mv_product_created ON stock_movements (product_id, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_stock_mv_ref ON stock_movements (reference_type, reference_id)`,
+  `CREATE TABLE IF NOT EXISTS inventory_batches (
+    id TEXT PRIMARY KEY,
+    batch_code TEXT NOT NULL,
+    product_id TEXT NOT NULL,
+    product_name TEXT NOT NULL,
+    warehouse_id TEXT NOT NULL DEFAULT 'wh-pos',
+    source_type TEXT NOT NULL,
+    source_reference_id TEXT NOT NULL,
+    received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    roasted_at TIMESTAMPTZ,
+    expiry_date DATE,
+    initial_qty NUMERIC(12, 3) NOT NULL DEFAULT 0,
+    remaining_qty NUMERIC(12, 3) NOT NULL DEFAULT 0,
+    unit_cost NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    payload JSONB NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_batches_prod_status ON inventory_batches (product_id, status, expiry_date ASC, received_at ASC)`,
+  `CREATE TABLE IF NOT EXISTS journal_entries (
+    id TEXT PRIMARY KEY,
+    entry_number TEXT NOT NULL,
+    entry_date DATE NOT NULL,
+    reference_type TEXT NOT NULL,
+    reference_id TEXT NOT NULL,
+    description TEXT NOT NULL,
+    total_debit NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    total_credit NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    posted_by TEXT NOT NULL DEFAULT 'system',
+    reversed BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    payload JSONB NOT NULL,
+    CONSTRAINT chk_journal_balanced CHECK (ABS(total_debit - total_credit) <= 0.02)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_journal_date_created ON journal_entries (entry_date DESC, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_journal_ref ON journal_entries (reference_type, reference_id)`,
+  `CREATE TABLE IF NOT EXISTS journal_lines (
+    id TEXT PRIMARY KEY,
+    entry_id TEXT NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
+    account_code TEXT NOT NULL,
+    account_name TEXT NOT NULL,
+    debit NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    credit NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    memo TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_journal_lines_account ON journal_lines (account_code)`,
+  `CREATE TABLE IF NOT EXISTS idempotency_keys (
+    key TEXT PRIMARY KEY,
+    scope TEXT NOT NULL,
+    reference_id TEXT NOT NULL,
+    reference_number TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE SEQUENCE IF NOT EXISTS seq_pos_order_no START WITH 1 INCREMENT BY 1`,
+  `CREATE SEQUENCE IF NOT EXISTS seq_web_order_no START WITH 1 INCREMENT BY 1`,
+  `CREATE SEQUENCE IF NOT EXISTS seq_supply_inv_no START WITH 1 INCREMENT BY 1`,
+  `CREATE SEQUENCE IF NOT EXISTS seq_return_no START WITH 1 INCREMENT BY 1`,
+  `CREATE SEQUENCE IF NOT EXISTS seq_treasury_tx_no START WITH 1 INCREMENT BY 1`,
+  `CREATE SEQUENCE IF NOT EXISTS seq_journal_no START WITH 1 INCREMENT BY 1`,
+  `CREATE SEQUENCE IF NOT EXISTS seq_stock_move_no START WITH 1 INCREMENT BY 1`,
+  `CREATE SEQUENCE IF NOT EXISTS seq_batch_no START WITH 1 INCREMENT BY 1`,
 ];
 
 export async function ensurePostgresSchema(overrideUrl?: string): Promise<void> {
@@ -436,6 +539,7 @@ export interface StoreConfigSlice {
   diningHalls?: DatabaseSchema['diningHalls'];
   expenseCategories?: DatabaseSchema['expenseCategories'];
   partnerWithdrawals?: DatabaseSchema['partnerWithdrawals'];
+  sequences?: DatabaseSchema['sequences'];
 }
 
 export function extractStoreConfigSlice(db: DatabaseSchema): StoreConfigSlice {
@@ -456,6 +560,7 @@ export function extractStoreConfigSlice(db: DatabaseSchema): StoreConfigSlice {
     diningHalls: db.diningHalls || [],
     expenseCategories: db.expenseCategories || [],
     partnerWithdrawals: db.partnerWithdrawals || [],
+    sequences: db.sequences || {},
   };
 }
 
@@ -1085,6 +1190,176 @@ export function buildRelationalSyncStatements(
     });
   }
 
+  // 17. stock_movements (append-only immutable inventory ledger)
+  const smList = Array.isArray(db.stockMovements) ? db.stockMovements : [];
+  const prevSm = previousDb
+    ? (Array.isArray(previousDb.stockMovements) ? previousDb.stockMovements : [])
+    : undefined;
+  const smDiff = diffTableRows(smList, prevSm, (m) => m.id);
+  if (smDiff.upsertRows.length > 0) {
+    stmts.push({
+      text: `INSERT INTO stock_movements (
+               id, movement_number, product_id, product_name, warehouse_id, movement_type,
+               qty_delta, balance_before, balance_after, unit_cost_wac, total_cost_value,
+               reference_type, reference_id, batch_id, actor_username, created_at, payload
+             )
+             SELECT
+               elem->>'id',
+               COALESCE(elem->>'movementNumber', elem->>'id'),
+               COALESCE(elem->>'productId', ''),
+               COALESCE(elem->>'productName', ''),
+               COALESCE(elem->>'warehouseId', 'wh-pos'),
+               COALESCE(elem->>'movementType', 'stock_adjustment'),
+               COALESCE(NULLIF(elem->>'qtyDelta', '')::numeric, 0),
+               COALESCE(NULLIF(elem->>'balanceBefore', '')::numeric, 0),
+               COALESCE(NULLIF(elem->>'balanceAfter', '')::numeric, 0),
+               COALESCE(NULLIF(elem->>'unitCostWac', '')::numeric, 0),
+               COALESCE(NULLIF(elem->>'totalCostValue', '')::numeric, 0),
+               COALESCE(elem->>'referenceType', 'system'),
+               COALESCE(elem->>'referenceId', ''),
+               elem->>'batchId',
+               COALESCE(elem->>'actorUsername', 'system'),
+               COALESCE(NULLIF(elem->>'createdAt', '')::timestamptz, NOW()),
+               elem
+             FROM jsonb_array_elements($1::jsonb) AS elem
+             ON CONFLICT (id) DO NOTHING`,
+      values: [JSON.stringify(smDiff.upsertRows)],
+    });
+  }
+
+  // 18. inventory_batches (FEFO lots & expiry tracking)
+  const batchList = Array.isArray(db.inventoryBatches) ? db.inventoryBatches : [];
+  const prevBatches = previousDb
+    ? (Array.isArray(previousDb.inventoryBatches) ? previousDb.inventoryBatches : [])
+    : undefined;
+  const batchDiff = diffTableRows(batchList, prevBatches, (b) => b.id);
+  pushDeleteGuard(stmts, 'inventory_batches', 'id', batchDiff);
+  if (batchDiff.upsertRows.length > 0) {
+    stmts.push({
+      text: `INSERT INTO inventory_batches (
+               id, batch_code, product_id, product_name, warehouse_id, source_type,
+               source_reference_id, received_at, roasted_at, expiry_date,
+               initial_qty, remaining_qty, unit_cost, status, created_at, payload
+             )
+             SELECT
+               elem->>'id',
+               COALESCE(elem->>'batchCode', elem->>'id'),
+               COALESCE(elem->>'productId', ''),
+               COALESCE(elem->>'productName', ''),
+               COALESCE(elem->>'warehouseId', 'wh-pos'),
+               COALESCE(elem->>'sourceType', 'supply'),
+               COALESCE(elem->>'sourceReferenceId', ''),
+               COALESCE(NULLIF(elem->>'receivedAt', '')::timestamptz, NOW()),
+               NULLIF(elem->>'roastedAt', '')::timestamptz,
+               NULLIF(elem->>'expiryDate', '')::date,
+               COALESCE(NULLIF(elem->>'initialQty', '')::numeric, 0),
+               COALESCE(NULLIF(elem->>'remainingQty', '')::numeric, 0),
+               COALESCE(NULLIF(elem->>'unitCost', '')::numeric, 0),
+               COALESCE(elem->>'status', 'active'),
+               COALESCE(NULLIF(elem->>'createdAt', '')::timestamptz, NOW()),
+               elem
+             FROM jsonb_array_elements($1::jsonb) AS elem
+             ON CONFLICT (id) DO UPDATE SET
+               remaining_qty = EXCLUDED.remaining_qty,
+               status = EXCLUDED.status,
+               payload = EXCLUDED.payload`,
+      values: [JSON.stringify(batchDiff.upsertRows)],
+    });
+  }
+
+  // 19. journal_entries & 20. journal_lines (double-entry accounting ledger)
+  const jeList = Array.isArray(db.journalEntries) ? db.journalEntries : [];
+  const prevJe = previousDb
+    ? (Array.isArray(previousDb.journalEntries) ? previousDb.journalEntries : [])
+    : undefined;
+  const jeDiff = diffTableRows(jeList, prevJe, (e) => e.id);
+  if (jeDiff.upsertRows.length > 0) {
+    stmts.push({
+      text: `INSERT INTO journal_entries (
+               id, entry_number, entry_date, reference_type, reference_id,
+               description, total_debit, total_credit, posted_by, reversed, created_at, payload
+             )
+             SELECT
+               elem->>'id',
+               COALESCE(elem->>'entryNumber', elem->>'id'),
+               COALESCE(NULLIF(elem->>'entryDate', '')::date, CURRENT_DATE),
+               COALESCE(elem->>'referenceType', 'manual'),
+               COALESCE(elem->>'referenceId', ''),
+               COALESCE(elem->>'description', ''),
+               COALESCE(NULLIF(elem->>'totalDebit', '')::numeric, 0),
+               COALESCE(NULLIF(elem->>'totalCredit', '')::numeric, 0),
+               COALESCE(elem->>'postedBy', 'system'),
+               COALESCE((elem->>'reversed')::boolean, FALSE),
+               COALESCE(NULLIF(elem->>'createdAt', '')::timestamptz, NOW()),
+               elem
+             FROM jsonb_array_elements($1::jsonb) AS elem
+             ON CONFLICT (id) DO UPDATE SET
+               reversed = EXCLUDED.reversed,
+               payload = EXCLUDED.payload`,
+      values: [JSON.stringify(jeDiff.upsertRows)],
+    });
+    const flatLines = jeDiff.upsertRows.flatMap((entry) =>
+      (entry.lines || []).map((ln, idx) => ({
+        id: `${entry.id}-ln-${idx + 1}`,
+        entryId: entry.id,
+        accountCode: ln.accountCode,
+        accountName: ln.accountName,
+        debit: ln.debit,
+        credit: ln.credit,
+        memo: ln.memo || null,
+      }))
+    );
+    if (flatLines.length > 0) {
+      stmts.push({
+        text: `INSERT INTO journal_lines (id, entry_id, account_code, account_name, debit, credit, memo)
+               SELECT
+                 elem->>'id',
+                 elem->>'entryId',
+                 elem->>'accountCode',
+                 elem->>'accountName',
+                 COALESCE(NULLIF(elem->>'debit', '')::numeric, 0),
+                 COALESCE(NULLIF(elem->>'credit', '')::numeric, 0),
+                 elem->>'memo'
+               FROM jsonb_array_elements($1::jsonb) AS elem
+               ON CONFLICT (id) DO NOTHING`,
+        values: [JSON.stringify(flatLines)],
+      });
+    }
+  }
+
+  // 21. idempotency_keys
+  const idemEntries = Object.entries(db.idempotencyKeys || {}).map(([key, val]) => ({
+    key,
+    scope: val.scope,
+    referenceId: val.referenceId,
+    referenceNumber: val.referenceNumber,
+    createdAt: val.createdAt,
+  }));
+  const prevIdemEntries = previousDb
+    ? Object.entries(previousDb.idempotencyKeys || {}).map(([key, val]) => ({
+        key,
+        scope: val.scope,
+        referenceId: val.referenceId,
+        referenceNumber: val.referenceNumber,
+        createdAt: val.createdAt,
+      }))
+    : undefined;
+  const idemDiff = diffTableRows(idemEntries, prevIdemEntries, (x) => x.key);
+  if (idemDiff.upsertRows.length > 0) {
+    stmts.push({
+      text: `INSERT INTO idempotency_keys (key, scope, reference_id, reference_number, created_at)
+             SELECT
+               elem->>'key',
+               COALESCE(elem->>'scope', 'pos_sale'),
+               COALESCE(elem->>'referenceId', ''),
+               COALESCE(elem->>'referenceNumber', ''),
+               COALESCE(NULLIF(elem->>'createdAt', '')::timestamptz, NOW())
+             FROM jsonb_array_elements($1::jsonb) AS elem
+             ON CONFLICT (key) DO NOTHING`,
+      values: [JSON.stringify(idemDiff.upsertRows)],
+    });
+  }
+
   return stmts;
 }
 
@@ -1143,28 +1418,60 @@ export async function hydrateDatabaseFromRelationalTables(
   const configSlice = parseJsonPayload<StoreConfigSlice>(configRows[0].config);
   const version = Math.max(1, Number(configRows[0].version) || 1);
 
-  const tableResults = await sql.transaction((txn) => [
-    txn.query(`SELECT payload FROM staff_accounts ORDER BY is_primary DESC, created_at ASC`),
-    txn.query(`SELECT payload FROM categories ORDER BY sort_order ASC`),
-    txn.query(`SELECT payload FROM products ORDER BY id ASC`),
-    txn.query(`SELECT payload FROM orders ORDER BY created_at DESC`),
-    txn.query(`SELECT payload FROM pos_shifts ORDER BY opened_at DESC`),
-    txn.query(`SELECT payload FROM pos_expenses ORDER BY created_at DESC`),
-    txn.query(`SELECT payload FROM supply_invoices ORDER BY created_at DESC`),
-    txn.query(`SELECT payload FROM supplier_payments ORDER BY created_at DESC`),
-    txn.query(`SELECT payload FROM vip_members ORDER BY joined_at DESC`),
-    txn.query(`SELECT payload FROM coupons ORDER BY code ASC`),
-    txn.query(`SELECT payload FROM inventory_adjustments ORDER BY created_at DESC`),
-    txn.query(`SELECT payload FROM roasting_batches ORDER BY created_at DESC`),
-    txn.query(`SELECT payload FROM pos_returns ORDER BY created_at DESC`),
-    txn.query(`SELECT payload FROM treasury_transactions ORDER BY created_at DESC`),
-    txn.query(`SELECT payload FROM audit_logs ORDER BY created_at DESC LIMIT 1500`),
-  ]);
+  const runHydrateTx = () =>
+    sql.transaction((txn) => [
+      txn.query(`SELECT payload FROM staff_accounts ORDER BY is_primary DESC, created_at ASC`),
+      txn.query(`SELECT payload FROM categories ORDER BY sort_order ASC`),
+      txn.query(`SELECT payload FROM products ORDER BY id ASC`),
+      txn.query(`SELECT payload FROM orders ORDER BY created_at DESC`),
+      txn.query(`SELECT payload FROM pos_shifts ORDER BY opened_at DESC`),
+      txn.query(`SELECT payload FROM pos_expenses ORDER BY created_at DESC`),
+      txn.query(`SELECT payload FROM supply_invoices ORDER BY created_at DESC`),
+      txn.query(`SELECT payload FROM supplier_payments ORDER BY created_at DESC`),
+      txn.query(`SELECT payload FROM vip_members ORDER BY joined_at DESC`),
+      txn.query(`SELECT payload FROM coupons ORDER BY code ASC`),
+      txn.query(`SELECT payload FROM inventory_adjustments ORDER BY created_at DESC`),
+      txn.query(`SELECT payload FROM roasting_batches ORDER BY created_at DESC`),
+      txn.query(`SELECT payload FROM pos_returns ORDER BY created_at DESC`),
+      txn.query(`SELECT payload FROM treasury_transactions ORDER BY created_at DESC`),
+      txn.query(`SELECT payload FROM audit_logs ORDER BY created_at DESC LIMIT 1500`),
+      txn.query(`SELECT payload FROM stock_movements ORDER BY created_at DESC LIMIT 3000`),
+      txn.query(`SELECT payload FROM inventory_batches ORDER BY received_at ASC LIMIT 2000`),
+      txn.query(`SELECT payload FROM journal_entries ORDER BY created_at DESC LIMIT 2000`),
+      txn.query(`SELECT key, scope, reference_id, reference_number, created_at FROM idempotency_keys ORDER BY created_at DESC LIMIT 2000`),
+    ]);
+
+  let tableResults: any[];
+  try {
+    tableResults = await runHydrateTx();
+  } catch (hydErr) {
+    if (isMissingRelationError(hydErr)) {
+      globalThis.__newNutsRelationalSchemaReady = false;
+      await ensurePostgresSchema();
+      tableResults = await runHydrateTx();
+    } else {
+      throw hydErr;
+    }
+  }
 
   const extractPayloads = <T>(rows: unknown): T[] => {
     if (!Array.isArray(rows)) return [];
     return rows.map((r: any) => parseJsonPayload<T>(r?.payload ?? r));
   };
+
+  const hydratedIdem: NonNullable<DatabaseSchema['idempotencyKeys']> = {};
+  if (Array.isArray(tableResults[18])) {
+    for (const r of tableResults[18] as any[]) {
+      if (r?.key) {
+        hydratedIdem[String(r.key)] = {
+          scope: String(r.scope || 'pos_sale'),
+          referenceId: String(r.reference_id || ''),
+          referenceNumber: String(r.reference_number || ''),
+          createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+        };
+      }
+    }
+  }
 
   const assembled: DatabaseSchema = {
     ...configSlice,
@@ -1183,6 +1490,10 @@ export async function hydrateDatabaseFromRelationalTables(
     posReturns: extractPayloads(tableResults[12]),
     treasuryTransactions: extractPayloads(tableResults[13]),
     auditLogs: extractPayloads(tableResults[14]),
+    stockMovements: extractPayloads(tableResults[15]),
+    inventoryBatches: extractPayloads(tableResults[16]),
+    journalEntries: extractPayloads(tableResults[17]),
+    idempotencyKeys: hydratedIdem,
   };
 
   return { db: normalizeFn(assembled), version };

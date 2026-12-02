@@ -20,6 +20,7 @@ const {
   checkForDesktopUpdate,
   downloadAndLaunchUpdate,
 } = require('./updater');
+const { LocalOfflinePosStore } = require('./local-sqlite-store');
 
 const LOCAL_PORT = Number(process.env.MIZAN_DESKTOP_PORT || 3456);
 const DEFAULT_CLOUD_URL = 'https://hafsahnuts.com';
@@ -45,6 +46,14 @@ let updateCheckTimer = null;
 let activeBaseUrl = DEFAULT_CLOUD_URL;
 let activeConnectionKind = 'remote'; // 'remote' | 'local'
 let lastUpdateInfo = null;
+let offlinePosStore = null;
+
+function getOfflinePosStore() {
+  if (!offlinePosStore) {
+    offlinePosStore = new LocalOfflinePosStore(path.join(PERSISTENT_DATA_DIR, 'offline'));
+  }
+  return offlinePosStore;
+}
 
 function ensurePersistentLocalDb() {
   try {
@@ -698,6 +707,29 @@ app.whenReady().then(() => {
     if (res.canceled || !res.filePath) return { ok: false, canceled: true };
     fs.writeFileSync(res.filePath, jsonContent, 'utf-8');
     return { ok: true, filePath: res.filePath };
+  });
+
+  // Crash-Safe Local Offline POS WAL / SQLite Store IPC Handlers
+  ipcMain.handle('mizan:offline-info', async () => {
+    return getOfflinePosStore().getEngineInfo();
+  });
+  ipcMain.handle('mizan:offline-list', async () => {
+    return getOfflinePosStore().listInvoices();
+  });
+  ipcMain.handle('mizan:offline-enqueue', async (_event, invoice) => {
+    return getOfflinePosStore().enqueueInvoice(invoice);
+  });
+  ipcMain.handle('mizan:offline-remove', async (_event, keysOrNumbers) => {
+    return getOfflinePosStore().removeInvoices(keysOrNumbers);
+  });
+  ipcMain.handle('mizan:offline-clear', async () => {
+    return getOfflinePosStore().clearInvoices();
+  });
+  ipcMain.handle('mizan:offline-save-snapshot', async (_event, snapshot) => {
+    return getOfflinePosStore().saveSnapshot(snapshot);
+  });
+  ipcMain.handle('mizan:offline-load-snapshot', async () => {
+    return getOfflinePosStore().loadSnapshot();
   });
 });
 

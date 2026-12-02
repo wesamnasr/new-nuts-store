@@ -12,6 +12,9 @@ import { sendStoreTelegramAlert } from '@/lib/telegram';
 import { recordTreasuryTransaction, TREASURY_ACCOUNT_META } from '@/lib/treasury';
 import { appendAuditLog } from '@/lib/audit-log';
 import { getAccountingLockError } from '@/lib/accounting-lock';
+import { applyStockMovement, nextDocumentSequence } from '@/lib/inventory-ledger';
+import { createInventoryBatch } from '@/lib/batch-fefo';
+import { postSupplierPaymentJournal, postSupplyApprovalJournal } from '@/lib/journal-engine';
 
 export const dynamic = 'force-dynamic';
 
@@ -252,9 +255,9 @@ export async function POST(request: Request) {
       const invoiceId =
         'sup-inv-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
       const invoiceNumber =
-        body.invoiceNumber && typeof body.invoiceNumber === 'string'
-          ? body.invoiceNumber
-          : 'SUP-' + Math.floor(1000 + Math.random() * 9000);
+        body.invoiceNumber && typeof body.invoiceNumber === 'string' && body.invoiceNumber.trim()
+          ? body.invoiceNumber.trim()
+          : nextDocumentSequence(db, 'supply_invoice', 'SUP');
 
       const supplierId =
         body.supplierId ||
@@ -291,38 +294,44 @@ export async function POST(request: Request) {
       };
 
       if (canAutoApprove) {
+        const targetWh = body.warehouseId || 'wh-pos';
         for (const item of validatedItems) {
           const product = db.products.find((p) => p.id === item.productId);
           if (!product) continue;
           const isUnitProd = product.sellingMode === 'unit' || item.sellingMode === 'unit';
-          const currentStock = typeof product.stockKg === 'number' ? Math.max(0, product.stockKg) : 0;
-          const currentCost = isUnitProd
-            ? product.unitCost ?? product.costPerKg ?? 50
-            : product.costPerKg ?? 300;
           const incomingQty = Math.max(
             0,
             Number(item.actualScaleQty ?? (isUnitProd ? item.unitsCount ?? item.quantityKg : item.quantityKg)) || 0
           );
           const incomingCost = Math.max(0, Number(isUnitProd ? item.unitCost ?? item.costPerKg : item.costPerKg) || 0);
-          product.stockKg = Math.max(
-            0,
-            isUnitProd
-              ? Math.round(currentStock + incomingQty)
-              : Math.round((currentStock + incomingQty) * 1000) / 1000
-          );
-          if (product.stockKg > 0) product.inStock = true;
-          product.lastRestockedAt = nowIso;
-          if (incomingCost > 0) {
-            product.lastPurchaseCostPerKg = incomingCost;
-            if (currentStock > 0) {
-              const totalVal = currentStock * currentCost + incomingQty * incomingCost;
-              const totalStock = currentStock + incomingQty;
-              product.costPerKg = totalStock > 0 ? Math.round((totalVal / totalStock) * 100) / 100 : incomingCost;
-            } else {
-              product.costPerKg = Math.round(incomingCost * 100) / 100;
-            }
-            if (isUnitProd) product.unitCost = product.costPerKg;
-          }
+          const createdBatch = createInventoryBatch(db, {
+            product,
+            warehouseId: targetWh,
+            sourceType: 'supply',
+            sourceReferenceId: invoiceNumber,
+            qty: incomingQty,
+            unitCost: incomingCost,
+            receivedAt: nowIso,
+            notes: `توريد مباشر فاتورة #${invoiceNumber} (${supplierName})`,
+          });
+          applyStockMovement(db, {
+            product,
+            warehouseId: targetWh,
+            movementType: 'supply_in',
+            qtyDelta: incomingQty,
+            inboundUnitCost: incomingCost > 0 ? incomingCost : undefined,
+            referenceType: 'supply_invoice',
+            referenceId: invoiceNumber,
+            batchId: createdBatch?.id,
+            actorUsername: auth.username || 'admin',
+            notes: `توريد مباشر فاتورة #${invoiceNumber} (${supplierName})`,
+            createdAt: nowIso,
+          });
+        }
+        try {
+          postSupplyApprovalJournal(db, newInvoice, auth.displayName || auth.username || 'admin');
+        } catch (jeErr) {
+          console.warn('Auto-approve supply journal skipped:', jeErr);
         }
       }
 
@@ -564,19 +573,17 @@ export async function PATCH(request: Request) {
               : prod.costPerKg ?? 0;
 
             if (Math.abs(delta) > 0.0001) {
-              const updatedStock = Math.max(
-                0,
-                isU ? Math.round(curr + delta) : Math.round((curr + delta) * 1000) / 1000
-              );
-              prod.stockKg = updatedStock;
-              if (prod.warehouseStocks && typeof prod.warehouseStocks === 'object') {
-                const posStock = Number(prod.warehouseStocks['wh-pos'] ?? curr);
-                prod.warehouseStocks['wh-pos'] = Math.max(
-                  0,
-                  isU ? Math.round(posStock + delta) : Math.round((posStock + delta) * 1000) / 1000
-                );
-              }
-              prod.inStock = updatedStock > 0;
+              const cleanDelta = isU ? Math.round(delta) : Math.round(delta * 1000) / 1000;
+              applyStockMovement(db, {
+                product: prod,
+                warehouseId: 'wh-pos',
+                movementType: 'stock_adjustment',
+                qtyDelta: cleanDelta,
+                referenceType: 'supply_invoice',
+                referenceId: invoice.invoiceNumber,
+                actorUsername: auth.username || reviewerLabel,
+                notes: `تسوية تعديل فاتورة مشتريات #${invoice.invoiceNumber}`,
+              });
             }
             if (newCostByProd[pid] && newCostByProd[pid] > 0) {
               const newUnitCost = newCostByProd[pid];
@@ -709,6 +716,18 @@ export async function PATCH(request: Request) {
           notes: paymentRec.notes,
           recordedBy: reviewerLabel,
         });
+        try {
+          postSupplierPaymentJournal(
+            db,
+            invoice.invoiceNumber,
+            invoice.supplierName,
+            payAmount,
+            accountId,
+            reviewerLabel
+          );
+        } catch (jeErr) {
+          console.warn('Supplier payment journal skipped:', jeErr);
+        }
 
         appendAuditLog(db, {
           actorUsername: reviewerLabel,
@@ -793,11 +812,16 @@ export async function PATCH(request: Request) {
           }
 
           if (product) {
-            product.stockKg = Math.max(
-              0,
-              Math.round((currentStock - returnQty) * 1000) / 1000
-            );
-            product.inStock = product.stockKg > 0;
+            applyStockMovement(db, {
+              product,
+              warehouseId: 'wh-pos',
+              movementType: 'supply_return_out',
+              qtyDelta: -Math.abs(returnQty),
+              referenceType: 'supply_invoice',
+              referenceId: invoice.invoiceNumber,
+              actorUsername: auth.username || reviewerLabel,
+              notes: `مرتجع مشتريات للمورد "${invoice.supplierName}" على فاتورة #${invoice.invoiceNumber}`,
+            });
           }
 
           const unitCost = invItem.unitCost ?? invItem.costPerKg;
@@ -891,26 +915,13 @@ export async function PATCH(request: Request) {
       }
 
       if (targetStatus === 'approved') {
-        // Atomic stock increment and Weighted Average Cost (WAC) update
+        const approvedNowIso = new Date().toISOString();
+        const targetWh = body.warehouseId || 'wh-pos';
+        // Atomic stock increment via immutable ledger + FEFO batch + certified WAC update
         for (const item of invoice.items) {
           const product = db.products.find((p) => p.id === item.productId);
           if (product) {
             const isUnitProd = product.sellingMode === 'unit' || item.sellingMode === 'unit';
-            const currentStock =
-              typeof product.stockKg === 'number' ? Math.max(0, product.stockKg) : 0;
-            const currentCost = isUnitProd
-              ? typeof product.unitCost === 'number' && product.unitCost > 0
-                ? product.unitCost
-                : typeof product.costPerKg === 'number' && product.costPerKg > 0
-                  ? product.costPerKg
-                  : typeof product.unitPrice === 'number'
-                    ? Math.round(product.unitPrice * 0.65)
-                    : 50
-              : typeof product.costPerKg === 'number' && product.costPerKg > 0
-                ? product.costPerKg
-                : typeof product.pricePerKg === 'number'
-                  ? Math.round(product.pricePerKg * 0.65)
-                  : 300;
             const incomingQty = Math.max(
               0,
               Number(
@@ -922,32 +933,29 @@ export async function PATCH(request: Request) {
               0,
               Number(isUnitProd ? item.unitCost ?? item.costPerKg : item.costPerKg) || 0
             );
-
-            product.stockKg = Math.max(
-              0,
-              isUnitProd
-                ? Math.round(currentStock + incomingQty)
-                : Math.round((currentStock + incomingQty) * 1000) / 1000
-            );
-            if (product.stockKg > 0) {
-              product.inStock = true;
-            }
-            product.lastRestockedAt = new Date().toISOString();
-
-            // Weighted Average Cost (WAC): ((currentStock * currentCost) + (incomingQty * incomingCost)) / (currentStock + incomingQty)
-            if (incomingCost > 0) {
-              product.lastPurchaseCostPerKg = incomingCost;
-              if (currentStock > 0) {
-                const totalValuation = (currentStock * currentCost) + (incomingQty * incomingCost);
-                const totalStock = currentStock + incomingQty;
-                product.costPerKg = totalStock > 0 ? Math.round((totalValuation / totalStock) * 100) / 100 : incomingCost;
-              } else {
-                product.costPerKg = Math.round(incomingCost * 100) / 100;
-              }
-              if (isUnitProd) {
-                product.unitCost = product.costPerKg;
-              }
-            }
+            const createdBatch = createInventoryBatch(db, {
+              product,
+              warehouseId: targetWh,
+              sourceType: 'supply',
+              sourceReferenceId: invoice.invoiceNumber,
+              qty: incomingQty,
+              unitCost: incomingCost,
+              receivedAt: approvedNowIso,
+              notes: `اعتماد توريد فاتورة #${invoice.invoiceNumber} (${invoice.supplierName})`,
+            });
+            applyStockMovement(db, {
+              product,
+              warehouseId: targetWh,
+              movementType: 'supply_in',
+              qtyDelta: incomingQty,
+              inboundUnitCost: incomingCost > 0 ? incomingCost : undefined,
+              referenceType: 'supply_invoice',
+              referenceId: invoice.invoiceNumber,
+              batchId: createdBatch?.id,
+              actorUsername: auth.username || reviewerLabel,
+              notes: `اعتماد توريد فاتورة #${invoice.invoiceNumber} (${invoice.supplierName})`,
+              createdAt: approvedNowIso,
+            });
           }
         }
 
@@ -958,6 +966,12 @@ export async function PATCH(request: Request) {
           invoice.adminNotes = body.adminNotes.trim();
         }
         syncInvoicePayableFields(invoice);
+
+        try {
+          postSupplyApprovalJournal(db, invoice, reviewerLabel);
+        } catch (jeErr) {
+          console.warn('Supply approval journal skipped:', jeErr);
+        }
 
         // Optional immediate partial/full payment on approval
         const upfrontPaid = Math.max(0, Math.round((Number(body.paidAmount) || 0) * 100) / 100);
@@ -1110,20 +1124,18 @@ export async function DELETE(request: Request) {
           if (!prod) continue;
           const isU = prod.sellingMode === 'unit' || it.sellingMode === 'unit';
           const qty = Number(it.actualScaleQty ?? (isU ? it.unitsCount ?? it.quantityKg : it.quantityKg)) || 0;
-          const curr = typeof prod.stockKg === 'number' ? prod.stockKg : 0;
-          const nextStock = Math.max(
-            0,
-            isU ? Math.round(curr - qty) : Math.round((curr - qty) * 1000) / 1000
-          );
-          prod.stockKg = nextStock;
-          if (prod.warehouseStocks && typeof prod.warehouseStocks === 'object') {
-            const posStock = Number(prod.warehouseStocks['wh-pos'] ?? curr);
-            prod.warehouseStocks['wh-pos'] = Math.max(
-              0,
-              isU ? Math.round(posStock - qty) : Math.round((posStock - qty) * 1000) / 1000
-            );
+          if (qty > 0) {
+            applyStockMovement(db, {
+              product: prod,
+              warehouseId: 'wh-pos',
+              movementType: 'supply_return_out',
+              qtyDelta: -Math.abs(isU ? Math.round(qty) : Math.round(qty * 1000) / 1000),
+              referenceType: 'supply_invoice',
+              referenceId: invoice.invoiceNumber,
+              actorUsername: auth.username || 'super_admin',
+              notes: `عكس مخزون حذف فاتورة مشتريات #${invoice.invoiceNumber}`,
+            });
           }
-          prod.inStock = nextStock > 0;
         }
       }
 

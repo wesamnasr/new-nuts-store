@@ -3,6 +3,7 @@ import { getDbAsync, withDbTransaction } from '@/lib/db';
 import { verifyAdminRequest, hasRolePermission } from '@/lib/auth';
 import { appendAuditLog } from '@/lib/audit-log';
 import { generateWeightsFromKiloPrice, isUnitProduct } from '@/lib/pricing';
+import { getProductEffectiveWac, nextDocumentSequence } from '@/lib/inventory-ledger';
 import { WarehouseTransfer } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
@@ -141,13 +142,15 @@ export async function POST(request: NextRequest) {
 
         const fromBefore = Number(stocks[fromWarehouseId] || 0);
         const toBefore = Number(stocks[toWarehouseId] || 0);
-        stocks[fromWarehouseId] = Math.max(0, Math.round((fromBefore - qty) * 1000) / 1000);
+        stocks[fromWarehouseId] = Math.round((fromBefore - qty) * 1000) / 1000;
         stocks[toWarehouseId] = Math.round((toBefore + qty) * 1000) / 1000;
         prod.warehouseStocks = stocks;
 
+        const transferNumber = nextDocumentSequence(db, 'warehouse_transfer', 'TRF');
+        const nowIso = new Date().toISOString();
         const transfer: WarehouseTransfer = {
           id: `trf-${Date.now()}`,
-          transferNumber: `TRF-${String((db.warehouseTransfers?.length || 0) + 1001)}`,
+          transferNumber,
           fromWarehouseId: fromWh.id,
           fromWarehouseName: fromWh.name,
           toWarehouseId: toWh.id,
@@ -158,8 +161,51 @@ export async function POST(request: NextRequest) {
           unitLabel: isUnitProduct(prod) ? prod.unitLabel || 'قطعة' : 'كجم',
           notes,
           transferredBy: auth.displayName || auth.username || 'الإدارة',
-          createdAt: new Date().toISOString(),
+          createdAt: nowIso,
         };
+
+        // Record paired out/in stock ledger entries (net global delta = 0, full per-warehouse traceability)
+        if (!Array.isArray(db.stockMovements)) db.stockMovements = [];
+        const unitWac = getProductEffectiveWac(prod);
+        const costVal = Math.round(qty * unitWac * 100) / 100;
+        db.stockMovements.unshift(
+          {
+            id: `sm-trf-in-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+            movementNumber: nextDocumentSequence(db, 'stock_movement', 'SM'),
+            productId: prod.id,
+            productName: prod.name,
+            warehouseId: toWh.id,
+            movementType: 'warehouse_transfer_in',
+            qtyDelta: qty,
+            balanceBefore: toBefore,
+            balanceAfter: stocks[toWarehouseId],
+            unitCostWac: unitWac,
+            totalCostValue: costVal,
+            referenceType: 'transfer',
+            referenceId: transferNumber,
+            notes: `تحويل مخزني وارد من ${fromWh.name}`,
+            actorUsername: auth.username || 'admin',
+            createdAt: nowIso,
+          },
+          {
+            id: `sm-trf-out-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+            movementNumber: nextDocumentSequence(db, 'stock_movement', 'SM'),
+            productId: prod.id,
+            productName: prod.name,
+            warehouseId: fromWh.id,
+            movementType: 'warehouse_transfer_out',
+            qtyDelta: -qty,
+            balanceBefore: fromBefore,
+            balanceAfter: stocks[fromWarehouseId],
+            unitCostWac: unitWac,
+            totalCostValue: -costVal,
+            referenceType: 'transfer',
+            referenceId: transferNumber,
+            notes: `تحويل مخزني صادر إلى ${toWh.name}`,
+            actorUsername: auth.username || 'admin',
+            createdAt: nowIso,
+          }
+        );
 
         db.warehouseTransfers = [transfer, ...(db.warehouseTransfers || [])];
         appendAuditLog(db, {

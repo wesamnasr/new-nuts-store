@@ -41,6 +41,7 @@ import {
   Plus,
   X,
   Save,
+  BookOpen,
 } from 'lucide-react';
 import ExportMenu from '@/components/ui/ExportMenu';
 import DataTableShell from '@/components/ui/DataTableShell';
@@ -75,6 +76,7 @@ import SupermarketReceiptModal from '@/components/SupermarketReceiptModal';
 import InventoryAdjustmentModal from '@/components/admin/InventoryAdjustmentModal';
 import TreasuryAndLedgersModule from '@/components/admin/TreasuryAndLedgersModule';
 import AuditLogsViewer from '@/components/admin/AuditLogsViewer';
+import TrialBalanceAndLedgerPanel from '@/components/admin/accounting/TrialBalanceAndLedgerPanel';
 import {
   OnlineOrdersReportPanel,
   PosInvoicesReportPanel,
@@ -95,6 +97,7 @@ export type AccountantReportSubTab =
   | 'margins'
   | 'supply'
   | 'audit_exceptions'
+  | 'trial_balance_ledger'
   | 'returns_bestsellers'
   | 'channels';
 
@@ -155,6 +158,7 @@ const VALID_SUBTABS: AccountantReportSubTab[] = [
   'margins',
   'supply',
   'audit_exceptions',
+  'trial_balance_ledger',
   'returns_bestsellers',
   'channels',
 ];
@@ -1096,6 +1100,14 @@ export default function AccountantIsolationPortal({
       icon: Landmark,
     },
     {
+      id: 'trial_balance_ledger',
+      group: 'treasury',
+      label: 'ميزان المراجعة وكارت الصنف',
+      fullTitle: 'ميزان المراجعة والقيود المزدوجة وكارت الصنف الثابت',
+      description: 'مراجعة توازن القيد المزدوج (مدين = دائن) والميزانية العمومية وسجل حركات المخزون بالجرام',
+      icon: BookOpen,
+    },
+    {
       id: 'shifts',
       group: 'treasury',
       label: 'تقرير الورديات',
@@ -1777,9 +1789,9 @@ export default function AccountantIsolationPortal({
                           </div>
                           <div className="text-[11px] text-white/70">
                             {!hasPeriodSales
-                              ? 'لا توجد مبيعات مسجلة في هذه الفترة لحساب هامش الربح'
+                              ? 'لا توجد مبيعات محققة مسجلة في هذه الفترة لحساب هامش الربح'
                               : report.netMarginPercent >= 15
-                                ? 'هامش ربح صحي ومطابق لمعايير المحمصة (≥ 15%)'
+                                ? 'هامش ربح صحي ومطابق لمعايير المحمصة (≥ 15%) — محسوب على الإيراد المحقق بدون ضريبة مخرجات'
                                 : 'هامش الربح أقل من المستهدف المرجعي (15%) — راجع التكاليف والمصروفات'}
                           </div>
                         </div>
@@ -1810,6 +1822,44 @@ export default function AccountantIsolationPortal({
                       </div>
                     </div>
                   </div>
+
+                  {/* Certified Accounting Transparency Strip: Pending Online Pipeline, Failed Orders, VAT Liability & Cost Anomalies */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 tabular-nums">
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3">
+                      <div className="text-[11px] font-bold text-amber-900">طلبات أونلاين قيد التوصيل (معلّقة)</div>
+                      <div className="text-base font-black text-amber-950 mt-0.5">
+                        {fmtMoney(report.pendingOnlinePipeline?.totalAmount || 0)}
+                      </div>
+                      <div className="text-[11px] text-amber-800/80">
+                        {report.pendingOnlinePipeline?.count || 0} طلب — تدخل في الأرباح فور تأكيد التسليم فقط
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-3">
+                      <div className="text-[11px] font-bold text-rose-900">طلبات فشل تسليمها (مستبعدة)</div>
+                      <div className="text-base font-black text-rose-950 mt-0.5">
+                        {fmtMoney(report.failedOnlineOrders?.totalAmount || 0)}
+                      </div>
+                      <div className="text-[11px] text-rose-800/80">
+                        {report.failedOnlineOrders?.count || 0} طلب — مستبعدة بالكامل من الإيراد والربح
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                      <div className="text-[11px] font-bold text-slate-700">ضريبة القيمة المضافة (التزام منفصل)</div>
+                      <div className="text-base font-black text-slate-900 mt-0.5">
+                        {fmtMoney(report.taxCollectedTotal || 0)}
+                      </div>
+                      <div className="text-[11px] text-slate-600">
+                        مستبعدة من الإيراد والربح • التوقيت المعتمد: القاهرة
+                      </div>
+                    </div>
+                  </div>
+
+                  {(report.missingCostItemsCount || 0) > 0 && (
+                    <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-950 font-bold">
+                      تنبيه دقة محاسبية: يوجد {report.missingCostItemsCount} بند مبيعات بدون تكلفة شراء مسجلة (
+                      {(report.costAnomalyProducts || []).slice(0, 5).join('، ')}) — يرجى إدخال التكلفة الفعلية لضمان دقة صافي الربح ١٠٠٪.
+                    </div>
+                  )}
 
                   {/* Secondary Audit Grid: Payment Mix + Shifts & Rider Custody */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 tabular-nums">
@@ -3753,6 +3803,15 @@ export default function AccountantIsolationPortal({
 
       {activeSubTab === 'audit_exceptions' && (
         <AuditLogsViewer adminToken={adminToken} initialLogs={auditLogs} />
+      )}
+
+      {activeSubTab === 'trial_balance_ledger' && (
+        <TrialBalanceAndLedgerPanel
+          products={products}
+          dateFilter={dateFilter}
+          adminToken={adminToken}
+          currency={currency}
+        />
       )}
           </div>
         </div>

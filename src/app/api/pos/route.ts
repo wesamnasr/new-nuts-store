@@ -45,7 +45,8 @@ import {
   reapplyOrderEffects,
 } from '@/lib/order-reversal';
 import { appendAuditLog } from '@/lib/audit-log';
-import { calculateOrderTaxBreakdown, generateEtaReceiptUuid } from '@/lib/tax';
+import { calculateOrderTaxBreakdown } from '@/lib/tax';
+import { buildSignedEtaReceiptV12 } from '@/lib/eta-ereceipt';
 import { recordTreasuryTransaction } from '@/lib/treasury';
 import { verifyManagerPinWithLockout } from '@/lib/manager-pin';
 import {
@@ -55,136 +56,53 @@ import {
 } from '@/lib/packaging-custody';
 import { resolvePosCoffeeCardOrBagValuation } from '@/lib/pos-coffee-catalog';
 import { generateSecureOrderNumber, getTrustedClientIp } from '@/lib/security';
+import { applyStockMovement } from '@/lib/inventory-ledger';
+import {
+  postPosExpenseJournal,
+  postSaleOrderJournal,
+  postSaleReturnJournal,
+  postShiftCloseJournal,
+} from '@/lib/journal-engine';
+import { lookupIdempotencyKey, registerIdempotencyKey } from '@/lib/pg-targeted-tx';
+import {
+  computeExpectedDrawerCash,
+  getConfiguredRegisters,
+  recordPosLowStockCrossing,
+  resolveActiveShift,
+  sanitizeOrderForCashier,
+  sanitizeShiftForCashier,
+} from '@/services/pos/shift-helpers.service';
+import { processOfflineInvoiceSyncBatch } from '@/services/pos/offline-sync.service';
 
 export const dynamic = 'force-dynamic';
-
-const DEFAULT_REGISTERS: PosRegisterConfig[] = [
-  { id: 'reg-1', name: 'ماكينة كاشير 1 (الرئيسية)', active: true },
-  { id: 'reg-2', name: 'ماكينة كاشير 2 (الفرعية)', active: true },
-];
-
-function getConfiguredRegisters(registers?: PosRegisterConfig[]): PosRegisterConfig[] {
-  if (Array.isArray(registers) && registers.length > 0) {
-    return registers.filter((r) => r.active !== false);
-  }
-  return DEFAULT_REGISTERS;
-}
-
-function resolveActiveShift(
-  shifts: PosShift[],
-  requestedRegisterId?: string | null,
-  requestedShiftId?: string | null,
-  cashierIdentity?: string | null
-): PosShift | undefined {
-  const openList = (shifts || []).filter((s) => s.status === 'open');
-  if (openList.length === 0) return undefined;
-
-  if (requestedShiftId) {
-    const byId = openList.find((s) => s.id === requestedShiftId || s.shiftNumber === requestedShiftId);
-    if (byId) return byId;
-  }
-
-  if (requestedRegisterId && requestedRegisterId.trim()) {
-    const cleanReg = requestedRegisterId.trim();
-    return openList.find((s) => (s.registerId || 'reg-1') === cleanReg);
-  }
-
-  if (cashierIdentity) {
-    const byCashier = openList.find((s) => s.cashierId === cashierIdentity);
-    if (byCashier) return byCashier;
-  }
-
-  return openList[0];
-}
-
-function sanitizeOrderForCashier(order: Order): Order {
-  const copy = { ...order };
-  delete copy.rawCostTotal;
-  delete copy.netProfitEgp;
-  if (Array.isArray(copy.items)) {
-    copy.items = copy.items.map((item) => {
-      const itemCopy = { ...item };
-      delete itemCopy.rawCostEgp;
-      return itemCopy;
-    });
-  }
-  return copy;
-}
-
-function computeExpectedDrawerCash(shift: PosShift): number {
-  const starting = Number(shift.startingCash ?? shift.openingCash ?? 0);
-  const cash = Number(shift.cashSales ?? shift.cashSalesTotal ?? 0);
-  const settledCod = Number(shift.riderCodSettledTotal ?? 0);
-  const debtCash = Number(shift.debtCollectionsCashTotal ?? 0);
-  const topups = Number(shift.cashTopupTotal ?? 0);
-  const drops = Number(shift.cashDropTotal ?? 0);
-  const cashReturns = Number(shift.cashReturnsTotal ?? 0);
-  const exp = Number(shift.expenses ?? shift.expensesTotal ?? 0);
-  return Math.max(
-    0,
-    Math.round((starting + cash + settledCod + debtCash + topups - drops - cashReturns - exp) * 100) / 100
-  );
-}
-
-function recordPosLowStockCrossing(
-  product: Product,
-  prevStockKg: number,
-  crossedAlerts: LowStockAlertItem[]
-) {
-  const nextStockKg = typeof product.stockKg === 'number' ? product.stockKg : 50;
-  if ((prevStockKg > 5 && nextStockKg <= 5) || (prevStockKg > 0 && nextStockKg <= 0)) {
-    const existing = crossedAlerts.find((a) => a.productId === product.id);
-    if (existing) {
-      existing.remainingStockKg = nextStockKg;
-    } else {
-      crossedAlerts.push({
-        productId: product.id,
-        productName: product.name,
-        previousStockKg: prevStockKg,
-        remainingStockKg: nextStockKg,
-      });
-    }
-  }
-}
-
-function sanitizeShiftForCashier(
-  shift: PosShift | null,
-  blindCloseEnabled = false
-): PosShift | null {
-  if (!shift) return null;
-  const copy = { ...shift };
-  delete (copy as any).totalRawCost;
-  delete (copy as any).totalNetProfit;
-  if (blindCloseEnabled && copy.status === 'open') {
-    copy.expectedCash = 0;
-    copy.expectedCashInDrawer = 0;
-    copy.cashSales = 0;
-    copy.cashSalesTotal = 0;
-    copy.cardSales = 0;
-    copy.cardSalesTotal = 0;
-    copy.vodafoneCashTotal = 0;
-    copy.instapayTotal = 0;
-    copy.creditSalesTotal = 0;
-    copy.totalRevenue = 0;
-    copy.cupsSoldCount = 0;
-    copy.cupsExpectedRemaining = 0;
-    if (copy.packagingCounts) {
-      const maskedPkg: typeof copy.packagingCounts = {};
-      for (const [k, v] of Object.entries(copy.packagingCounts)) {
-        maskedPkg[k] = { ...v, sold: 0, expected: 0 };
-      }
-      copy.packagingCounts = maskedPkg;
-    }
-    (copy as any).blindTotalsMasked = true;
-  }
-  return copy;
-}
 
 function depletePosItemsStock(
   db: DatabaseSchema,
   verifiedItems: CartItem[],
-  crossedLowStockAlerts: LowStockAlertItem[]
+  crossedLowStockAlerts: LowStockAlertItem[],
+  warehouseId = 'wh-pos',
+  referenceId = 'POS-SALE',
+  actorUsername = 'cashier'
 ) {
+  const applyDelta = (
+    targetProd: Product,
+    deltaKg: number,
+    movementType: 'pos_sale_out' | 'bom_consumption_out' = 'pos_sale_out'
+  ) => {
+    const prevStock = typeof targetProd.stockKg === 'number' ? targetProd.stockKg : 50;
+    applyStockMovement(db, {
+      product: targetProd,
+      warehouseId,
+      movementType,
+      qtyDelta: -deltaKg,
+      referenceType: 'order',
+      referenceId,
+      actorUsername,
+      notes: movementType === 'bom_consumption_out' ? `استهلاك وصفة مكونات لفاتورة #${referenceId}` : `مبيعات كاشير #${referenceId}`,
+    });
+    recordPosLowStockCrossing(targetProd, prevStock, crossedLowStockAlerts);
+  };
+
   const depleteBomForProd = (prodId: string, qty: number) => {
     const bomRecipe = (db.bomRecipes || []).find((r) => r.parentProductId === prodId);
     if (!bomRecipe || !Array.isArray(bomRecipe.ingredients)) return;
@@ -195,10 +113,7 @@ function depletePosItemsStock(
         ing.isUnitRaw || isUnitProduct(rawProd)
           ? ing.deductGramsOrUnits * qty
           : (ing.deductGramsOrUnits * qty) / 1000;
-      const rawPrev = typeof rawProd.stockKg === 'number' ? rawProd.stockKg : 50;
-      rawProd.stockKg = Math.max(0, Math.round((rawPrev - rawConsumed) * 1000) / 1000);
-      if (rawProd.stockKg <= 0) rawProd.inStock = false;
-      recordPosLowStockCrossing(rawProd, rawPrev, crossedLowStockAlerts);
+      applyDelta(rawProd, rawConsumed, 'bom_consumption_out');
     }
   };
 
@@ -212,11 +127,7 @@ function depletePosItemsStock(
             slot.slotGrams ||
             slot.weightGrams ||
             (item.partitionedBoxSize === 'roqan_4' ? 100 : 125);
-          const consumedKg = (slotGrams * qty) / 1000;
-          const currentStock = typeof slotProd.stockKg === 'number' ? slotProd.stockKg : 50;
-          slotProd.stockKg = Math.max(0, Math.round((currentStock - consumedKg) * 1000) / 1000);
-          if (slotProd.stockKg <= 0) slotProd.inStock = false;
-          recordPosLowStockCrossing(slotProd, currentStock, crossedLowStockAlerts);
+          applyDelta(slotProd, (slotGrams * qty) / 1000);
         }
       }
     } else if (item.isCustomMix && Array.isArray(item.customBreakdown)) {
@@ -225,11 +136,7 @@ function depletePosItemsStock(
         if (bProd) {
           const constituentGrams =
             b.weightGrams || (((b.percentage || 0) * (item.boxCapacityGrams || 500)) / 100);
-          const consumedKg = (constituentGrams * qty) / 1000;
-          const currentStock = typeof bProd.stockKg === 'number' ? bProd.stockKg : 50;
-          bProd.stockKg = Math.max(0, Math.round((currentStock - consumedKg) * 1000) / 1000);
-          if (bProd.stockKg <= 0) bProd.inStock = false;
-          recordPosLowStockCrossing(bProd, currentStock, crossedLowStockAlerts);
+          applyDelta(bProd, (constituentGrams * qty) / 1000);
         }
       }
     } else if (item.isCoffeeBlend && item.coffeeBlendSpec) {
@@ -238,11 +145,7 @@ function depletePosItemsStock(
         (p) => p.id === item.productId || p.categoryId === 'cat-coffee-espresso'
       );
       if (prod) {
-        const consumedKg = (totalGrams * qty) / 1000;
-        const currentStock = typeof prod.stockKg === 'number' ? prod.stockKg : 50;
-        prod.stockKg = Math.max(0, Math.round((currentStock - consumedKg) * 1000) / 1000);
-        if (prod.stockKg <= 0) prod.inStock = false;
-        recordPosLowStockCrossing(prod, currentStock, crossedLowStockAlerts);
+        applyDelta(prod, (totalGrams * qty) / 1000);
         depleteBomForProd(prod.id, qty);
       }
     } else if (
@@ -259,11 +162,7 @@ function depletePosItemsStock(
           const promoProd = db.products.find((p) => p.id === pi.productId);
           if (promoProd) {
             const itemGrams = (Number(pi.weightGrams) || 250) * (Number(pi.quantity) || 1);
-            const consumedKg = (itemGrams * qty) / 1000;
-            const currentStock = typeof promoProd.stockKg === 'number' ? promoProd.stockKg : 50;
-            promoProd.stockKg = Math.max(0, Math.round((currentStock - consumedKg) * 1000) / 1000);
-            if (promoProd.stockKg <= 0) promoProd.inStock = false;
-            recordPosLowStockCrossing(promoProd, currentStock, crossedLowStockAlerts);
+            applyDelta(promoProd, (itemGrams * qty) / 1000);
           }
         }
       }
@@ -280,10 +179,7 @@ function depletePosItemsStock(
             qty
           : ((item.customWeightGrams || matchedW?.weightGrams || matchedW?.grams || 250) * qty) /
             1000;
-        const currentStock = typeof prod.stockKg === 'number' ? prod.stockKg : 50;
-        prod.stockKg = Math.max(0, Math.round((currentStock - consumedKg) * 1000) / 1000);
-        if (prod.stockKg <= 0) prod.inStock = false;
-        recordPosLowStockCrossing(prod, currentStock, crossedLowStockAlerts);
+        applyDelta(prod, consumedKg);
         depleteBomForProd(prod.id, qty);
       }
     }
@@ -1025,6 +921,11 @@ export async function POST(request: Request) {
             });
           }
           activeShift.treasuryTransferred = true;
+          try {
+            postShiftCloseJournal(db, activeShift, netCashToSafe, variance, recorder);
+          } catch (jeErr) {
+            console.warn('Shift close journal skipped:', jeErr);
+          }
         }
 
         appendAuditLog(db, {
@@ -1459,6 +1360,12 @@ export async function POST(request: Request) {
         };
 
         db.posExpenses.unshift(newExpense);
+
+        try {
+          postPosExpenseJournal(db, newExpense, Boolean(activeShift), newExpense.createdBy || 'cashier');
+        } catch (jeErr) {
+          console.warn('POS expense journal skipped:', jeErr);
+        }
 
         if (activeShift) {
           activeShift.expenses = Math.round(((activeShift.expenses || 0) + amount) * 100) / 100;
@@ -1996,13 +1903,20 @@ export async function POST(request: Request) {
 
         const processorName = auth.displayName || auth.username || 'كاشير الفرع';
 
-        // Apply physical inventory restock (including boxes, promos & BOM raw materials) OR spoilage adjustment
+        // Apply physical inventory restock via immutable stock ledger (including boxes, promos & BOM raw materials)
         const restockProductDelta = (prodId: string, deltaStock: number) => {
           const targetProd = db.products.find((p) => p.id === prodId);
           if (!targetProd || !(deltaStock > 0)) return;
-          const currStock = typeof targetProd.stockKg === 'number' ? targetProd.stockKg : 0;
-          targetProd.stockKg = Math.round((currStock + deltaStock) * 1000) / 1000;
-          targetProd.inStock = targetProd.stockKg > 0;
+          applyStockMovement(db, {
+            product: targetProd,
+            warehouseId: order.warehouseId || 'wh-pos',
+            movementType: 'sale_return_in',
+            qtyDelta: deltaStock,
+            referenceType: 'pos_return',
+            referenceId: order.orderNumber,
+            actorUsername: auth.username || processorName,
+            notes: `مرتجع مبيعات سليم على فاتورة #${order.orderNumber}`,
+          });
         };
 
         for (let i = 0; i < processedItems.length; i++) {
@@ -2272,6 +2186,26 @@ export async function POST(request: Request) {
         order.returnRecords.unshift(returnRecord);
         db.posReturns.unshift(returnRecord);
 
+        try {
+          let restockedCogsVal = 0;
+          let damagedCogsVal = 0;
+          for (let i = 0; i < processedItems.length; i++) {
+            const pi = processedItems[i];
+            const oi = matchedOrigByProcessed[i];
+            const unitCogs =
+              typeof oi?.rawCostEgp === 'number' && oi.rawCostEgp > 0
+                ? oi.rawCostEgp
+                : pi.returnQty > 0
+                  ? (pi.refundAmount / pi.returnQty) * 0.65
+                  : 0;
+            if (pi.condition === 'restock') restockedCogsVal += unitCogs * pi.returnQty;
+            else damagedCogsVal += unitCogs * pi.returnQty;
+          }
+          postSaleReturnJournal(db, order, returnRecord, restockedCogsVal, damagedCogsVal, processorName);
+        } catch (jeErr) {
+          console.warn('POS return journal skipped:', jeErr);
+        }
+
         appendAuditLog(db, {
           action: 'pos_return',
           actorUsername: auth.username || 'cashier',
@@ -2410,257 +2344,43 @@ export async function POST(request: Request) {
         });
       }
 
-      // 4.5 SYNC OFFLINE INVOICES QUEUE (POS EMERGENCY OFFLINE MODE — FULL STOCK/BOM/SPLIT/SHIFT PARITY)
+      // 4.5 SYNC OFFLINE INVOICES QUEUE (Delegated to Modular Idempotent Offline Sync Service)
       if (action === 'sync_offline_invoices' || action === 'sync_offline_queue') {
         const incomingInvoices = Array.isArray(body.invoices) ? body.invoices : [];
         if (incomingInvoices.length === 0) {
           return NextResponse.json({ success: true, syncedCount: 0, syncedOrders: [] });
         }
 
-        const syncedOrders: Order[] = [];
-        const crossedLowStockAlerts: LowStockAlertItem[] = [];
-        const activeShift = resolveActiveShift(
-          db.posShifts,
-          body.registerId,
-          body.shiftId,
-          auth.username || auth.staffId
-        );
+        const syncOutcome = processOfflineInvoiceSyncBatch({
+          db,
+          incomingInvoices,
+          registerId: body.registerId,
+          shiftId: body.shiftId,
+          actorUsername: auth.username || auth.staffId || 'cash',
+          actorDisplayName: auth.displayName || auth.username || 'كاشير نقطة البيع',
+          actorRole: auth.role || 'cashier',
+          clientIp,
+          resolveValuation: resolvePosItemServerValuation,
+          depleteStock: depletePosItemsStock,
+          countCups: countCupsSoldInItems,
+        });
 
-        for (const inv of incomingInvoices) {
-          const isWhatsappOffline = inv.posOrderType === 'whatsapp_online';
-          const rawOrderNum = inv.orderNumber
-            ? String(inv.orderNumber)
-            : generateSecureOrderNumber(isWhatsappOffline ? 'WA' : 'POS');
-          const orderNumber =
-            isWhatsappOffline && rawOrderNum.startsWith('POS-')
-              ? rawOrderNum.replace(/^POS-/, 'WA-')
-              : rawOrderNum;
-          // Deduplicate: check if order already exists
-          const existing = db.orders.find((o) => o.orderNumber === orderNumber || o.id === inv.id);
-          if (existing) {
-            syncedOrders.push(existing);
-            continue;
-          }
-
-          const items: CartItem[] = Array.isArray(inv.items) ? inv.items : [];
-          let subtotal = 0;
-          let rawCostTotal = 0;
-
-          const verifiedItems = items.map((item) => {
-            const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
-            const valuation = resolvePosItemServerValuation(db, item, true);
-            const unitPrice = valuation.unitPrice || Math.max(1, Math.round(Number(item.unitPrice) || 0));
-            const unitRawCost = valuation.unitRawCost || Math.round(unitPrice * 0.7);
-            subtotal += unitPrice * qty;
-            rawCostTotal += unitRawCost * qty;
-            return {
-              ...item,
-              quantity: qty,
-              unitPrice,
-              rawCostEgp: unitRawCost,
-            };
-          });
-
-          const finalTotal = Math.max(0, Math.round((Number(inv.total) || subtotal) * 100) / 100);
-          const paymentMethod: PaymentMethod = (
-            String(inv.paymentMethod || 'cod') === 'cash' ? 'cod' : inv.paymentMethod || 'cod'
-          ) as PaymentMethod;
-          const paymentSplits: PosPaymentSplit[] | undefined = Array.isArray(inv.paymentSplits)
-            ? inv.paymentSplits
-            : undefined;
-          const netProfitEgp = Math.round(
-            finalTotal - (Number(inv.shippingCost) || 0) - (Number(inv.taxAmount) || 0) - rawCostTotal
-          );
-
-          // Match original shift if recorded; NEVER silently inject an already-closed shift's sales into a new cashier's open shift!
-          const origShift = inv.shiftId
-            ? db.posShifts.find((s) => s.id === inv.shiftId)
-            : undefined;
-          const targetShiftForSync =
-            origShift && origShift.status === 'open'
-              ? origShift
-              : !origShift
-                ? activeShift
-                : undefined;
-          const lateClosedNote =
-            origShift && origShift.status === 'closed'
-              ? ` [مزامنة متأخرة بعد إغلاق الوردية الأصلية ${origShift.shiftNumber}]`
-              : '';
-
-          const newOrder: Order = {
-            id: inv.id || `pos-ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            orderNumber,
-            orderSource: isWhatsappOffline ? 'online' : 'pos',
-            posOrderType: inv.posOrderType || 'counter_takeaway',
-            chairNumber: inv.chairNumber,
-            registerId: inv.registerId || targetShiftForSync?.registerId || activeShift?.registerId || 'reg-1',
-            registerName: inv.registerName || targetShiftForSync?.registerName || activeShift?.registerName,
-            cashierId: auth.username || auth.staffId || targetShiftForSync?.cashierId || 'cash',
-            cashierName: inv.cashierName || auth.displayName || targetShiftForSync?.cashierName || 'كاشير نقطة البيع',
-            shiftId: origShift?.id || targetShiftForSync?.id,
-            customerName: inv.customerName || 'عميل الفرع المباشر',
-            customerPhone: inv.customerPhone || '01000000000',
-            governorate: db.settings.cityName || 'الفرع الرئيسي',
-            address:
-              inv.address ||
-              (isWhatsappOffline
-                ? `طلب واتساب / سوشيال أونلاين — ${db.settings.cityName || 'الفرع الرئيسي'}`
-                : 'استلام فوري من كاشير الفرع'),
-            notes: `${inv.notes ? `[مزامنة طوارئ أوفلاين] ${inv.notes}` : '[مزامنة طوارئ أوفلاين]'}${lateClosedNote}`,
-            deliveryMethod:
-              inv.posOrderType === 'phone_delivery' || isWhatsappOffline
-                ? 'bandar_fast'
-                : 'store_pickup',
-            items: verifiedItems,
-            subtotal: inv.subtotal || subtotal,
-            shippingCost: inv.shippingCost || 0,
-            discountAmount: inv.discountAmount || 0,
-            couponCode: inv.couponCode,
-            vipRedeemedAmount: inv.vipRedeemedAmount || 0,
-            vipWalletRedeemed: inv.vipWalletRedeemed || 0,
-            vipCashbackEarned: inv.vipCashbackEarned || 0,
-            taxAmount: inv.taxAmount,
-            taxRatePercent: inv.taxRatePercent,
-            taxInclusive: inv.taxInclusive,
-            etaReceiptUuid: inv.etaReceiptUuid,
-            total: finalTotal,
-            cashTendered: inv.cashTendered || finalTotal,
-            changeDue: inv.changeDue || 0,
-            rawCostTotal,
-            netProfitEgp,
-            paymentMethod,
-            paymentSplits,
-            paymentReference: inv.paymentReference,
-            ...(inv.posOrderType === 'phone_delivery' && paymentMethod === 'cod'
-              ? { riderCodSettled: false }
-              : {}),
-            status: inv.posOrderType === 'phone_delivery' ? 'roasting_packing' : 'delivered',
-            createdAt: inv.createdAt || new Date().toISOString(),
-          };
-
-          // Full Atomic Stock Depletion (Standard + Boxes + Custom Mix + Blends + Promos + BOM)
-          depletePosItemsStock(db, verifiedItems, crossedLowStockAlerts);
-
-          // Sync VIP cashback/redemption if a valid Egyptian customer phone was attached offline
-          const offlinePhoneCheck = validateEgyptianPhone(String(inv.customerPhone || ''));
-          if (offlinePhoneCheck.isValid && offlinePhoneCheck.normalized !== '01000000000') {
-            let member = db.vipMembers.find((m) => m.phone === offlinePhoneCheck.normalized);
-            if (!member) {
-              member = {
-                id: `vip-${Date.now()}`,
-                membershipCode: `VIP-${offlinePhoneCheck.normalized.slice(-4)}`,
-                qrCodeValue: `VIP-${offlinePhoneCheck.normalized}`,
-                name: newOrder.customerName,
-                customerName: newOrder.customerName,
-                phone: offlinePhoneCheck.normalized,
-                walletBalance: 0,
-                pointsBalance: 0,
-                walletBalanceEgp: 0,
-                totalSpent: 0,
-                ordersCount: 0,
-                tier: 'Gold VIP',
-                joinedAt: new Date().toISOString(),
-                transactions: [],
-              };
-              db.vipMembers.unshift(member);
-            }
-            const offlineCashbackPct =
-              db.settings.vipCashbackPercent ?? db.settings.vipCashbackPercentage ?? 5;
-            const offlineEarned =
-              Number(inv.vipCashbackEarned) ||
-              calculateVipCashback(
-                Math.max(0, newOrder.subtotal - (newOrder.discountAmount || 0) - (newOrder.vipWalletRedeemed || 0)),
-                db.settings.vipMinOrderForCashback || 150,
-                offlineCashbackPct
-              );
-            const offlineRedeemed = Math.min(
-              Number(member.pointsBalance ?? member.walletBalance ?? 0),
-              Math.max(0, Number(newOrder.vipWalletRedeemed || 0))
-            );
-            const nextBal = Math.max(
-              0,
-              Math.round(((member.pointsBalance ?? member.walletBalance ?? 0) - offlineRedeemed + offlineEarned) * 100) / 100
-            );
-            member.pointsBalance = nextBal;
-            member.walletBalance = nextBal;
-            member.walletBalanceEgp = nextBal;
-            member.totalSpent = Math.round(((member.totalSpent || 0) + finalTotal) * 100) / 100;
-            member.ordersCount = (member.ordersCount || 0) + 1;
-            newOrder.vipCashbackEarned = offlineEarned;
-            newOrder.vipCashbackAwarded = offlineEarned > 0;
-          }
-
-          db.orders.unshift(newOrder);
-          syncedOrders.push(newOrder);
-
-          // Update matched open shift (respects splits & phone_delivery COD isolation)
-          if (targetShiftForSync) {
-            const soldCupsOffline = countCupsSoldInItems(
-              verifiedItems,
-              db.products,
-              db.promotions || db.flashPromotions || []
-            );
-            if (soldCupsOffline > 0) {
-              targetShiftForSync.cupsSoldCount = (targetShiftForSync.cupsSoldCount || 0) + soldCupsOffline;
-              targetShiftForSync.cupsExpectedRemaining = Math.max(
-                0,
-                (targetShiftForSync.cupsOpeningCount || 0) - targetShiftForSync.cupsSoldCount
-              );
-            }
-            applyOrderPackagingDeltaToShift(targetShiftForSync, verifiedItems, db.products, 1);
-            targetShiftForSync.ordersCount += 1;
-            targetShiftForSync.totalRevenue = Math.round((targetShiftForSync.totalRevenue + finalTotal) * 100) / 100;
-            targetShiftForSync.totalRawCost = Math.round((targetShiftForSync.totalRawCost + rawCostTotal) * 100) / 100;
-            targetShiftForSync.totalNetProfit = Math.round((targetShiftForSync.totalNetProfit + netProfitEgp) * 100) / 100;
-            const isPhoneDeliveryCod =
-              newOrder.posOrderType === 'phone_delivery' && paymentMethod === 'cod';
-            if (paymentMethod === 'split' && Array.isArray(paymentSplits)) {
-              for (const sp of paymentSplits) {
-                if (sp.method === 'cod' && !isPhoneDeliveryCod) {
-                  targetShiftForSync.cashSales = (targetShiftForSync.cashSales || 0) + sp.amount;
-                  targetShiftForSync.cashSalesTotal = (targetShiftForSync.cashSalesTotal || 0) + sp.amount;
-                } else if (sp.method === 'card') {
-                  targetShiftForSync.cardSales = (targetShiftForSync.cardSales || 0) + sp.amount;
-                  targetShiftForSync.cardSalesTotal = (targetShiftForSync.cardSalesTotal || 0) + sp.amount;
-                } else if (sp.method === 'vodafone_cash') {
-                  targetShiftForSync.vodafoneCashTotal += sp.amount;
-                } else if (sp.method === 'instapay') {
-                  targetShiftForSync.instapayTotal += sp.amount;
-                } else if (sp.method === 'credit') {
-                  targetShiftForSync.creditSalesTotal = (targetShiftForSync.creditSalesTotal || 0) + sp.amount;
-                }
-              }
-            } else if (paymentMethod === 'cod' && !isPhoneDeliveryCod) {
-              targetShiftForSync.cashSales = (targetShiftForSync.cashSales || 0) + finalTotal;
-              targetShiftForSync.cashSalesTotal = (targetShiftForSync.cashSalesTotal || 0) + finalTotal;
-            } else if (paymentMethod === 'card') {
-              targetShiftForSync.cardSales = (targetShiftForSync.cardSales || 0) + finalTotal;
-              targetShiftForSync.cardSalesTotal = (targetShiftForSync.cardSalesTotal || 0) + finalTotal;
-            } else if (paymentMethod === 'vodafone_cash') {
-              targetShiftForSync.vodafoneCashTotal += finalTotal;
-            } else if (paymentMethod === 'instapay') {
-              targetShiftForSync.instapayTotal += finalTotal;
-            } else if (paymentMethod === 'credit') {
-              targetShiftForSync.creditSalesTotal = (targetShiftForSync.creditSalesTotal || 0) + finalTotal;
-            }
-            targetShiftForSync.expectedCash = computeExpectedDrawerCash(targetShiftForSync);
-            targetShiftForSync.expectedCashInDrawer = targetShiftForSync.expectedCash;
-          }
+        if (syncOutcome.crossedLowStockAlerts.length > 0) {
+          sendStoreTelegramAlert(db.settings, 'low_stock', {
+            items: syncOutcome.crossedLowStockAlerts,
+            sourceLabel: `مزامنة كاشير أوفلاين (${syncOutcome.syncedOrders.length} فاتورة)`,
+          }).catch((e) => console.error('Telegram offline sync low_stock alert error:', e));
         }
 
         return NextResponse.json({
           success: true,
-          syncedCount: (() => {
-            if (crossedLowStockAlerts.length > 0) {
-              sendStoreTelegramAlert(db.settings, 'low_stock', {
-                items: crossedLowStockAlerts,
-                sourceLabel: `مزامنة كاشير أوفلاين (${syncedOrders.length} فاتورة)`,
-              }).catch((e) => console.error('Telegram offline sync low_stock alert error:', e));
-            }
-            return syncedOrders.length;
-          })(),
-          syncedOrders: canSeeProfits ? syncedOrders : syncedOrders.map(sanitizeOrderForCashier),
-          activeShift: maskShiftForCaller(activeShift || null),
+          syncedCount: syncOutcome.syncedOrders.length,
+          duplicateCount: syncOutcome.duplicateCount,
+          priceDiscrepanciesLogged: syncOutcome.priceDiscrepanciesLogged,
+          syncedOrders: canSeeProfits
+            ? syncOutcome.syncedOrders
+            : syncOutcome.syncedOrders.map(sanitizeOrderForCashier),
+          activeShift: maskShiftForCaller(syncOutcome.activeShift || null),
         });
       }
 
@@ -2670,10 +2390,15 @@ export async function POST(request: Request) {
           ? body.clientOrderId.trim()
           : typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()
             ? body.idempotencyKey.trim()
-            : '';
+            : typeof body.clientIdempotencyKey === 'string' && body.clientIdempotencyKey.trim()
+              ? body.clientIdempotencyKey.trim()
+              : '';
 
       if (cleanClientOrderId) {
-        const existingIdempotent = db.orders.find((o) => o.id === cleanClientOrderId);
+        const priorIdem = lookupIdempotencyKey(db, cleanClientOrderId);
+        const existingIdempotent =
+          db.orders.find((o) => o.id === cleanClientOrderId || o.clientIdempotencyKey === cleanClientOrderId) ||
+          (priorIdem ? db.orders.find((o) => o.id === priorIdem.referenceId || o.orderNumber === priorIdem.referenceNumber) : undefined);
         if (existingIdempotent) {
           const shiftNow = resolveActiveShift(
             db.posShifts,
@@ -3334,15 +3059,6 @@ export async function POST(request: Request) {
       const chairNumber = body.chairNumber ? (Number(body.chairNumber) as 1 | 2 | 3 | 4) : undefined;
       const createdAtIso = new Date().toISOString();
 
-      const etaReceiptUuid = taxBreakdown.taxEnabled
-        ? generateEtaReceiptUuid(
-            orderNumber,
-            db.settings.taxRegistrationNumber,
-            finalTotal,
-            createdAtIso
-          )
-        : undefined;
-
       const addressLabel =
         posOrderType === 'glass_bar_dine_in'
           ? `داخل صالة الفرع — طاولة/كرسي رقم ${chairNumber || 1}`
@@ -3402,7 +3118,6 @@ export async function POST(request: Request) {
               taxAmount: taxBreakdown.taxAmount,
               taxRatePercent: taxBreakdown.taxRatePercent,
               taxInclusive: taxBreakdown.taxInclusive,
-              etaReceiptUuid,
             }
           : {}),
         total: finalTotal,
@@ -3415,15 +3130,40 @@ export async function POST(request: Request) {
         ...(creditPortion > 0 ? { creditDueAmount: creditPortion, creditPaidAmount: 0 } : {}),
         ...(isPhoneDeliveryCod ? { riderCodSettled: false } : {}),
         paymentReference: body.paymentReference?.trim() || undefined,
+        ...(cleanClientOrderId ? { clientIdempotencyKey: cleanClientOrderId } : {}),
         status: posOrderType === 'phone_delivery' ? 'roasting_packing' : 'delivered',
         createdAt: createdAtIso,
       };
 
-      // Atomic Stock Depletion for POS Sale
+      if (taxBreakdown.taxEnabled) {
+        const prevEtaOrder = (db.orders || []).find((o) => Boolean(o.etaCanonicalHash || o.etaReceiptUuid));
+        const previousUUID = prevEtaOrder?.etaCanonicalHash || prevEtaOrder?.etaReceiptUuid || '';
+        const signedEta = buildSignedEtaReceiptV12(createdOrder, db.settings, previousUUID);
+        createdOrder.etaReceiptUuid = signedEta.uuid;
+        createdOrder.etaCanonicalHash = signedEta.uuid;
+        createdOrder.etaPreviousUuid = previousUUID || undefined;
+        createdOrder.etaSubmissionStatus = 'pending';
+      }
+
+      // Atomic Stock Depletion for POS Sale via Immutable Ledger
       const crossedLowStockAlerts: LowStockAlertItem[] = [];
-      depletePosItemsStock(db, verifiedItems, crossedLowStockAlerts);
+      depletePosItemsStock(
+        db,
+        verifiedItems,
+        crossedLowStockAlerts,
+        createdOrder.warehouseId || 'wh-pos',
+        createdOrder.orderNumber,
+        auth.username || 'cashier'
+      );
 
       db.orders.unshift(createdOrder);
+      if (cleanClientOrderId) {
+        registerIdempotencyKey(db, cleanClientOrderId, {
+          referenceId: createdOrder.id,
+          referenceNumber: createdOrder.orderNumber,
+          scope: 'pos_sale',
+        });
+      }
 
       if (isCashierManualDiscount) {
         appendAuditLog(db, {
@@ -3485,6 +3225,13 @@ export async function POST(request: Request) {
       }
 
       // Update Active Shift Metrics (Supports Single Tender, Credit & Split Payments; Isolates unpaid Phone-Delivery COD!)
+      // Post certified double-entry journal for this POS sale (revenue + VAT + COGS + VIP liability)
+      try {
+        postSaleOrderJournal(db, createdOrder, auth.displayName || auth.username || 'cashier');
+      } catch (jeErr) {
+        console.warn('POS sale journal skipped:', jeErr);
+      }
+
       if (activeShift) {
         const soldCups = countCupsSoldInItems(
           verifiedItems,
@@ -3498,7 +3245,7 @@ export async function POST(request: Request) {
             (activeShift.cupsOpeningCount || 0) - activeShift.cupsSoldCount
           );
         }
-        applyOrderPackagingDeltaToShift(activeShift, verifiedItems, db.products, 1);
+        applyOrderPackagingDeltaToShift(activeShift, verifiedItems, db.products, 1, db.bomRecipes);
         activeShift.ordersCount += 1;
         activeShift.totalRevenue = Math.round((activeShift.totalRevenue + finalTotal) * 100) / 100;
         activeShift.totalRawCost = Math.round((activeShift.totalRawCost + rawCostTotal) * 100) / 100;

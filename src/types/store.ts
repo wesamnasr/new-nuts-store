@@ -139,6 +139,8 @@ export interface Product {
   nutritionalInfo?: NutritionalInfo;
   taxExempt?: boolean;        // Exempt from 14% VAT when store tax mode is enabled
   etaItemCode?: string;       // Egyptian Tax Authority (EGS / GS1) item code
+  /** Explicit packaging/cup custody binding (replaces fragile Arabic name keyword guessing) */
+  packagingCustodyKey?: 'turkish_cup' | 'espresso_cold_cup' | 'snacks_cup' | 'gift_box' | 'none';
 }
 
 export interface Category {
@@ -233,6 +235,7 @@ export interface CartItem {
   unitPrice: number;
   quantity: number;
   rawCostEgp?: number;        // Raw cost from Arafat's sheet for POS profit calculation
+  unitCostSnapshot?: number;  // Frozen WAC per unit/kg captured at exact sale timestamp (never retroactively mutated)
   customWeightGrams?: number; // Exact scale weight in grams (e.g. 185g or 320g)
   sellByAmountMode?: boolean; // True when sold via POS "بيع بالمبلغ" quick calculator (audited)
   barcodeLabel?: string;      // EAN-13 / Scale barcode string
@@ -367,6 +370,12 @@ export interface Order {
   taxRatePercent?: number;    // Applied VAT rate %
   taxInclusive?: boolean;     // Whether prices already included VAT
   etaReceiptUuid?: string;    // Egyptian Tax Authority (ETA E-Receipt) UUID / QR signature
+  etaSubmissionStatus?: 'disabled' | 'pending' | 'submitted' | 'valid' | 'invalid';
+  etaPreviousUuid?: string;   // Chain-linked previous receipt UUID per ETA e-Receipt v1.2 spec
+  etaCanonicalHash?: string;  // SHA-256 canonical serialization digest per ETA v1.2
+  etaSubmittedAt?: string;
+  etaErrorMessage?: string;
+  clientIdempotencyKey?: string; // Client-generated UUID preventing duplicate POS/offline invoice creation
   total: number;
   cashTendered?: number;      // Amount paid in cash at POS drawer
   changeDue?: number;         // Change returned to customer at POS drawer
@@ -1253,6 +1262,111 @@ export interface DatabaseSchema {
   expenseCategories?: CustomExpenseCategory[];
   partnerWithdrawals?: PartnerWithdrawal[];
   roastingBatches?: RoastingBatch[];
+  // Phase 2–4 Certified ERP Ledgers, FEFO Batches, Sequences & Idempotency
+  stockMovements?: StockMovementRecord[];
+  inventoryBatches?: InventoryBatchRecord[];
+  journalEntries?: JournalEntry[];
+  sequences?: Record<string, number>;
+  idempotencyKeys?: Record<
+    string,
+    { referenceId: string; referenceNumber: string; scope: string; createdAt: string }
+  >;
+}
+
+export type StockMovementType =
+  | 'opening_balance'
+  | 'supply_in'
+  | 'supply_return_out'
+  | 'pos_sale_out'
+  | 'online_sale_out'
+  | 'sale_return_in'
+  | 'order_cancel_in'
+  | 'roasting_raw_out'
+  | 'roasting_output_in'
+  | 'bom_consumption_out'
+  | 'warehouse_transfer_out'
+  | 'warehouse_transfer_in'
+  | 'stock_adjustment';
+
+export interface StockMovementRecord {
+  id: string;
+  movementNumber: string; // e.g. "SM-2026-000001"
+  productId: string;
+  productName: string;
+  warehouseId: string;
+  movementType: StockMovementType;
+  /** Signed delta: positive for inbound, negative for outbound (Kg for weight, Units for unit mode) */
+  qtyDelta: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  unitCostWac: number;
+  totalCostValue: number;
+  referenceType: 'order' | 'pos_return' | 'supply_invoice' | 'supply_return' | 'roasting_batch' | 'adjustment' | 'transfer' | 'system';
+  referenceId: string;
+  batchId?: string;
+  notes?: string;
+  actorUsername: string;
+  createdAt: string;
+}
+
+export interface InventoryBatchRecord {
+  id: string;
+  batchCode: string; // e.g. "LOT-2026-000001"
+  productId: string;
+  productName: string;
+  warehouseId: string;
+  sourceType: 'supply' | 'roasting' | 'opening' | 'return';
+  sourceReferenceId: string;
+  receivedAt: string;
+  roastedAt?: string;
+  expiryDate?: string; // YYYY-MM-DD
+  initialQty: number;
+  remainingQty: number;
+  unitCost: number;
+  status: 'active' | 'depleted' | 'expired';
+  notes?: string;
+  createdAt: string;
+}
+
+export type JournalAccountType = 'asset' | 'liability' | 'equity' | 'revenue' | 'cogs' | 'expense';
+
+export interface JournalLine {
+  accountCode: string;
+  accountName: string;
+  debit: number;
+  credit: number;
+  memo?: string;
+}
+
+export interface JournalEntry {
+  id: string;
+  entryNumber: string; // e.g. "JE-2026-000001"
+  entryDate: string;   // Africa/Cairo YYYY-MM-DD
+  createdAt: string;
+  referenceType:
+    | 'pos_sale'
+    | 'online_sale_delivered'
+    | 'sale_return'
+    | 'order_cancel'
+    | 'supply_approve'
+    | 'supply_payment'
+    | 'supply_return'
+    | 'shift_close'
+    | 'pos_expense'
+    | 'treasury_tx'
+    | 'inventory_adjustment'
+    | 'roasting_batch'
+    | 'credit_collection'
+    | 'reversal'
+    | 'manual';
+  referenceId: string;
+  description: string;
+  lines: JournalLine[];
+  totalDebit: number;
+  totalCredit: number;
+  postedBy: string;
+  reversed?: boolean;
+  reversalOfEntryId?: string;
 }
 
 export type InventoryAdjustmentReason =
@@ -1291,6 +1405,7 @@ export interface StaffAccount {
   active: boolean;
   isPrimary?: boolean;
   isImmutableSuperAdmin?: boolean;
+  requiresPasswordChange?: boolean;
   notes?: string;
   settingsFingerprint?: string;
   createdAt: string;

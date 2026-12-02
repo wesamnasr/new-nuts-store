@@ -33,4 +33,14 @@ contextBridge.exposeInMainWorld('mizanDesktop', {
   toggleFullScreen: () => ipcRenderer.invoke('mizan:toggle-fullscreen'),
   quitApp: () => ipcRenderer.invoke('mizan:quit-app'),
   switchConnectionMode: (mode) => ipcRenderer.invoke('mizan:switch-mode', mode),
+  // Crash-Safe Local Offline POS WAL / SQLite Store
+  offlineQueue: {
+    getInfo: () => ipcRenderer.invoke('mizan:offline-info'),
+    list: () => ipcRenderer.invoke('mizan:offline-list'),
+    enqueue: (invoice) => ipcRenderer.invoke('mizan:offline-enqueue', invoice),
+    remove: (keysOrNumbers) => ipcRenderer.invoke('mizan:offline-remove', keysOrNumbers),
+    clear: () => ipcRenderer.invoke('mizan:offline-clear'),
+    saveSnapshot: (snapshot) => ipcRenderer.invoke('mizan:offline-save-snapshot', snapshot),
+    loadSnapshot: () => ipcRenderer.invoke('mizan:offline-load-snapshot'),
+  },
 });

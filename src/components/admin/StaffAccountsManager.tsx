@@ -490,12 +490,12 @@ export default function StaffAccountsManager({
 
               <div>
                 <label className="mb-1 block text-xs font-bold text-[#231710]">
-                  كلمة المرور السرية (6 خانات فأكثر) *
+                  كلمة المرور السرية (8 خانات قوية فأكثر) *
                 </label>
                 <input
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   dir="ltr"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
@@ -623,6 +623,11 @@ export default function StaffAccountsManager({
                         {acc.isPrimary && (
                           <span className="rounded-md bg-[#D4AF37]/20 px-2 py-0.5 text-[11px] font-bold text-[#231710]">
                             تأسيسي
+                          </span>
+                        )}
+                        {acc.requiresPasswordChange && (
+                          <span className="rounded-md bg-rose-100 border border-rose-300 px-2 py-0.5 text-[11px] font-extrabold text-rose-800">
+                            تنبيه أمني: كلمة مرور ضعيفة — يلزم التغيير
                           </span>
                         )}
                       </div>

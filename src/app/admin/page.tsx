@@ -5553,6 +5553,29 @@ export default function AdminDashboardPage() {
                           />
                         </div>
 
+                        <div className="flex items-center gap-2">
+                          <label className="text-[11px] font-black text-brand-950">
+                            ربط عهدة التغليف والأكواب:
+                          </label>
+                          <select
+                            value={editingProduct.packagingCustodyKey || ''}
+                            onChange={(e) =>
+                              setEditingProduct({
+                                ...editingProduct,
+                                packagingCustodyKey: (e.target.value || undefined) as Product['packagingCustodyKey'],
+                              })
+                            }
+                            className="min-h-[38px] bg-white border border-brand-300 rounded-lg px-2.5 py-1 text-xs font-bold text-brand-900"
+                          >
+                            <option value="">تلقائي (من الوصفة BOM أو الاسم)</option>
+                            <option value="none">بدون عهدة أكواب/علب</option>
+                            <option value="turkish_cup">أكواب قهوة تركي وفرنساوي</option>
+                            <option value="espresso_cold_cup">أكواب إسبريسو وبارد</option>
+                            <option value="snacks_cup">كوبايات تسالي وكاندي</option>
+                            <option value="gift_box">علب وبوكسات هدايا</option>
+                          </select>
+                        </div>
+
                         <label className="flex items-center gap-1.5 text-xs font-extrabold cursor-pointer">
                           <input
                             type="checkbox"

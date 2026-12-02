@@ -1,10 +1,23 @@
-import type { CartItem, PosPackagingCounterEntry, PosShift, Product } from '@/types/store';
+import type {
+  CartItem,
+  PosPackagingCounterEntry,
+  PosShift,
+  Product,
+  ProductBomRecipe,
+} from '@/types/store';
 
 export type PackagingCategoryKey =
   | 'turkish_cup'
   | 'espresso_cold_cup'
   | 'snacks_cup'
   | 'gift_box';
+
+const VALID_PACKAGING_KEYS = new Set<string>([
+  'turkish_cup',
+  'espresso_cold_cup',
+  'snacks_cup',
+  'gift_box',
+]);
 
 export interface PackagingCategorySpec {
   key: PackagingCategoryKey;
@@ -42,13 +55,45 @@ export const PACKAGING_CATEGORY_SPECS: PackagingCategorySpec[] = [
 
 /**
  * Classifies a single CartItem into its matching packaging custody bucket (or null if loose bag by weight).
+ * Priority (Certified BOM-First Resolution):
+ * 1. Explicit `product.packagingCustodyKey` ('none' strictly disables custody; valid key overrides name heuristics)
+ * 2. Linked BOM Recipe (`bomRecipes`) ingredient referencing a packaging SKU with `packagingCustodyKey`
+ * 3. Partitioned/custom gift box flags
+ * 4. Legacy keyword fallback (ONLY when neither explicit key nor BOM recipe is configured)
  */
 export function classifyCartItemPackaging(
   item: CartItem,
-  product?: Product | null
+  product?: Product | null,
+  bomRecipes?: ProductBomRecipe[],
+  allProducts?: Product[]
 ): PackagingCategoryKey | null {
   const qty = Number(item.quantity) || 0;
   if (qty <= 0) return null;
+
+  // 1. Explicit Product Packaging Binding (authoritative — eliminates false positives/misses on renamed drinks)
+  if (product?.packagingCustodyKey === 'none') {
+    return null;
+  }
+  if (product?.packagingCustodyKey && VALID_PACKAGING_KEYS.has(product.packagingCustodyKey)) {
+    return product.packagingCustodyKey as PackagingCategoryKey;
+  }
+
+  // 2. BOM Recipe Packaging Binding (links drinks/boxes to actual cup/box raw SKUs)
+  if (product?.id && Array.isArray(bomRecipes) && bomRecipes.length > 0 && Array.isArray(allProducts)) {
+    const recipe = bomRecipes.find((r) => r.parentProductId === product.id);
+    if (recipe && Array.isArray(recipe.ingredients)) {
+      for (const ing of recipe.ingredients) {
+        const rawSku = allProducts.find((p) => p.id === ing.rawProductId);
+        if (
+          rawSku?.packagingCustodyKey &&
+          rawSku.packagingCustodyKey !== 'none' &&
+          VALID_PACKAGING_KEYS.has(rawSku.packagingCustodyKey)
+        ) {
+          return rawSku.packagingCustodyKey as PackagingCategoryKey;
+        }
+      }
+    }
+  }
 
   if (item.isPartitionedBox || item.isCustomMix) {
     return 'gift_box';
@@ -177,7 +222,8 @@ export function applyOrderPackagingDeltaToShift(
   shift: PosShift,
   items: CartItem[],
   products: Product[],
-  direction: 1 | -1
+  direction: 1 | -1,
+  bomRecipes?: ProductBomRecipe[]
 ): number {
   if (!shift.packagingCounts) {
     shift.packagingCounts = buildInitialPackagingCounts(undefined, shift.cupsOpeningCount || 0);
@@ -187,7 +233,7 @@ export function applyOrderPackagingDeltaToShift(
     const qty = Math.max(0, Math.round(Number(item.quantity) || 1));
     if (qty <= 0) continue;
     const prod = products.find((p) => p.id === item.productId);
-    const bucket = classifyCartItemPackaging(item, prod);
+    const bucket = classifyCartItemPackaging(item, prod, bomRecipes, products);
     if (!bucket) continue;
 
     const spec = PACKAGING_CATEGORY_SPECS.find((s) => s.key === bucket);

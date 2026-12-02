@@ -27,6 +27,7 @@ import {
 } from '@/types/store';
 import { escapeCsvField } from '@/lib/csv';
 import { calculateTreasuryBalances } from '@/lib/treasury';
+import { isTimestampInCairoDateRange } from '@/lib/cairo-time';
 
 export type DateRangePreset = 'all' | 'today' | 'this_week' | 'this_month' | 'custom';
 
@@ -39,7 +40,14 @@ export interface FinancialDateRangeFilter {
 export interface ChannelFinancialMetrics {
   channel: 'online' | 'pos' | 'combined';
   orderCount: number;
+  /** Realized net revenue excluding VAT liability (netProductSales + shippingRevenue) */
   grossRevenue: number;
+  /** Total customer cash/electronic collected net of returns (includes VAT & shipping) */
+  grossCollected?: number;
+  /** Product sales revenue strictly excluding VAT & shipping */
+  netProductSales?: number;
+  /** Net VAT liability collected on realized orders (excluded from revenue & profit) */
+  taxCollected?: number;
   subtotal: number;
   discountTotal: number;
   shippingRevenue: number;
@@ -84,10 +92,20 @@ export interface SupplyInvoicesFinancials {
   remainingPayableTotal?: number;
 }
 
+export interface OnlinePipelineSummary {
+  count: number;
+  totalAmount: number;
+}
+
 export interface FinancialSummaryReport {
   dateFilter: FinancialDateRangeFilter;
   generatedAt: string;
+  /** Realized net revenue excluding VAT liability (netProductSales + shippingRevenue) */
   totalRevenue: number;
+  /** Realized product sales excluding VAT and shipping */
+  netProductSales?: number;
+  /** Total customer amount collected net of returns (includes VAT & shipping) */
+  grossCollectedTotal?: number;
   totalCogs: number;
   grossProfit: number;
   grossMarginPercent: number;
@@ -101,6 +119,13 @@ export interface FinancialSummaryReport {
   treasuryLiquidity: number;
   onlineMetrics: ChannelFinancialMetrics;
   posMetrics: ChannelFinancialMetrics;
+  /** Online orders in flight (pending / confirmed / roasting_packing / shipped) — NOT yet counted in realized revenue */
+  pendingOnlinePipeline?: OnlinePipelineSummary;
+  /** Online orders with status === 'delivery_failed' — strictly excluded from realized revenue */
+  failedOnlineOrders?: OnlinePipelineSummary;
+  /** Count of order line items where catalog/snapshot cost was missing (flagged for accountant review) */
+  missingCostItemsCount?: number;
+  costAnomalyProducts?: string[];
   shiftAudits: ShiftReconciliationAudit[];
   totalDrawerVariance: number;
   totalDrawerShortage: number;
@@ -145,6 +170,34 @@ export function isPosOrder(order: Order): boolean {
 }
 
 /**
+ * Determines whether an order qualifies as REALIZED revenue/profit under certified accounting rules:
+ * - Cancelled and delivery_failed orders are strictly excluded.
+ * - In-store POS orders are realized upon checkout.
+ * - Online storefront orders are realized ONLY once status === 'delivered'.
+ */
+export function isRealizedRevenueOrder(order: Order): boolean {
+  if (!order) return false;
+  if (order.status === 'cancelled' || order.status === 'delivery_failed') return false;
+  if (isPosOrder(order)) return true;
+  return order.status === 'delivered';
+}
+
+export function isPendingOnlineOrder(order: Order): boolean {
+  if (!order || !isOnlineOrder(order)) return false;
+  return (
+    order.status === 'pending' ||
+    order.status === 'confirmed' ||
+    order.status === 'roasting_packing' ||
+    order.status === 'shipped'
+  );
+}
+
+export function isFailedOnlineOrder(order: Order): boolean {
+  if (!order || !isOnlineOrder(order)) return false;
+  return order.status === 'delivery_failed';
+}
+
+/**
  * Extracts the timestamp ISO string from an entity.
  */
 function extractTimestamp(item: unknown): string | null {
@@ -158,7 +211,7 @@ function extractTimestamp(item: unknown): string | null {
 }
 
 /**
- * Filters items by financial date range (all, today, this_week, this_month, custom).
+ * Filters items by financial date range using Africa/Cairo calendar boundaries (UTC+2/UTC+3 DST-aware).
  */
 export function filterItemsByDateRange<T>(
   items: T[],
@@ -170,48 +223,9 @@ export function filterItemsByDateRange<T>(
   }
 
   const now = new Date();
-
   return items.filter((item) => {
     const rawTs = extractTimestamp(item);
-    if (!rawTs) return true; // Keep items with indeterminate dates by default
-
-    const itemDate = new Date(rawTs);
-    if (isNaN(itemDate.getTime())) return true;
-
-    if (filter.preset === 'today') {
-      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-      const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-      return itemDate >= todayStart && itemDate <= todayEnd;
-    }
-
-    if (filter.preset === 'this_week') {
-      // Last 7 rolling days
-      const weekStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      weekStart.setHours(0, 0, 0, 0);
-      return itemDate >= weekStart;
-    }
-
-    if (filter.preset === 'this_month') {
-      // Beginning of current calendar month
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
-      return itemDate >= monthStart;
-    }
-
-    if (filter.preset === 'custom') {
-      if (filter.startDate) {
-        const start = new Date(filter.startDate);
-        start.setHours(0, 0, 0, 0);
-        if (!isNaN(start.getTime()) && itemDate < start) return false;
-      }
-      if (filter.endDate) {
-        const end = new Date(filter.endDate);
-        end.setHours(23, 59, 59, 999);
-        if (!isNaN(end.getTime()) && itemDate > end) return false;
-      }
-      return true;
-    }
-
-    return true;
+    return isTimestampInCairoDateRange(rawTs, filter, now);
   });
 }
 
@@ -356,7 +370,58 @@ export function calculateRestockedReturnsCogs(order: Order, products?: Product[]
 }
 
 /**
+ * Inspects an order's line items to flag any missing wholesale/unit cost entries
+ * so accountants are notified explicitly instead of relying silently on heuristic estimates.
+ */
+export function detectOrderCostAnomalies(order: Order, products?: Product[]): string[] {
+  if (!order || !Array.isArray(order.items)) return [];
+  if (typeof order.rawCostTotal === 'number' && order.rawCostTotal > 0) return [];
+  const productsMap = new Map<string, Product>();
+  for (const p of products || []) {
+    if (p.id) productsMap.set(p.id, p);
+  }
+  const missing: string[] = [];
+  for (const item of order.items) {
+    if (typeof item.rawCostEgp === 'number' && item.rawCostEgp > 0) continue;
+    if (item.isCustomMix || item.isPartitionedBox) continue;
+    const prod = productsMap.get(item.productId);
+    const hasCatalogCost =
+      prod &&
+      ((prod.sellingMode === 'unit' &&
+        ((typeof prod.unitCost === 'number' && prod.unitCost > 0) ||
+          (typeof prod.costPerKg === 'number' && prod.costPerKg > 0))) ||
+        (prod.sellingMode !== 'unit' && typeof prod.costPerKg === 'number' && prod.costPerKg > 0));
+    if (!hasCatalogCost) {
+      missing.push(item.productName || item.productId || 'صنف غير معرف');
+    }
+  }
+  return missing;
+}
+
+/**
+ * Computes net VAT liability collected on an order (original tax minus any refunded tax on returns).
+ */
+export function calculateNetOrderTax(order: Order): number {
+  if (!order) return 0;
+  const grossTax = Math.max(0, Number(order.taxAmount) || 0);
+  if (grossTax <= 0) return 0;
+  let refundedTax = 0;
+  if (Array.isArray(order.returnRecords) && order.returnRecords.length > 0) {
+    for (const r of order.returnRecords) {
+      refundedTax += Math.max(0, Number(r.taxRefundAmount) || 0);
+    }
+  } else if ((order.returnedAmountTotal || 0) > 0 && (order.total || 0) > 0) {
+    refundedTax = grossTax * Math.min(1, (order.returnedAmountTotal || 0) / order.total);
+  }
+  return roundCurrency(Math.max(0, grossTax - refundedTax));
+}
+
+/**
  * Calculates channel-specific financial metrics (online or pos).
+ * Enforces:
+ * - Delivered-only recognition for online orders (strictly excluding pending/shipped/failed/cancelled).
+ * - Strict exclusion of VAT liability from revenue and profit.
+ * - Separation of shipping revenue from product gross margin.
  */
 export function calculateChannelMetrics(
   orders: Order[],
@@ -364,39 +429,54 @@ export function calculateChannelMetrics(
   products?: Product[]
 ): ChannelFinancialMetrics {
   const eligible = (orders || []).filter((order) => {
-    if (order.status === 'cancelled') return false;
+    if (!isRealizedRevenueOrder(order)) return false;
     if (channel === 'online') return isOnlineOrder(order);
     if (channel === 'pos') return isPosOrder(order);
     return true; // 'combined'
   });
 
   const orderCount = eligible.length;
+  let grossCollected = 0;
+  let taxCollected = 0;
   let grossRevenue = 0;
+  let netProductSales = 0;
   let subtotal = 0;
   let discountTotal = 0;
   let shippingRevenue = 0;
   let cogs = 0;
 
   for (const o of eligible) {
-    const netOrderRevenue = Math.max(0, (o.total || 0) - (o.returnedAmountTotal || 0));
-    grossRevenue += netOrderRevenue;
+    const netOrderCollected = Math.max(0, (o.total || 0) - (o.returnedAmountTotal || 0));
+    const netOrderTax = calculateNetOrderTax(o);
+    const orderShipping = Math.min(netOrderCollected, Math.max(0, o.shippingCost || 0));
+    const orderNetRevenueExclTax = Math.max(0, netOrderCollected - netOrderTax);
+    const orderNetProductSales = Math.max(0, orderNetRevenueExclTax - orderShipping);
+
+    grossCollected += netOrderCollected;
+    taxCollected += netOrderTax;
+    grossRevenue += orderNetRevenueExclTax;
+    netProductSales += orderNetProductSales;
     subtotal += o.subtotal || 0;
     discountTotal += (o.discountAmount || 0) + (o.vipRedeemedAmount || o.vipWalletRedeemed || 0);
-    shippingRevenue += o.shippingCost || 0;
+    shippingRevenue += orderShipping;
     const rawCogs = calculateOrderCogs(o, products);
     const restockedReturnCogs = calculateRestockedReturnsCogs(o, products);
     cogs += Math.max(0, rawCogs - restockedReturnCogs);
   }
 
+  grossCollected = roundCurrency(grossCollected);
+  taxCollected = roundCurrency(taxCollected);
   grossRevenue = roundCurrency(grossRevenue);
+  netProductSales = roundCurrency(netProductSales);
   subtotal = roundCurrency(subtotal);
   discountTotal = roundCurrency(discountTotal);
   shippingRevenue = roundCurrency(shippingRevenue);
   cogs = roundCurrency(cogs);
 
-  const grossProfit = roundCurrency(grossRevenue - cogs);
-  const grossMarginPercent = grossRevenue > 0
-    ? roundPercentage((grossProfit / grossRevenue) * 100)
+  // True commercial product gross profit (excludes VAT liability & pass-through shipping)
+  const grossProfit = roundCurrency(netProductSales - cogs);
+  const grossMarginPercent = netProductSales > 0
+    ? roundPercentage((grossProfit / netProductSales) * 100)
     : 0;
   const avgTicket = orderCount > 0
     ? roundCurrency(grossRevenue / orderCount)
@@ -406,6 +486,9 @@ export function calculateChannelMetrics(
     channel,
     orderCount,
     grossRevenue,
+    grossCollected,
+    netProductSales,
+    taxCollected,
     subtotal,
     discountTotal,
     shippingRevenue,
@@ -576,16 +659,44 @@ export function calculateFinancialSummary(params: {
   const filteredTreasuryTx = filterItemsByDateRange(treasuryTransactions, dateFilter);
   const filteredAdjustments = filterItemsByDateRange(inventoryAdjustments, dateFilter);
 
-  // Channel metrics
+  // Channel metrics (delivered-only for online; VAT liability excluded from revenue & profit)
   const onlineMetrics = calculateChannelMetrics(filteredOrders, 'online', products);
   const posMetrics = calculateChannelMetrics(filteredOrders, 'pos', products);
 
-  // Total Revenues & COGS
+  // Separate Pending Pipeline & Failed Online Orders (strictly excluded from realized revenue)
+  const pendingOnlineList = filteredOrders.filter(isPendingOnlineOrder);
+  const failedOnlineList = filteredOrders.filter(isFailedOnlineOrder);
+  const pendingOnlinePipeline: OnlinePipelineSummary = {
+    count: pendingOnlineList.length,
+    totalAmount: roundCurrency(pendingOnlineList.reduce((s, o) => s + (o.total || 0), 0)),
+  };
+  const failedOnlineOrders: OnlinePipelineSummary = {
+    count: failedOnlineList.length,
+    totalAmount: roundCurrency(failedOnlineList.reduce((s, o) => s + (o.total || 0), 0)),
+  };
+
+  // Detect any uncosted items on realized orders for explicit accountant visibility
+  const anomalySet = new Set<string>();
+  let missingCostItemsCount = 0;
+  for (const o of filteredOrders) {
+    if (!isRealizedRevenueOrder(o)) continue;
+    const missing = detectOrderCostAnomalies(o, products);
+    missingCostItemsCount += missing.length;
+    for (const name of missing) anomalySet.add(name);
+  }
+
+  // Total Realized Revenues (Excl. VAT) & COGS
   const totalRevenue = roundCurrency(onlineMetrics.grossRevenue + posMetrics.grossRevenue);
+  const netProductSales = roundCurrency(
+    (onlineMetrics.netProductSales ?? 0) + (posMetrics.netProductSales ?? 0)
+  );
+  const grossCollectedTotal = roundCurrency(
+    (onlineMetrics.grossCollected ?? 0) + (posMetrics.grossCollected ?? 0)
+  );
   const totalCogs = roundCurrency(onlineMetrics.cogs + posMetrics.cogs);
-  const grossProfit = roundCurrency(totalRevenue - totalCogs);
-  const grossMarginPercent = totalRevenue > 0
-    ? roundPercentage((grossProfit / totalRevenue) * 100)
+  const grossProfit = roundCurrency(netProductSales - totalCogs);
+  const grossMarginPercent = netProductSales > 0
+    ? roundPercentage((grossProfit / netProductSales) * 100)
     : 0;
 
   // Operational Expenses (POS petty cash + Treasury general expenses + negative inventory shrinkage/spoilage)
@@ -605,33 +716,29 @@ export function calculateFinancialSummary(params: {
   }
   operatingExpenses = roundCurrency(operatingExpenses);
 
-  // Net Operating Profit
-  const netOperatingProfit = roundCurrency(grossProfit - operatingExpenses);
+  // Net Operating Profit = Total Realized Net Revenue (Product + Shipping, Excl. VAT) - COGS - Operating Expenses
+  const netOperatingProfit = roundCurrency(totalRevenue - totalCogs - operatingExpenses);
   const netMarginPercent = totalRevenue > 0
     ? roundPercentage((netOperatingProfit / totalRevenue) * 100)
     : 0;
 
-  // POS Returns & VAT Collected
+  // POS Returns & Net VAT Liability Collected (Realized Orders Only)
   let posReturnsTotal = 0;
   for (const ret of filteredReturns) {
     posReturnsTotal += ret.totalRefundAmount || 0;
   }
   if (posReturnsTotal === 0) {
     for (const o of filteredOrders) {
-      if (o.status !== 'cancelled') {
+      if (isRealizedRevenueOrder(o)) {
         posReturnsTotal += o.returnedAmountTotal || 0;
       }
     }
   }
   posReturnsTotal = roundCurrency(posReturnsTotal);
 
-  let taxCollectedTotal = 0;
-  for (const o of filteredOrders) {
-    if (o.status !== 'cancelled') {
-      taxCollectedTotal += o.taxAmount || 0;
-    }
-  }
-  taxCollectedTotal = roundCurrency(taxCollectedTotal);
+  const taxCollectedTotal = roundCurrency(
+    (onlineMetrics.taxCollected ?? 0) + (posMetrics.taxCollected ?? 0)
+  );
 
   // Shift Audits & Drawer Variances
   const shiftAudits = filteredShifts.map(calculateShiftAudit);
@@ -677,6 +784,8 @@ export function calculateFinancialSummary(params: {
     dateFilter,
     generatedAt: new Date().toISOString(),
     totalRevenue,
+    netProductSales,
+    grossCollectedTotal,
     totalCogs,
     grossProfit,
     grossMarginPercent,
@@ -690,6 +799,10 @@ export function calculateFinancialSummary(params: {
     treasuryLiquidity,
     onlineMetrics,
     posMetrics,
+    pendingOnlinePipeline,
+    failedOnlineOrders,
+    missingCostItemsCount,
+    costAnomalyProducts: Array.from(anomalySet).slice(0, 20),
     shiftAudits,
     totalDrawerVariance,
     totalDrawerShortage,

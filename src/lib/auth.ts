@@ -111,7 +111,8 @@ export function getRoleUsernameFromSettings(
 }
 
 /**
- * Resolve the configured password for a specific role from StoreSettings.
+ * Deprecated: Plaintext passwords are no longer stored in StoreSettings.
+ * Kept solely for backwards-compatible type signatures; returns empty string unless explicitly set on a legacy object.
  */
 export function getRolePasswordFromSettings(
   settings: StoreSettings | undefined,
@@ -119,17 +120,17 @@ export function getRolePasswordFromSettings(
 ): string {
   switch (role) {
     case 'supplier':
-      return settings?.supplierPassword || '123456';
+      return settings?.supplierPassword || '';
     case 'cashier':
-      return settings?.cashierPassword || '123456';
+      return settings?.cashierPassword || '';
     case 'accountant':
-      return settings?.accountantPassword || '123456';
+      return settings?.accountantPassword || '';
     case 'delivery_rider':
-      return settings?.riderPassword || '123456';
+      return settings?.riderPassword || '';
     case 'admin':
     case 'super_admin':
     default:
-      return settings?.adminPassword || '123456';
+      return settings?.adminPassword || '';
   }
 }
 
@@ -273,9 +274,19 @@ export function verifyAdminToken(token: string, currentPassword?: string): boole
     }
 
     const db = getDb();
+    const primaryAcc = (Array.isArray(db.staffAccounts) ? db.staffAccounts : []).find(
+      (acc) => acc.isPrimary && normalizeAdminRole(acc.role) === (tokenRole || 'super_admin')
+    );
+    if (primaryAcc && primaryAcc.active === false) {
+      return false;
+    }
     const password =
       currentPassword ||
+      primaryAcc?.passwordHash ||
       getRolePasswordFromSettings(db.settings, tokenRole);
+    if (!password) {
+      return false;
+    }
 
     const expectedPayload = tokenRole
       ? `${parsed.expiresAt}:${tokenRole}:${password}:${SECRET_SALT}`
@@ -568,6 +579,11 @@ export function sanitizePublicStoreData(db: DatabaseSchema): DatabaseSchema {
     employees: [],
     partnerWithdrawals: [],
     auditLogs: [],
+    stockMovements: [],
+    inventoryBatches: [],
+    journalEntries: [],
+    sequences: {},
+    idempotencyKeys: {},
     staffAccounts: [], // Staff directory hidden from public
   };
 }
@@ -590,10 +606,17 @@ export function sanitizeStoreDataForRole(
 
   const normalized = normalizeAdminRole(role);
 
-  // Role 1: Admin / Super Admin -> Full access (strip scrypt passwordHash from staffAccounts JSON)
+  // Role 1: Admin / Super Admin -> Full access (strip scrypt passwordHash & any residual plaintext *Password keys)
   if (normalized === 'super_admin') {
+    const cleanAdminSettings = { ...db.settings } as unknown as Record<string, unknown>;
+    for (const key of Object.keys(cleanAdminSettings)) {
+      if (key.endsWith('Password')) {
+        delete cleanAdminSettings[key];
+      }
+    }
     return {
       ...db,
+      settings: cleanAdminSettings as unknown as StoreSettings,
       staffAccounts: Array.isArray(db.staffAccounts)
         ? db.staffAccounts.map((acc) => toPublicStaffAccount(acc)) as unknown as StaffAccount[]
         : [],
@@ -750,6 +773,10 @@ export function sanitizeStoreDataForRole(
       employees: [],
       partnerWithdrawals: canSeeAccounting ? db.partnerWithdrawals : [],
       roastingBatches: canSeeAccounting ? db.roastingBatches : [],
+      stockMovements: canSeeAccounting ? db.stockMovements : [],
+      inventoryBatches: canSeeWholesaleAndProfit ? db.inventoryBatches : [],
+      journalEntries: canSeeAccounting ? db.journalEntries : [],
+      idempotencyKeys: {},
       auditLogs: canSeeAccounting ? db.auditLogs : [],
       staffAccounts: [],
     };

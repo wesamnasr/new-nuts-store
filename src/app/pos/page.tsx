@@ -98,6 +98,7 @@ import {
   syncPosOfflineQueue,
   savePosOfflineSnapshot,
   loadPosOfflineSnapshot,
+  hydratePosOfflineQueueFromDesktop,
 } from '@/lib/pos-offline';
 
 const ADMIN_SESSION_STORAGE_KEY = 'nuts_admin_session';
@@ -155,6 +156,13 @@ export default function HafsaPosCashierPage() {
   const [posLoginUsername, setPosLoginUsername] = useState<string>('');
   const [posLoginPassword, setPosLoginPassword] = useState<string>('');
   const [posLoginError, setPosLoginError] = useState<string>('');
+
+  // Quick Cashier Screen Lock (Ctrl+L) — locks terminal without losing active cart or shift
+  const [posScreenLocked, setPosScreenLocked] = useState<boolean>(false);
+  const [unlockUsername, setUnlockUsername] = useState<string>('');
+  const [unlockPassword, setUnlockPassword] = useState<string>('');
+  const [unlockError, setUnlockError] = useState<string>('');
+  const [unlockLoading, setUnlockLoading] = useState<boolean>(false);
 
   // Cashier is strictly isolated from wholesale raw costs and net profits
   const canSeeProfits = posRole === 'super_admin' || posRole === 'accountant';
@@ -800,6 +808,9 @@ export default function HafsaPosCashierPage() {
     if (typeof window === 'undefined') return;
     setIsOnline(navigator.onLine);
     setOfflineQueueCount(getPosOfflineQueue().length);
+    void hydratePosOfflineQueueFromDesktop().then((hydrated) => {
+      setOfflineQueueCount(hydrated.length);
+    });
 
     const handleOnline = () => {
       setIsOnline(true);
@@ -1464,6 +1475,7 @@ export default function HafsaPosCashierPage() {
           paymentMethod: chosenPaymentMethod,
           ...(chosenPaymentMethod === 'split' ? { paymentSplits } : {}),
           paymentReference: paymentReference.trim() || undefined,
+          clientIdempotencyKey: clientOrderId,
           status:
             posOrderType === 'phone_delivery' || isWhatsappOffline
               ? 'confirmed'
@@ -1741,6 +1753,17 @@ export default function HafsaPosCashierPage() {
         }
       }
 
+      // 1.5 Quick Cashier Screen Lock (Ctrl+L — works in Arabic & English keyboard layouts)
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === 'KeyL' || e.key.toLowerCase() === 'l')) {
+        e.preventDefault();
+        setUnlockError('');
+        setUnlockPassword('');
+        setPosScreenLocked(true);
+        return;
+      }
+
+      if (posScreenLocked) return;
+
       // 2. Function Key Shortcuts
       if (e.key === 'F1') {
         e.preventDefault();
@@ -1896,6 +1919,7 @@ export default function HafsaPosCashierPage() {
     };
   }, [
     posAuthenticated,
+    posScreenLocked,
     printedOrder,
     printedReturn,
     stickerPreviewItem,
@@ -4002,6 +4026,106 @@ export default function HafsaPosCashierPage() {
               className="w-full min-h-[42px] bg-[#231710] hover:bg-[#3A271C] text-white font-cairo font-bold text-xs rounded-xl cursor-pointer transition"
             >
               {canSeeProfits ? 'فتح الدرج وتوثيق العملية' : 'المتابعة لإدخال كود المدير'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* QUICK CASHIER SCREEN LOCK OVERLAY (Ctrl+L) */}
+      {posScreenLocked && (
+        <div
+          dir="rtl"
+          className="fixed inset-0 z-[120] bg-[#160E09]/95 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const pwd = unlockPassword.trim();
+              if (!pwd) {
+                setUnlockError('يرجى إدخال كلمة المرور لفتح شاشة الكاشير');
+                return;
+              }
+              setUnlockLoading(true);
+              setUnlockError('');
+              try {
+                const res = await fetch('/api/admin/login', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    username: unlockUsername.trim() || posLoginUsername.trim() || 'cashier',
+                    password: pwd,
+                  }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.authenticated) {
+                  setPosScreenLocked(false);
+                  setUnlockPassword('');
+                  setUnlockError('');
+                } else {
+                  setUnlockError(data.error || 'بيانات الدخول غير صحيحة');
+                }
+              } catch {
+                setUnlockError('تعذر التحقق من كلمة المرور حالياً');
+              } finally {
+                setUnlockLoading(false);
+              }
+            }}
+            className="w-full max-w-sm bg-white rounded-3xl border border-[#E8E0D5] shadow-2xl p-6 space-y-4 text-right"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#231710] text-amber-400 flex items-center justify-center">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-cairo font-black text-base text-[#231710]">
+                  شاشة الكاشير مقفلة مؤقتاً
+                </h3>
+                <p className="text-xs text-[#6B5B4F]">
+                  الفاتورة الحالية ({posItems.length} صنف) والوردية محفوظة بأمان
+                </p>
+              </div>
+            </div>
+
+            {unlockError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                {unlockError}
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              <div>
+                <label className="block text-[11px] font-bold text-[#6B5B4F] mb-1">
+                  اسم المستخدم (اختياري)
+                </label>
+                <input
+                  type="text"
+                  value={unlockUsername}
+                  onChange={(e) => setUnlockUsername(e.target.value)}
+                  placeholder={posStaffDisplayName || posLoginUsername || 'cashier'}
+                  className="w-full min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold outline-none focus:border-[#231710]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#6B5B4F] mb-1">
+                  كلمة المرور لفتح الشاشة
+                </label>
+                <input
+                  type="password"
+                  autoFocus
+                  value={unlockPassword}
+                  onChange={(e) => setUnlockPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full min-h-[42px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2 text-sm font-bold outline-none focus:border-[#231710]"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={unlockLoading}
+              className="w-full min-h-[44px] bg-[#231710] hover:bg-[#3A271C] disabled:opacity-60 text-white font-cairo font-black text-sm rounded-xl cursor-pointer transition"
+            >
+              {unlockLoading ? 'جارٍ التحقق...' : 'فتح شاشة الكاشير'}
             </button>
           </form>
         </div>

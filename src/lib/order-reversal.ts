@@ -1,6 +1,7 @@
 import { CartItem, DatabaseSchema, FlashPromotion, Order, PosShift, Product } from '@/types/store';
 import { validateEgyptianPhone } from './validation';
 import { applyOrderPackagingDeltaToShift } from './packaging-custody';
+import { applyStockMovement } from './inventory-ledger';
 
 function normalizePhone(phone: string): string {
   const res = validateEgyptianPhone(phone);
@@ -130,7 +131,7 @@ function syncOrderWithShift(db: DatabaseSchema, order: Order, sign: 1 | -1): voi
     shift.cupsSoldCount = Math.max(0, (shift.cupsSoldCount || 0) + sign * cups);
     shift.cupsExpectedRemaining = Math.max(0, (shift.cupsOpeningCount || 0) - shift.cupsSoldCount);
   }
-  applyOrderPackagingDeltaToShift(shift, order.items || [], db.products || [], sign);
+  applyOrderPackagingDeltaToShift(shift, order.items || [], db.products || [], sign, db.bomRecipes);
 
   recomputeShiftExpectedCash(shift);
 }
@@ -327,16 +328,22 @@ export function reverseOrderEffects(
     return;
   }
 
-  // 1. Restore physical product stock (including BOM raw materials)
+  // 1. Restore physical product stock via immutable stock ledger (including BOM raw materials & warehouse mirror)
   const consumption = computeOrderStockConsumptionKg(db, order);
+  const whId = order.warehouseId || 'wh-pos';
   for (const [prodId, consumedKg] of Object.entries(consumption)) {
     const product = db.products.find((p) => p.id === prodId);
-    if (product && typeof product.stockKg === 'number') {
-      const nextStock = Math.round((product.stockKg + consumedKg) * 1000) / 1000;
-      product.stockKg = nextStock;
-      if (nextStock > 0) {
-        product.inStock = true;
-      }
+    if (product) {
+      applyStockMovement(db, {
+        product,
+        warehouseId: whId,
+        movementType: 'order_cancel_in',
+        qtyDelta: consumedKg,
+        referenceType: 'order',
+        referenceId: order.orderNumber || order.id,
+        actorUsername: 'system',
+        notes: `استرداد مخزون لإلغاء الطلب #${order.orderNumber}`,
+      });
     }
   }
 
@@ -456,17 +463,20 @@ export function reapplyOrderEffects(
     }
   }
 
+  const reapplyWhId = order.warehouseId || 'wh-pos';
   for (const [prodId, requiredKg] of Object.entries(consumption)) {
     const product = db.products.find((p) => p.id === prodId);
-    if (product && typeof product.stockKg === 'number') {
-      const nextStock = Math.max(
-        0,
-        Math.round((product.stockKg - requiredKg) * 1000) / 1000
-      );
-      product.stockKg = nextStock;
-      if (nextStock <= 0) {
-        product.inStock = false;
-      }
+    if (product) {
+      applyStockMovement(db, {
+        product,
+        warehouseId: reapplyWhId,
+        movementType: order.orderSource === 'pos' ? 'pos_sale_out' : 'online_sale_out',
+        qtyDelta: -requiredKg,
+        referenceType: 'order',
+        referenceId: order.orderNumber || order.id,
+        actorUsername: 'system',
+        notes: `إعادة خصم مخزون لتفعيل الطلب #${order.orderNumber}`,
+      });
     }
   }
 

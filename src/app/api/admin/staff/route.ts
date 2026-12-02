@@ -5,7 +5,6 @@ import {
   withDbTransaction,
 } from '@/lib/db';
 import {
-  computeSettingsFingerprint,
   generateAdminToken,
   getResolvedCustomRoles,
   hashPasswordScrypt,
@@ -13,6 +12,7 @@ import {
   toPublicStaffAccount,
   verifyAdminRequest,
 } from '@/lib/auth';
+import { validateNewStaffPassword } from '@/lib/password-hash';
 import { AdminRole, StaffAccount } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
@@ -31,31 +31,31 @@ const USERNAME_REGEX = /^[a-zA-Z0-9_.-]{3,40}$/;
 function syncPrimaryRoleSettings(
   settings: StaffAccount['role'] extends never ? never : any,
   role: AdminRole,
-  username?: string,
-  plainPassword?: string
+  username?: string
 ) {
   if (!settings) return;
+  // Never store plaintext passwords in settings — sync username display pointers only
   switch (role) {
     case 'super_admin':
     case 'admin':
       if (username) settings.adminUsername = username;
-      if (plainPassword) settings.adminPassword = plainPassword;
+      delete settings.adminPassword;
       break;
     case 'accountant':
       if (username) settings.accountantUsername = username;
-      if (plainPassword) settings.accountantPassword = plainPassword;
+      delete settings.accountantPassword;
       break;
     case 'cashier':
       if (username) settings.cashierUsername = username;
-      if (plainPassword) settings.cashierPassword = plainPassword;
+      delete settings.cashierPassword;
       break;
     case 'supplier':
       if (username) settings.supplierUsername = username;
-      if (plainPassword) settings.supplierPassword = plainPassword;
+      delete settings.supplierPassword;
       break;
     case 'delivery_rider':
       if (username) settings.riderUsername = username;
-      if (plainPassword) settings.riderPassword = plainPassword;
+      delete settings.riderPassword;
       break;
   }
 }
@@ -119,11 +119,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (rawPassword.length < 6) {
-      return NextResponse.json(
-        { error: 'كلمة المرور يجب ألا تقل عن 6 أحرف أو رموز' },
-        { status: 400 }
-      );
+    const passCheck = validateNewStaffPassword(rawPassword);
+    if (!passCheck.ok) {
+      return NextResponse.json({ error: passCheck.error }, { status: 400 });
     }
 
     if (rawDisplayName.length < 2) {
@@ -340,22 +338,17 @@ export async function PATCH(request: NextRequest) {
         updatedUsername = candidateUsername;
       }
 
-      let updatedPlainPassword: string | undefined;
       let credentialsRotated = updatedUsername !== target.username;
 
       if (typeof body.password === 'string' && body.password.trim().length > 0) {
         const trimmedPass = body.password.trim();
-        if (trimmedPass.length < 6) {
-          return NextResponse.json(
-            { error: 'كلمة المرور الجديدة يجب ألا تقل عن 6 أحرف أو رموز' },
-            { status: 400 }
-          );
+        const passCheck = validateNewStaffPassword(trimmedPass);
+        if (!passCheck.ok) {
+          return NextResponse.json({ error: passCheck.error }, { status: 400 });
         }
-        updatedPlainPassword = trimmedPass;
         target.passwordHash = hashPasswordScrypt(trimmedPass);
-        if (target.isPrimary) {
-          target.settingsFingerprint = computeSettingsFingerprint(trimmedPass);
-        }
+        target.requiresPasswordChange = false;
+        delete target.settingsFingerprint;
         credentialsRotated = true;
       }
 
@@ -401,8 +394,7 @@ export async function PATCH(request: NextRequest) {
         syncPrimaryRoleSettings(
           db.settings,
           normalizeAdminRole(target.role),
-          updatedUsername,
-          updatedPlainPassword
+          updatedUsername
         );
       }
 

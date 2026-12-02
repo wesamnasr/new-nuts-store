@@ -1,19 +1,11 @@
 import type { StoreSettings } from '@/types/store';
+import { toCairoDateSlug } from '@/lib/cairo-time';
 
 /**
- * Normalizes an ISO timestamp or YYYY-MM-DD date string to YYYY-MM-DD (UTC/local-safe prefix).
+ * Normalizes an ISO timestamp or YYYY-MM-DD date string to Africa/Cairo YYYY-MM-DD.
  */
 export function extractDateSlug(dateLike?: string | null): string | null {
-  if (!dateLike || typeof dateLike !== 'string') return null;
-  const trimmed = dateLike.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-  const parsed = Date.parse(trimmed);
-  if (Number.isNaN(parsed)) return null;
-  const d = new Date(parsed);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return toCairoDateSlug(dateLike);
 }
 
 /**

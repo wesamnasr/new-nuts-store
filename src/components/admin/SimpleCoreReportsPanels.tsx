@@ -21,18 +21,35 @@ export function PosInvoicesReportPanel({
   );
 
   const stats = useMemo(() => {
-    const valid = posOrders.filter((o) => o.status !== 'cancelled');
+    const valid = posOrders.filter(
+      (o) => o.status !== 'cancelled' && o.status !== 'delivery_failed'
+    );
     const gross = valid.reduce((s, o) => s + (o.subtotal || o.total || 0), 0);
     const discounts = valid.reduce(
       (s, o) => s + (o.discountAmount || 0) + (o.vipWalletRedeemed || 0),
       0
     );
     const returns = valid.reduce((s, o) => s + (o.returnedAmountTotal || 0), 0);
-    const net = valid.reduce((s, o) => s + Math.max(0, (o.total || 0) - (o.returnedAmountTotal || 0)), 0);
-    const cash = valid.filter((o) => o.paymentMethod === 'cod').reduce((s, o) => s + (o.total || 0), 0);
-    const electronic = valid
-      .filter((o) => ['card', 'instapay', 'vodafone_cash'].includes(o.paymentMethod))
-      .reduce((s, o) => s + (o.total || 0), 0);
+    const net = valid.reduce(
+      (s, o) => s + Math.max(0, (o.total || 0) - (o.returnedAmountTotal || 0) - (o.taxAmount || 0)),
+      0
+    );
+    let cash = 0;
+    let electronic = 0;
+    for (const o of valid) {
+      if (o.paymentMethod === 'split' && Array.isArray(o.paymentSplits) && o.paymentSplits.length > 0) {
+        for (const sp of o.paymentSplits) {
+          if (sp.method === 'cod') cash += Number(sp.amount) || 0;
+          else if (['card', 'instapay', 'vodafone_cash'].includes(sp.method)) {
+            electronic += Number(sp.amount) || 0;
+          }
+        }
+      } else if (o.paymentMethod === 'cod') {
+        cash += Math.max(0, (o.total || 0) - (o.returnedAmountTotal || 0));
+      } else if (['card', 'instapay', 'vodafone_cash'].includes(o.paymentMethod)) {
+        electronic += Math.max(0, (o.total || 0) - (o.returnedAmountTotal || 0));
+      }
+    }
     return { count: valid.length, gross, discounts, returns, net, cash, electronic };
   }, [posOrders]);
 
@@ -171,16 +188,28 @@ export function OnlineOrdersReportPanel({
   const stats = useMemo(() => {
     const delivered = onlineOrders.filter((o) => o.status === 'delivered');
     const cancelled = onlineOrders.filter((o) => o.status === 'cancelled');
-    const active = onlineOrders.filter((o) => o.status !== 'delivered' && o.status !== 'cancelled');
-    const valid = onlineOrders.filter((o) => o.status !== 'cancelled');
-    const totalSales = valid.reduce((s, o) => s + (o.total || 0), 0);
-    const totalShipping = valid.reduce((s, o) => s + (o.shippingCost || 0), 0);
+    const failed = onlineOrders.filter((o) => o.status === 'delivery_failed');
+    const active = onlineOrders.filter(
+      (o) =>
+        o.status !== 'delivered' &&
+        o.status !== 'cancelled' &&
+        o.status !== 'delivery_failed'
+    );
+    // Certified accounting rule: realized online revenue counts ONLY delivered orders (excl. VAT)
+    const realizedSales = delivered.reduce(
+      (s, o) => s + Math.max(0, (o.total || 0) - (o.returnedAmountTotal || 0) - (o.taxAmount || 0)),
+      0
+    );
+    const pendingSales = active.reduce((s, o) => s + (o.total || 0), 0);
+    const totalShipping = delivered.reduce((s, o) => s + (o.shippingCost || 0), 0);
     return {
       total: onlineOrders.length,
       delivered: delivered.length,
       active: active.length,
       cancelled: cancelled.length,
-      totalSales,
+      failed: failed.length,
+      realizedSales,
+      pendingSales,
       totalShipping,
     };
   }, [onlineOrders]);
@@ -192,24 +221,31 @@ export function OnlineOrdersReportPanel({
           <div className="text-[11px] font-bold text-slate-500">إجمالي الطلبات الأونلاين</div>
           <div className="text-xl font-black text-slate-900 mt-1 tabular-nums">{stats.total}</div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-          <div className="text-[11px] font-bold text-slate-500">قيمة المبيعات الأونلاين</div>
+        <div className="bg-white rounded-xl border border-emerald-200 p-3.5">
+          <div className="text-[11px] font-bold text-emerald-700">الإيراد المحقق (تم التسليم فقط)</div>
           <div className="text-xl font-black text-emerald-700 mt-1 tabular-nums">
-            {fmt(stats.totalSales)} {currency}
+            {fmt(stats.realizedSales)} {currency}
           </div>
+          <div className="text-[10px] font-bold text-slate-500 mt-0.5">{stats.delivered} طلب مسلّم</div>
+        </div>
+        <div className="bg-white rounded-xl border border-amber-200 p-3.5">
+          <div className="text-[11px] font-bold text-amber-800">طلبات قيد التجهيز / الشحن</div>
+          <div className="text-xl font-black text-amber-700 mt-1 tabular-nums">
+            {fmt(stats.pendingSales)} {currency}
+          </div>
+          <div className="text-[10px] font-bold text-slate-500 mt-0.5">{stats.active} طلب (غير داخل بالأرباح بعد)</div>
+        </div>
+        <div className="bg-white rounded-xl border border-rose-200 p-3.5">
+          <div className="text-[11px] font-bold text-rose-700">ملغي وفاشل التسليم</div>
+          <div className="text-sm font-black text-rose-800 mt-1 tabular-nums">
+            {stats.cancelled} ملغي • {stats.failed} فشل تسليم
+          </div>
+          <div className="text-[10px] font-bold text-slate-500 mt-0.5">مستبعد بالكامل من الإيراد</div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-          <div className="text-[11px] font-bold text-slate-500">تم التسليم</div>
-          <div className="text-xl font-black text-blue-700 mt-1 tabular-nums">{stats.delivered}</div>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-          <div className="text-[11px] font-bold text-slate-500">قيد التجهيز / الشحن</div>
-          <div className="text-xl font-black text-amber-700 mt-1 tabular-nums">{stats.active}</div>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-          <div className="text-[11px] font-bold text-slate-500">ملغي • إجمالي الشحن</div>
-          <div className="text-sm font-black text-slate-800 mt-1 tabular-nums">
-            {stats.cancelled} ملغي • {fmt(stats.totalShipping)} {currency}
+          <div className="text-[11px] font-bold text-slate-500">إيراد الشحن (للمسلّم)</div>
+          <div className="text-lg font-black text-blue-700 mt-1 tabular-nums">
+            {fmt(stats.totalShipping)} {currency}
           </div>
         </div>
       </div>

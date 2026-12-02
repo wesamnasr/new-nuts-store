@@ -8,7 +8,6 @@ import {
   getEffectiveRolePermissions,
   getResolvedCustomRoles,
   getResolvedRolePermissions,
-  getRolePasswordFromSettings,
   getRoleUsernameFromSettings,
   normalizeAdminRole,
   verifyPasswordConstantTime,
@@ -132,6 +131,12 @@ export async function GET(request: NextRequest) {
     // Keep existing valid token
   }
 
+  const liveMatchedAcc = (db.staffAccounts || []).find(
+    (acc) =>
+      (auth.staffId && acc.id === auth.staffId) ||
+      (auth.username && acc.username.toLowerCase() === auth.username.toLowerCase())
+  );
+
   const response = NextResponse.json(
     {
       success: true,
@@ -143,6 +148,7 @@ export async function GET(request: NextRequest) {
       staffId: auth.staffId,
       username,
       displayName: auth.displayName || username,
+      requiresPasswordChange: Boolean(liveMatchedAcc?.requiresPasswordChange),
       redirectTo: customRole ? '/admin' : getRoleRedirectPath(role),
       unifiedDashboard: '/admin',
       permissions,
@@ -248,7 +254,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 1. Multi-Staff Directory Resolution (scrypt-hashed individual staff accounts)
+    // 1. Authoritative Multi-Staff Directory Resolution (scrypt-hashed individual staff accounts ONLY)
     let matchedStaffAccount: StaffAccount | undefined;
     if (hasUsernameInput && Array.isArray(db.staffAccounts)) {
       const candidateStaff = db.staffAccounts.find(
@@ -257,14 +263,8 @@ export async function POST(request: NextRequest) {
 
       if (candidateStaff) {
         const hashMatches = verifyPasswordConstantTime(password, candidateStaff.passwordHash);
-        const primarySettingsMatches =
-          Boolean(candidateStaff.isPrimary) &&
-          verifyPasswordConstantTime(
-            password,
-            getRolePasswordFromSettings(db.settings, candidateStaff.role)
-          );
 
-        if (hashMatches || primarySettingsMatches) {
+        if (hashMatches) {
           if (candidateStaff.active === false) {
             return NextResponse.json(
               { error: 'تم إيقاف حساب هذا الموظف من قِبل الإدارة — يرجى مراجعة مدير الفرع' },
@@ -335,6 +335,7 @@ export async function POST(request: NextRequest) {
         staffId: matchedStaffAccount.id,
         username: matchedStaffAccount.username,
         displayName: matchedStaffAccount.displayName,
+        requiresPasswordChange: Boolean(matchedStaffAccount.requiresPasswordChange),
         redirectTo,
         unifiedDashboard: '/admin',
         permissions: effectivePermissions,
@@ -354,170 +355,26 @@ export async function POST(request: NextRequest) {
       return response;
     }
 
-    // 2. Canonical Role Settings Fallback (preserves backwards compatibility for legacy/password-only tests)
-    const adminUser = getRoleUsernameFromSettings(db.settings, 'super_admin').trim().toLowerCase();
-    const configuredPassword = getRolePasswordFromSettings(db.settings, 'super_admin');
-
-    const supplierUser = getRoleUsernameFromSettings(db.settings, 'supplier').trim().toLowerCase();
-    const supplierPass = getRolePasswordFromSettings(db.settings, 'supplier');
-
-    const cashierUser = getRoleUsernameFromSettings(db.settings, 'cashier').trim().toLowerCase();
-    const cashierPass = getRolePasswordFromSettings(db.settings, 'cashier');
-
-    const accountantUser = getRoleUsernameFromSettings(db.settings, 'accountant').trim().toLowerCase();
-    const accountantPass = getRolePasswordFromSettings(db.settings, 'accountant');
-
-    const riderUser = getRoleUsernameFromSettings(db.settings, 'delivery_rider').trim().toLowerCase();
-    const riderPass = getRolePasswordFromSettings(db.settings, 'delivery_rider');
-
-    const matchesRoleCredentials = (targetRole: SystemRole): boolean => {
-      switch (targetRole) {
-        case 'super_admin':
-        case 'admin': {
-          const userOk = normalizedInputUser === adminUser;
-          const passOk = verifyPasswordConstantTime(password, configuredPassword);
-          return userOk && passOk;
-        }
-        case 'supplier': {
-          const userOk = normalizedInputUser === supplierUser;
-          const passOk = verifyPasswordConstantTime(password, supplierPass);
-          return userOk && passOk;
-        }
-        case 'cashier': {
-          const userOk = normalizedInputUser === cashierUser;
-          const passOk = verifyPasswordConstantTime(password, cashierPass);
-          return userOk && passOk;
-        }
-        case 'accountant': {
-          const userOk = normalizedInputUser === accountantUser;
-          const passOk = verifyPasswordConstantTime(password, accountantPass);
-          return userOk && passOk;
-        }
-        case 'delivery_rider': {
-          const userOk = normalizedInputUser === riderUser;
-          const passOk = verifyPasswordConstantTime(password, riderPass);
-          return userOk && passOk;
-        }
-        default:
-          return false;
-      }
-    };
-
-    let matchedRole: SystemRole | null = null;
-
-    if (requestedRole) {
-      const targetRole: SystemRole = normalizeAdminRole(requestedRole);
-      if (matchesRoleCredentials(targetRole)) {
-        matchedRole = targetRole;
-      }
-    } else {
-      const candidateRoles: SystemRole[] = [
-        'super_admin',
-        'supplier',
-        'cashier',
-        'accountant',
-        'delivery_rider',
-      ];
-      for (const candidate of candidateRoles) {
-        if (matchesRoleCredentials(candidate)) {
-          matchedRole = candidate;
-          break;
-        }
-      }
-    }
-
-    if (!matchedRole) {
-      recordFailedAttempt(rateKey);
-      try {
-        await withDbTransaction(async (liveDb) => {
-          appendAuditLog(liveDb, {
-            action: 'auth_failed',
-            actorUsername: normalizedInputUser || 'unknown',
-            actorRole: requestedRole || 'unknown',
-            targetType: 'session',
-            summary: `محاولة تسجيل دخول فاشلة لحساب «${normalizedInputUser || 'غير محدد'}»`,
-            ipAddress: clientIp,
-          });
-        });
-      } catch {
-        // Non-blocking failed login audit
-      }
-      return NextResponse.json(
-        { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' },
-        { status: 401 }
-      );
-    }
-
-    loginFailuresMap.delete(rateKey);
-
-    const matchedUsername = getRoleUsernameFromSettings(db.settings, matchedRole);
-    const adminRole: AdminRole = normalizeAdminRole(matchedRole);
-    const primaryAcc = (db.staffAccounts || []).find(
-      (acc) => acc.isPrimary && normalizeAdminRole(acc.role) === adminRole
-    );
-
-    if (primaryAcc && primaryAcc.active === false) {
-      return NextResponse.json(
-        { error: 'تم إيقاف حساب هذا الموظف من قِبل الإدارة — يرجى مراجعة مدير الفرع' },
-        { status: 403 }
-      );
-    }
-
-    const roleSigningSecret =
-      adminRole === 'super_admin'
-        ? configuredPassword
-        : getRolePasswordFromSettings(db.settings, adminRole);
-
-    const session =
-      adminRole === 'super_admin'
-        ? generateAdminToken(configuredPassword)
-        : generateAdminToken(roleSigningSecret, adminRole);
-
-    const redirectTo = getRoleRedirectPath(adminRole);
-    const rolePermissions = getResolvedRolePermissions(db.settings);
-
+    // Reject failed credentials without any legacy plaintext settings fallback
+    recordFailedAttempt(rateKey);
     try {
       await withDbTransaction(async (liveDb) => {
         appendAuditLog(liveDb, {
-          action: 'auth_login',
-          actorUsername: matchedUsername,
-          actorDisplayName: primaryAcc?.displayName || matchedUsername,
-          actorRole: adminRole,
+          action: 'auth_failed',
+          actorUsername: normalizedInputUser || 'unknown',
+          actorRole: requestedRole || 'unknown',
           targetType: 'session',
-          targetId: primaryAcc?.id,
-          summary: `تسجيل دخول ناجح للحساب «${matchedUsername}» (${adminRole})`,
+          summary: `محاولة تسجيل دخول فاشلة لحساب «${normalizedInputUser || 'غير محدد'}»`,
           ipAddress: clientIp,
         });
       });
     } catch {
-      // Non-blocking login audit
+      // Non-blocking failed login audit
     }
-
-    const response = NextResponse.json({
-      success: true,
-      token: session.token,
-      expiresAt: session.expiresAt,
-      role: adminRole,
-      staffId: primaryAcc?.id,
-      username: matchedUsername,
-      displayName: primaryAcc?.displayName || matchedUsername,
-      redirectTo,
-      unifiedDashboard: '/admin',
-      permissions: getPermissionsForRole(adminRole, rolePermissions),
-      rolePermissions,
-    });
-
-    response.cookies.set({
-      name: 'admin_session',
-      value: session.token,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 24 * 60 * 60, // 24 hours
-    });
-
-    return response;
+    return NextResponse.json(
+      { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' },
+      { status: 401 }
+    );
   } catch (error) {
     console.error('Admin login error:', error);
     return NextResponse.json({ error: 'حدث خطأ أثناء تسجيل الدخول' }, { status: 500 });

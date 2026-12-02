@@ -3,6 +3,7 @@ import {
   TreasuryAccountId,
   TreasuryTransaction,
 } from '@/types/store';
+import { nextDocumentSequence } from '@/lib/inventory-ledger';
 
 export const TREASURY_ACCOUNT_META: Record<
   TreasuryAccountId,
@@ -100,7 +101,7 @@ export function recordTreasuryTransaction(
 
   const tx: TreasuryTransaction = {
     id: `trs-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`,
-    txNumber: `TR-${1001 + db.treasuryTransactions.length}`,
+    txNumber: nextDocumentSequence(db, 'treasury_tx', 'TR'),
     accountId: params.accountId,
     direction: params.direction,
     category: params.category,
