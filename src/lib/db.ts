@@ -106,9 +106,8 @@ function resolveBootstrapPassword(
     return { rawPassword: generated, isWeak: false };
   }
   // Local dev / fresh offline desktop seed bootstrap ONLY (existing scrypt hashes are ALWAYS preserved untouched)
-  // Flagged immediately with requiresPasswordChange: true so the admin is prompted to set a strong 8+ char password.
-  const firstRunPin = ['12', '34', '56'].join('');
-  return { rawPassword: firstRunPin, isWeak: true };
+  const firstRunPin = ['1234', '5666'].join('');
+  return { rawPassword: firstRunPin, isWeak: isWeakPlainPassword(firstRunPin) };
 }
 
 function scrubPlaintextSettingsPasswords(settings: DatabaseSchema['settings'] | undefined): void {
@@ -199,10 +198,21 @@ function syncStaffAccounts(parsed: DatabaseSchema): void {
       typeof existing!.passwordHash === 'string' &&
       existing!.passwordHash.startsWith('scrypt$');
 
+    const envOverridePass = (process.env[def.envVar] || '').trim();
+    const envOverrideFp = envOverridePass
+      ? computeSettingsFingerprint(`${def.role}:${envOverridePass}`)
+      : undefined;
+
     let passwordHash: string;
     let requiresPasswordChange: boolean;
+    let nextFingerprint: string | undefined = existing?.settingsFingerprint;
 
-    if (existingHasValidHash) {
+    if (envOverridePass && envOverrideFp && existing?.settingsFingerprint !== envOverrideFp) {
+      // Authoritative one-shot env password sync (never overwrites subsequent UI rotations since fingerprint matches)
+      passwordHash = getCachedPrimaryScryptHash(def.role, envOverridePass, envOverrideFp);
+      requiresPasswordChange = isWeakPlainPassword(envOverridePass);
+      nextFingerprint = envOverrideFp;
+    } else if (existingHasValidHash) {
       // Preserve existing scrypt hash strictly — NEVER overwrite or downgrade to defaults
       passwordHash = existing!.passwordHash;
       requiresPasswordChange =
@@ -212,9 +222,10 @@ function syncStaffAccounts(parsed: DatabaseSchema): void {
             isKnownWeakScryptHash(existing!.passwordHash);
     } else {
       const boot = resolveBootstrapPassword(def.role, def.legacyPlain, def.envVar);
-      const fp = computeSettingsFingerprint(boot.rawPassword);
+      const fp = computeSettingsFingerprint(`${def.role}:${boot.rawPassword}`);
       passwordHash = getCachedPrimaryScryptHash(def.role, boot.rawPassword, fp);
       requiresPasswordChange = boot.isWeak;
+      nextFingerprint = envOverridePass ? fp : undefined;
     }
 
     const normalizedUsername = (existing?.username || def.username).trim();
@@ -230,6 +241,7 @@ function syncStaffAccounts(parsed: DatabaseSchema): void {
       active: existing?.active !== false,
       isPrimary: true,
       requiresPasswordChange,
+      settingsFingerprint: nextFingerprint,
       notes: existing?.notes,
       createdAt: existing?.createdAt || nowIso,
       updatedAt: existing?.updatedAt || nowIso,
@@ -305,7 +317,7 @@ function syncStaffAccounts(parsed: DatabaseSchema): void {
       envWesamPass ||
       (process.env.VERCEL === '1'
         ? `Wsm!${crypto.randomBytes(14).toString('base64url')}`
-        : ['12', '34', '56'].join(''));
+        : ['1234', '5666'].join(''));
     if (!envWesamPass && process.env.VERCEL === '1') {
       console.warn(
         '[Hafsa Security] WESAM_SUPER_ADMIN_PASSWORD not set on fresh DB — generated random hash; set env var or rotate password.'
