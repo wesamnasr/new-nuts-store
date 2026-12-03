@@ -2,6 +2,7 @@ import type { Category, Product, ProductSellingMode } from '@/types/store';
 import { escapeCsvField } from '@/lib/csv';
 import {
   generateWeightsFromKiloPrice,
+  isBarcodeDirectMatch,
   isUnitProduct,
   normalizeBarcodeScanInput,
 } from '@/lib/pricing';
@@ -38,9 +39,10 @@ export interface RapidScanUpsertInput {
   categoryId: string;
   sellingMode: ProductSellingMode;
   retailPrice: number;
-  costPrice: number;
-  stockQty: number;
+  costPrice?: number;
+  stockQty?: number;
   unitLabel?: string;
+  pluCode?: number;
   showInPos?: boolean;
   showOnline?: boolean;
   stockOperation?: 'set' | 'increment';
@@ -58,12 +60,14 @@ export function upsertRapidScannedProduct(
   const cleanBarcode = normalizeBarcodeScanInput(input.barcode || '').trim();
   const cleanName = (input.name || '').trim();
   const safeRetail = Math.max(0.01, Math.round(Number(input.retailPrice) * 100) / 100 || 1);
-  const safeCost = Math.max(
-    0,
-    Math.round((Number(input.costPrice) >= 0 ? Number(input.costPrice) : safeRetail * 0.75) * 100) /
-      100
-  );
-  const safeStockInput = Math.max(0, Math.round((Number(input.stockQty) || 0) * 1000) / 1000);
+  const hasExplicitCost =
+    typeof input.costPrice === 'number' &&
+    Number.isFinite(input.costPrice) &&
+    input.costPrice >= 0;
+  const hasExplicitStock =
+    typeof input.stockQty === 'number' &&
+    Number.isFinite(input.stockQty) &&
+    input.stockQty >= 0;
   const sellingMode: ProductSellingMode = input.sellingMode === 'weight' ? 'weight' : 'unit';
   const unitLabel = (input.unitLabel || 'قطعة').trim() || 'قطعة';
   const fallbackCategoryId = categories[0]?.id || 'cat-general';
@@ -71,7 +75,7 @@ export function upsertRapidScannedProduct(
     categories.some((c) => c.id === input.categoryId) ? input.categoryId : fallbackCategoryId;
 
   const existingIdx = existingProducts.findIndex((p) => {
-    if (cleanBarcode && p.barcode && normalizeBarcodeScanInput(p.barcode) === cleanBarcode) {
+    if (cleanBarcode && p.barcode && isBarcodeDirectMatch(p.barcode, cleanBarcode)) {
       return true;
     }
     if (!cleanBarcode && cleanName && p.name.trim() === cleanName) {
@@ -80,7 +84,13 @@ export function upsertRapidScannedProduct(
     return false;
   });
 
-  const buildWeights = (mode: ProductSellingMode, price: number, uLabel: string) => {
+  const buildWeights = (
+    mode: ProductSellingMode,
+    price: number,
+    uLabel: string,
+    include2000g = false,
+    originalPrice?: number
+  ) => {
     if (mode === 'unit') {
       return [
         {
@@ -93,21 +103,47 @@ export function upsertRapidScannedProduct(
         },
       ];
     }
-    return generateWeightsFromKiloPrice(price);
+    return generateWeightsFromKiloPrice(price, originalPrice, include2000g);
   };
 
   if (existingIdx !== -1) {
     const prev = existingProducts[existingIdx];
+    const prevCost =
+      sellingMode === 'unit'
+        ? prev.unitCost ?? prev.costPerKg
+        : prev.costPerKg ?? prev.unitCost;
+    const safeCost = hasExplicitCost
+      ? Math.round(input.costPrice! * 100) / 100
+      : typeof prevCost === 'number' && Number.isFinite(prevCost) && prevCost > 0
+        ? prevCost
+        : Math.round(safeRetail * 0.78 * 100) / 100;
+
+    const prevStock = typeof prev.stockKg === 'number' && Number.isFinite(prev.stockKg) ? prev.stockKg : 0;
+    const safeStockDelta = hasExplicitStock ? Math.round(input.stockQty! * 1000) / 1000 : 0;
     const nextStock =
       input.stockOperation === 'increment'
-        ? Math.round(((typeof prev.stockKg === 'number' ? prev.stockKg : 0) + safeStockInput) * 1000) /
-          1000
-        : safeStockInput;
+        ? Math.round((prevStock + safeStockDelta) * 1000) / 1000
+        : hasExplicitStock
+          ? safeStockDelta
+          : prevStock;
+
+    const had2kg =
+      Boolean((prev as Product & { supports2kg?: boolean }).supports2kg) ||
+      Boolean(prev.weights?.some((w) => (w.weightGrams || w.grams) === 2000));
+    const prevKiloOriginal = prev.weights?.find((w) => (w.weightGrams || w.grams) === 1000)?.originalPrice;
+
+    const nextWarehouseStocks =
+      prev.warehouseStocks && Object.keys(prev.warehouseStocks).length === 1
+        ? { [Object.keys(prev.warehouseStocks)[0]]: nextStock }
+        : prev.warehouseStocks;
 
     const updated: Product = {
       ...prev,
       name: cleanName || prev.name,
       barcode: cleanBarcode || prev.barcode,
+      ...(typeof input.pluCode === 'number' && Number.isFinite(input.pluCode) && input.pluCode > 0
+        ? { pluCode: Math.round(input.pluCode) }
+        : {}),
       categoryId: input.categoryId ? resolvedCategoryId : prev.categoryId,
       sellingMode,
       unitLabel: sellingMode === 'unit' ? unitLabel : prev.unitLabel,
@@ -115,8 +151,9 @@ export function upsertRapidScannedProduct(
       unitCost: sellingMode === 'unit' ? safeCost : undefined,
       pricePerKg: safeRetail,
       costPerKg: safeCost,
-      weights: buildWeights(sellingMode, safeRetail, unitLabel),
+      weights: buildWeights(sellingMode, safeRetail, unitLabel, had2kg, prevKiloOriginal),
       stockKg: nextStock,
+      warehouseStocks: nextWarehouseStocks,
       inStock: nextStock > 0,
       showInPos: input.showInPos ?? prev.showInPos ?? true,
       showOnline: input.showOnline ?? prev.showOnline ?? true,
@@ -126,6 +163,11 @@ export function upsertRapidScannedProduct(
     nextProducts[existingIdx] = updated;
     return { nextProducts, product: updated, isUpdate: true };
   }
+
+  const safeCost = hasExplicitCost
+    ? Math.round(input.costPrice! * 100) / 100
+    : Math.round(safeRetail * 0.78 * 100) / 100;
+  const safeStockInput = hasExplicitStock ? Math.round(input.stockQty! * 1000) / 1000 : 0;
 
   const newId = `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const created: Product = {
@@ -153,6 +195,9 @@ export function upsertRapidScannedProduct(
     showInPos: input.showInPos ?? true,
     showOnline: input.showOnline ?? true,
     barcode: cleanBarcode || undefined,
+    ...(typeof input.pluCode === 'number' && Number.isFinite(input.pluCode) && input.pluCode > 0
+      ? { pluCode: Math.round(input.pluCode) }
+      : {}),
     featured: false,
     rating: 5,
     reviewsCount: 0,
@@ -201,7 +246,27 @@ export function generateCatalogProductsCsv(
   return '\uFEFF' + [headerLine, ...rows].join('\r\n');
 }
 
-function splitCsvLine(line: string): string[] {
+function detectCsvDelimiter(headerLine: string): ',' | ';' | '\t' {
+  let commas = 0;
+  let semis = 0;
+  let tabs = 0;
+  let inQuotes = false;
+  for (let i = 0; i < headerLine.length; i++) {
+    const ch = headerLine[i];
+    if (ch === '"') inQuotes = !inQuotes;
+    else if (!inQuotes) {
+      if (ch === ',') commas++;
+      else if (ch === ';') semis++;
+      else if (ch === '\t') tabs++;
+    }
+  }
+  if (commas >= semis && commas >= tabs && commas > 0) return ',';
+  if (semis > commas && semis >= tabs) return ';';
+  if (tabs > commas && tabs > semis) return '\t';
+  return ',';
+}
+
+function splitCsvLine(line: string, delimiter: ',' | ';' | '\t' = ','): string[] {
   const result: string[] = [];
   let cur = '';
   let inQuotes = false;
@@ -218,7 +283,7 @@ function splitCsvLine(line: string): string[] {
       }
     } else if (ch === '"') {
       inQuotes = true;
-    } else if (ch === ',' || ch === ';') {
+    } else if (ch === delimiter) {
       result.push(cur.trim());
       cur = '';
     } else {
@@ -241,6 +306,8 @@ export function parseCatalogProductsCsv(
   createdCount: number;
   updatedCount: number;
   skippedCount: number;
+  touchedProducts: Array<{ product: Product; isUpdate: boolean }>;
+  warning?: string;
 } {
   const cleanText = (csvText || '').replace(/^\uFEFF/, '').trim();
   if (!cleanText) {
@@ -249,6 +316,8 @@ export function parseCatalogProductsCsv(
       createdCount: 0,
       updatedCount: 0,
       skippedCount: 0,
+      touchedProducts: [],
+      warning: 'الملف فارغ تماماً',
     };
   }
 
@@ -259,10 +328,13 @@ export function parseCatalogProductsCsv(
       createdCount: 0,
       updatedCount: 0,
       skippedCount: 0,
+      touchedProducts: [],
+      warning: 'الملف يحتوي على سطر عناوين فقط بدون بيانات أصناف',
     };
   }
 
-  const headers = splitCsvLine(lines[0]).map((h) => h.toLowerCase().trim());
+  const delimiter = detectCsvDelimiter(lines[0]);
+  const headers = splitCsvLine(lines[0], delimiter).map((h) => h.toLowerCase().trim());
   const findCol = (candidates: string[], fallbackIdx: number) => {
     for (const c of candidates) {
       const exactIdx = headers.findIndex((h) => h === c);
@@ -285,17 +357,20 @@ export function parseCatalogProductsCsv(
   const colUnit = findCol(['وحدة البيع', 'وحدة', 'unit'], 7);
   const colPos = findCol(['متاح كاشير', 'كاشير', 'pos'], 8);
   const colOnline = findCol(['متاح أونلاين', 'أونلاين', 'اونلاين', 'online'], 9);
+  const colPlu = findCol(['plu', 'رقم الميزان', 'ميزان'], -1);
 
   let workingProducts = [...existingProducts];
   let createdCount = 0;
   let updatedCount = 0;
   let skippedCount = 0;
+  const touchedProducts: Array<{ product: Product; isUpdate: boolean }> = [];
 
   for (let r = 1; r < lines.length; r++) {
-    const cols = splitCsvLine(lines[r]);
-    const rawBarcode = normalizeBarcodeScanInput(cols[colBarcode] || '');
+    const cols = splitCsvLine(lines[r], delimiter);
+    const rawBarcode = normalizeBarcodeScanInput(cols[colBarcode] || '').trim();
     const rawName = (cols[colName] || '').trim();
-    const rawPrice = Number(normalizeBarcodeScanInput(cols[colPrice] || '0'));
+    const rawPriceStr = normalizeBarcodeScanInput(cols[colPrice] || '').replace(/,/g, '').trim();
+    const rawPrice = rawPriceStr ? Number(rawPriceStr) : NaN;
 
     if ((!rawName && !rawBarcode) || !Number.isFinite(rawPrice) || rawPrice <= 0) {
       skippedCount++;
@@ -303,23 +378,47 @@ export function parseCatalogProductsCsv(
     }
 
     const rawCat = (cols[colCategory] || '').trim();
-    const matchedCat =
-      categories.find(
-        (c) =>
-          c.id === rawCat ||
-          c.name.trim() === rawCat ||
-          c.name.includes(rawCat)
-      ) || categories[0];
+    const matchedCat = rawCat
+      ? categories.find(
+          (c) =>
+            c.id === rawCat ||
+            c.name.trim() === rawCat ||
+            c.name.includes(rawCat)
+        ) || categories[0]
+      : categories[0];
 
     const rawMode = (cols[colMode] || '').trim().toLowerCase();
-    const isWeight =
-      rawMode.includes('وزن') ||
-      rawMode.includes('كيلو') ||
-      rawMode === 'weight' ||
-      /^(20|21|22)\d{4}$/.test(rawBarcode);
+    const isExplicitUnit =
+      rawMode.includes('قطعة') ||
+      rawMode.includes('قطعه') ||
+      rawMode.includes('عبوة') ||
+      rawMode.includes('عبوه') ||
+      rawMode.includes('ماركت') ||
+      rawMode === 'unit' ||
+      rawMode === 'piece';
+    const isWeight = isExplicitUnit
+      ? false
+      : rawMode.includes('وزن') ||
+        rawMode.includes('كيلو') ||
+        rawMode === 'weight' ||
+        (!rawMode && /^(20|21|22)\d{4}$/.test(rawBarcode));
 
-    const rawCost = Number(normalizeBarcodeScanInput(cols[colCost] || ''));
-    const rawStock = Number(normalizeBarcodeScanInput(cols[colStock] || '0'));
+    const rawCostStr = normalizeBarcodeScanInput(cols[colCost] || '').replace(/,/g, '').trim();
+    const parsedCost = rawCostStr !== '' ? Number(rawCostStr) : NaN;
+    const resolvedCost =
+      rawCostStr !== '' && Number.isFinite(parsedCost) && parsedCost >= 0
+        ? parsedCost
+        : undefined;
+
+    const rawStockStr = normalizeBarcodeScanInput(cols[colStock] || '').replace(/,/g, '').trim();
+    const parsedStock = rawStockStr !== '' ? Number(rawStockStr) : NaN;
+    const resolvedStock =
+      rawStockStr !== '' && Number.isFinite(parsedStock) && parsedStock >= 0 ? parsedStock : 20;
+
+    const rawPluStr =
+      colPlu >= 0 ? normalizeBarcodeScanInput(cols[colPlu] || '').replace(/\D/g, '') : '';
+    const parsedPlu = rawPluStr ? parseInt(rawPluStr, 10) : undefined;
+
     const rawUnit = (cols[colUnit] || 'قطعة').trim();
     const rawPos = (cols[colPos] || 'نعم').trim().toLowerCase();
     const rawOnline = (cols[colOnline] || 'نعم').trim().toLowerCase();
@@ -331,9 +430,10 @@ export function parseCatalogProductsCsv(
         categoryId: matchedCat?.id || 'cat-general',
         sellingMode: isWeight ? 'weight' : 'unit',
         retailPrice: rawPrice,
-        costPrice: Number.isFinite(rawCost) && rawCost >= 0 ? rawCost : Math.round(rawPrice * 0.75 * 100) / 100,
-        stockQty: Number.isFinite(rawStock) && rawStock >= 0 ? rawStock : 20,
+        costPrice: resolvedCost,
+        stockQty: resolvedStock,
         unitLabel: isWeight ? 'كجم' : rawUnit || 'قطعة',
+        ...(parsedPlu && Number.isFinite(parsedPlu) && parsedPlu > 0 ? { pluCode: parsedPlu } : {}),
         showInPos: !(rawPos === 'لا' || rawPos === 'false' || rawPos === '0' || rawPos === 'no'),
         showOnline: !(rawOnline === 'لا' || rawOnline === 'false' || rawOnline === '0' || rawOnline === 'no'),
         stockOperation: 'set',
@@ -343,6 +443,7 @@ export function parseCatalogProductsCsv(
     );
 
     workingProducts = res.nextProducts;
+    touchedProducts.push({ product: res.product, isUpdate: res.isUpdate });
     if (res.isUpdate) updatedCount++;
     else createdCount++;
   }
@@ -352,5 +453,9 @@ export function parseCatalogProductsCsv(
     createdCount,
     updatedCount,
     skippedCount,
+    touchedProducts,
+    ...(createdCount + updatedCount === 0
+      ? { warning: 'لم يتم العثور على أي سطر صالح للاستيراد — تأكد من أعمدة «اسم الصنف» و«سعر البيع»' }
+      : {}),
   };
 }

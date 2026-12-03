@@ -891,8 +891,11 @@ export default function AdminDashboardPage() {
   };
 
   // Save helper to /api/store (with synchronous ref lock to prevent double-clicks!)
-  const updateStorePayload = async (payload: Record<string, unknown>, successMsg: string) => {
-    if (savingRef.current) return;
+  const updateStorePayload = async (
+    payload: Record<string, unknown>,
+    successMsg: string
+  ): Promise<boolean> => {
+    if (savingRef.current) return false;
     savingRef.current = true;
     setSaving(true);
     try {
@@ -924,17 +927,21 @@ export default function AdminDashboardPage() {
           window.dispatchEvent(new Event('hafsa:store-sync-updated'));
         } catch {}
         showToast(successMsg);
+        return true;
       } else if (res.status === 401) {
         showToast('انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً', 'error');
         setIsAuthenticated(false);
         sessionStorage.removeItem('admin_token');
+        return false;
       } else {
         const errData = await res.json().catch(() => ({}));
         showToast(errData.error || 'تعذر حفظ التغييرات، يرجى المحاولة مجدداً', 'error');
+        return false;
       }
     } catch (e) {
       console.error(e);
       showToast('حدث خطأ أثناء حفظ التغييرات', 'error');
+      return false;
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -1093,15 +1100,15 @@ export default function AdminDashboardPage() {
     prevAdminOrdersCountRef.current = unfulfilled.length;
   }, [orders, isAuthenticated, showToast]);
 
-  // Automated background polling every 20 seconds in Admin (paused when tab is hidden)
+  // Automated background polling every 20 seconds in Admin (paused when tab is hidden or rapid coding modal is open)
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || isRapidBarcodeModalOpen) return;
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       void refreshStore();
     }, 20000);
     return () => clearInterval(interval);
-  }, [isAuthenticated, refreshStore]);
+  }, [isAuthenticated, isRapidBarcodeModalOpen, refreshStore]);
 
   // Handle Telegram Test Ping
   const handleTestTelegram = async (botToken: string, chatId: string) => {
@@ -3065,7 +3072,9 @@ export default function AdminDashboardPage() {
                 saving={saving}
                 supplyInvoices={effectiveSupplyInvoices}
                 onInvoiceCreated={(inv) => setSupplyInvoices((prev) => [inv, ...prev])}
-                onUpdateStorePayload={updateStorePayload}
+                onUpdateStorePayload={async (payload, msg) => {
+                  await updateStorePayload(payload, msg);
+                }}
               />
             )}
 
@@ -3128,7 +3137,9 @@ export default function AdminDashboardPage() {
           {activeTab === 'operations' && canAccessTab('operations') && (
             <HafsaOperationsStudio
               adminToken={adminToken}
-              onUpdateStorePayload={updateStorePayload}
+              onUpdateStorePayload={async (payload, msg) => {
+                await updateStorePayload(payload, msg);
+              }}
               canMutate={isFullAdmin}
               currentRole={currentRole}
             />
@@ -5916,11 +5927,11 @@ export default function AdminDashboardPage() {
                           />
                         </th>
                       )}
-                      <th className="p-3 whitespace-nowrap">الصنف والباركود</th>
-                      <th className="p-3 whitespace-nowrap">القسم</th>
-                      <th className="p-3 whitespace-nowrap">السعر الأساسي</th>
-                      <th className="p-3 whitespace-nowrap text-center">المخزون والحالة</th>
-                      <th className="p-3 whitespace-nowrap text-center">إجراءات</th>
+                      <th className="px-2.5 py-2.5 whitespace-nowrap">الصنف والباركود</th>
+                      <th className="px-2.5 py-2.5 whitespace-nowrap">القسم</th>
+                      <th className="px-2.5 py-2.5 whitespace-nowrap">السعر الأساسي</th>
+                      <th className="px-2.5 py-2.5 whitespace-nowrap text-center">المخزون والحالة</th>
+                      <th className="px-2.5 py-2.5 whitespace-nowrap text-center">إجراءات</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 align-middle">
@@ -5972,16 +5983,16 @@ export default function AdminDashboardPage() {
                           )}
 
                           {/* Product Image, Name & Barcode */}
-                          <td className="p-3 min-w-[230px]">
+                          <td className="px-2.5 py-2.5 min-w-[175px] max-w-[235px]">
                             <button
                               type="button"
                               onClick={() => setDetailProductId(prod.id)}
-                              className="flex items-center gap-3 text-right w-full group cursor-pointer"
+                              className="flex items-center gap-2.5 text-right w-full group cursor-pointer"
                             >
                               <img
                                 src={getSafeImageUrl(prod.image)}
                                 alt={prod.name}
-                                className="w-12 h-12 rounded-xl object-cover shrink-0 bg-slate-100 border border-slate-200"
+                                className="w-10 h-10 rounded-xl object-cover shrink-0 bg-slate-100 border border-slate-200"
                               />
                               <div className="min-w-0 space-y-1">
                                 <div className="font-bold text-slate-900 group-hover:text-blue-700 text-sm leading-snug truncate transition">
@@ -6106,14 +6117,20 @@ export default function AdminDashboardPage() {
                 );
                 const dUnit = isUnitProduct(detailProd);
                 const dStockUnit = getProductStockUnitLabel(detailProd);
-                const dRetail =
-                  typeof detailProd.pricePerKg === 'number' && detailProd.pricePerKg > 0
+                const dRetail = dUnit
+                  ? detailProd.unitPrice ?? detailProd.weights[0]?.price ?? detailProd.pricePerKg ?? 0
+                  : typeof detailProd.pricePerKg === 'number' && detailProd.pricePerKg > 0
                     ? detailProd.pricePerKg
                     : detailProd.weights[0]?.price || 0;
+                const storedRawCost = dUnit
+                  ? detailProd.unitCost ?? detailProd.costPerKg
+                  : detailProd.costPerKg;
                 const dRawCost =
-                  typeof detailProd.costPerKg === 'number' && detailProd.costPerKg > 0
-                    ? detailProd.costPerKg
-                    : Math.round(dRetail * 0.68);
+                  typeof storedRawCost === 'number' &&
+                  Number.isFinite(storedRawCost) &&
+                  storedRawCost >= 0
+                    ? storedRawCost
+                    : Math.round(dRetail * 0.78 * 100) / 100;
                 const dPack = typeof detailProd.packagingCost === 'number' ? detailProd.packagingCost : 0;
                 const dProfit = Math.round((dRetail - (dRawCost + dPack)) * 100) / 100;
                 const dMargin = dRetail > 0 ? Math.round((dProfit / dRetail) * 1000) / 10 : 0;
@@ -7594,7 +7611,9 @@ export default function AdminDashboardPage() {
               products={products}
               categories={categories}
               saving={saving}
-              onUpdateStorePayload={updateStorePayload}
+              onUpdateStorePayload={async (payload, msg) => {
+                await updateStorePayload(payload, msg);
+              }}
             />
           )}
 
@@ -9251,7 +9270,7 @@ export default function AdminDashboardPage() {
         categories={categories}
         saving={saving}
         onSaveCatalog={async (nextProducts, toastMsg) => {
-          await updateStorePayload({ products: nextProducts }, toastMsg);
+          return await updateStorePayload({ products: nextProducts }, toastMsg);
         }}
       />
 

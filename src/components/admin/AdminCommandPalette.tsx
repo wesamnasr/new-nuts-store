@@ -33,14 +33,15 @@ interface AdminCommandPaletteProps {
 }
 
 const ACCOUNTING_SHORTCUTS: Array<{ subtab: string; label: string; keywords: string }> = [
+  { subtab: 'trial_balance_ledger', label: 'ميزان المراجعة والقيود وكارت الصنف', keywords: 'ميزان مراجعة قيد يومية قيود يدوي ميزانية كارت صنف ledger' },
+  { subtab: 'treasury_ledgers', label: 'تقرير الخزينة والمطابقة المالية', keywords: 'خزينة نقدية انستاباي فودافون كاش بنك سحب ايداع treasury' },
   { subtab: 'executive_pnl', label: 'قائمة الدخل والأرباح (P&L)', keywords: 'ارباح دخل صافي مالي pnl' },
   { subtab: 'daily_income', label: 'تقرير الدخل اليومي', keywords: 'يومي مبيعات اليوم دخل' },
   { subtab: 'shifts', label: 'تدقيق الورديات وعجز الدرج', keywords: 'ورديات درج كاشير عجز فائض' },
   { subtab: 'expenses', label: 'دفتر المصروفات اليومية', keywords: 'مصروفات نثريات ايجار كهرباء' },
   { subtab: 'supply', label: 'فواتير التوريد والذمم', keywords: 'توريد موردين مشتريات ذمم' },
   { subtab: 'margins', label: 'هوامش الربح ونواقص المخزون', keywords: 'هامش ربح نواقص مخزون تكلفة' },
-  { subtab: 'partners', label: 'حسابات وتوزيع أرباح الشركاء', keywords: 'شركاء توزيع مسحوبات ارباح' },
-  { subtab: 'audit', label: 'سجل المراجعة والرقابة', keywords: 'مراجعة رقابة سجل audit' },
+  { subtab: 'audit_exceptions', label: 'سجل المراجعة والرقابة', keywords: 'مراجعة رقابة سجل audit' },
 ];
 
 export default function AdminCommandPalette({
@@ -136,6 +137,23 @@ export default function AdminCommandPalette({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              if (matchingTabs.length > 0) {
+                onSelectTab(matchingTabs[0].id);
+                onClose();
+              } else if (matchingReports.length > 0) {
+                onSelectTab('accounting_portal', { subtab: matchingReports[0].subtab });
+                onClose();
+              } else if (matchingOrders.length > 0) {
+                onSelectOrder(matchingOrders[0]);
+                onClose();
+              } else if (matchingProducts.length > 0) {
+                onSelectProduct(matchingProducts[0]);
+                onClose();
+              }
+            }}
             placeholder="ابحث عن شاشة، رقم فاتورة، عميل، منتج، أو تقرير مالي..."
             className="flex-1 bg-transparent border-0 text-sm font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none !border-none !shadow-none"
           />
