@@ -78,6 +78,7 @@ export interface PosWorkspaceBodyProps {
   expenseCategories: Array<{ key: string; label: string }>;
   posLoading: boolean;
   defaultCashierName?: string;
+  defaultCashierUsername?: string;
   requireEmployeeCredentials: boolean;
   availableRiders: Array<{ id: string; displayName?: string; username?: string }>;
   initialReturnOrder: Order | null;
@@ -288,6 +289,7 @@ export default function PosWorkspaceBody(p: PosWorkspaceBodyProps) {
           expenseCategories={p.expenseCategories}
           posLoading={p.posLoading}
           defaultCashierName={p.defaultCashierName}
+          defaultCashierUsername={p.defaultCashierUsername}
           requireEmployeeCredentials={p.requireEmployeeCredentials}
           onOpenNewShift={p.onOpenNewShift}
           onCloseShift={p.onCloseShift}

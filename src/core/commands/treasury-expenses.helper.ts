@@ -48,7 +48,7 @@ export function runPosExpenseOpInTx(
       body.shiftId,
       actor.username || actor.staffId
     );
-    if (!activeShift && !canSeeProfits && db.settings?.posWorkMode === 'shift') {
+    if (!activeShift && !canSeeProfits) {
       throw new CommandError('يجب فتح وردية كاشير أولاً لتسجيل مصروف نثري من الدرج', 400);
     }
 

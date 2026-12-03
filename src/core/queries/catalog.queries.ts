@@ -50,7 +50,7 @@ export async function queryStorefrontDirect(): Promise<DatabaseSchema> {
           pageContent: getResolvedPageContent(configSlice.settings),
           themeConfig: getResolvedThemeConfig(configSlice.settings),
           receiptConfig: getResolvedReceiptConfig(configSlice.settings),
-          posWorkMode: configSlice.settings.posWorkMode === 'shift' ? 'shift' : 'daily',
+          posWorkMode: 'shift',
           allowOutOfStockSale: Boolean(configSlice.settings.allowOutOfStockSale),
         }
       : configSlice.settings;

@@ -1206,7 +1206,7 @@ try {
           action: 'open_shift',
           registerId: 'reg-1',
           openingCash: 200,
-          cashierName: 'كاشير اختبار الباركود المتعدد',
+          employeePassword: 'Hafsa#MultiBc2026!',
         }),
       })
     );
@@ -1249,6 +1249,246 @@ try {
     for (const j of dbAfterSale.journalEntries || []) {
       assert.ok(Math.abs(Number(j.totalDebit) - Number(j.totalCredit)) < 0.01, `Unbalanced GL entry ${j.id}`);
     }
+  });
+
+  await h.runCheck('SMK-13: Permanent Mandatory Shift Mode — multi-cashier staff creation, self-identity + password shift open & universal sale lock (Admin/Cashier/Accountant)', async () => {
+    const staffRoute = h.loadSrc('app/api/admin/staff/route.ts');
+    const storeRoute = h.loadSrc('app/api/store/route.ts');
+
+    const nowIso = new Date().toISOString();
+    const freshDb = structuredClone(seedDb);
+    assert.equal(freshDb.settings.posWorkMode, 'shift', 'Seed store-db.json must lock posWorkMode to shift');
+
+    const adminPass = 'Admin#Shift2026!';
+    const accPass = 'Accountant#Shift2026!';
+    const ahmedPass = 'Ahmed#Cash2026!';
+    const mohamedPass = 'Mohamed#Cash2026!';
+
+    freshDb.posShifts = [];
+    freshDb.staffAccounts = [
+      {
+        id: 'st-shift-admin',
+        username: 'shift_admin',
+        displayName: 'مدير الفرع العام',
+        role: 'super_admin',
+        passwordHash: passwordHash.hashPasswordScrypt(adminPass),
+        active: true,
+        isPrimary: true,
+        createdAt: nowIso,
+      },
+      {
+        id: 'st-shift-acc',
+        username: 'shift_acc',
+        displayName: 'المحاسب المالي',
+        role: 'accountant',
+        passwordHash: passwordHash.hashPasswordScrypt(accPass),
+        active: true,
+        isPrimary: false,
+        createdAt: nowIso,
+      },
+    ];
+    // Grant accountant cashier_portal permission to verify mandatory shift enforcement for Accountant too
+    freshDb.settings = {
+      ...(freshDb.settings || {}),
+      posWorkMode: 'shift',
+      rolePermissions: {
+        ...(freshDb.settings?.rolePermissions || {}),
+        accountant: ['overview', 'accounting_portal', 'cashier_portal', 'orders', 'products'],
+      },
+    };
+    const testProd = freshDb.products.find((p) => Number(p.stockKg || 0) >= 2 && Array.isArray(p.weights) && p.weights.length > 0);
+    assert.ok(testProd, 'Seed DB must have an in-stock product');
+    testProd.stockKg = Math.max(10, Number(testProd.stockKg || 0));
+    testProd.inStock = true;
+    const testW = testProd.weights[0];
+    dbStore.saveDb(freshDb);
+
+    const loginAs = async (username, password) => {
+      const res = await loginRoute.POST(
+        new NextRequest('http://localhost:3000/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000', Host: 'localhost:3000' },
+          body: JSON.stringify({ username, password }),
+        })
+      );
+      assert.equal(res.status, 200, `Login as ${username} must succeed`);
+      const data = await res.json();
+      return {
+        'content-type': 'application/json',
+        authorization: `Bearer ${data.token}`,
+        origin: 'http://localhost:3000',
+        host: 'localhost:3000',
+      };
+    };
+
+    const adminHeaders = await loginAs('shift_admin', adminPass);
+    const accHeaders = await loginAs('shift_acc', accPass);
+
+    // 1. Admin creates 2 separate Cashier employees via Accounts & Permissions API
+    for (const emp of [
+      { username: 'cashier_ahmed', displayName: 'أحمد الكاشير', password: ahmedPass },
+      { username: 'cashier_mohamed', displayName: 'محمد الكاشير', password: mohamedPass },
+    ]) {
+      const createRes = await staffRoute.POST(
+        new NextRequest('http://localhost:3000/api/admin/staff', {
+          method: 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify({ ...emp, role: 'cashier' }),
+        })
+      );
+      assert.equal(createRes.status, 201, `Creating cashier ${emp.username} must succeed`);
+    }
+
+    const ahmedHeaders = await loginAs('cashier_ahmed', ahmedPass);
+    const mohamedHeaders = await loginAs('cashier_mohamed', mohamedPass);
+
+    // 2. Attempting to switch settings back to 'daily' MUST remain locked to 'shift'
+    const dailyAttemptRes = await storeRoute.PUT(
+      new NextRequest('http://localhost:3000/api/store', {
+        method: 'PUT',
+        headers: adminHeaders,
+        body: JSON.stringify({ settings: { ...freshDb.settings, posWorkMode: 'daily' } }),
+      })
+    );
+    assert.equal(dailyAttemptRes.status, 200);
+    assert.equal(dbStore.getDb().settings.posWorkMode, 'shift', 'posWorkMode must remain permanently locked to shift');
+
+    const makeSaleBody = (key) => ({
+      action: 'create_pos_order',
+      registerId: 'reg-1',
+      clientIdempotencyKey: key,
+      paymentMethod: 'cod',
+      posOrderType: 'counter_takeaway',
+      paidAmount: testW.price,
+      items: [
+        {
+          cartItemId: `ci-${key}`,
+          productId: testProd.id,
+          productName: testProd.name,
+          weightId: testW.id,
+          weightLabel: testW.label,
+          customWeightGrams: testW.weightGrams || testW.grams || 250,
+          unitPrice: testW.price,
+          quantity: 1,
+        },
+      ],
+    });
+
+    // 3. ALL roles (Admin, Cashier, Accountant) MUST be blocked from selling without an open shift
+    for (const [label, hdrs] of [
+      ['Admin', adminHeaders],
+      ['Cashier Ahmed', ahmedHeaders],
+      ['Accountant', accHeaders],
+    ]) {
+      const blockedSale = await posRoute.POST(
+        new NextRequest('http://localhost:3000/api/pos', {
+          method: 'POST',
+          headers: hdrs,
+          body: JSON.stringify(makeSaleBody(`blocked-${label}`)),
+        })
+      );
+      assert.equal(blockedSale.status, 400, `${label} must be blocked from selling without an open shift`);
+      const blockedJson = await blockedSale.json();
+      assert.equal(blockedJson.requiresOpenShift, true);
+    }
+
+    // 4. Shift open guards: missing password (400), wrong password (401), spoofing another user (403), missing openingCash (400)
+    assert.equal(
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: ahmedHeaders, body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 500 }) }))).status,
+      400,
+      'Missing password must be rejected with 400'
+    );
+    assert.equal(
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: ahmedHeaders, body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 500, employeePassword: 'Wrong#Password99' }) }))).status,
+      401,
+      'Wrong password must be rejected with 401'
+    );
+    assert.equal(
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: ahmedHeaders, body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 500, employeeUsername: 'cashier_mohamed', employeePassword: mohamedPass }) }))).status,
+      403,
+      'Opening shift under another employee username must be rejected with 403'
+    );
+    assert.equal(
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: ahmedHeaders, body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', employeePassword: ahmedPass }) }))).status,
+      400,
+      'Missing openingCash must be rejected with 400'
+    );
+
+    // 5. Cashier Ahmed opens shift with HIS OWN password -> locked to his real identity even if fake cashierName is sent
+    const ahmedOpenRes = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: ahmedHeaders,
+        body: JSON.stringify({
+          action: 'open_shift',
+          registerId: 'reg-1',
+          openingCash: 500,
+          cashierName: 'اسم مزيف لا يجب استخدامه',
+          employeePassword: ahmedPass,
+        }),
+      })
+    );
+    assert.equal(ahmedOpenRes.status, 200);
+    const ahmedOpenData = await ahmedOpenRes.json();
+    assert.equal(ahmedOpenData.activeShift.cashierId, 'cashier_ahmed');
+    assert.equal(ahmedOpenData.activeShift.cashierName, 'أحمد الكاشير', 'Shift must lock strictly to logged-in staff displayName');
+
+    // Ahmed sells cleanly (201)
+    assert.equal(
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: ahmedHeaders, body: JSON.stringify(makeSaleBody('ahmed-ok-1')) }))).status,
+      201
+    );
+
+    // 6. Mohamed & Admin MUST be blocked (403) from selling while Ahmed's shift is still open on reg-1
+    for (const [label, hdrs] of [['Cashier Mohamed', mohamedHeaders], ['Admin', adminHeaders]]) {
+      const crossSale = await posRoute.POST(
+        new NextRequest('http://localhost:3000/api/pos', {
+          method: 'POST',
+          headers: hdrs,
+          body: JSON.stringify(makeSaleBody(`cross-${label}`)),
+        })
+      );
+      assert.equal(crossSale.status, 403, `${label} must not sell on Ahmed's open shift`);
+      assert.equal((await crossSale.json()).requiresOwnShift, true);
+    }
+
+    // 7. Close Ahmed's shift -> Admin opens his own shift & sells -> Close -> Accountant opens his own shift & sells
+    assert.equal(
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: ahmedHeaders, body: JSON.stringify({ action: 'close_shift', registerId: 'reg-1', actualCash: 500 + testW.price }) }))).status,
+      200
+    );
+
+    const adminOpenRes = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 300, employeePassword: adminPass }),
+      })
+    );
+    assert.equal(adminOpenRes.status, 200);
+    assert.equal((await adminOpenRes.json()).activeShift.cashierId, 'shift_admin');
+    assert.equal(
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: adminHeaders, body: JSON.stringify(makeSaleBody('admin-ok-1')) }))).status,
+      201
+    );
+    assert.equal(
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: adminHeaders, body: JSON.stringify({ action: 'close_shift', registerId: 'reg-1', actualCash: 300 + testW.price }) }))).status,
+      200
+    );
+
+    const accOpenRes = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: accHeaders,
+        body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 0, employeePassword: accPass }),
+      })
+    );
+    assert.equal(accOpenRes.status, 200);
+    assert.equal((await accOpenRes.json()).activeShift.cashierId, 'shift_acc');
+    assert.equal(
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: accHeaders, body: JSON.stringify(makeSaleBody('acc-ok-1')) }))).status,
+      201
+    );
   });
 } finally {
   h.finish();

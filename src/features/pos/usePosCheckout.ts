@@ -38,6 +38,7 @@ interface UsePosCheckoutParams {
   posRegisters: PosRegisterConfig[];
   activeShift: PosShift | null;
   posStaffDisplayName: string;
+  posStaffUsername?: string;
   isOnline: boolean;
   onMarkOffline: () => void;
   getPosAuthHeaders: () => Record<string, string>;
@@ -70,6 +71,7 @@ export function usePosCheckout({
   posRegisters,
   activeShift,
   posStaffDisplayName,
+  posStaffUsername,
   isOnline,
   onMarkOffline,
   getPosAuthHeaders,
@@ -278,6 +280,18 @@ export function usePosCheckout({
     if (posItems.length === 0) {
       showToast('الفاتورة فارغة، أضف صنفاً واحداً على الأقل');
       return { ok: false, error: 'الفاتورة فارغة' };
+    }
+    if (!activeShift || activeShift.status !== 'open') {
+      showToast('الوردية مغلقة', 'يجب فتح وردية باسمك وإدخال المبلغ الافتتاحي وكلمة السر قبل البيع');
+      return { ok: false, error: 'يجب فتح وردية قبل البيع' };
+    }
+    if (
+      posStaffUsername &&
+      activeShift.cashierId &&
+      activeShift.cashierId.trim().toLowerCase() !== posStaffUsername.trim().toLowerCase()
+    ) {
+      showToast('الوردية باسم موظف آخر', `أغلق وردية «${activeShift.cashierName}» وافتح وردية باسمك أولاً`);
+      return { ok: false, error: 'الوردية مفتوحة باسم موظف آخر' };
     }
     completingInvoiceRef.current = true;
     try {

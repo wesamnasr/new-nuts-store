@@ -97,6 +97,7 @@ export default function HafsaPosCashierPage() {
     posRegisters: session.posRegisters,
     activeShift: session.activeShift,
     posStaffDisplayName: session.posStaffDisplayName,
+    posStaffUsername: session.posStaffUsername,
     isOnline: session.isOnline,
     onMarkOffline: session.markNetworkOffline,
     getPosAuthHeaders: session.getPosAuthHeaders,
@@ -165,17 +166,28 @@ export default function HafsaPosCashierPage() {
     layout.activePage === 'direct_sales' ||
     layout.activePage === 'boxes' ||
     layout.activePage === 'coffee_blend';
-  const effectivePosWorkMode: 'daily' | 'shift' =
-    settings?.posWorkMode === 'shift' || settings?.posWorkMode === 'daily'
-      ? settings.posWorkMode
-      : session.posWorkMode;
+  const effectivePosWorkMode: 'shift' = 'shift';
   const effectiveAllowOutOfStockSale =
     typeof settings?.allowOutOfStockSale === 'boolean'
       ? settings.allowOutOfStockSale
       : session.allowOutOfStockSale;
   const showOfflineBanner =
     (!session.isOnline || session.offlineQueueCount > 0) && !modals.offlineBannerDismissed;
-  const isShiftGateLocked = effectivePosWorkMode === 'shift' && !session.activeShift;
+  const activeShiftOwnerConflict =
+    session.activeShift &&
+    session.posStaffUsername &&
+    session.activeShift.cashierId &&
+    session.activeShift.cashierId.trim().toLowerCase() !==
+      session.posStaffUsername.trim().toLowerCase()
+      ? {
+          shiftNumber: session.activeShift.shiftNumber,
+          cashierName: session.activeShift.cashierName,
+        }
+      : null;
+  const isShiftGateLocked = !session.activeShift || (Boolean(activeShiftOwnerConflict) && isSellingPage);
+  const selectedRegisterName =
+    session.posRegisters.find((r) => r.id === session.selectedRegisterId)?.name ||
+    'ماكينة كاشير 1 (الرئيسية)';
 
   const invoiceSidebarProps = {
     posItems: checkout.posItems,
@@ -310,8 +322,13 @@ export default function HafsaPosCashierPage() {
             <PosShiftGateCard
               currency={currency}
               posStaffDisplayName={session.posStaffDisplayName}
+              posStaffUsername={session.posStaffUsername}
+              posRole={session.posRole}
+              selectedRegisterName={selectedRegisterName}
               suggestedOpeningFloat={session.suggestedOpeningFloat}
               posLoading={modals.posLoading}
+              activeShiftOwnerConflict={activeShiftOwnerConflict}
+              onGoToCloseOtherShift={() => layout.setActivePage('shift_summary')}
               onOpenNewShift={ops.handleOpenNewShift}
             />
           ) : (
@@ -359,6 +376,7 @@ export default function HafsaPosCashierPage() {
               expenseCategories={session.posExpenseCategories}
               posLoading={modals.posLoading}
               defaultCashierName={session.posStaffDisplayName || undefined}
+              defaultCashierUsername={session.posStaffUsername || undefined}
               requireEmployeeCredentials={effectivePosWorkMode === 'shift'}
               availableRiders={session.availableRiders}
               initialReturnOrder={modals.initialReturnOrder}

@@ -154,18 +154,21 @@ export default function StaffAccountModals({
 
                 <div>
                   <label className="mb-1 block text-xs font-bold text-[#231710]">
-                    كلمة المرور (6 خانات فأكثر) *
+                    كلمة المرور (8 أحرف أو أرقام فأكثر) *
                   </label>
                   <input
                     type="password"
                     required
-                    minLength={6}
+                    minLength={8}
                     dir="ltr"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="••••••"
+                    placeholder="••••••••"
                     className="w-full rounded-xl border border-[#E8E0D5] bg-white px-3 py-2 text-xs font-mono text-[#231710] focus:border-[#231710] focus:outline-none"
                   />
+                  <p className="mt-1 text-[10px] text-[#6B5A4E]">
+                    يستخدمها الموظف لتسجيل الدخول وفتح ورديته الخاصة في الكاشير
+                  </p>
                 </div>
 
                 <div>

@@ -29,6 +29,7 @@ interface PosShiftSummaryPageProps {
   expenseCategories?: Array<{ key: string; label: string }>;
   posLoading: boolean;
   defaultCashierName?: string;
+  defaultCashierUsername?: string;
   requireEmployeeCredentials?: boolean;
   onOpenNewShift: (
     cashierName: string,
@@ -73,7 +74,8 @@ export default function PosShiftSummaryPage({
   expenseCategories = [],
   posLoading,
   defaultCashierName,
-  requireEmployeeCredentials = false,
+  defaultCashierUsername,
+  requireEmployeeCredentials = true,
   onOpenNewShift,
   onCloseShift,
   onAddExpense,
@@ -81,17 +83,9 @@ export default function PosShiftSummaryPage({
   onPrintShiftZReport,
 }: PosShiftSummaryPageProps) {
   const isBlindCloseActive = Boolean(enableBlindShiftClose && !canSeeProfits);
-  const [newShiftCashier, setNewShiftCashier] = useState<string>(
-    defaultCashierName || 'كاشير الفرع الرئيسي'
-  );
-  const [newShiftEmpUsername, setNewShiftEmpUsername] = useState<string>('');
+  const lockedCashierName = (defaultCashierName || defaultCashierUsername || 'الموظف الحالي').trim();
+  const lockedCashierUsername = (defaultCashierUsername || '').trim();
   const [newShiftEmpPassword, setNewShiftEmpPassword] = useState<string>('');
-
-  React.useEffect(() => {
-    if (defaultCashierName && defaultCashierName.trim()) {
-      setNewShiftCashier(defaultCashierName.trim());
-    }
-  }, [defaultCashierName]);
   const [newShiftPeriod, setNewShiftPeriod] = useState<
     'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل'
   >('الوردية المسائية');
@@ -737,17 +731,15 @@ export default function PosShiftSummaryPage({
               (newShiftPkgOpening.snacks_cup || 0);
             const effectiveCups = Math.max(newShiftCupsOpening, sumPkgCups);
             await onOpenNewShift(
-              newShiftCashier,
+              lockedCashierName,
               newShiftPeriod,
               newShiftOpeningCash,
               effectiveCups > 0 ? effectiveCups : undefined,
               hasPkgOpening ? newShiftPkgOpening : undefined,
-              requireEmployeeCredentials || newShiftEmpPassword.trim()
-                ? {
-                    employeeUsername: newShiftEmpUsername.trim() || newShiftCashier.trim(),
-                    employeePassword: newShiftEmpPassword,
-                  }
-                : undefined
+              {
+                employeeUsername: lockedCashierUsername || undefined,
+                employeePassword: newShiftEmpPassword,
+              }
             );
             setNewShiftEmpPassword('');
             setNewShiftCupsOpening(0);
@@ -766,51 +758,36 @@ export default function PosShiftSummaryPage({
               <span>فتح وردية جديدة ({selectedRegObj?.name || 'الماكينة المختارة'})</span>
             </h3>
             <p className="text-xs text-[#6B5B4E]">
-              يتم بدء وردية مستقلة على الماكينة المختارة دون إغلاق الورديات المفتوحة على الماكينات الأخرى
+              تُفتح الوردية باسم الحساب المسجّل دخوله حالياً فقط بعد إدخال المبلغ الافتتاحي وكلمة السر الخاصة بك
             </p>
 
-            <div>
-              <label className="text-xs font-bold block mb-1 text-[#231710]">
-                اسم الكاشير المستلم:
-              </label>
-              <input
-                type="text"
-                value={newShiftCashier}
-                onChange={(e) => setNewShiftCashier(e.target.value)}
-                className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-medium outline-none"
-              />
+            <div className="bg-[#FAF6F0] border border-[#DEC9AF] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold text-[#6B5B4E]">الموظف المستلم للوردية (الحساب الحالي):</div>
+                <div className="text-xs font-extrabold text-[#231710] truncate">{lockedCashierName}</div>
+              </div>
+              {lockedCashierUsername && (
+                <span dir="ltr" className="text-[10px] font-mono font-bold bg-white border border-[#E8E0D5] text-[#231710] px-2 py-0.5 rounded-lg shrink-0">
+                  @{lockedCashierUsername}
+                </span>
+              )}
             </div>
 
             {requireEmployeeCredentials && (
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-xs font-bold block mb-1 text-[#231710]">
-                    اسم المستخدم (للموظف):
-                  </label>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    required
-                    value={newShiftEmpUsername}
-                    onChange={(e) => setNewShiftEmpUsername(e.target.value)}
-                    placeholder="cash"
-                    className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-bold outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold block mb-1 text-[#231710]">
-                    كلمة مرور الموظف:
-                  </label>
-                  <input
-                    type="password"
-                    dir="ltr"
-                    required
-                    value={newShiftEmpPassword}
-                    onChange={(e) => setNewShiftEmpPassword(e.target.value)}
-                    placeholder="••••••"
-                    className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-bold outline-none"
-                  />
-                </div>
+              <div>
+                <label className="text-xs font-bold block mb-1 text-[#231710]">
+                  كلمة سر حسابك لتأكيد فتح الوردية *:
+                </label>
+                <input
+                  type="password"
+                  dir="ltr"
+                  required
+                  autoComplete="current-password"
+                  value={newShiftEmpPassword}
+                  onChange={(e) => setNewShiftEmpPassword(e.target.value)}
+                  placeholder="أدخل كلمة المرور الخاصة بك..."
+                  className="w-full bg-[#FAF6F0] focus:bg-white border-2 border-[#9A6836]/50 focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-mono font-bold outline-none"
+                />
               </div>
             )}
 

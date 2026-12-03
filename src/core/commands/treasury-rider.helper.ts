@@ -62,8 +62,7 @@ export function runSettleRiderCodInTx(
     body.shiftId,
     actor.username || actor.staffId
   );
-  const allowSafeSettlement =
-    !activeShift && (canSeeProfits || db.settings?.posWorkMode !== 'shift');
+  const allowSafeSettlement = !activeShift && canSeeProfits;
   if (!activeShift && !allowSafeSettlement) {
     throw new CommandError(
       'لا توجد وردية كاشير مفتوحة حالياً لاستلام وتوريد نقدية المندوب بالدرج',

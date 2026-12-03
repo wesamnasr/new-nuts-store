@@ -3453,7 +3453,8 @@
         "active": true
       }
     ],
-    "minOrderVillages": 200
+    "minOrderVillages": 200,
+    "posWorkMode": "shift"
   },
   "posShifts": [],
   "categories": [

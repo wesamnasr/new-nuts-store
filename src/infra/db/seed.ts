@@ -134,9 +134,8 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
     if (typeof parsed.settings.creditSalesRequireApproval !== 'boolean') {
       parsed.settings.creditSalesRequireApproval = true;
     }
-    if (parsed.settings.posWorkMode !== 'daily' && parsed.settings.posWorkMode !== 'shift') {
-      parsed.settings.posWorkMode = 'daily';
-    }
+    // Mandatory shift mode is permanently locked for all POS roles (Cashier / Admin / Accountant)
+    parsed.settings.posWorkMode = 'shift';
     if (typeof parsed.settings.allowOutOfStockSale !== 'boolean') {
       parsed.settings.allowOutOfStockSale = false;
     }

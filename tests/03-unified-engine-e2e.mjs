@@ -88,7 +88,20 @@ try {
       transactions: [],
       creditTransactions: [],
     });
-    baseDb.settings.posWorkMode = 'daily';
+    const passwordHash = h.loadSrc('lib/password-hash.ts');
+    baseDb.staffAccounts = [
+      {
+        id: 'staff-admin',
+        username: 'owner_test',
+        displayName: 'مدير النظام',
+        role: 'super_admin',
+        passwordHash: passwordHash.hashPasswordScrypt('Owner#E2E2026!'),
+        active: true,
+        isPrimary: true,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    baseDb.settings.posWorkMode = 'shift';
     baseDb.settings.enableCreditSales = true;
     baseDb.settings.posRegisters = [{ id: 'reg-1', name: 'كاشير الفرع ١', active: true }];
     baseDb.settings.shippingRates = [{ governorate: 'المنيا', fee: 35, active: true }];
@@ -176,7 +189,7 @@ try {
     const openRes = await commands.executeShift({
       mode: 'open_shift',
       actor: adminActor,
-      body: { registerId: 'reg-1', openingCash: 1000, cupsOpeningCount: 50 },
+      body: { registerId: 'reg-1', openingCash: 1000, cupsOpeningCount: 50, employeePassword: 'Owner#E2E2026!' },
     });
     assert.equal(openRes.status, 200);
     const shiftId = openRes.payload.activeShift.id;

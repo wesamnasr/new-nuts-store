@@ -62,8 +62,8 @@ export function usePosSessionAndSync({
   // Offline Manager PIN Verifier (one-way salted hash — NEVER plaintext)
   const [offlinePinVerifier, setOfflinePinVerifier] = useState<OfflineManagerPinVerifier | null>(null);
 
-  // Server POS State & Multi-Register Support
-  const [posWorkMode, setPosWorkMode] = useState<'daily' | 'shift'>('daily');
+  // Server POS State & Multi-Register Support (Mandatory Shift Mode locked permanently)
+  const [posWorkMode, setPosWorkMode] = useState<'daily' | 'shift'>('shift');
   const [allowOutOfStockSale, setAllowOutOfStockSale] = useState(false);
   const [selectedRegisterId, setSelectedRegisterId] = useState('reg-1');
   const [posRegisters, setPosRegisters] = useState<PosRegisterConfig[]>(DEFAULT_POS_REGISTERS);
@@ -366,7 +366,7 @@ export function usePosSessionAndSync({
         window.location.href = '/admin?tab=supply_invoices';
         return;
       }
-      if (role === 'accountant') {
+      if (role === 'accountant' && !data.permissions?.includes('cashier_portal')) {
         window.location.href = '/admin';
         return;
       }

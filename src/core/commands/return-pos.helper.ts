@@ -225,7 +225,6 @@ export function runPosReturnInTx(
   if (
     refundMethod === 'cash' &&
     !activeShift &&
-    db.settings?.posWorkMode === 'shift' &&
     body.allowNoShiftRefund !== true
   ) {
     throw new CommandError(

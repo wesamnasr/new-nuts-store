@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Lock, RefreshCw, WifiOff, X } from 'lucide-react';
+import { AlertTriangle, KeyRound, Lock, RefreshCw, ShieldCheck, UserCheck, WifiOff, X } from 'lucide-react';
+import type { AdminRole } from '@/types/store';
 
 interface PosOfflineBannerProps {
   isOnline: boolean;
@@ -55,11 +56,30 @@ export function PosOfflineBanner({
   );
 }
 
+const ROLE_LABELS_AR: Record<string, string> = {
+  super_admin: 'المدير العام',
+  admin: 'مدير النظام',
+  accountant: 'المحاسب المالي',
+  cashier: 'كاشير نقطة البيع',
+  supplier: 'المشتريات والتوريد',
+  delivery_rider: 'مندوب التوصيل',
+};
+
+function defaultShiftPeriodByHour(): 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل' {
+  const hour = new Date().getHours();
+  return hour >= 15 ? 'الوردية المسائية' : 'الوردية الصباحية';
+}
+
 interface PosShiftGateCardProps {
   currency: string;
   posStaffDisplayName: string;
+  posStaffUsername: string;
+  posRole: AdminRole;
+  selectedRegisterName?: string;
   suggestedOpeningFloat: number;
   posLoading: boolean;
+  activeShiftOwnerConflict?: { shiftNumber: string; cashierName: string } | null;
+  onGoToCloseOtherShift?: () => void;
   onOpenNewShift: (
     cashierName: string,
     shiftPeriod: 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل',
@@ -73,44 +93,86 @@ interface PosShiftGateCardProps {
 export function PosShiftGateCard({
   currency,
   posStaffDisplayName,
+  posStaffUsername,
+  posRole,
+  selectedRegisterName,
   suggestedOpeningFloat,
   posLoading,
+  activeShiftOwnerConflict,
+  onGoToCloseOtherShift,
   onOpenNewShift,
 }: PosShiftGateCardProps) {
-  const [gateEmpName, setGateEmpName] = useState<string>('');
-  const [gateEmpUsername, setGateEmpUsername] = useState<string>('');
   const [gateEmpPassword, setGateEmpPassword] = useState<string>('');
-  const [gateOpeningCash, setGateOpeningCash] = useState<string>(String(suggestedOpeningFloat || 0));
+  const [gateOpeningCash, setGateOpeningCash] = useState<string>(
+    suggestedOpeningFloat > 0 ? String(suggestedOpeningFloat) : ''
+  );
   const [gateShiftPeriod, setGateShiftPeriod] = useState<
     'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل'
-  >('الوردية الصباحية');
+  >(defaultShiftPeriodByHour);
   const [gateError, setGateError] = useState<string>('');
 
   useEffect(() => {
     if (suggestedOpeningFloat > 0) {
-      setGateOpeningCash((prev) => (prev === '0' ? String(suggestedOpeningFloat) : prev));
+      setGateOpeningCash((prev) => (prev === '' || prev === '0' ? String(suggestedOpeningFloat) : prev));
     }
   }, [suggestedOpeningFloat]);
+
+  const resolvedName = (posStaffDisplayName || posStaffUsername || 'الموظف الحالي').trim();
+  const resolvedUsername = (posStaffUsername || '').trim();
+  const roleLabel = ROLE_LABELS_AR[posRole] || 'موظف النظام';
+
+  if (activeShiftOwnerConflict) {
+    return (
+      <div className="max-w-md mx-auto my-8 bg-white rounded-2xl border-2 border-amber-300 shadow-lg p-6 space-y-4">
+        <div className="text-center space-y-2">
+          <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-6 h-6" />
+          </div>
+          <h2 className="font-cairo font-black text-lg text-[#231710]">
+            توجد وردية مفتوحة باسم موظف آخر
+          </h2>
+          <p className="text-xs text-[#6B5A4E] leading-relaxed">
+            الوردية الحالية رقم <strong dir="ltr">{activeShiftOwnerConflict.shiftNumber}</strong> مفتوحة
+            باسم <strong className="text-[#231710]">«{activeShiftOwnerConflict.cashierName}»</strong>.
+            لا يُسمح بالبيع بحسابك (<strong className="text-[#231710]">{resolvedName}</strong>) قبل
+            تقفيل الوردية الحالية وفتح وردية جديدة باسمك.
+          </p>
+        </div>
+
+        {onGoToCloseOtherShift && (
+          <button
+            type="button"
+            onClick={onGoToCloseOtherShift}
+            className="w-full min-h-[46px] bg-[#D4AF37] hover:bg-[#c39d28] text-[#231710] font-cairo font-extrabold text-sm rounded-xl cursor-pointer transition"
+          >
+            الانتقال لتقفيل وردية «{activeShiftOwnerConflict.cashierName}» وفتح ورديتي
+          </button>
+        )}
+      </div>
+    );
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setGateError('');
-    if (!gateEmpName.trim() && !gateEmpUsername.trim()) {
-      setGateError('يرجى إدخال اسم الموظف أو اسم المستخدم');
+    const trimmedOpening = gateOpeningCash.trim();
+    const numericOpening = trimmedOpening === '' ? NaN : Number(trimmedOpening);
+    if (!Number.isFinite(numericOpening) || numericOpening < 0) {
+      setGateError('يرجى إدخال المبلغ الافتتاحي بالدرج (أدخل 0 إذا كان الدرج فارغاً)');
       return;
     }
     if (!gateEmpPassword.trim()) {
-      setGateError('يرجى إدخال كلمة مرور الموظف للتحقق');
+      setGateError('يرجى إدخال كلمة سر حسابك للتحقق وفتح الوردية');
       return;
     }
     const res = await onOpenNewShift(
-      gateEmpName.trim() || posStaffDisplayName || gateEmpUsername.trim(),
+      resolvedName,
       gateShiftPeriod,
-      Math.max(0, Number(gateOpeningCash) || 0),
+      Math.round(numericOpening * 100) / 100,
       0,
       undefined,
       {
-        employeeUsername: gateEmpUsername.trim() || gateEmpName.trim(),
+        employeeUsername: resolvedUsername || undefined,
         employeePassword: gateEmpPassword,
       }
     );
@@ -123,70 +185,62 @@ export function PosShiftGateCard({
   };
 
   return (
-    <div className="max-w-md mx-auto my-8 bg-white rounded-2xl border border-slate-200 shadow-lg p-6 space-y-4">
+    <div className="max-w-md mx-auto my-6 sm:my-8 bg-white rounded-2xl border border-[#E8E0D5] shadow-xl p-6 space-y-4">
       <div className="text-center space-y-1.5">
-        <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center mx-auto">
+        <div className="w-12 h-12 rounded-2xl bg-[#FAF6F0] border border-[#DEC9AF] text-[#9A6836] flex items-center justify-center mx-auto">
           <Lock className="w-6 h-6" />
         </div>
-        <h2 className="font-cairo font-black text-lg text-slate-900">
-          نظام الورديات مفعّل — افتح وردية للبدء
+        <h2 className="font-cairo font-black text-lg text-[#231710]">
+          افتح ورديتك للبدء في البيع
         </h2>
-        <p className="text-xs text-slate-600 leading-relaxed">
-          لا يمكن فتح الكاشير أو إصدار أي فاتورة إلا بعد فتح وردية باسم الموظف والمبلغ الافتتاحي بالدرج وكلمة المرور الخاصة به.
+        <p className="text-xs text-[#6B5A4E] leading-relaxed">
+          نظام الورديات الإلزامي مفعّل — لا يمكن إصدار أي فاتورة قبل فتح وردية باسم الحساب المسجّل دخوله وإدخال المبلغ الافتتاحي وكلمة السر.
         </p>
       </div>
 
+      {/* Locked Logged-In Employee Identity Card */}
+      <div className="bg-[#FAF6F0] border border-[#DEC9AF] rounded-xl p-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-[#231710] text-[#D4AF37] flex items-center justify-center shrink-0">
+            <UserCheck className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-extrabold text-[#231710] truncate">{resolvedName}</div>
+            <div className="text-[11px] text-[#6B5A4E] flex items-center gap-1.5 flex-wrap">
+              <span className="font-bold">{roleLabel}</span>
+              {resolvedUsername && (
+                <span dir="ltr" className="font-mono text-[10px] bg-white border border-[#E8E0D5] px-1.5 py-0.2 rounded">
+                  @{resolvedUsername}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-1 rounded-lg shrink-0">
+          <ShieldCheck className="w-3 h-3" />
+          <span>{selectedRegisterName || 'ماكينة الكاشير'}</span>
+        </span>
+      </div>
+
       <form onSubmit={handleSubmit} className="space-y-3">
-        <div>
-          <label className="block text-xs font-bold text-slate-800 mb-1">اسم الموظف في الوردية</label>
-          <input
-            type="text"
-            value={gateEmpName}
-            onChange={(e) => setGateEmpName(e.target.value)}
-            placeholder={posStaffDisplayName || 'اكتب اسم الموظف...'}
-            className="w-full min-h-[40px] bg-slate-50 border border-slate-300 focus:border-blue-600 rounded-xl px-3 py-2 text-xs font-bold outline-none"
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1">اسم المستخدم / الكود</label>
-            <input
-              type="text"
-              dir="ltr"
-              value={gateEmpUsername}
-              onChange={(e) => setGateEmpUsername(e.target.value)}
-              placeholder="مثال: cash"
-              className="w-full min-h-[40px] bg-slate-50 border border-slate-300 focus:border-blue-600 rounded-xl px-3 py-2 text-xs font-bold outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1">كلمة مرور الموظف</label>
-            <input
-              type="password"
-              dir="ltr"
-              value={gateEmpPassword}
-              onChange={(e) => setGateEmpPassword(e.target.value)}
-              placeholder="••••••"
-              className="w-full min-h-[40px] bg-slate-50 border border-slate-300 focus:border-blue-600 rounded-xl px-3 py-2 text-xs font-bold outline-none"
-            />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1">
-              المبلغ الافتتاحي بالدرج ({currency})
+            <label className="block text-xs font-bold text-[#231710] mb-1">
+              المبلغ الافتتاحي بالدرج ({currency}) *
             </label>
             <input
               type="number"
+              required
               min={0}
               step="any"
               value={gateOpeningCash}
               onChange={(e) => setGateOpeningCash(e.target.value)}
-              className="w-full min-h-[40px] bg-slate-50 border border-slate-300 focus:border-blue-600 rounded-xl px-3 py-2 text-xs font-bold tabular-nums outline-none"
+              placeholder="مثال: 500 أو 0"
+              className="w-full min-h-[42px] bg-[#FAF6F0] focus:bg-white border border-[#DEC9AF] focus:border-[#231710] rounded-xl px-3 py-2 text-sm font-extrabold tabular-nums text-[#231710] outline-none"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1">فترة الوردية</label>
+            <label className="block text-xs font-bold text-[#231710] mb-1">فترة الوردية</label>
             <select
               value={gateShiftPeriod}
               onChange={(e) =>
@@ -194,13 +248,30 @@ export function PosShiftGateCard({
                   e.target.value as 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل'
                 )
               }
-              className="w-full min-h-[40px] bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold outline-none"
+              className="w-full min-h-[42px] bg-[#FAF6F0] focus:bg-white border border-[#DEC9AF] focus:border-[#231710] rounded-xl px-2.5 py-2 text-xs font-bold text-[#231710] outline-none"
             >
               <option value="الوردية الصباحية">الوردية الصباحية</option>
               <option value="الوردية المسائية">الوردية المسائية</option>
               <option value="وردية اليوم الكامل">وردية اليوم الكامل</option>
             </select>
           </div>
+        </div>
+
+        <div>
+          <label className="flex items-center gap-1.5 text-xs font-bold text-[#231710] mb-1">
+            <KeyRound className="w-3.5 h-3.5 text-[#9A6836]" />
+            <span>كلمة سر حسابك لتأكيد فتح الوردية *</span>
+          </label>
+          <input
+            type="password"
+            required
+            dir="ltr"
+            autoComplete="current-password"
+            value={gateEmpPassword}
+            onChange={(e) => setGateEmpPassword(e.target.value)}
+            placeholder="أدخل كلمة المرور الخاصة بك..."
+            className="w-full min-h-[44px] bg-[#FAF6F0] focus:bg-white border-2 border-[#9A6836]/60 focus:border-[#231710] rounded-xl px-3.5 py-2 text-sm font-mono font-bold text-[#231710] outline-none"
+          />
         </div>
 
         {gateError && (
@@ -212,9 +283,9 @@ export function PosShiftGateCard({
         <button
           type="submit"
           disabled={posLoading}
-          className="w-full min-h-[44px] bg-blue-700 hover:bg-blue-800 text-white font-cairo font-extrabold text-sm rounded-xl cursor-pointer transition disabled:opacity-50"
+          className="w-full min-h-[46px] bg-[#D4AF37] hover:bg-[#c39d28] text-[#231710] font-cairo font-extrabold text-sm rounded-xl cursor-pointer transition disabled:opacity-50 shadow-subtle"
         >
-          {posLoading ? 'جارٍ التحقق وفتح الوردية...' : 'فتح الوردية والبدء في الكاشير'}
+          {posLoading ? 'جارٍ التحقق وفتح الوردية...' : `فتح الوردية باسم «${resolvedName}» والبدء في البيع`}
         </button>
       </form>
     </div>

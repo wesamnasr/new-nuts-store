@@ -86,7 +86,6 @@ export default function AdminSettingsTab({
   const [bandarZonesText, setBandarZonesText] = useState<string>(() => getResolvedBandarZones(settings).join('\n'));
   const [villageZonesText, setVillageZonesText] = useState<string>(() => getResolvedVillageZones(settings).join('\n'));
   const [deliveryBatchesText, setDeliveryBatchesText] = useState<string>(() => getResolvedDeliveryBatches(settings).join('\n'));
-  const [posWorkModeDraft, setPosWorkModeDraft] = useState<'daily' | 'shift'>(() => (settings.posWorkMode === 'shift' ? 'shift' : 'daily'));
   const [allowOutOfStockSaleDraft, setAllowOutOfStockSaleDraft] = useState<boolean>(() => Boolean(settings.allowOutOfStockSale));
   const [desktopUpdateVersionDraft, setDesktopUpdateVersionDraft] = useState<string>(() => settings.desktopUpdateVersion || '');
   const [desktopUpdateUrlDraft, setDesktopUpdateUrlDraft] = useState<string>(() => settings.desktopUpdateUrl || '');
@@ -123,7 +122,6 @@ export default function AdminSettingsTab({
     setBandarZonesText(getResolvedBandarZones(settings).join('\n'));
     setVillageZonesText(getResolvedVillageZones(settings).join('\n'));
     setDeliveryBatchesText(getResolvedDeliveryBatches(settings).join('\n'));
-    setPosWorkModeDraft(settings.posWorkMode === 'shift' ? 'shift' : 'daily');
     setAllowOutOfStockSaleDraft(Boolean(settings.allowOutOfStockSale));
     setDesktopUpdateVersionDraft(settings.desktopUpdateVersion || '');
     setDesktopUpdateUrlDraft(settings.desktopUpdateUrl || '');
@@ -249,7 +247,7 @@ export default function AdminSettingsTab({
       thermalPaperWidthMm: nextPaperMm,
       receiptConfig: settings.receiptConfig ? { ...settings.receiptConfig, paperWidthMm: nextPaperMm } : undefined,
       requireElectronicPaymentRef: taxActive ? formData.get('requireElectronicPaymentRef') === 'on' : Boolean(settings.requireElectronicPaymentRef),
-      posWorkMode: posWorkModeDraft,
+      posWorkMode: 'shift' as const,
       allowOutOfStockSale: allowOutOfStockSaleDraft,
       desktopUpdateVersion: desktopUpdateVersionDraft.trim() || undefined,
       desktopUpdateUrl: desktopUpdateUrlDraft.trim() || undefined,
@@ -314,7 +312,6 @@ export default function AdminSettingsTab({
           settings={settings}
           themeDraft={themeDraft}
           featureFlagsDraft={featureFlagsDraft}
-          posWorkModeDraft={posWorkModeDraft}
           allowOutOfStockSaleDraft={allowOutOfStockSaleDraft}
           desktopUpdateVersionDraft={desktopUpdateVersionDraft}
           desktopUpdateUrlDraft={desktopUpdateUrlDraft}
@@ -335,7 +332,6 @@ export default function AdminSettingsTab({
           }}
           onSelectThemePreset={(id) => void handleSelectAdminThemePreset(id)}
           onFeatureFlagsChange={setFeatureFlagsDraft}
-          onPosWorkModeChange={setPosWorkModeDraft}
           onAllowOutOfStockChange={setAllowOutOfStockSaleDraft}
           onDesktopUpdateVersionChange={setDesktopUpdateVersionDraft}
           onDesktopUpdateUrlChange={setDesktopUpdateUrlDraft}

@@ -31,61 +31,64 @@ export function runOpenShiftInTx(
     canSeeProfits ? s : sanitizeShiftForCashier(s, isBlindCloseEnabled);
   const posRegisters = getConfiguredRegisters(db.settings?.posRegisters);
 
-  const isMandatoryShiftMode = db.settings?.posWorkMode === 'shift';
-  let verifiedShiftCashierName = (
-    body.cashierName ||
+  const actorUsername = String(actor.username || '').trim().toLowerCase();
+  const actorStaffId = String(actor.staffId || '').trim();
+  const suppliedEmpUser = String(body.employeeUsername || '').trim().toLowerCase();
+  const suppliedEmpPass = String(body.employeePassword || '');
+
+  // Mandatory Shift Mode (permanent for ALL roles: Cashier, Admin, Accountant):
+  // The shift MUST be opened strictly in the name & identity of the logged-in user with their own password.
+  if (suppliedEmpUser && actorUsername && suppliedEmpUser !== actorUsername) {
+    throw new CommandError(
+      'لا يمكن فتح وردية باسم موظف آخر — يجب فتح الوردية باسم وكلمة مرور الحساب المسجّل دخوله حالياً فقط.',
+      403
+    );
+  }
+  if (!suppliedEmpPass.trim()) {
+    throw new CommandError('يرجى إدخال كلمة مرور حسابك لفتح الوردية.', 400);
+  }
+
+  const staffList = Array.isArray(db.staffAccounts) ? db.staffAccounts : [];
+  const matchedStaff =
+    (actorStaffId ? staffList.find((acc) => acc.id === actorStaffId) : undefined) ||
+    (actorUsername
+      ? staffList.find((acc) => acc.username.trim().toLowerCase() === actorUsername)
+      : undefined) ||
+    (suppliedEmpUser
+      ? staffList.find((acc) => acc.username.trim().toLowerCase() === suppliedEmpUser)
+      : undefined);
+
+  if (!matchedStaff) {
+    throw new CommandError(
+      'الحساب المسجّل دخوله غير موجود في قائمة حسابات الموظفين — يرجى تسجيل الدخول بحساب موظف صالح.',
+      401
+    );
+  }
+  if (matchedStaff.active === false) {
+    throw new CommandError(
+      'تم إيقاف حساب هذا الموظف من قِبل الإدارة ولا يمكنه فتح وردية.',
+      403
+    );
+  }
+  const passOk =
+    verifyPasswordConstantTime(suppliedEmpPass, matchedStaff.passwordHash) ||
+    (Boolean(matchedStaff.isPrimary) &&
+      verifyPasswordConstantTime(
+        suppliedEmpPass,
+        getRolePasswordFromSettings(db.settings, matchedStaff.role)
+      ));
+  if (!passOk) {
+    throw new CommandError('كلمة مرور حسابك غير صحيحة — تعذر فتح الوردية.', 401);
+  }
+
+  const verifiedShiftCashierName = (
+    matchedStaff.displayName ||
+    matchedStaff.username ||
     actor.displayName ||
     actor.username ||
     'كاشير نقطة البيع'
   ).trim();
-  let verifiedShiftCashierId = (
-    body.cashierId ||
-    actor.username ||
-    actor.staffId ||
-    'cash'
-  ).trim();
-
-  const suppliedEmpUser = String(body.employeeUsername || '').trim().toLowerCase();
-  const suppliedEmpPass = String(body.employeePassword || '');
-  if (isMandatoryShiftMode || suppliedEmpPass.length > 0) {
-    if (!suppliedEmpPass.trim()) {
-      throw new CommandError('يرجى إدخال كلمة مرور الموظف لفتح الوردية.', 400);
-    }
-    const staffList = Array.isArray(db.staffAccounts) ? db.staffAccounts : [];
-    const lookupUser = suppliedEmpUser || String(actor.username || '').trim().toLowerCase();
-    const matchedStaff =
-      staffList.find((acc) => acc.username.trim().toLowerCase() === lookupUser) ||
-      staffList.find(
-        (acc) => acc.displayName.trim().toLowerCase() === verifiedShiftCashierName.toLowerCase()
-      );
-    if (!matchedStaff) {
-      throw new CommandError(
-        'اسم المستخدم / الموظف غير مسجل في حسابات النظام — يرجى التحقق من البيانات.',
-        401
-      );
-    }
-    if (matchedStaff.active === false) {
-      throw new CommandError(
-        'تم إيقاف حساب هذا الموظف من قِبل الإدارة ولا يمكنه فتح وردية.',
-        403
-      );
-    }
-    const passOk =
-      verifyPasswordConstantTime(suppliedEmpPass, matchedStaff.passwordHash) ||
-      (Boolean(matchedStaff.isPrimary) &&
-        verifyPasswordConstantTime(
-          suppliedEmpPass,
-          getRolePasswordFromSettings(db.settings, matchedStaff.role)
-        ));
-    if (!passOk) {
-      throw new CommandError('كلمة مرور الموظف غير صحيحة — تعذر فتح الوردية.', 401);
-    }
-    verifiedShiftCashierName =
-      String(body.cashierName || '').trim() ||
-      matchedStaff.displayName ||
-      matchedStaff.username;
-    verifiedShiftCashierId = matchedStaff.username;
-  }
+  const verifiedShiftCashierId = matchedStaff.username.trim();
 
   const registerId =
     typeof body.registerId === 'string' && body.registerId.trim()
@@ -111,10 +114,19 @@ export function runOpenShiftInTx(
     (s) => s.status === 'closed' && (s.registerId || 'reg-1') === registerId
   );
   const rawOpening = body.openingCash ?? body.startingCash;
-  const openingCash =
-    rawOpening !== undefined && rawOpening !== null && rawOpening !== ''
-      ? Math.max(0, Number(rawOpening) || 0)
-      : Math.max(0, Number(prevClosedOnReg?.floatCarriedForward) || 0);
+  const hasExplicitOpening =
+    rawOpening !== undefined &&
+    rawOpening !== null &&
+    String(rawOpening).trim() !== '' &&
+    Number.isFinite(Number(rawOpening)) &&
+    Number(rawOpening) >= 0;
+  if (!hasExplicitOpening) {
+    throw new CommandError(
+      'يرجى إدخال المبلغ الافتتاحي بالدرج لفتح الوردية (أدخل 0 إذا كان الدرج فارغاً).',
+      400
+    );
+  }
+  const openingCash = Math.round(Number(rawOpening) * 100) / 100;
   const startTime = new Date().toISOString();
   const carriedFloatFromPrev = Math.max(0, Number(prevClosedOnReg?.floatCarriedForward) || 0);
   const floatTakenFromSafe = Math.max(

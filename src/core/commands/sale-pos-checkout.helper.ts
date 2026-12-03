@@ -16,7 +16,7 @@ import { getResolvedProductWeights, isUnitProduct } from '@/lib/pricing';
 import { validateCoupon } from '@/lib/validation';
 import { getSafeImageUrl } from '@/lib/defaults';
 import { calculateOrderTaxBreakdown } from '@/lib/tax';
-import { getConfiguredRegisters, resolveActiveShift } from '@/services/pos/shift-helpers.service';
+import { resolveActiveShift } from '@/services/pos/shift-helpers.service';
 import {
   CommandActor,
   CommandError,
@@ -70,66 +70,27 @@ export function validateAndPreparePosSale(
   assertAccountingPeriodOpen(nowIso, db.settings, 'إصدار فاتورة مبيعات كاشير');
 
   if (!Array.isArray(db.posShifts)) db.posShifts = [];
-  const posRegisters = getConfiguredRegisters(db.settings?.posRegisters);
-  const posWorkMode = db.settings?.posWorkMode === 'shift' ? 'shift' : 'daily';
-  let activeShift = resolveActiveShift(
+  const activeShift = resolveActiveShift(
     db.posShifts,
     body.registerId,
     body.shiftId,
     actor.username || actor.staffId
   );
   if (!activeShift) {
-    if (posWorkMode === 'shift') {
-      throw new CommandError(
-        'نظام الورديات مفعّل — لا يمكن البيع قبل فتح وردية باسم الموظف والمبلغ الافتتاحي وكلمة المرور.',
-        400,
-        { requiresOpenShift: true }
-      );
-    }
-    const regId =
-      typeof body.registerId === 'string' && body.registerId.trim()
-        ? body.registerId.trim()
-        : 'reg-1';
-    const matchedReg = posRegisters.find((r) => r.id === regId);
-    const autoDailyShift: PosShift = {
-      id: `shift-daily-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      shiftNumber: `DAY-${101 + db.posShifts.length}`,
-      registerId: regId,
-      registerName: matchedReg?.name || 'ماكينة كاشير 1 (الرئيسية)',
-      cashierId: actor.username || actor.staffId || 'daily',
-      cashierName: actor.displayName || actor.username || 'العمل اليومي المباشر',
-      shiftPeriod: 'وردية اليوم الكامل',
-      status: 'open',
-      startingCash: 0,
-      openingCash: 0,
-      cashSales: 0,
-      cashSalesTotal: 0,
-      cashReturnsTotal: 0,
-      creditSalesTotal: 0,
-      debtCollectionsCashTotal: 0,
-      riderCodSettledTotal: 0,
-      cashDropTotal: 0,
-      cashTopupTotal: 0,
-      cashMovements: [],
-      cardSales: 0,
-      cardSalesTotal: 0,
-      vodafoneCashTotal: 0,
-      instapayTotal: 0,
-      vipRedeemedTotal: 0,
-      vipCashbackIssuedTotal: 0,
-      expenses: 0,
-      expensesTotal: 0,
-      expectedCash: 0,
-      expectedCashInDrawer: 0,
-      ordersCount: 0,
-      totalRevenue: 0,
-      totalRawCost: 0,
-      totalNetProfit: 0,
-      startTime: nowIso,
-      openedAt: nowIso,
-    };
-    db.posShifts.unshift(autoDailyShift);
-    activeShift = autoDailyShift;
+    throw new CommandError(
+      'نظام الورديات الإلزامي مفعّل — لا يمكن إتمام أي عملية بيع قبل فتح وردية باسمك وإدخال المبلغ الافتتاحي وكلمة السر.',
+      400,
+      { requiresOpenShift: true }
+    );
+  }
+  const actorUserNorm = String(actor.username || '').trim().toLowerCase();
+  const shiftOwnerNorm = String(activeShift.cashierId || '').trim().toLowerCase();
+  if (actorUserNorm && shiftOwnerNorm && shiftOwnerNorm !== actorUserNorm) {
+    throw new CommandError(
+      `الوردية المفتوحة حالياً على هذه الماكينة باسم «${activeShift.cashierName}» — يجب تقفيلها أولاً ثم فتح وردية جديدة باسمك (${actor.displayName || actor.username}) قبل البيع.`,
+      403,
+      { requiresOwnShift: true, shiftOwnerName: activeShift.cashierName }
+    );
   }
 
   const rawItems: CartItem[] = Array.isArray(body.items) ? body.items : [];

@@ -15,7 +15,6 @@ interface SettingsBranchAndBlueprintPanelProps {
   settings: StoreSettings;
   themeDraft: StoreThemeConfig;
   featureFlagsDraft: StoreFeatureFlags;
-  posWorkModeDraft: 'daily' | 'shift';
   allowOutOfStockSaleDraft: boolean;
   desktopUpdateVersionDraft: string;
   desktopUpdateUrlDraft: string;
@@ -32,7 +31,6 @@ interface SettingsBranchAndBlueprintPanelProps {
   onBorderRadiusChange: (rad: 'rounded' | 'sharp' | 'pill') => void;
   onSelectThemePreset: (id: StoreThemeId) => void;
   onFeatureFlagsChange: (next: StoreFeatureFlags) => void;
-  onPosWorkModeChange: (mode: 'daily' | 'shift') => void;
   onAllowOutOfStockChange: (val: boolean) => void;
   onDesktopUpdateVersionChange: (val: string) => void;
   onDesktopUpdateUrlChange: (val: string) => void;
@@ -53,7 +51,6 @@ export default function SettingsBranchAndBlueprintPanel({
   settings,
   themeDraft,
   featureFlagsDraft,
-  posWorkModeDraft,
   allowOutOfStockSaleDraft,
   desktopUpdateVersionDraft,
   desktopUpdateUrlDraft,
@@ -70,7 +67,6 @@ export default function SettingsBranchAndBlueprintPanel({
   onBorderRadiusChange,
   onSelectThemePreset,
   onFeatureFlagsChange,
-  onPosWorkModeChange,
   onAllowOutOfStockChange,
   onDesktopUpdateVersionChange,
   onDesktopUpdateUrlChange,
@@ -263,18 +259,16 @@ export default function SettingsBranchAndBlueprintPanel({
             2ب. قواعد تشغيل الكاشير والمخزون والتحديث الأونلاين للديسك توب:
           </label>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <div className="text-xs font-extrabold text-slate-900">نظام تشغيل الكاشير (يومي / ورديات)</div>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => onPosWorkModeChange('daily')} className={`p-2.5 rounded-xl text-xs font-bold border text-right cursor-pointer transition ${posWorkModeDraft === 'daily' ? 'bg-blue-700 text-white border-blue-700' : 'bg-white text-slate-700 border-slate-300'}`}>
-                  <div>العمل اليومي المباشر</div>
-                  <div className={`text-[10px] mt-0.5 ${posWorkModeDraft === 'daily' ? 'text-blue-100' : 'text-slate-500'}`}>بيع مباشر يومي بدون إلزام فتح وردية</div>
-                </button>
-                <button type="button" onClick={() => onPosWorkModeChange('shift')} className={`p-2.5 rounded-xl text-xs font-bold border text-right cursor-pointer transition ${posWorkModeDraft === 'shift' ? 'bg-blue-700 text-white border-blue-700' : 'bg-white text-slate-700 border-slate-300'}`}>
-                  <div>نظام الورديات الإلزامي</div>
-                  <div className={`text-[10px] mt-0.5 ${posWorkModeDraft === 'shift' ? 'text-blue-100' : 'text-slate-500'}`}>لا يفتح الكاشير إلا باسم وكلمة سر الموظف والافتتاحي</div>
-                </button>
+            <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-extrabold text-[#231710]">نظام تشغيل الكاشير (الورديات الإلزامي)</div>
+                <span className="text-[10px] font-extrabold bg-[#231710] text-[#D4AF37] px-2 py-0.5 rounded-full">
+                  مُثبّت ومُفعّل دائماً
+                </span>
               </div>
+              <p className="text-[11px] text-[#6B5A4E] leading-relaxed">
+                لا يُسمح بأي عملية بيع لأي موظف (كاشير أو مدير أو محاسب) إلا بعد فتح وردية باسم الحساب المسجّل دخوله وإدخال المبلغ الافتتاحي وكلمة السر الخاصة به.
+              </p>
             </div>
 
             <label className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3 cursor-pointer">

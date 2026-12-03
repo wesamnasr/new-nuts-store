@@ -330,6 +330,7 @@ export function runStoreConfigUpdateInTx(
       themeConfig: incomingThemeConfig,
       receiptConfig: { ...incomingReceiptConfig, paperWidthMm: resolvedPaperWidthMm },
       thermalPaperWidthMm: resolvedPaperWidthMm,
+      posWorkMode: 'shift',
       rolePermissions: incomingRolePermissions,
       customRoles: incomingCustomRoles,
     } as Record<string, unknown>;

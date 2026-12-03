@@ -119,7 +119,7 @@ export function buildPosDashboardPayload(
         .filter((s) => s.role === 'delivery_rider' && s.active !== false)
         .map((s) => ({ id: s.id, displayName: s.displayName || 'مندوب التوصيل' })),
       blindCloseActive: !canSeeProfits && isBlindCloseEnabled,
-      posWorkMode: db.settings?.posWorkMode === 'shift' ? 'shift' : 'daily',
+      posWorkMode: 'shift' as const,
       allowOutOfStockSale: db.settings?.allowOutOfStockSale === true,
       suggestedOpeningFloat: lastClosedShift?.floatCarriedForward ?? 0,
       maxCashierExpenseWithoutPin: db.settings?.maxCashierExpenseWithoutPin ?? 100,
