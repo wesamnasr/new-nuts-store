@@ -58,10 +58,16 @@ export default function SalesInvoiceEditModal({
   const [productSearch, setProductSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const initializedOrderIdRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!order) return;
+    if (!order) {
+      initializedOrderIdRef.current = null;
+      return;
+    }
+    if (initializedOrderIdRef.current === order.id) return;
+    initializedOrderIdRef.current = order.id;
     setOrderNumber(order.orderNumber || '');
     setCreatedAtLocal(toDatetimeLocalValue(order.createdAt));
     setStatus(order.status || 'delivered');

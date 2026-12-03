@@ -12,44 +12,17 @@ import {
   X,
 } from 'lucide-react';
 import type { Order, PosReturnItem, PosReturnRecord } from '@/types/store';
+import {
+  buildReturnDraftRows,
+  collectOrderReturns,
+  POS_REFUND_METHODS,
+  POS_RETURN_QUICK_REASONS,
+  resolveDefaultRefundMethod,
+  type PosReturnDraftPayload,
+  type ReturnDraftRow,
+} from './pos-return.helpers';
 
-export const POS_RETURN_QUICK_REASONS = [
-  'العميل غيّر رأيه',
-  'استبدال بصنف آخر',
-  'خطأ في الوزن أو الصنف',
-  'خطأ كاشير',
-  'صنف تالف / معيب',
-] as const;
-
-const REFUND_METHODS: Array<{ id: PosReturnRecord['refundMethod']; label: string }> = [
-  { id: 'cash', label: 'نقداً من الدرج' },
-  { id: 'original_electronic', label: 'رد إلكتروني' },
-  { id: 'vip_wallet', label: 'محفظة VIP' },
-  { id: 'credit_deduction', label: 'خصم آجل' },
-];
-
-interface ReturnDraftRow {
-  key: string;
-  cartItemId?: string;
-  productId: string;
-  productName: string;
-  soldQty: number;
-  previouslyReturnedQty: number;
-  remainingQty: number;
-  unitPrice: number;
-  unitLabel?: string;
-  weightGrams?: number;
-  returnQty: number;
-  condition: 'restock' | 'damaged';
-}
-
-export interface PosReturnDraftPayload {
-  orderId: string;
-  items: PosReturnItem[];
-  refundMethod: PosReturnRecord['refundMethod'];
-  reason: string;
-  customerPhone?: string;
-}
+export { POS_RETURN_QUICK_REASONS, type PosReturnDraftPayload };
 
 interface PosReturnModalProps {
   order: Order | null;
@@ -59,17 +32,6 @@ interface PosReturnModalProps {
   currency: string;
   onClose: () => void;
   onSubmitDraft: (draft: PosReturnDraftPayload) => void;
-}
-
-function collectOrderReturns(order: Order, posReturns: PosReturnRecord[]): PosReturnRecord[] {
-  const byKey = new Map<string, PosReturnRecord>();
-  for (const r of order.returnRecords || []) byKey.set(r.clientIdempotencyKey || r.id, r);
-  for (const r of posReturns || []) {
-    if (r.orderId === order.id || (order.orderNumber && r.orderNumber === order.orderNumber)) {
-      byKey.set(r.clientIdempotencyKey || r.id, r);
-    }
-  }
-  return Array.from(byKey.values());
 }
 
 export default function PosReturnModal({
@@ -87,56 +49,57 @@ export default function PosReturnModal({
   const [manualReasonMode, setManualReasonMode] = useState<boolean>(false);
   const [customerPhone, setCustomerPhone] = useState<string>('');
   const manualInputRef = useRef<HTMLInputElement | null>(null);
+  const initializedOrderIdRef = useRef<string | null>(null);
+  const appliedReturnsSigRef = useRef<string>('');
 
+  const matchedOrderReturns = useMemo(
+    () => (order ? collectOrderReturns(order, posReturns) : []),
+    [order, posReturns]
+  );
+  const orderReturnsSig = useMemo(
+    () =>
+      matchedOrderReturns
+        .map((r) => `${r.id}:${r.totalRefundAmount}:${(r.items || []).reduce((s, i) => s + (Number(i.returnQty) || 0), 0)}`)
+        .sort()
+        .join('|'),
+    [matchedOrderReturns]
+  );
+
+  // Initialize modal state strictly ONCE per opened order.id (never reset on background POS polls)
   useEffect(() => {
-    if (!order) return;
-    const matchedReturns = collectOrderReturns(order, posReturns);
-    const builtRows: ReturnDraftRow[] = (order.items || []).map((it, idx) => {
-      const soldQty = Number(it.quantity) || 1;
-      const previouslyReturnedQty = matchedReturns.reduce((sum, rec) => {
-        const hit = (rec.items || []).find(
-          (ri) =>
-            (it.cartItemId && ri.cartItemId === it.cartItemId) ||
-            (!it.cartItemId && ri.productId === it.productId && (!it.weightLabel || ri.unitLabel === it.weightLabel)) ||
-            ri.productId === it.productId
-        );
-        return sum + (Number(hit?.returnQty) || 0);
-      }, 0);
-      const remainingQty = Math.max(0, soldQty - previouslyReturnedQty);
-      return {
-        key: it.cartItemId || `${it.productId}-${idx}`,
-        cartItemId: it.cartItemId,
-        productId: it.productId,
-        productName: it.productName,
-        soldQty,
-        previouslyReturnedQty,
-        remainingQty,
-        unitPrice: Number(it.unitPrice) || 0,
-        unitLabel: it.weightLabel,
-        weightGrams: it.customWeightGrams,
-        returnQty: 0,
-        condition: 'restock',
-      };
-    });
+    if (!order) {
+      initializedOrderIdRef.current = null;
+      appliedReturnsSigRef.current = '';
+      return;
+    }
+    if (initializedOrderIdRef.current === order.id) return;
+    initializedOrderIdRef.current = order.id;
+    appliedReturnsSigRef.current = orderReturnsSig;
 
+    const builtRows = buildReturnDraftRows(order, matchedOrderReturns);
     const autoSelectSingle = builtRows.filter((r) => r.remainingQty > 0).length === 1;
     setRows(builtRows.map((r) => ({ ...r, returnQty: autoSelectSingle && r.remainingQty > 0 ? r.remainingQty : 0 })));
-
-    if (order.paymentMethod === 'credit' || (order.creditDueAmount || 0) > 0) {
-      setRefundMethod('credit_deduction');
-    } else if (
-      order.paymentMethod === 'card' ||
-      order.paymentMethod === 'instapay' ||
-      order.paymentMethod === 'vodafone_cash'
-    ) {
-      setRefundMethod('original_electronic');
-    } else {
-      setRefundMethod('cash');
-    }
+    setRefundMethod(resolveDefaultRefundMethod(order));
     setReason('');
     setManualReasonMode(false);
     setCustomerPhone(order.customerPhone && order.customerPhone !== '01000000000' ? order.customerPhone : '');
-  }, [order, posReturns]);
+  }, [order, matchedOrderReturns, orderReturnsSig]);
+
+  // If a new return for THIS exact order arrives while open, update remainingQty WITHOUT wiping user edits
+  useEffect(() => {
+    if (!order || initializedOrderIdRef.current !== order.id) return;
+    if (appliedReturnsSigRef.current === orderReturnsSig) return;
+    appliedReturnsSigRef.current = orderReturnsSig;
+    const freshRows = buildReturnDraftRows(order, matchedOrderReturns);
+    setRows((prev) =>
+      freshRows.map((fresh) => {
+        const existing = prev.find((p) => p.key === fresh.key);
+        return existing
+          ? { ...fresh, returnQty: Math.min(fresh.remainingQty, existing.returnQty), condition: existing.condition }
+          : fresh;
+      })
+    );
+  }, [order, matchedOrderReturns, orderReturnsSig]);
 
   const totals = useMemo(() => {
     if (!order) return { maxOrderRefund: 0, prorationRatio: 1, effectiveRefund: 0 };
@@ -346,7 +309,7 @@ export default function PosReturnModal({
         <div className="space-y-1.5">
           <label className="block text-xs font-cairo font-bold text-[#231710]">٢. طريقة رد المبلغ للعميل:</label>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {REFUND_METHODS.map((opt) => (
+            {POS_REFUND_METHODS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
@@ -418,6 +381,7 @@ export default function PosReturnModal({
             </button>
           </div>
           <input
+            id="pos-return-reason-input"
             ref={manualInputRef}
             type="text"
             required

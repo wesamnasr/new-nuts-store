@@ -896,6 +896,12 @@ try {
       assert.ok(receiptSrc.includes('isDesktopEnv'), 'Receipt modal must bypass network asset fetches on Desktop/offline');
       assert.ok(returnModalSrc.includes('استرجاع الفاتورة بالكامل'), 'POS Return modal must include 1-tap full invoice return');
       assert.ok(returnModalSrc.includes('+ سبب يدوي آخر'), 'POS Return modal must include dedicated custom manual reason flow');
+      assert.ok(returnModalSrc.includes('initializedOrderIdRef'), 'POS Return modal must guard state against background polling resets');
+      assert.equal(
+        returnModalSrc.includes('}, [order, posReturns]);'),
+        false,
+        'POS Return modal must never re-zero quantities when posReturns reference changes on polling'
+      );
       assert.ok(invTableSrc.includes('مرتجع آخر فاتورة'), 'POS Invoices page must include 1-tap last-invoice return shortcut');
       assert.ok(storeCtxSrc.includes('mergeOrdersWithOfflineOutbox'), 'StoreContext must overlay offline invoices/returns into Admin reports');
     } finally {

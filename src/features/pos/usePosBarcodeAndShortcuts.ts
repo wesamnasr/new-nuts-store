@@ -258,7 +258,13 @@ export function usePosBarcodeAndShortcuts({
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toUpperCase();
       const targetId = target?.id || '';
-      if (targetId === 'pos-barcode-input' || targetId === 'pos-search-input') return;
+      if (
+        targetId === 'pos-barcode-input' ||
+        targetId === 'pos-search-input' ||
+        targetId === 'pos-return-reason-input'
+      ) {
+        return;
+      }
       const isEditableField =
         tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target?.isContentEditable);
       if (e.ctrlKey || e.altKey || e.metaKey) return;
