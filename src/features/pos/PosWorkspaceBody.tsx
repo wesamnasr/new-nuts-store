@@ -147,13 +147,13 @@ export default function PosWorkspaceBody(p: PosWorkspaceBodyProps) {
     return (
       <div
         ref={p.splitContainerRef}
-        className={`flex flex-col lg:flex-row gap-2.5 lg:gap-0 items-start w-full ${
+        className={`flex flex-col lg:flex-row gap-2.5 lg:gap-0 items-start w-full max-w-full overflow-x-clip ${
           p.isDraggingSplit ? 'select-none cursor-ew-resize' : ''
         }`}
       >
         <div
           style={{ '--pos-catalog-w': `${p.catalogWidthPct}%` } as React.CSSProperties}
-          className="w-full lg:shrink-0 lg:grow-0 lg:basis-[calc(var(--pos-catalog-w)-6px)] lg:w-[calc(var(--pos-catalog-w)-6px)] min-w-0 lg:pl-1.5"
+          className="w-full max-w-full lg:shrink-0 lg:grow-0 lg:basis-[calc(var(--pos-catalog-w)-6px)] lg:w-[calc(var(--pos-catalog-w)-6px)] lg:max-w-[calc(var(--pos-catalog-w)-6px)] min-w-0 overflow-x-hidden lg:pl-1.5"
         >
           {p.activePage === 'direct_sales' && (
             <PosDirectSalesPage
@@ -229,7 +229,7 @@ export default function PosWorkspaceBody(p: PosWorkspaceBodyProps) {
 
         <div
           style={{ '--pos-invoice-w': `${100 - p.catalogWidthPct}%` } as React.CSSProperties}
-          className={`w-full lg:shrink-0 lg:grow-0 lg:basis-[calc(var(--pos-invoice-w)-6px)] lg:w-[calc(var(--pos-invoice-w)-6px)] min-w-0 lg:pr-1.5 lg:sticky ${
+          className={`w-full max-w-full lg:shrink-0 lg:grow-0 lg:basis-[calc(var(--pos-invoice-w)-6px)] lg:w-[calc(var(--pos-invoice-w)-6px)] lg:max-w-[calc(var(--pos-invoice-w)-6px)] min-w-0 overflow-x-hidden lg:pr-1.5 lg:sticky ${
             p.isEmbeddedInAdmin && !p.isAdminFocusMode ? 'lg:top-[64px]' : 'lg:top-[52px]'
           } z-10`}
         >

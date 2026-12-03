@@ -221,6 +221,12 @@ try {
     const globalsCssSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/app/globals.css'), 'utf8');
     assert.ok(globalsCssSrc.includes('table:not(.sr-table):not(.pos-cart-table)'), 'globals.css must apply balanced medium-compact density across all operational tables');
 
+    // Guard: POS Boxes & Coffee Blend pages must stay strictly contained inside split pane (no horizontal blowout)
+    const boxesPageSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/pos/PosBoxesPage.tsx'), 'utf8');
+    assert.ok(wsBodySrc.includes('lg:max-w-[calc(var(--pos-catalog-w)-6px)]') && wsBodySrc.includes('overflow-x-hidden'), 'POS split-pane columns must hard-bound width and clip horizontal overflow');
+    assert.equal(coffeeBlendSrc.includes('md:grid-cols-3'), false, 'Coffee blend options bar must not use overflowing 3-col grid inside split pane');
+    assert.equal(boxesPageSrc.includes('lg:grid-cols-6'), false, 'Boxes slots grid must not crush 6 columns into narrow split pane');
+
     const scriptsDir = path.join(h.ROOT_DIR, 'scripts');
     assert.equal(fs.existsSync(path.join(scriptsDir, 'launch_hafsa_pos_kiosk.bat')), true, 'Kiosk launcher script must be preserved');
     const leftoverJunk = fs

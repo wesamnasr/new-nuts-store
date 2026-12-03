@@ -269,8 +269,8 @@ export default function HafsaPosCashierPage() {
   };
 
   return (
-    <div className={isEmbeddedInAdmin ? 'bg-[#F1F5F9] text-slate-900 pb-4' : 'min-h-screen bg-[#F1F5F9] text-slate-900 pb-6'}>
-      <div className="flex flex-col print:hidden">
+    <div className={isEmbeddedInAdmin ? 'bg-[#F1F5F9] text-slate-900 pb-4 w-full max-w-full overflow-x-clip' : 'min-h-screen bg-[#F1F5F9] text-slate-900 pb-6 w-full max-w-full overflow-x-clip'}>
+      <div className="flex flex-col min-w-0 w-full print:hidden">
         <PosTopBar
           isEmbeddedInAdmin={isEmbeddedInAdmin}
           isAdminFocusMode={layout.isAdminFocusMode}

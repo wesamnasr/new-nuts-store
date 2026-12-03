@@ -301,45 +301,45 @@ export default function PosCoffeeBlendPage({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* =================================================================== */}
       {/* 2 SIMPLE TABS: READY COFFEE VS CUSTOM BLEND BAG                     */}
       {/* =================================================================== */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white p-2 rounded-2xl border border-[#E8E0D5]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-white p-1.5 rounded-xl border border-[#E8E0D5]">
         <button
           type="button"
           onClick={() => setCoffeeTab('ready')}
-          className={`min-h-[44px] py-3 px-4 rounded-xl font-cairo font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer ${
+          className={`min-h-[36px] py-2 px-3 rounded-lg font-cairo font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ${
             coffeeTab === 'ready'
               ? 'bg-[#231710] text-white'
               : 'bg-[#FAF6F0] text-[#231710] hover:bg-[#F3ECE1]'
           }`}
         >
-          <Coffee className="w-4 h-4" />
-          <span>توليفات وبن جاهز (بضغطة واحدة)</span>
+          <Coffee className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">توليفات وبن جاهز (بضغطة واحدة)</span>
         </button>
 
         <button
           type="button"
           onClick={() => setCoffeeTab('custom_bag')}
-          className={`min-h-[44px] py-3 px-4 rounded-xl font-cairo font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer ${
+          className={`min-h-[36px] py-2 px-3 rounded-lg font-cairo font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ${
             coffeeTab === 'custom_bag'
               ? 'bg-[#231710] text-white'
               : 'bg-[#FAF6F0] text-[#231710] hover:bg-[#F3ECE1]'
           }`}
         >
-          <Layers className="w-4 h-4" />
-          <span>خلط توليفة مخصوصة (بالجرام أو الجنيه)</span>
+          <Layers className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">خلط توليفة مخصوصة (بالجرام أو الجنيه)</span>
         </button>
       </div>
 
       {/* =================================================================== */}
-      {/* SIMPLE ROAST / SPICING / GRIND BAR (1-CLICK PILLS)                  */}
+      {/* COMPACT ROAST / SPICING / GRIND BAR (WRAPPED, NEVER OVERFLOWS)      */}
       {/* =================================================================== */}
-      <div className="bg-white rounded-2xl p-3.5 border border-[#E8E0D5] grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div className="bg-white rounded-xl p-2.5 border border-[#E8E0D5] space-y-1.5 min-w-0">
         {/* Roast */}
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-[#FAF6F0] p-1.5 rounded-xl border border-[#E8E0D5]">
-          <span className="text-xs font-bold text-[#6B5B4E] px-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1 bg-[#FAF6F0] p-1 rounded-lg border border-[#E8E0D5] min-w-0">
+          <span className="text-[11px] font-bold text-[#6B5B4E] px-1.5 shrink-0">
             التحميص:
           </span>
           {ROAST_OPTIONS.map((r) => (
@@ -347,7 +347,7 @@ export default function PosCoffeeBlendPage({
               key={r.id}
               type="button"
               onClick={() => setRoastLevel(r.id)}
-              className={`flex-1 min-h-[40px] py-1.5 px-2 rounded-lg text-xs font-cairo font-bold transition cursor-pointer ${
+              className={`min-h-[30px] py-1 px-2.5 rounded-md text-[11px] font-cairo font-bold transition cursor-pointer ${
                 roastLevel === r.id
                   ? 'bg-[#231710] text-white'
                   : 'text-[#231710] hover:bg-white'
@@ -359,8 +359,8 @@ export default function PosCoffeeBlendPage({
         </div>
 
         {/* Spicing */}
-        <div className="flex items-center gap-1 bg-[#FAF6F0] p-1.5 rounded-xl border border-[#E8E0D5] overflow-x-auto">
-          <span className="text-xs font-bold text-[#6B5B4E] px-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1 bg-[#FAF6F0] p-1 rounded-lg border border-[#E8E0D5] min-w-0">
+          <span className="text-[11px] font-bold text-[#6B5B4E] px-1.5 shrink-0">
             التحويجة:
           </span>
           {SPICING_OPTIONS.map((s) => (
@@ -368,7 +368,7 @@ export default function PosCoffeeBlendPage({
               key={s.id}
               type="button"
               onClick={() => setSpicing(s.id)}
-              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-cairo font-bold shrink-0 transition cursor-pointer ${
+              className={`min-h-[30px] px-2.5 py-1 rounded-md text-[11px] font-cairo font-bold transition cursor-pointer ${
                 spicing === s.id
                   ? 'bg-[#231710] text-white'
                   : 'text-[#231710] hover:bg-white'
@@ -380,8 +380,8 @@ export default function PosCoffeeBlendPage({
         </div>
 
         {/* Grind */}
-        <div className="flex items-center gap-1 bg-[#FAF6F0] p-1.5 rounded-xl border border-[#E8E0D5] overflow-x-auto">
-          <span className="text-xs font-bold text-[#6B5B4E] px-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1 bg-[#FAF6F0] p-1 rounded-lg border border-[#E8E0D5] min-w-0">
+          <span className="text-[11px] font-bold text-[#6B5B4E] px-1.5 shrink-0">
             الطحن:
           </span>
           {GRIND_OPTIONS.map((g) => (
@@ -389,7 +389,7 @@ export default function PosCoffeeBlendPage({
               key={g.id}
               type="button"
               onClick={() => setGrindSize(g.id)}
-              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-cairo font-bold shrink-0 transition cursor-pointer ${
+              className={`min-h-[30px] px-2.5 py-1 rounded-md text-[11px] font-cairo font-bold transition cursor-pointer ${
                 grindSize === g.id
                   ? 'bg-[#231710] text-white'
                   : 'text-[#231710] hover:bg-white'
@@ -405,17 +405,17 @@ export default function PosCoffeeBlendPage({
       {/* TAB 1: READY COFFEE & BLENDS                                        */}
       {/* =================================================================== */}
       {coffeeTab === 'ready' && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(215px,1fr))] gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
           {READY_COFFEE_CARDS.map((card) => {
             const effectivePricePerKg = card.pricePerKg + spicingSurchargePerKg;
             return (
               <div
                 key={card.id}
-                className="bg-white rounded-2xl border border-[#E8E0D5] hover:border-[#C5B8A8] p-4 flex flex-col justify-between transition space-y-3"
+                className="bg-white rounded-xl border border-[#E8E0D5] hover:border-[#C5B8A8] p-3 flex flex-col justify-between transition space-y-2 min-w-0"
               >
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="bg-[#FAF6F0] text-[#9A6836] border border-[#E8E0D5] text-[11px] font-bold px-2.5 py-0.5 rounded-lg tabular-nums">
+                <div className="min-w-0">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="bg-[#FAF6F0] text-[#9A6836] border border-[#E8E0D5] text-[10px] font-bold px-2 py-0.5 rounded-md tabular-nums shrink-0">
                       {effectivePricePerKg} ج/كجم
                     </span>
                     <button
@@ -424,21 +424,21 @@ export default function PosCoffeeBlendPage({
                         setAmountModalCard(card);
                         setTargetEgpInput('50');
                       }}
-                      className="min-h-[38px] bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] px-3 py-1.5 rounded-lg text-xs font-cairo font-bold transition cursor-pointer"
+                      className="min-h-[30px] bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] px-2.5 py-1 rounded-md text-[11px] font-cairo font-bold transition cursor-pointer shrink-0"
                     >
                       بيع بمبلغ
                     </button>
                   </div>
 
-                  <h3 className="font-cairo font-bold text-base text-[#231710] leading-snug break-words">
+                  <h3 className="font-cairo font-bold text-sm text-[#231710] leading-snug break-words">
                     {card.name}
                   </h3>
-                  <p className="text-xs font-medium text-[#6B5B4E] mt-0.5 leading-snug">
+                  <p className="text-[11px] font-medium text-[#6B5B4E] mt-0.5 leading-snug">
                     {card.desc}
                   </p>
                 </div>
 
-                {/* 4 Big 1-Click Weight Buttons */}
+                {/* 4 Compact 1-Click Weight Buttons */}
                 <div className="grid grid-cols-2 gap-1.5">
                   {QUICK_WEIGHTS.map((w) => {
                     const price = Math.round((effectivePricePerKg * w.grams) / 1000);
@@ -447,10 +447,10 @@ export default function PosCoffeeBlendPage({
                         key={w.grams}
                         type="button"
                         onClick={() => handleAddReadyCoffeeWeight(card, w.grams)}
-                        className="min-h-[44px] bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] hover:border-[#231710] rounded-xl py-2.5 px-2.5 flex items-center justify-between transition cursor-pointer group"
+                        className="min-h-[34px] bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] hover:border-[#231710] rounded-lg py-1.5 px-2 flex items-center justify-between transition cursor-pointer group"
                       >
-                        <span className="font-cairo font-bold text-xs">{w.label}</span>
-                        <span className="font-bold text-xs text-[#6B5B4E] group-hover:text-white tabular-nums">
+                        <span className="font-cairo font-bold text-[11px]">{w.label}</span>
+                        <span className="font-bold text-[11px] text-[#6B5B4E] group-hover:text-white tabular-nums">
                           {price} ج
                         </span>
                       </button>
@@ -467,15 +467,15 @@ export default function PosCoffeeBlendPage({
       {/* TAB 2: CUSTOM BLEND BAG BY GRAMS OR EGP                             */}
       {/* =================================================================== */}
       {coffeeTab === 'custom_bag' && (
-        <div className="space-y-4">
+        <div className="space-y-3 min-w-0">
           {/* Top Tray: Current Custom Coffee Bag */}
-          <div className="bg-white rounded-2xl p-4 border border-[#E8E0D5] space-y-3">
+          <div className="bg-white rounded-xl p-3 border border-[#E8E0D5] space-y-2.5 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="font-cairo font-bold text-base text-[#231710]">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                <span className="font-cairo font-bold text-sm text-[#231710]">
                   كيس التوليفة الحالي:
                 </span>
-                <span className="text-xs font-medium text-[#6B5B4E]">
+                <span className="text-[11px] font-medium text-[#6B5B4E]">
                   اضغط على أوزان أو مبالغ البن بالأسفل لإضافتها في نفس الكيس
                 </span>
               </div>
@@ -484,30 +484,30 @@ export default function PosCoffeeBlendPage({
                 <button
                   type="button"
                   onClick={() => setBagItems([])}
-                  className="text-xs font-bold text-[#B83B2B] hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] font-bold text-[#B83B2B] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <RotateCcw className="w-3 h-3" />
                   <span>إفراغ الكيس</span>
                 </button>
               )}
             </div>
 
             {bagItems.length === 0 ? (
-              <div className="bg-[#FAF6F0] rounded-xl p-5 text-center border border-dashed border-[#E8E0D5] text-xs font-medium text-[#6B5B4E]">
+              <div className="bg-[#FAF6F0] rounded-lg p-3.5 text-center border border-dashed border-[#E8E0D5] text-[11px] font-medium text-[#6B5B4E]">
                 الكيس فارغ حالياً — اختر من أصناف البن بالأسفل بالجرام أو بالجنيه لتكوين التوليفة
               </div>
             ) : (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {bagItems.map((item) => (
                   <div
                     key={item.id}
-                    className="bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2 flex items-center gap-2.5"
+                    className="bg-[#FAF6F0] border border-[#E8E0D5] rounded-lg px-2.5 py-1.5 flex items-center gap-2"
                   >
                     <div>
-                      <span className="font-cairo font-bold text-xs text-[#231710] block">
+                      <span className="font-cairo font-bold text-[11px] text-[#231710] block">
                         {item.name}
                       </span>
-                      <span className="text-[11px] font-medium text-[#6B5B4E] tabular-nums">
+                      <span className="text-[10px] font-medium text-[#6B5B4E] tabular-nums">
                         {item.grams} جم • {item.priceEgp} ج.م
                       </span>
                     </div>
@@ -516,9 +516,9 @@ export default function PosCoffeeBlendPage({
                       onClick={() =>
                         setBagItems((prev) => prev.filter((x) => x.id !== item.id))
                       }
-                      className="w-6 h-6 rounded-lg bg-red-50 hover:bg-red-100 text-[#B83B2B] flex items-center justify-center cursor-pointer"
+                      className="w-5 h-5 rounded-md bg-red-50 hover:bg-red-100 text-[#B83B2B] flex items-center justify-center cursor-pointer"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-3 h-3" />
                     </button>
                   </div>
                 ))}
@@ -526,27 +526,27 @@ export default function PosCoffeeBlendPage({
             )}
 
             {/* Total & Add Bag Button */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E8E0D5]">
-              <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E8E0D5]">
+              <div className="flex items-center gap-3">
                 <div>
-                  <span className="text-xs font-medium text-[#6B5B4E] block">
+                  <span className="text-[10px] font-medium text-[#6B5B4E] block">
                     إجمالي وزن الكيس
                   </span>
-                  <span className="font-cairo font-bold text-lg text-[#231710] tabular-nums">
+                  <span className="font-cairo font-bold text-sm text-[#231710] tabular-nums">
                     {bagTotals.totalGrams} جم
                   </span>
                 </div>
                 <div>
-                  <span className="text-xs font-medium text-[#6B5B4E] block">
+                  <span className="text-[10px] font-medium text-[#6B5B4E] block">
                     إجمالي سعر التوليفة
                   </span>
-                  <span className="font-cairo font-bold text-2xl text-[#231710] tabular-nums">
+                  <span className="font-cairo font-extrabold text-lg text-[#231710] tabular-nums">
                     {bagTotals.finalPriceEgp} ج.م
                   </span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {bagItems.length > 0 && (
                   <button
                     type="button"
@@ -560,9 +560,9 @@ export default function PosCoffeeBlendPage({
                         date: new Date().toLocaleDateString('ar-EG'),
                       })
                     }
-                    className="min-h-[44px] bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] border border-[#E8E0D5] px-4 py-3 rounded-xl font-cairo font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[36px] bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] border border-[#E8E0D5] px-3 py-1.5 rounded-lg font-cairo font-bold text-xs flex items-center gap-1 cursor-pointer"
                   >
-                    <Tag className="w-4 h-4 text-[#9A6836]" />
+                    <Tag className="w-3.5 h-3.5 text-[#9A6836]" />
                     <span>طباعة استيكر</span>
                   </button>
                 )}
@@ -571,47 +571,47 @@ export default function PosCoffeeBlendPage({
                   type="button"
                   onClick={handleAddCustomBagToInvoice}
                   disabled={bagItems.length === 0}
-                  className={`min-h-[44px] px-6 py-3 rounded-xl font-cairo font-bold text-sm flex items-center gap-2 transition cursor-pointer ${
+                  className={`min-h-[36px] px-4 py-1.5 rounded-lg font-cairo font-bold text-xs flex items-center gap-1.5 transition cursor-pointer ${
                     bagItems.length > 0
                       ? 'bg-[#231710] hover:bg-[#3A271C] text-white'
                       : 'bg-[#FAF6F0] text-[#6B5B4E] border border-[#E8E0D5] cursor-not-allowed'
                   }`}
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>إضافة كيس التوليفة للفاتورة ({bagTotals.finalPriceEgp} ج.م)</span>
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>إضافة كيس التوليفة ({bagTotals.finalPriceEgp} ج.م)</span>
                 </button>
               </div>
             </div>
           </div>
 
           {/* Bean Cards to Add into Bag by Grams or EGP */}
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(215px,1fr))] gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
             {COFFEE_ORIGINS_CATALOG.map((origin) => (
               <div
                 key={origin.id}
-                className="bg-white rounded-2xl border border-[#E8E0D5] hover:border-[#C5B8A8] p-4 space-y-3"
+                className="bg-white rounded-xl border border-[#E8E0D5] hover:border-[#C5B8A8] p-3 space-y-2 min-w-0"
               >
-                <div className="flex items-center justify-between">
-                  <h3 className="font-cairo font-bold text-base text-[#231710]">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-cairo font-bold text-sm text-[#231710] truncate">
                     {origin.name}
                   </h3>
-                  <span className="bg-[#FAF6F0] text-[#9A6836] text-xs font-bold px-2.5 py-0.5 rounded-lg border border-[#E8E0D5] tabular-nums">
+                  <span className="bg-[#FAF6F0] text-[#9A6836] text-[10px] font-bold px-2 py-0.5 rounded-md border border-[#E8E0D5] tabular-nums shrink-0">
                     {origin.pricePerKg} ج/كجم
                   </span>
                 </div>
 
                 {/* Add by Grams */}
                 <div className="space-y-1">
-                  <span className="text-[11px] font-medium text-[#6B5B4E] block">
+                  <span className="text-[10px] font-medium text-[#6B5B4E] block">
                     إضافة بالجرام للكيس:
                   </span>
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="grid grid-cols-4 gap-1">
                     {[50, 100, 125, 250].map((g) => (
                       <button
                         key={g}
                         type="button"
                         onClick={() => handleAddBeanByGrams(origin, g)}
-                        className="min-h-[40px] bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] rounded-xl py-2 text-xs font-bold tabular-nums cursor-pointer transition"
+                        className="min-h-[32px] bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] rounded-lg py-1 px-1 text-[11px] font-bold tabular-nums cursor-pointer transition whitespace-nowrap"
                       >
                         +{g} جم
                       </button>
@@ -621,18 +621,18 @@ export default function PosCoffeeBlendPage({
 
                 {/* Add by Money EGP */}
                 <div className="space-y-1">
-                  <span className="text-[11px] font-medium text-[#9A6836] block">
+                  <span className="text-[10px] font-medium text-[#9A6836] block">
                     إضافة بمبلغ بالجنيه للكيس:
                   </span>
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="grid grid-cols-4 gap-1">
                     {[25, 50, 75, 100].map((amt) => (
                       <button
                         key={amt}
                         type="button"
                         onClick={() => handleAddBeanByEgp(origin, amt)}
-                        className="min-h-[40px] bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] rounded-xl py-2 text-xs font-bold tabular-nums cursor-pointer transition"
+                        className="min-h-[32px] bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] rounded-lg py-1 px-1 text-[11px] font-bold tabular-nums cursor-pointer transition whitespace-nowrap"
                       >
-                        + بـ {amt} ج
+                        +{amt} ج
                       </button>
                     ))}
                   </div>

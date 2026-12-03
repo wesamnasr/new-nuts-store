@@ -255,35 +255,35 @@ export default function PosBoxesPage({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* =================================================================== */}
       {/* 2 SIMPLE MODE TABS: READY BOXES VS TOUCH-TO-FILL BOX BUILDER        */}
       {/* =================================================================== */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white p-2 rounded-2xl border border-[#E8E0D5]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-white p-1.5 rounded-xl border border-[#E8E0D5]">
         <button
           type="button"
           onClick={() => setBoxTab('ready')}
-          className={`min-h-[44px] py-3 px-4 rounded-xl font-cairo font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer ${
+          className={`min-h-[36px] py-2 px-3 rounded-lg font-cairo font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ${
             boxTab === 'ready'
               ? 'bg-[#231710] text-white'
               : 'bg-[#FAF6F0] text-[#231710] hover:bg-[#F3ECE1]'
           }`}
         >
-          <Gift className="w-4 h-4" />
-          <span>البوكسات الجاهزة (بضغطة واحدة)</span>
+          <Gift className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">البوكسات الجاهزة (بضغطة واحدة)</span>
         </button>
 
         <button
           type="button"
           onClick={() => setBoxTab('touch_builder')}
-          className={`min-h-[44px] py-3 px-4 rounded-xl font-cairo font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer ${
+          className={`min-h-[36px] py-2 px-3 rounded-lg font-cairo font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ${
             boxTab === 'touch_builder'
               ? 'bg-[#231710] text-white'
               : 'bg-[#FAF6F0] text-[#231710] hover:bg-[#F3ECE1]'
           }`}
         >
-          <Layers className="w-4 h-4" />
-          <span>تكوين بوكس مخصوص باللمس (اختر الأصناف)</span>
+          <Layers className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">تكوين بوكس مخصوص باللمس</span>
         </button>
       </div>
 
@@ -291,7 +291,7 @@ export default function PosBoxesPage({
       {/* TAB 1: READY 1-CLICK BOXES                                          */}
       {/* =================================================================== */}
       {boxTab === 'ready' && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
           {readyBoxes.map((preset) => {
             const tier =
               PARTITIONED_BOX_TIERS.find((t) => t.id === preset.tierId) ||
@@ -311,28 +311,28 @@ export default function PosBoxesPage({
             return (
               <div
                 key={preset.id}
-                className="bg-white rounded-2xl border border-[#E8E0D5] hover:border-[#C5B8A8] p-4 flex flex-col justify-between transition space-y-3"
+                className="bg-white rounded-xl border border-[#E8E0D5] hover:border-[#C5B8A8] p-3 flex flex-col justify-between transition space-y-2 min-w-0"
               >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="bg-[#FAF6F0] border border-[#E8E0D5] text-[#6B5B4E] text-xs font-bold px-2.5 py-1 rounded-lg">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="bg-[#FAF6F0] border border-[#E8E0D5] text-[#6B5B4E] text-[11px] font-bold px-2 py-0.5 rounded-md shrink-0">
                       {preset.badge}
                     </span>
-                    <span className="font-cairo font-bold text-xl text-[#231710] tabular-nums">
+                    <span className="font-cairo font-extrabold text-base text-[#231710] tabular-nums shrink-0">
                       {val.finalBoxPriceEgp} ج.م
                     </span>
                   </div>
 
-                  <h3 className="font-cairo font-bold text-base text-[#231710]">
+                  <h3 className="font-cairo font-bold text-sm text-[#231710] leading-snug break-words">
                     {preset.name}
                   </h3>
 
                   {/* Simple Pills of Contents */}
-                  <div className="flex flex-wrap gap-1 pt-1">
+                  <div className="flex flex-wrap gap-1 pt-0.5">
                     {val.slots.map((s) => (
                       <span
                         key={s.slotNumber}
-                        className="bg-[#FAF6F0] text-[#6B5B4E] text-[11px] font-medium px-2 py-0.5 rounded-md border border-[#E8E0D5]"
+                        className="bg-[#FAF6F0] text-[#6B5B4E] text-[10px] font-medium px-1.5 py-0.5 rounded border border-[#E8E0D5]"
                       >
                         {s.productName}
                       </span>
@@ -343,9 +343,9 @@ export default function PosBoxesPage({
                 <button
                   type="button"
                   onClick={() => handleAddReadyBox(preset)}
-                  className="w-full min-h-[44px] bg-[#231710] hover:bg-[#3A271C] text-white font-cairo font-bold text-sm py-3 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  className="w-full min-h-[36px] bg-[#231710] hover:bg-[#3A271C] text-white font-cairo font-bold text-xs py-2 rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>إضافة للفاتورة ({val.finalBoxPriceEgp} ج.م)</span>
                 </button>
               </div>
@@ -357,22 +357,22 @@ export default function PosBoxesPage({
             .map((promo) => (
               <div
                 key={promo.id}
-                className="bg-white rounded-2xl border border-[#E8E0D5] hover:border-[#C5B8A8] p-4 flex flex-col justify-between transition space-y-3"
+                className="bg-white rounded-xl border border-[#E8E0D5] hover:border-[#C5B8A8] p-3 flex flex-col justify-between transition space-y-2 min-w-0"
               >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="bg-[#FAF6F0] border border-[#E8E0D5] text-[#9A6836] text-xs font-bold px-2.5 py-1 rounded-lg">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="bg-[#FAF6F0] border border-[#E8E0D5] text-[#9A6836] text-[11px] font-bold px-2 py-0.5 rounded-md shrink-0">
                       عرض جاهز
                     </span>
-                    <span className="font-cairo font-bold text-xl text-[#231710] tabular-nums">
+                    <span className="font-cairo font-extrabold text-base text-[#231710] tabular-nums shrink-0">
                       {promo.discountedPrice ?? promo.promoPrice} ج.م
                     </span>
                   </div>
 
-                  <h3 className="font-cairo font-bold text-base text-[#231710]">
+                  <h3 className="font-cairo font-bold text-sm text-[#231710] leading-snug break-words">
                     {stripUiEmojis(promo.title)}
                   </h3>
-                  <p className="text-xs font-medium text-[#6B5B4E] line-clamp-2">
+                  <p className="text-[11px] font-medium text-[#6B5B4E] line-clamp-2">
                     {stripUiEmojis(promo.subtitle)}
                   </p>
                 </div>
@@ -380,9 +380,9 @@ export default function PosBoxesPage({
                 <button
                   type="button"
                   onClick={() => handleAddPromoBox(promo)}
-                  className="w-full min-h-[44px] bg-[#231710] hover:bg-[#3A271C] text-white font-cairo font-bold text-sm py-3 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  className="w-full min-h-[36px] bg-[#231710] hover:bg-[#3A271C] text-white font-cairo font-bold text-xs py-2 rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>إضافة للفاتورة ({promo.discountedPrice ?? promo.promoPrice} ج.م)</span>
                 </button>
               </div>
@@ -394,9 +394,9 @@ export default function PosBoxesPage({
       {/* TAB 2: TOUCH-TO-FILL CUSTOM BOX                                     */}
       {/* =================================================================== */}
       {boxTab === 'touch_builder' && (
-        <div className="space-y-4">
+        <div className="space-y-3 min-w-0">
           {/* Step 1: Pick Box Size (3 Clean Buttons) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 min-w-0">
             {PARTITIONED_BOX_TIERS.map((tier) => {
               const isSelected = selectedTierId === tier.id;
               return (
@@ -404,19 +404,19 @@ export default function PosBoxesPage({
                   key={tier.id}
                   type="button"
                   onClick={() => handleSelectTier(tier.id)}
-                  className={`p-3.5 rounded-2xl border text-right transition cursor-pointer flex items-center justify-between ${
+                  className={`p-2.5 rounded-xl border text-right transition cursor-pointer flex items-center justify-between gap-2 min-w-0 ${
                     isSelected
                       ? 'bg-[#231710] text-white border-[#231710]'
                       : 'bg-white text-[#231710] border-[#E8E0D5] hover:border-[#C5B8A8]'
                   }`}
                 >
-                  <div>
-                    <div className="font-cairo font-bold text-sm">{tier.name}</div>
-                    <div className="text-xs opacity-80">
+                  <div className="min-w-0">
+                    <div className="font-cairo font-bold text-xs truncate">{tier.name}</div>
+                    <div className="text-[10px] opacity-80 truncate">
                       {tier.slotsCount} خانات × {tier.gramsPerSlot} جم = {tier.totalGrams} جم
                     </div>
                   </div>
-                  <span className="font-cairo font-bold text-xs px-2.5 py-1 rounded-xl bg-black/10 tabular-nums">
+                  <span className="font-cairo font-bold text-[10px] px-2 py-0.5 rounded-lg bg-black/10 tabular-nums shrink-0">
                     {tier.slotsCount} خانات
                   </span>
                 </button>
@@ -425,13 +425,13 @@ export default function PosBoxesPage({
           </div>
 
           {/* Step 2: Visual Box Slots Tray + Instant Add Button */}
-          <div className="bg-white rounded-2xl p-4 border border-[#E8E0D5] space-y-3">
+          <div className="bg-white rounded-xl p-3 border border-[#E8E0D5] space-y-2.5 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="font-cairo font-bold text-sm text-[#231710]">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                <span className="font-cairo font-bold text-xs text-[#231710]">
                   خانات البوكس ({filledCount} من {activeTier.slotsCount}):
                 </span>
-                <span className="text-xs font-medium text-[#6B5B4E]">
+                <span className="text-[11px] font-medium text-[#6B5B4E]">
                   اضغط على أي صنف بالأسفل لملء الخانة المحددة
                 </span>
               </div>
@@ -440,20 +440,20 @@ export default function PosBoxesPage({
                 <button
                   type="button"
                   onClick={handleClearAllSlots}
-                  className="text-xs font-bold text-[#B83B2B] hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] font-bold text-[#B83B2B] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <RotateCcw className="w-3 h-3" />
                   <span>إفراغ الخانات</span>
                 </button>
               )}
             </div>
 
-            {/* Visual Slots Grid (4 or 6 Slots) */}
+            {/* Visual Slots Grid (4 or 6 Slots — safely fits inside narrow POS split pane) */}
             <div
-              className={`grid gap-2.5 ${
+              className={`grid gap-2 min-w-0 ${
                 activeTier.slotsCount === 4
                   ? 'grid-cols-2 sm:grid-cols-4'
-                  : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
+                  : 'grid-cols-2 sm:grid-cols-3'
               }`}
             >
               {slotProducts.map((slotProd, idx) => {
@@ -462,7 +462,7 @@ export default function PosBoxesPage({
                   <div
                     key={idx}
                     onClick={() => setActiveSlotIndex(idx)}
-                    className={`relative rounded-2xl p-2.5 border transition cursor-pointer flex flex-col items-center justify-center text-center min-h-[96px] ${
+                    className={`relative rounded-xl p-2 border transition cursor-pointer flex flex-col items-center justify-center text-center min-h-[76px] min-w-0 ${
                       slotProd
                         ? 'bg-[#FAF6F0] border-[#231710]'
                         : isTarget
@@ -470,7 +470,7 @@ export default function PosBoxesPage({
                           : 'bg-[#FAF6F0]/50 border-[#E8E0D5] border-dashed'
                     }`}
                   >
-                    <span className="absolute top-1.5 right-2 text-[11px] font-bold text-[#6B5B4E]">
+                    <span className="absolute top-1 right-1.5 text-[10px] font-bold text-[#6B5B4E]">
                       #{idx + 1}
                     </span>
 
@@ -479,24 +479,24 @@ export default function PosBoxesPage({
                         <button
                           type="button"
                           onClick={(e) => handleClearSlot(idx, e)}
-                          className="absolute top-1.5 left-1.5 w-5 h-5 rounded-full bg-red-50 hover:bg-red-100 text-[#B83B2B] flex items-center justify-center cursor-pointer"
+                          className="absolute top-1 left-1 w-4 h-4 rounded-full bg-red-50 hover:bg-red-100 text-[#B83B2B] flex items-center justify-center cursor-pointer"
                         >
-                          <X className="w-3 h-3" />
+                          <X className="w-2.5 h-2.5" />
                         </button>
                         <img
                           src={getSafeImageUrl(slotProd.image)}
                           alt={slotProd.name}
-                          className="w-10 h-10 rounded-lg object-cover mb-1"
+                          className="w-8 h-8 rounded-md object-cover mb-1"
                         />
-                        <span className="font-cairo font-bold text-xs text-[#231710] leading-snug break-words">
+                        <span className="font-cairo font-bold text-[11px] text-[#231710] leading-tight break-words w-full line-clamp-2">
                           {slotProd.name}
                         </span>
-                        <span className="text-[11px] font-medium text-[#6B5B4E] tabular-nums">
+                        <span className="text-[10px] font-medium text-[#6B5B4E] tabular-nums">
                           {activeTier.gramsPerSlot} جم
                         </span>
                       </>
                     ) : (
-                      <div className="text-xs font-medium text-[#6B5B4E] py-2">
+                      <div className="text-[11px] font-medium text-[#6B5B4E] py-1">
                         {isTarget ? 'اختر صنفاً' : 'خانة فارغة'}
                       </div>
                     )}
@@ -506,10 +506,10 @@ export default function PosBoxesPage({
             </div>
 
             {/* Bottom Action Bar of Box Tray */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E8E0D5]">
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-medium text-[#6B5B4E]">سعر البوكس:</span>
-                <span className="font-cairo font-bold text-2xl text-[#231710] tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E8E0D5]">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-medium text-[#6B5B4E]">سعر البوكس:</span>
+                <span className="font-cairo font-extrabold text-lg text-[#231710] tabular-nums">
                   {filledCount > 0 ? touchBoxValuation.finalBoxPriceEgp : activeTier.basePriceEgp}{' '}
                   ج.م
                 </span>
@@ -519,13 +519,13 @@ export default function PosBoxesPage({
                 type="button"
                 onClick={handleAddTouchBoxToInvoice}
                 disabled={!isBoxComplete}
-                className={`min-h-[44px] px-6 py-3 rounded-xl font-cairo font-bold text-sm flex items-center gap-2 transition cursor-pointer ${
+                className={`min-h-[36px] px-4 py-2 rounded-lg font-cairo font-bold text-xs flex items-center gap-1.5 transition cursor-pointer ${
                   isBoxComplete
                     ? 'bg-[#231710] hover:bg-[#3A271C] text-white'
                     : 'bg-[#FAF6F0] text-[#6B5B4E] border border-[#E8E0D5] cursor-not-allowed'
                 }`}
               >
-                <Check className="w-4 h-4" />
+                <Check className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {isBoxComplete
                     ? `إضافة البوكس للفاتورة (${touchBoxValuation.finalBoxPriceEgp} ج.م)`
@@ -536,7 +536,7 @@ export default function PosBoxesPage({
           </div>
 
           {/* Step 3: Simple Touch Product Cards Grid to Fill Slots (Weight products only) */}
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 min-w-0">
             {products.filter((p) => !isUnitProduct(p)).map((prod) => {
               const slotCost = Math.round(
                 ((prod.pricePerKg || 400) * activeTier.gramsPerSlot) / 1000
@@ -546,18 +546,18 @@ export default function PosBoxesPage({
                   key={prod.id}
                   type="button"
                   onClick={() => handleTapProductForSlot(prod)}
-                  className="min-h-[44px] bg-white hover:bg-[#FAF6F0] border border-[#E8E0D5] hover:border-[#C5B8A8] rounded-2xl p-2.5 text-right transition cursor-pointer flex items-center gap-2.5"
+                  className="min-h-[40px] bg-white hover:bg-[#FAF6F0] border border-[#E8E0D5] hover:border-[#C5B8A8] rounded-xl p-2 text-right transition cursor-pointer flex items-center gap-2 min-w-0"
                 >
                   <img
                     src={getSafeImageUrl(prod.image)}
                     alt={prod.name}
-                    className="w-12 h-12 rounded-xl object-cover shrink-0 bg-[#FAF6F0]"
+                    className="w-9 h-9 rounded-lg object-cover shrink-0 bg-[#FAF6F0]"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="font-cairo font-bold text-xs text-[#231710] leading-snug break-words">
+                    <div className="font-cairo font-bold text-[11px] text-[#231710] leading-tight break-words line-clamp-2">
                       {prod.name}
                     </div>
-                    <div className="text-[11px] font-bold text-[#9A6836] tabular-nums mt-0.5">
+                    <div className="text-[10px] font-bold text-[#9A6836] tabular-nums mt-0.5">
                       + خانة ({slotCost} ج)
                     </div>
                   </div>
