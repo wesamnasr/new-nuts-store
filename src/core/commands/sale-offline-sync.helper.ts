@@ -115,7 +115,7 @@ export function processOfflineInvoiceSyncBatch(ctx: OfflineSyncContext): Offline
 
     const verifiedItems = items.map((item) => {
       const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
-      const valuation = resolveVal(db, item, true);
+      const valuation = resolveVal(db, item, false);
       const unitPrice = valuation.unitPrice || Math.max(1, Math.round(Number(item.unitPrice) || 0));
       const unitRawCost = valuation.unitRawCost || Math.round(unitPrice * 0.7);
       serverSubtotal += unitPrice * qty;
