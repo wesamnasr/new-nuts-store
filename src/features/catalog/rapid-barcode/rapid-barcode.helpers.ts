@@ -1,0 +1,319 @@
+import type { Category, Product } from '@/types/store';
+import { isBarcodeDirectMatch, isUnitProduct, normalizeBarcodeScanInput } from '@/lib/pricing';
+import {
+  generateCatalogProductsCsv,
+  parseCatalogProductsCsv,
+} from '@/modules/catalog/catalog-csv';
+
+export interface RapidBarcodeCatalogModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  products: Product[];
+  categories: Category[];
+  saving?: boolean;
+  onSaveCatalog: (nextProducts: Product[], toastMsg: string) => Promise<boolean | void>;
+}
+
+export interface SessionTab2LogEntry {
+  entryId: string;
+  productId: string;
+  name: string;
+  barcode: string;
+  retailPrice: number;
+  costPrice: number;
+  stockQty: number;
+  isUpdate: boolean;
+  editCount: number;
+  prevSnapshot: Product | null;
+}
+
+export function isRealPrintedBarcode(
+  barcode?: string,
+  productId?: string,
+  sessionBoundIds?: Set<string>
+): boolean {
+  const clean = normalizeBarcodeScanInput(barcode || '').trim();
+  if (!clean) return false;
+  if (productId && sessionBoundIds?.has(productId)) return true;
+  if (/^(20|29)\d{4}$/.test(clean)) return false;
+  return clean.length >= 1;
+}
+
+export function sanitizeDecimalInput(raw: string): string {
+  const normalized = normalizeBarcodeScanInput(raw).replace(/[٫,]/g, '.');
+  let out = '';
+  let dotSeen = false;
+  for (const ch of normalized) {
+    if (ch >= '0' && ch <= '9') {
+      out += ch;
+    } else if (ch === '.' && !dotSeen) {
+      out += '.';
+      dotSeen = true;
+    }
+  }
+  return out;
+}
+
+export function sanitizeIntegerInput(raw: string): string {
+  return normalizeBarcodeScanInput(raw).replace(/\D/g, '');
+}
+
+export function filterProductsForBind(
+  list: Product[],
+  filter: 'uncoded' | 'all' | 'coded',
+  search: string,
+  sessionBoundIds: Set<string>
+): Product[] {
+  const q = search.trim().toLowerCase();
+  const qNorm = normalizeBarcodeScanInput(search).trim().toLowerCase();
+  return list.filter((p) => {
+    const coded = isRealPrintedBarcode(p.barcode, p.id, sessionBoundIds);
+    if (filter === 'uncoded' && coded) return false;
+    if (filter === 'coded' && !coded) return false;
+    if (q) {
+      const bc = normalizeBarcodeScanInput(p.barcode || '').toLowerCase();
+      return (
+        p.name.toLowerCase().includes(q) ||
+        bc.includes(qNorm || q) ||
+        (p.pluCode ? String(p.pluCode).includes(qNorm || q) : false) ||
+        p.id.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+}
+
+export function exportCatalogCsvFile(stagedProducts: Product[], categories: Category[]): void {
+  const csv = generateCatalogProductsCsv(stagedProducts, categories);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const dateStr = new Date().toISOString().split('T')[0];
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `mizan-catalog-products-${dateStr}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export function processBindBarcodeUpdate(params: {
+  activeBindProduct: Product;
+  rawInputVal: string;
+  bindPluValue: string;
+  stagedProducts: Product[];
+  filteredBindProducts: Product[];
+  sessionBoundIds: Set<string>;
+  bindFilter: 'uncoded' | 'all' | 'coded';
+  bindSearch: string;
+}):
+  | { ok: false; warning: string; clearScan?: boolean; focusScan?: boolean }
+  | {
+      ok: true;
+      nextProducts: Product[];
+      nextBound: Set<string>;
+      nextCandidate: Product | null;
+      message: string;
+    } {
+  const {
+    activeBindProduct,
+    rawInputVal,
+    bindPluValue,
+    stagedProducts,
+    filteredBindProducts,
+    sessionBoundIds,
+    bindFilter,
+    bindSearch,
+  } = params;
+
+  const cleanCode = normalizeBarcodeScanInput(rawInputVal).trim();
+  const cleanPluDigits = sanitizeIntegerInput(bindPluValue);
+  const cleanPluNum = cleanPluDigits ? parseInt(cleanPluDigits, 10) : undefined;
+  const existingPlu = activeBindProduct.pluCode;
+  const pluChanged =
+    !isUnitProduct(activeBindProduct) &&
+    ((cleanPluNum !== undefined &&
+      Number.isFinite(cleanPluNum) &&
+      cleanPluNum > 0 &&
+      cleanPluNum !== existingPlu) ||
+      (cleanPluNum === undefined && existingPlu !== undefined));
+
+  if (!cleanCode && !pluChanged) {
+    return {
+      ok: false,
+      warning: 'امسح الباركود المطبوع على العبوة أو عدّل رقم PLU الميزان أولاً',
+      focusScan: true,
+    };
+  }
+
+  if (cleanCode) {
+    const duplicate = stagedProducts.find(
+      (p) => p.id !== activeBindProduct.id && isBarcodeDirectMatch(p.barcode, cleanCode)
+    );
+    if (duplicate) {
+      return {
+        ok: false,
+        warning: `تنبيه: الباركود (${cleanCode}) مربوط بالفعل بصنف «${duplicate.name}» — تأكد من العبوة أو امسح باركوداً آخر`,
+        clearScan: true,
+        focusScan: true,
+      };
+    }
+  }
+
+  if (cleanPluNum && Number.isFinite(cleanPluNum) && cleanPluNum > 0 && cleanPluNum !== existingPlu) {
+    const dupPlu = stagedProducts.find(
+      (p) => p.id !== activeBindProduct.id && p.pluCode === cleanPluNum
+    );
+    if (dupPlu) {
+      return {
+        ok: false,
+        warning: `تنبيه: رقم الميزان PLU #${cleanPluNum} مستخدم بالفعل لصنف «${dupPlu.name}» — اختر رقماً مختلفاً لمنع تداخل الميزان`,
+      };
+    }
+  }
+
+  const nextBound = new Set(sessionBoundIds);
+  if (cleanCode) nextBound.add(activeBindProduct.id);
+
+  const nextProducts = stagedProducts.map((p) => {
+    if (p.id !== activeBindProduct.id) return p;
+    const nextProd: Product = { ...p, ...(cleanCode ? { barcode: cleanCode } : {}) };
+    if (!isUnitProduct(activeBindProduct)) {
+      if (cleanPluNum && Number.isFinite(cleanPluNum) && cleanPluNum > 0) {
+        nextProd.pluCode = cleanPluNum;
+      } else if (cleanPluNum === undefined && existingPlu !== undefined) {
+        nextProd.pluCode = undefined;
+      }
+    }
+    return nextProd;
+  });
+
+  const curIdxInList = filteredBindProducts.findIndex((p) => p.id === activeBindProduct.id);
+  const nextFiltered = filterProductsForBind(nextProducts, bindFilter, bindSearch, nextBound);
+  const stillVisibleIdx = nextFiltered.findIndex((p) => p.id === activeBindProduct.id);
+
+  let nextCandidate: Product | null = null;
+  if (nextFiltered.length > 0) {
+    if (stillVisibleIdx !== -1) {
+      nextCandidate = nextFiltered[stillVisibleIdx + 1] || nextFiltered[0];
+    } else {
+      nextCandidate =
+        nextFiltered[curIdxInList] || nextFiltered[curIdxInList - 1] || nextFiltered[0];
+    }
+  }
+
+  const message = `تم ربط «${activeBindProduct.name}»${
+    cleanCode ? ` بالباركود (${cleanCode})` : ''
+  }${
+    pluChanged
+      ? cleanPluNum
+        ? ` • PLU #${cleanPluNum}`
+        : ' • تم مسح رقم PLU'
+      : ''
+  }${nextCandidate && nextCandidate.id !== activeBindProduct.id ? ' — تم الانتقال للصنف التالي' : ''}`;
+
+  return { ok: true, nextProducts, nextBound, nextCandidate, message };
+}
+
+export function processCsvImportBuffer(params: {
+  buf: string | ArrayBuffer | null | undefined;
+  stagedProducts: Product[];
+  categories: Category[];
+  sessionBoundIds: Set<string>;
+  prevLog: SessionTab2LogEntry[];
+}):
+  | { ok: false; warning: string }
+  | {
+      ok: true;
+      nextBound: Set<string>;
+      mergedProducts: Product[];
+      changedTotal: number;
+      nextLog: SessionTab2LogEntry[];
+      message: string;
+    } {
+  const { buf, stagedProducts, categories, sessionBoundIds, prevLog } = params;
+  let text = '';
+  let usedWin1256 = false;
+  if (buf instanceof ArrayBuffer) {
+    const utf8Text = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+    if (utf8Text.includes('\uFFFD')) {
+      try {
+        text = new TextDecoder('windows-1256').decode(buf);
+        usedWin1256 = true;
+      } catch {
+        text = utf8Text;
+      }
+    } else {
+      text = utf8Text;
+    }
+  } else {
+    text = String(buf || '');
+  }
+
+  const prevById = new Map(stagedProducts.map((p) => [p.id, p]));
+  const parsed = parseCatalogProductsCsv(text, stagedProducts, categories);
+  const changedTotal = parsed.createdCount + parsed.updatedCount;
+
+  if (changedTotal === 0) {
+    return {
+      ok: false,
+      warning:
+        parsed.warning ||
+        `لم يتم استيراد أي صنف صالح (تم تخطي ${parsed.skippedCount} سطر) — تعديلاتك السابقة ما زالت محفوظة كما هي`,
+    };
+  }
+
+  const nextBound = new Set(sessionBoundIds);
+  const csvBatchMap = new Map<string, SessionTab2LogEntry>();
+  parsed.touchedProducts.forEach((t, idx) => {
+    if (t.product.barcode) nextBound.add(t.product.id);
+    const unitMode = isUnitProduct(t.product);
+    const rPrice = unitMode
+      ? (t.product.unitPrice ?? t.product.pricePerKg ?? 0)
+      : (t.product.pricePerKg ?? 0);
+    const cPrice = unitMode
+      ? (t.product.unitCost ?? t.product.costPerKg ?? 0)
+      : (t.product.costPerKg ?? 0);
+    const existingInBatch = csvBatchMap.get(t.product.id);
+    csvBatchMap.set(t.product.id, {
+      entryId: existingInBatch?.entryId || `csv-${Date.now()}-${idx}`,
+      productId: t.product.id,
+      name: t.product.name,
+      barcode: t.product.barcode || 'بدون باركود',
+      retailPrice: rPrice,
+      costPrice: cPrice,
+      stockQty: t.product.stockKg ?? 0,
+      isUpdate: existingInBatch ? existingInBatch.isUpdate : t.isUpdate,
+      editCount: (existingInBatch?.editCount || 0) + 1,
+      prevSnapshot: existingInBatch
+        ? existingInBatch.prevSnapshot
+        : t.isUpdate && prevById.has(t.product.id)
+          ? structuredClone(prevById.get(t.product.id)!)
+          : null,
+    });
+  });
+
+  const merged = new Map<string, SessionTab2LogEntry>();
+  prevLog.forEach((entry) => merged.set(entry.productId, entry));
+  csvBatchMap.forEach((incoming, pid) => {
+    const older = merged.get(pid);
+    merged.set(pid, {
+      ...incoming,
+      entryId: older?.entryId || incoming.entryId,
+      isUpdate: older ? older.isUpdate : incoming.isUpdate,
+      editCount: (older?.editCount || 0) + incoming.editCount,
+      prevSnapshot: older ? older.prevSnapshot : incoming.prevSnapshot,
+    });
+  });
+
+  return {
+    ok: true,
+    nextBound,
+    mergedProducts: parsed.mergedProducts,
+    changedTotal,
+    nextLog: Array.from(merged.values()).reverse(),
+    message: `تم استيراد الشيت${usedWin1256 ? ' (ترميز ويندوز عربي)' : ''}: ${parsed.createdCount} صنف جديد • ${parsed.updatedCount} صنف محدّث${
+      parsed.skippedCount > 0 ? ` • تم تخطي ${parsed.skippedCount} سطر فارغ/غير صالح` : ''
+    } — اضغط «حفظ ونشر الباركودات فوراً» بالأسفل`,
+  };
+}
