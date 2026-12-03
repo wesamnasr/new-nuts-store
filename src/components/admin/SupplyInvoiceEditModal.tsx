@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Plus, Trash2, Save, Truck, Package, AlertTriangle } from 'lucide-react';
 import { Product, SupplyInvoice, SupplyInvoiceItem } from '@/types/store';
+import { productMatchesBarcodeQuery } from '@/lib/pricing';
 
 interface SupplyInvoiceEditModalProps {
   invoice: SupplyInvoice | null;
@@ -78,7 +79,7 @@ export default function SupplyInvoiceEditModal({
     return products.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
-        (p.barcode || '').toLowerCase().includes(q) ||
+        productMatchesBarcodeQuery(p, productSearch) ||
         String(p.pluCode || '').includes(q)
     );
   }, [products, productSearch]);

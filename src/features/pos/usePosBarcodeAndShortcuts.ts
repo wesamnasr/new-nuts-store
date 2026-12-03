@@ -111,9 +111,10 @@ export function usePosBarcodeAndShortcuts({
         return false;
       }
 
-      const { product, calc, barcodeKind } = parsed;
+      const { product, calc, barcodeKind, matchedVariant } = parsed;
       const isDeterministicSku = barcodeKind === 'sku' || isUnitProduct(product);
-      const weightId = isUnitProduct(product) ? 'u-1' : `scale-${calc.weightGrams}`;
+      const weightId =
+        matchedVariant?.id || (isUnitProduct(product) ? 'u-1' : `scale-${calc.weightGrams}`);
       const prefix = source === 'hid' ? 'pos-hid' : 'pos-bc';
       const cartItemId = isDeterministicSku
         ? `pos-sku-${product.id}-${weightId}`

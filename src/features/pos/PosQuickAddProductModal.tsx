@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { Category, Product } from '@/types/store';
 import { formatCategoryName } from '@/lib/defaults';
-import { normalizeBarcodeScanInput } from '@/lib/pricing';
+import { parseBarcodeInputTokens } from '@/lib/pricing';
 
 interface PosQuickAddProductModalProps {
   isOpen: boolean;
@@ -75,6 +75,9 @@ export default function PosQuickAddProductModal({
         cost.trim() !== '' && Number.isFinite(Number(cost))
           ? Math.max(0, Number(cost))
           : Math.round(numericPrice * 0.72);
+      const parsedBarcodes = parseBarcodeInputTokens(barcode);
+      const primaryBarcode = parsedBarcodes[0] || undefined;
+      const extraBarcodes = parsedBarcodes.slice(1);
       const newId = `prod-pos-${Date.now()}`;
       const catId = categoryId || categories[0]?.id || 'cat-general';
       const newProduct: Product =
@@ -115,7 +118,8 @@ export default function PosQuickAddProductModal({
               showOnline: true,
               rating: 5,
               reviewsCount: 0,
-              barcode: normalizeBarcodeScanInput(barcode).trim() || undefined,
+              barcode: primaryBarcode,
+              ...(extraBarcodes.length > 0 ? { additionalBarcodes: extraBarcodes } : {}),
             }
           : {
               id: newId,
@@ -146,7 +150,8 @@ export default function PosQuickAddProductModal({
               showOnline: true,
               rating: 5,
               reviewsCount: 0,
-              barcode: normalizeBarcodeScanInput(barcode).trim() || undefined,
+              barcode: primaryBarcode,
+              ...(extraBarcodes.length > 0 ? { additionalBarcodes: extraBarcodes } : {}),
             };
 
       const res = await fetch('/api/store', {
@@ -315,14 +320,14 @@ export default function PosQuickAddProductModal({
 
           <div>
             <label className="block text-xs font-bold text-[#231710] mb-1">
-              كود الباركود أو QR الخاص بالمنتج (امسحه مباشرة هنا أو اتركه فارغاً)
+              الباركود أو QR (يدعم أكثر من باركود لنفس المنتج بفاصلة , أو |)
             </label>
             <input
               type="text"
               dir="ltr"
               value={barcode}
               onChange={(e) => setBarcode(e.target.value)}
-              placeholder="امسح كود القطعة أو اكتب الكود يدوياً..."
+              placeholder="مثال: 6221111111111 أو 6221111111111, 6222222222222..."
               className="w-full bg-[#FAF6F0] focus:bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-mono outline-none"
             />
           </div>

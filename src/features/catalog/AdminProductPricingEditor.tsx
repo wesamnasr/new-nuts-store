@@ -380,6 +380,24 @@ export default function AdminProductPricingEditor({
                   />
                 </div>
               </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-[#6B5644] mb-0.5">
+                  باركود خاص بهذه العبوة/الوزن (اختياري — يحدد السعر والوزن تلقائياً بالكاشير)
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={w.barcode || ''}
+                  onChange={(e) => {
+                    const updated = [...editingProduct.weights];
+                    updated[idx] = { ...w, barcode: e.target.value.trim() || undefined };
+                    onChange({ ...editingProduct, weights: updated });
+                  }}
+                  placeholder="مثال: باركود كيس 500 جم أو كرتونة 6 قطع..."
+                  className="w-full min-h-[34px] bg-white border border-brand-200 rounded-lg px-2 py-1 text-xs font-mono font-bold text-[#231710]"
+                />
+              </div>
             </div>
           ))}
         </div>

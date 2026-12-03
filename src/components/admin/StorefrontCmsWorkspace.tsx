@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Category, Product, StorePageContent, StoreSettings } from '@/types/store';
 import { getResolvedPageContent, getSafeImageUrl } from '@/lib/defaults';
+import { productMatchesBarcodeQuery } from '@/lib/pricing';
 
 interface StorefrontCmsWorkspaceProps {
   settings: StoreSettings;
@@ -101,7 +102,7 @@ export default function StorefrontCmsWorkspace({
       return (
         p.name.toLowerCase().includes(q) ||
         (p.subtitle || '').toLowerCase().includes(q) ||
-        (p.barcode || '').toLowerCase().includes(q)
+        productMatchesBarcodeQuery(p, prodSearch)
       );
     });
   }, [products, prodSearch, prodCatFilter]);

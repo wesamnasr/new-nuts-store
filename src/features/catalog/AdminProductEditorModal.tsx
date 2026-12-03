@@ -1,19 +1,20 @@
 'use client';
 
 import React from 'react';
-import { Barcode, Save, X } from 'lucide-react';
+import { Save, X } from 'lucide-react';
 import ImageUploadDropzone from '@/components/admin/ImageUploadDropzone';
 import ProductGalleryEditor from '@/modules/catalog/ProductGalleryEditor';
 import ProductAdStudioEditor from '@/modules/catalog/ProductAdStudioEditor';
 import type { Category, Product } from '@/types/store';
 import { formatCategoryName, getSafeImageUrl } from '@/lib/defaults';
-import { normalizeBarcodeScanInput } from '@/lib/pricing';
 import { preventEnterFormSubmit } from '@/lib/form-guards';
 import { LOCAL_PRODUCT_IMAGES } from '@/features/admin/admin.constants';
 import AdminProductPricingEditor from './AdminProductPricingEditor';
+import ProductBarcodesEditor from './ProductBarcodesEditor';
 
 interface AdminProductEditorModalProps {
   editingProduct: Product | null;
+  allProducts?: Product[];
   isCreatingProduct: boolean;
   categories: Category[];
   currencySymbol: string;
@@ -25,6 +26,7 @@ interface AdminProductEditorModalProps {
 
 export default function AdminProductEditorModal({
   editingProduct,
+  allProducts,
   isCreatingProduct,
   categories,
   currencySymbol,
@@ -83,76 +85,12 @@ export default function AdminProductEditorModal({
             onKeyDown={preventEnterFormSubmit}
             className="space-y-5"
           >
-            {/* Highlighted Barcode & Scale PLU Strip */}
-            <div className="bg-[#FAF6F0] border-2 border-[#DEC9AF] rounded-2xl p-3.5 sm:p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-              <div className="sm:col-span-6">
-                <label className="flex items-center justify-between gap-2 text-xs font-bold text-[#231710] mb-1.5">
-                  <span className="flex items-center gap-1.5">
-                    <Barcode className="w-4 h-4 text-[#9A6836]" />
-                    <span>الباركود الفعلي للمنتج أو كود الميزان (EAN-13 / SKU / PLU)</span>
-                  </span>
-                  {editingProduct.barcode &&
-                  !/^(20|29)\d{4}$/.test(normalizeBarcodeScanInput(editingProduct.barcode)) ? (
-                    <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
-                      باركود فعلي
-                    </span>
-                  ) : (
-                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
-                      كود مؤقت / جاهز للمسح
-                    </span>
-                  )}
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={editingProduct.barcode || ''}
-                  onChange={(e) =>
-                    onChange({
-                      ...editingProduct,
-                      barcode: normalizeBarcodeScanInput(e.target.value) || undefined,
-                    })
-                  }
-                  placeholder="امسح الباركود المطبوع على العبوة مباشرة بالماسح (مثال: 6221234567890)..."
-                  className="w-full min-h-[44px] bg-white border-2 border-[#9A6836]/60 focus:border-[#231710] rounded-xl px-3.5 py-2 text-sm font-mono font-bold text-[#231710] outline-none"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block text-xs font-bold text-[#231710] mb-1.5">
-                  رقم PLU بالميزان (اختياري)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="99999"
-                  dir="ltr"
-                  value={editingProduct.pluCode ?? ''}
-                  onChange={(e) => {
-                    const val = e.target.value.trim();
-                    onChange({
-                      ...editingProduct,
-                      pluCode: val ? Math.max(1, parseInt(val, 10)) : undefined,
-                    });
-                  }}
-                  placeholder="مثال: 15 أو 104"
-                  className="w-full min-h-[44px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-sm font-mono font-bold text-[#231710] outline-none"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block text-xs font-bold text-[#231710] mb-1.5">
-                  كود ضريبي (EGS / GS1 اختياري)
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={editingProduct.etaItemCode || ''}
-                  onChange={(e) =>
-                    onChange({ ...editingProduct, etaItemCode: e.target.value.trim() || undefined })
-                  }
-                  placeholder="EG-100000000-1001"
-                  className="w-full min-h-[44px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-mono text-[#231710] outline-none"
-                />
-              </div>
-            </div>
+            {/* Highlighted Multi-Barcode & Scale PLU Strip */}
+            <ProductBarcodesEditor
+              editingProduct={editingProduct}
+              allProducts={allProducts}
+              onChange={onChange}
+            />
 
             {/* Basic Info Row */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

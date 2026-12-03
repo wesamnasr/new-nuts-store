@@ -979,6 +979,271 @@ try {
     assert.equal(modalSrc.includes("iframe.style.width = '0'"), false, 'SupermarketReceiptModal must not print inside a 0x0 collapsed iframe');
     assert.equal(studioSrc.includes("iframe.style.width = '0'"), false, 'ReceiptSettingsStudio must not print inside a 0x0 collapsed iframe');
   });
+
+  await h.runCheck('SMK-12: Multiple Barcodes per Product — persistence, scanner/QR/variant resolution, collision guard, rapid append, CSV & POS checkout', async () => {
+    const storeRoute = h.loadSrc('app/api/store/route.ts');
+    const pricingMod = h.loadSrc('lib/pricing.ts');
+    const csvMod = h.loadSrc('modules/catalog/catalog-csv.ts');
+    const rapidHelpers = h.loadSrc('features/catalog/rapid-barcode/rapid-barcode.helpers.ts');
+
+    const nowIso = new Date().toISOString();
+    const freshDb = structuredClone(seedDb);
+    freshDb.staffAccounts = [
+      {
+        id: 'st-multibc-admin',
+        username: 'multibc_admin',
+        displayName: 'اختبار تعدد الباركود',
+        role: 'super_admin',
+        passwordHash: passwordHash.hashPasswordScrypt('Hafsa#MultiBc2026!'),
+        active: true,
+        isPrimary: true,
+        createdAt: nowIso,
+      },
+    ];
+    assert.ok(freshDb.products.length >= 2, 'Catalog must have at least 2 products');
+    const targetOrig = structuredClone(freshDb.products[0]);
+    targetOrig.stockKg = Math.max(10, Number(targetOrig.stockKg || 0));
+    targetOrig.inStock = true;
+    freshDb.products[0] = targetOrig;
+    const otherProd = freshDb.products[1];
+    dbStore.saveDb(freshDb);
+
+    const primaryCode = '6223001110001';
+    const extraCode1 = '6223001110002';
+    const extraCode2Arabic = '٦٢٢٣٠٠١١١٠٠٠٣';
+    const extraCode2Ascii = '6223001110003';
+    const extraCode3Alpha = 'ALT-BATCH-99';
+    const variant500Code = '6223001110500';
+    const rapidAppendedCode = '6223001110004';
+
+    const weightsWithVariantBc = (targetOrig.weights || []).map((w) =>
+      (w.weightGrams || w.grams) === 500 ? { ...w, barcode: variant500Code } : { ...w }
+    );
+    const has500Variant = weightsWithVariantBc.some((w) => w.barcode === variant500Code);
+    if (!has500Variant) {
+      weightsWithVariantBc.push({
+        id: 'w-500-mb',
+        label: 'نصف كيلو (500 جم)',
+        weightGrams: 500,
+        grams: 500,
+        price: Math.round((targetOrig.pricePerKg || 400) * 0.5),
+        barcode: variant500Code,
+      });
+    }
+    const variant500Obj = weightsWithVariantBc.find((w) => w.barcode === variant500Code);
+
+    const updatedTarget = {
+      ...targetOrig,
+      barcode: primaryCode,
+      // Include Eastern Arabic digits + intentional duplicate of primary & variant to verify server-side sanitization
+      additionalBarcodes: [extraCode1, extraCode2Arabic, extraCode3Alpha, primaryCode, variant500Code],
+      weights: weightsWithVariantBc,
+    };
+
+    const loginRes = await loginRoute.POST(
+      new NextRequest('http://localhost:3000/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000', Host: 'localhost:3000' },
+        body: JSON.stringify({ username: 'multibc_admin', password: 'Hafsa#MultiBc2026!' }),
+      })
+    );
+    assert.equal(loginRes.status, 200);
+    const { token: adminToken } = await loginRes.json();
+    const adminHeaders = {
+      'content-type': 'application/json',
+      authorization: `Bearer ${adminToken}`,
+      origin: 'http://localhost:3000',
+      host: 'localhost:3000',
+    };
+
+    // 1. Persist via PUT /api/store & reload via GET /api/store
+    const putRes = await storeRoute.PUT(
+      new NextRequest('http://localhost:3000/api/store', {
+        method: 'PUT',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          products: freshDb.products.map((p) => (p.id === targetOrig.id ? updatedTarget : p)),
+        }),
+      })
+    );
+    assert.equal(putRes.status, 200, 'PUT /api/store must persist multiple barcodes cleanly');
+
+    const getRes = await storeRoute.GET(
+      new NextRequest('http://localhost:3000/api/store', {
+        method: 'GET',
+        headers: { authorization: `Bearer ${adminToken}` },
+      })
+    );
+    assert.equal(getRes.status, 200);
+    const reloadedStore = await getRes.json();
+    const persisted = reloadedStore.products.find((p) => p.id === targetOrig.id);
+    assert.ok(persisted, 'Updated product must exist after reload');
+    assert.equal(persisted.barcode, primaryCode);
+    assert.deepEqual(
+      persisted.additionalBarcodes,
+      [extraCode1, extraCode2Ascii, extraCode3Alpha],
+      'Server must normalize Arabic digits and strip duplicates of primary/variant barcodes'
+    );
+    assert.equal(
+      persisted.weights.find((w) => w.id === variant500Obj.id)?.barcode,
+      variant500Code,
+      'Per-weight variant barcode must persist cleanly'
+    );
+    assert.equal(pricingMod.getProductExtraBarcodesCount(persisted), 4, 'Must count 3 additional + 1 variant barcode');
+
+    // 2. Scanner resolution via parseScaleBarcode (primary, all additional, Arabic digits, leading zero, QR, variant)
+    const scanPrimary = pricingMod.parseScaleBarcode(primaryCode, reloadedStore.products);
+    const scanExtra1 = pricingMod.parseScaleBarcode(extraCode1, reloadedStore.products);
+    const scanExtra1LeadingZero = pricingMod.parseScaleBarcode(`0${extraCode1}`, reloadedStore.products);
+    const scanExtra2Arabic = pricingMod.parseScaleBarcode(extraCode2Arabic, reloadedStore.products);
+    const scanExtra3Lower = pricingMod.parseScaleBarcode(extraCode3Alpha.toLowerCase(), reloadedStore.products);
+    const scanVariant500 = pricingMod.parseScaleBarcode(variant500Code, reloadedStore.products);
+    const scanQrPipe = pricingMod.parseScaleBarcode(`SKU:${extraCode1}|W:350`, reloadedStore.products);
+    const scanQrJson = pricingMod.parseScaleBarcode(
+      JSON.stringify({ barcode: extraCode3Alpha, grams: 400 }),
+      reloadedStore.products
+    );
+
+    assert.equal(scanPrimary?.product.id, targetOrig.id, 'Primary barcode must resolve');
+    assert.equal(scanExtra1?.product.id, targetOrig.id, '1st additional barcode must resolve');
+    assert.equal(scanExtra1?.calc.barcodeLabel, extraCode1);
+    assert.equal(scanExtra1LeadingZero?.product.id, targetOrig.id, 'Leading-zero EAN/UPC variant of additional barcode must resolve');
+    assert.equal(scanExtra2Arabic?.product.id, targetOrig.id, 'Eastern Arabic digits additional barcode must resolve');
+    assert.equal(scanExtra3Lower?.product.id, targetOrig.id, 'Case-insensitive alphanumeric additional barcode must resolve');
+    assert.equal(scanVariant500?.product.id, targetOrig.id, 'Per-weight variant barcode must resolve product');
+    assert.equal(scanVariant500?.matchedVariant?.id, variant500Obj.id, 'Per-weight variant barcode must return matchedVariant');
+    assert.equal(scanVariant500?.weightGrams, 500, 'Per-weight variant barcode must auto-select 500g');
+    assert.equal(scanVariant500?.calc.unitPrice, variant500Obj.price, 'Per-weight variant barcode must auto-select exact variant price');
+    assert.equal(scanQrPipe?.product.id, targetOrig.id);
+    assert.equal(scanQrPipe?.weightGrams, 350, 'QR key-value using additional barcode must respect explicit weight');
+    assert.equal(scanQrJson?.product.id, targetOrig.id);
+    assert.equal(scanQrJson?.weightGrams, 400, 'JSON QR using additional barcode must respect explicit weight');
+
+    // 3. Cross-product collision protection & substring search across ALL barcodes
+    assert.equal(
+      pricingMod.findProductBarcodeCollision(reloadedStore.products, otherProd.id, primaryCode)?.id,
+      targetOrig.id
+    );
+    assert.equal(
+      pricingMod.findProductBarcodeCollision(reloadedStore.products, otherProd.id, extraCode1)?.id,
+      targetOrig.id,
+      'Collision detector must catch duplicates against another product additionalBarcodes'
+    );
+    assert.equal(
+      pricingMod.findProductBarcodeCollision(reloadedStore.products, otherProd.id, variant500Code)?.id,
+      targetOrig.id,
+      'Collision detector must catch duplicates against another product variant barcode'
+    );
+    assert.equal(
+      pricingMod.findProductBarcodeCollision(reloadedStore.products, targetOrig.id, extraCode1),
+      null,
+      'Collision detector must ignore the product itself'
+    );
+    assert.equal(pricingMod.productMatchesBarcodeQuery(persisted, 'BATCH-99'), true);
+    assert.equal(pricingMod.productMatchesBarcodeQuery(persisted, '١١١٠٠٠٣'), true);
+    assert.equal(pricingMod.productMatchesBarcodeQuery(persisted, '1110500'), true);
+
+    // 4. Rapid Barcode Tool append mode (adds 4th barcode without overwriting primary + stays pinned)
+    const appendRes = rapidHelpers.processBindBarcodeUpdate({
+      activeBindProduct: persisted,
+      rawInputVal: rapidAppendedCode,
+      bindPluValue: persisted.pluCode ? String(persisted.pluCode) : '',
+      bindMode: 'append',
+      stagedProducts: reloadedStore.products,
+      filteredBindProducts: reloadedStore.products,
+      sessionBoundIds: new Set(),
+      bindFilter: 'all',
+      bindSearch: '',
+    });
+    assert.equal(appendRes.ok, true, 'Rapid append mode must succeed');
+    assert.equal(appendRes.stayPinned, true, 'Rapid append mode must keep the same product pinned');
+    assert.equal(appendRes.nextCandidate?.id, targetOrig.id);
+    const afterRapidAppend = appendRes.nextProducts.find((p) => p.id === targetOrig.id);
+    assert.equal(afterRapidAppend.barcode, primaryCode, 'Append mode must preserve primary barcode');
+    assert.ok(
+      afterRapidAppend.additionalBarcodes.includes(rapidAppendedCode),
+      'Append mode must add the new barcode into additionalBarcodes'
+    );
+
+    const dupAppendRes = rapidHelpers.processBindBarcodeUpdate({
+      activeBindProduct: afterRapidAppend,
+      rawInputVal: extraCode1,
+      bindPluValue: '',
+      bindMode: 'append',
+      stagedProducts: appendRes.nextProducts,
+      filteredBindProducts: appendRes.nextProducts,
+      sessionBoundIds: appendRes.nextBound,
+      bindFilter: 'all',
+      bindSearch: '',
+    });
+    assert.equal(dupAppendRes.ok, false, 'Rapid append mode must reject already-bound barcode on same product');
+
+    // 5. CSV export -> import round-trip preserves ALL additional barcodes
+    const exportedCsv = csvMod.generateCatalogProductsCsv([afterRapidAppend], reloadedStore.categories);
+    assert.ok(exportedCsv.includes('الباركودات الإضافية'), 'CSV export must include additional barcodes column');
+    assert.ok(exportedCsv.includes(extraCode1) && exportedCsv.includes(rapidAppendedCode));
+    const imported = csvMod.parseCatalogProductsCsv(exportedCsv, [], reloadedStore.categories);
+    assert.equal(imported.createdCount, 1);
+    const reimported = imported.mergedProducts[0];
+    assert.equal(reimported.barcode, primaryCode);
+    assert.ok(reimported.additionalBarcodes?.includes(extraCode1));
+    assert.ok(reimported.additionalBarcodes?.includes(extraCode2Ascii));
+    assert.ok(reimported.additionalBarcodes?.includes(extraCode3Alpha));
+    assert.ok(reimported.additionalBarcodes?.includes(rapidAppendedCode));
+
+    // 6. Real POS Checkout using scanned variant/additional barcode verifies end-to-end sale + balanced GL
+    const openShiftRes = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          action: 'open_shift',
+          registerId: 'reg-1',
+          openingCash: 200,
+          cashierName: 'كاشير اختبار الباركود المتعدد',
+        }),
+      })
+    );
+    assert.ok([200, 409].includes(openShiftRes.status));
+    const stockBeforeSale = Number(dbStore.getDb().products.find((p) => p.id === targetOrig.id).stockKg || 0);
+    const saleRes = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          action: 'create_pos_order',
+          registerId: 'reg-1',
+          clientIdempotencyKey: `idem-multibc-${Date.now()}`,
+          paymentMethod: 'cod',
+          posOrderType: 'counter_takeaway',
+          paidAmount: scanVariant500.calc.unitPrice,
+          items: [
+            {
+              cartItemId: `pos-sku-${persisted.id}-${scanVariant500.matchedVariant.id}`,
+              productId: persisted.id,
+              productName: persisted.name,
+              weightId: scanVariant500.matchedVariant.id,
+              weightLabel: scanVariant500.calc.weightLabel,
+              customWeightGrams: scanVariant500.weightGrams,
+              unitPrice: scanVariant500.calc.unitPrice,
+              quantity: 1,
+              barcodeLabel: scanVariant500.calc.barcodeLabel,
+            },
+          ],
+        }),
+      })
+    );
+    assert.ok([200, 201].includes(saleRes.status), `POS sale using scanned variant/multi-barcode must succeed (got ${saleRes.status})`);
+    const dbAfterSale = dbStore.getDb();
+    const stockAfterSale = Number(dbAfterSale.products.find((p) => p.id === targetOrig.id).stockKg || 0);
+    assert.ok(
+      Math.abs(stockBeforeSale - stockAfterSale - 0.5) < 0.001,
+      'POS checkout via 500g variant barcode must deduct exactly 0.5 kg'
+    );
+    for (const j of dbAfterSale.journalEntries || []) {
+      assert.ok(Math.abs(Number(j.totalDebit) - Number(j.totalCredit)) < 0.01, `Unbalanced GL entry ${j.id}`);
+    }
+  });
 } finally {
   h.finish();
 }

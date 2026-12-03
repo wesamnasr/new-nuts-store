@@ -6,7 +6,12 @@ import { Copy, Edit3, ExternalLink, Star } from 'lucide-react';
 import SlideOverDrawer from '@/components/ui/SlideOverDrawer';
 import type { AdminRole, Category, Product } from '@/types/store';
 import { formatCategoryName, getSafeImageUrl } from '@/lib/defaults';
-import { getProductStockUnitLabel, isUnitProduct } from '@/lib/pricing';
+import {
+  getAllProductBarcodes,
+  getProductStockUnitLabel,
+  isUnitProduct,
+  normalizeBarcodeScanInput,
+} from '@/lib/pricing';
 
 interface AdminProductDetailDrawerProps {
   detailProd: Product | null;
@@ -85,6 +90,18 @@ export default function AdminProductDetailDrawer({
                   {detailProd.barcode}
                 </span>
               )}
+              {getAllProductBarcodes(detailProd)
+                .filter((bc) => bc !== normalizeBarcodeScanInput(detailProd.barcode || '').trim())
+                .map((extraBc) => (
+                  <span
+                    key={extraBc}
+                    dir="ltr"
+                    className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 font-mono font-bold text-blue-800"
+                    title="باركود إضافي لنفس الصنف"
+                  >
+                    {extraBc}
+                  </span>
+                ))}
               {typeof detailProd.pluCode === 'number' && (
                 <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 font-mono font-bold text-amber-900">
                   PLU #{detailProd.pluCode}

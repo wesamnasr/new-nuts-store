@@ -1,11 +1,15 @@
 'use client';
 
 import React from 'react';
-import { Check, CheckCircle2, Eraser, Search } from 'lucide-react';
+import { Check, CheckCircle2, Eraser, Plus, Search, X } from 'lucide-react';
 import type { Product } from '@/types/store';
-import { isUnitProduct, normalizeBarcodeScanInput } from '@/lib/pricing';
+import { getProductExtraBarcodesCount, isUnitProduct, normalizeBarcodeScanInput } from '@/lib/pricing';
 import { getSafeImageUrl } from '@/lib/defaults';
-import { isRealPrintedBarcode, sanitizeIntegerInput } from './rapid-barcode.helpers';
+import {
+  isRealPrintedBarcode,
+  RapidBindMode,
+  sanitizeIntegerInput,
+} from './rapid-barcode.helpers';
 
 interface BindExistingBarcodeTabProps {
   stagedProducts: Product[];
@@ -22,10 +26,13 @@ interface BindExistingBarcodeTabProps {
   setBindScanValue: (v: string) => void;
   bindPluValue: string;
   setBindPluValue: (v: string) => void;
+  bindMode: RapidBindMode;
+  setBindMode: (mode: RapidBindMode) => void;
   bindScanInputRef: React.RefObject<HTMLInputElement | null>;
   onSelectBindProduct: (prod: Product) => void;
   onClearActiveBarcode: () => void;
   onClearActivePlu: () => void;
+  onRemoveActiveAdditionalBarcode: (code: string) => void;
   onApplyBindBarcode: (e: React.FormEvent) => void;
 }
 
@@ -44,10 +51,13 @@ export default function BindExistingBarcodeTab({
   setBindScanValue,
   bindPluValue,
   setBindPluValue,
+  bindMode,
+  setBindMode,
   bindScanInputRef,
   onSelectBindProduct,
   onClearActiveBarcode,
   onClearActivePlu,
+  onRemoveActiveAdditionalBarcode,
   onApplyBindBarcode,
 }: BindExistingBarcodeTabProps) {
   return (
@@ -88,7 +98,63 @@ export default function BindExistingBarcodeTab({
                     </button>
                   )}
                 </div>
+                {Array.isArray(activeBindProduct.additionalBarcodes) &&
+                  activeBindProduct.additionalBarcodes.length > 0 && (
+                    <div className="pt-1.5 flex flex-wrap items-center gap-1">
+                      <span className="text-[10px] font-bold text-[var(--theme-text-muted)]">
+                        إضافي ({activeBindProduct.additionalBarcodes.length}):
+                      </span>
+                      {activeBindProduct.additionalBarcodes.map((extraCode) => (
+                        <span
+                          key={extraCode}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[var(--theme-surface)] border border-[var(--theme-border)] text-[10px] font-mono font-bold text-[var(--theme-text)]"
+                        >
+                          <span dir="ltr">{extraCode}</span>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveActiveAdditionalBarcode(extraCode)}
+                            aria-label={`حذف الباركود الإضافي ${extraCode}`}
+                            className="text-rose-600 hover:text-rose-700 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
               </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 bg-[var(--theme-surface)] p-1 rounded-xl border border-[var(--theme-border)]">
+              <button
+                type="button"
+                onClick={() => {
+                  setBindMode('replace');
+                  setTimeout(() => bindScanInputRef.current?.focus(), 20);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
+                  bindMode === 'replace'
+                    ? 'bg-[#231710] text-white'
+                    : 'text-[var(--theme-text-muted)] hover:text-[var(--theme-text)]'
+                }`}
+              >
+                باركود أساسي (وانتقال للتالي)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setBindMode('append');
+                  setTimeout(() => bindScanInputRef.current?.focus(), 20);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer flex items-center justify-center gap-1 ${
+                  bindMode === 'append'
+                    ? 'bg-[#D4AF37] text-[#231710]'
+                    : 'text-[var(--theme-text-muted)] hover:text-[var(--theme-text)]'
+                }`}
+              >
+                <Plus className="w-3 h-3" />
+                <span>إضافة باركودات متعددة للصنف</span>
+              </button>
             </div>
 
             <form onSubmit={onApplyBindBarcode} className="space-y-3">
@@ -138,10 +204,18 @@ export default function BindExistingBarcodeTab({
 
               <button
                 type="submit"
-                className="w-full min-h-[44px] bg-[#9A6836] hover:bg-[#7F5429] text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition shadow-subtle"
+                className={`w-full min-h-[44px] text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition shadow-subtle ${
+                  bindMode === 'append'
+                    ? 'bg-[#D4AF37] hover:bg-[#C39D28] text-[#231710]'
+                    : 'bg-[#9A6836] hover:bg-[#7F5429] text-white'
+                }`}
               >
-                <Check className="w-4 h-4" />
-                <span>ربط الباركود والانتقال تلقائياً للصنف التالي (Enter)</span>
+                {bindMode === 'append' ? <Plus className="w-4 h-4" /> : <Check className="w-4 h-4" />}
+                <span>
+                  {bindMode === 'append'
+                    ? 'إضافة باركود إضافي لنفس الصنف (Enter)'
+                    : 'ربط الباركود والانتقال تلقائياً للصنف التالي (Enter)'}
+                </span>
               </button>
             </form>
           </>
@@ -245,7 +319,13 @@ export default function BindExistingBarcodeTab({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[54vh] overflow-y-auto pl-1">
             {filteredBindProducts.map((prod) => {
               const isSelected = activeBindProduct?.id === prod.id;
-              const coded = isRealPrintedBarcode(prod.barcode, prod.id, sessionBoundIds);
+              const coded = isRealPrintedBarcode(
+                prod.barcode,
+                prod.id,
+                sessionBoundIds,
+                prod.additionalBarcodes
+              );
+              const extraCodesCount = getProductExtraBarcodesCount(prod);
               return (
                 <button
                   key={prod.id}
@@ -279,6 +359,17 @@ export default function BindExistingBarcodeTab({
                       >
                         {prod.barcode || 'بدون كود'}
                       </span>
+                      {extraCodesCount > 0 && (
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded tabular-nums ${
+                            isSelected
+                              ? 'bg-[#D4AF37] text-[#231710]'
+                              : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                          }`}
+                        >
+                          +{extraCodesCount} إضافي
+                        </span>
+                      )}
                       {prod.pluCode && (
                         <span
                           dir="ltr"

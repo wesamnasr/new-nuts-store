@@ -7,7 +7,7 @@ import ExportMenu from '@/components/ui/ExportMenu';
 import FilterToolbar from '@/components/ui/FilterToolbar';
 import type { AdminRole, Category, Product, RoastOption, WeightVariant } from '@/types/store';
 import { formatCategoryName } from '@/lib/defaults';
-import { normalizeBarcodeScanInput } from '@/lib/pricing';
+import { productMatchesBarcodeQuery, sanitizeProductBarcodes } from '@/lib/pricing';
 import { downloadScalePluCsv } from '@/lib/scale-plu';
 import { updateUrlQueryParams } from '@/lib/url-sync';
 import { ALL_ROAST_OPTIONS } from '@/features/admin/admin.constants';
@@ -119,16 +119,13 @@ export default function AdminProductsTab({
       if (productRoastFilter !== 'all' && !p.roastOptions.includes(productRoastFilter as RoastOption)) return false;
       if (productSearch.trim()) {
         const q = productSearch.trim().toLowerCase();
-        const qNorm = normalizeBarcodeScanInput(productSearch).trim().toLowerCase();
-        const prodBc = normalizeBarcodeScanInput(p.barcode || '').toLowerCase();
         return (
           p.name.toLowerCase().includes(q) ||
           p.subtitle.toLowerCase().includes(q) ||
           p.origin.toLowerCase().includes(q) ||
           (p.badge || '').toLowerCase().includes(q) ||
           p.slug.toLowerCase().includes(q) ||
-          (p.barcode || '').toLowerCase().includes(q) ||
-          (qNorm.length > 0 && prodBc.includes(qNorm))
+          productMatchesBarcodeQuery(p, productSearch)
         );
       }
       return true;
@@ -242,11 +239,8 @@ export default function AdminProductsTab({
     const cleanedGallery = Array.from(new Set((editingProduct.gallery || []).map((u) => (typeof u === 'string' ? u.trim() : '')).filter((u) => Boolean(u) && u !== cleanPrimaryImg)));
     const cleanedHighlights = (editingProduct.adHighlights || []).map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean).slice(0, 3);
     const cleanedProofImages = Array.from(new Set((editingProduct.proofImages || []).map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean)));
-    const normalizedBarcode = normalizeBarcodeScanInput(editingProduct.barcode || '').trim();
-
-    const finalProd: Product = {
+    const finalProd: Product = sanitizeProductBarcodes({
       ...editingProduct,
-      barcode: normalizedBarcode || undefined,
       image: cleanPrimaryImg || '/images/products/royal-mix.jpg',
       gallery: cleanedGallery,
       videoUrl: editingProduct.videoUrl?.trim() || undefined,
@@ -263,7 +257,7 @@ export default function AdminProductsTab({
       stockKg: typeof editingProduct.stockKg === 'number' && !isNaN(editingProduct.stockKg) ? editingProduct.stockKg : 50,
       showOnline: editingProduct.showOnline !== false,
       showInPos: editingProduct.showInPos !== false,
-    };
+    });
 
     if (isCreatingProduct) {
       await updateStorePayload({ products: [finalProd, ...products] }, `تمت إضافة "${finalProd.name}" إلى المتجر بنجاح`);
@@ -426,6 +420,7 @@ export default function AdminProductsTab({
 
       <AdminProductEditorModal
         editingProduct={editingProduct}
+        allProducts={products}
         isCreatingProduct={isCreatingProduct}
         categories={categories}
         currencySymbol={currencySymbol}

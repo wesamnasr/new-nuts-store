@@ -3,7 +3,7 @@
 import React from 'react';
 import { Download, FileSpreadsheet, Plus, RotateCcw, Upload } from 'lucide-react';
 import type { Category, Product, ProductSellingMode } from '@/types/store';
-import { isBarcodeDirectMatch, normalizeBarcodeScanInput } from '@/lib/pricing';
+import { isBarcodeDirectMatch, normalizeBarcodeScanInput, productHasBarcode } from '@/lib/pricing';
 import { formatCategoryName } from '@/lib/defaults';
 import { sanitizeDecimalInput, SessionTab2LogEntry } from './rapid-barcode.helpers';
 
@@ -137,8 +137,7 @@ export default function NewProductAndCsvTab({
                   }
                   if (
                     matchedExisting &&
-                    (!nextVal.trim() ||
-                      !isBarcodeDirectMatch(matchedExisting.barcode, nextVal.trim()))
+                    (!nextVal.trim() || !productHasBarcode(matchedExisting, nextVal.trim()))
                   ) {
                     setMatchedExisting(null);
                     setStockOperation('set');
@@ -153,7 +152,7 @@ export default function NewProductAndCsvTab({
                   ) {
                     return;
                   }
-                  if (!matchedExisting || !isBarcodeDirectMatch(matchedExisting.barcode, v)) {
+                  if (!matchedExisting || !productHasBarcode(matchedExisting, v)) {
                     onLookupBarcode(v, { focusNext: false });
                   }
                 }}

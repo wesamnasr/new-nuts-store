@@ -61,6 +61,7 @@ export interface WeightVariant {
   unitsCount?: number;    // For unit-based selling mode (e.g., 1, 3, 6, 12)
   price: number;          // Selling price
   originalPrice?: number; // Optional crossed-out price
+  barcode?: string;       // Optional dedicated barcode for this specific weight/pack variant
 }
 
 export interface ProductReview {
@@ -125,7 +126,8 @@ export interface Product {
   warehouseStocks?: Record<string, number>; // Multi-warehouse stock split: { [warehouseId]: qtyKgOrUnits }
   showOnline?: boolean;      // Controls visibility on storefront (/) and online checkout
   showInPos?: boolean;       // Controls visibility in POS cashier terminal (/pos)
-  barcode?: string;          // Electronic barcode scale PLU / SKU code
+  barcode?: string;          // Primary electronic barcode / EAN-13 / SKU / scale PLU code
+  additionalBarcodes?: string[]; // Additional barcodes for the same product (multiple suppliers/batches/EANs)
   lastRestockedAt?: string;  // ISO date of latest supply restock (for 10-day freshness traffic light)
   lastPurchaseCostPerKg?: number; // Previous supply purchase cost (for >5% price hike alert)
   pluCode?: number;          // Optional numeric PLU code for 20/21/22 scale tickets

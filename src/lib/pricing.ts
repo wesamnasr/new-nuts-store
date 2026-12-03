@@ -13,6 +13,36 @@ import {
   WeightGrams,
 } from '@/types/store';
 import { getSafeImageUrl } from '@/lib/defaults';
+import {
+  findMatchingWeightVariantByBarcode,
+  findProductBarcodeCollision,
+  getAllProductBarcodes,
+  getProductExtraBarcodesCount,
+  isBarcodeDirectMatch,
+  mapPhysicalScannerKeyToAscii,
+  normalizeBarcodeScanInput,
+  normalizeStoredBarcode,
+  parseBarcodeInputTokens,
+  productHasBarcode,
+  productMatchesBarcodeQuery,
+  sanitizeAdditionalBarcodes,
+  sanitizeProductBarcodes,
+} from '@/lib/product-barcodes';
+
+export {
+  findMatchingWeightVariantByBarcode,
+  findProductBarcodeCollision,
+  getAllProductBarcodes,
+  getProductExtraBarcodesCount,
+  isBarcodeDirectMatch,
+  mapPhysicalScannerKeyToAscii,
+  normalizeBarcodeScanInput,
+  parseBarcodeInputTokens,
+  productHasBarcode,
+  productMatchesBarcodeQuery,
+  sanitizeAdditionalBarcodes,
+  sanitizeProductBarcodes,
+};
 
 export interface CustomBoxCalculationResult {
   isValid: boolean;
@@ -1032,140 +1062,6 @@ function resolvePlu4Digits(product: Product, productIndex = 0): string {
   return String(Math.max(1, productIndex + 1)).padStart(4, '0').slice(-4);
 }
 
-const EASTERN_ARABIC_DIGITS_MAP: Record<string, string> = {
-  '٠': '0',
-  '١': '1',
-  '٢': '2',
-  '٣': '3',
-  '٤': '4',
-  '٥': '5',
-  '٦': '6',
-  '٧': '7',
-  '٨': '8',
-  '٩': '9',
-  '۰': '0',
-  '۱': '1',
-  '۲': '2',
-  '۳': '3',
-  '۴': '4',
-  '۵': '5',
-  '۶': '6',
-  '۷': '7',
-  '۸': '8',
-  '۹': '9',
-};
-
-const ARABIC_KEYBOARD_TO_ASCII_MAP: Record<string, string> = {
-  ش: 'A',
-  لا: 'B',
-  ؤ: 'C',
-  ي: 'D',
-  ث: 'E',
-  ب: 'F',
-  ل: 'G',
-  ا: 'H',
-  ه: 'I',
-  ت: 'J',
-  ن: 'K',
-  م: 'L',
-  ة: 'M',
-  ى: 'N',
-  خ: 'O',
-  ح: 'P',
-  ض: 'Q',
-  ق: 'R',
-  س: 'S',
-  ف: 'T',
-  ع: 'U',
-  ر: 'V',
-  ص: 'W',
-  ء: 'X',
-  غ: 'Y',
-  ئ: 'Z',
-};
-
-/**
- * Normalizes barcode scanner text regardless of Windows Arabic/English keyboard layout
- * or Eastern Arabic numerals (٠-٩ -> 0-9).
- */
-export function normalizeBarcodeScanInput(raw: string): string {
-  if (!raw) return '';
-  let out = '';
-  for (const ch of raw.trim()) {
-    if (EASTERN_ARABIC_DIGITS_MAP[ch] !== undefined) {
-      out += EASTERN_ARABIC_DIGITS_MAP[ch];
-    } else {
-      out += ch;
-    }
-  }
-  // If entire string contains Arabic keyboard letters from an English SKU/Order code (e.g. POS-1001 scanned under AR layout)
-  if (/^[\u0600-\u06FF0-9\-_*]+$/.test(out) && /\d/.test(out) && /[\u0600-\u06FF]/.test(out)) {
-    let mapped = '';
-    for (let i = 0; i < out.length; i += 1) {
-      // Windows Arabic 101 layout types 'لا' (two chars: ل + ا) for physical key B
-      if (out[i] === 'ل' && out[i + 1] === 'ا') {
-        mapped += 'B';
-        i += 1;
-        continue;
-      }
-      const ch = out[i];
-      mapped += ARABIC_KEYBOARD_TO_ASCII_MAP[ch] ?? ch;
-    }
-    return mapped;
-  }
-  return out;
-}
-
-/**
- * Resolves a physical KeyboardEvent from a USB HID scanner (e.g. Datalogic 20-beam)
- * into layout-independent ASCII character using `event.code` first.
- */
-export function mapPhysicalScannerKeyToAscii(e: {
-  code?: string;
-  key?: string;
-  shiftKey?: boolean;
-}): string | null {
-  const code = e.code || '';
-  if (/^Digit[0-9]$/.test(code) && !e.shiftKey) {
-    return code.slice(5);
-  }
-  if (/^Numpad[0-9]$/.test(code)) {
-    return code.slice(6);
-  }
-  if (code === 'Minus' || code === 'NumpadSubtract') {
-    return e.shiftKey && code === 'Minus' ? '_' : '-';
-  }
-  if (/^Key[A-Z]$/.test(code)) {
-    const letter = code.slice(3);
-    return e.shiftKey ? letter : letter.toLowerCase();
-  }
-  if (typeof e.key === 'string' && e.key.length === 1) {
-    return EASTERN_ARABIC_DIGITS_MAP[e.key] ?? e.key;
-  }
-  return null;
-}
-
-function normalizeStoredBarcode(barcode?: string): string {
-  if (!barcode) return '';
-  return normalizeBarcodeScanInput(barcode).trim();
-}
-
-export function isBarcodeDirectMatch(storedRaw: string | undefined, scannedClean: string): boolean {
-  const stored = normalizeStoredBarcode(storedRaw);
-  if (!stored || !scannedClean) return false;
-  const sLower = stored.toLowerCase();
-  const cLower = scannedClean.toLowerCase();
-  if (sLower === cLower) return true;
-  // Handle USB scanner leading-zero stripping/padding on EAN-13 / UPC-A (12 vs 13 digits)
-  if (/^\d{8,14}$/.test(stored) && /^\d{8,14}$/.test(scannedClean)) {
-    if (`0${stored}` === scannedClean || stored === `0${scannedClean}`) return true;
-    const sTrim = stored.replace(/^0+/, '');
-    const cTrim = scannedClean.replace(/^0+/, '');
-    if (sTrim.length >= 8 && sTrim === cTrim) return true;
-  }
-  return false;
-}
-
 function findProductByScalePlu(
   pluCodeRaw: string,
   products: Product[],
@@ -1185,34 +1081,40 @@ function findProductByScalePlu(
     if (typeof p.pluCode === 'number' && p.pluCode === pluNum) {
       return true;
     }
-    const raw = normalizeStoredBarcode(p.barcode).replace(/\D/g, '');
-    if (!raw) return false;
-    // Direct PLU entered in barcode field: "15", "0015", "00015"
-    if (
-      raw === cleanDigits ||
-      raw === pluStrNoZeros ||
-      raw === pluPad4 ||
-      raw === pluPad5
-    ) {
-      return true;
-    }
-    // 6-digit or 7-digit scale prefix + PLU (e.g. "200015", "270015", "290015", "2000015")
-    if (/^2\d/.test(raw) && raw.length >= 6 && raw.length <= 7) {
-      const storedPluPart = raw.slice(2);
+    const candidateCodes = [
+      p.barcode,
+      ...(Array.isArray(p.additionalBarcodes) ? p.additionalBarcodes : []),
+    ];
+    for (const storedCode of candidateCodes) {
+      const raw = normalizeStoredBarcode(storedCode).replace(/\D/g, '');
+      if (!raw) continue;
+      // Direct PLU entered in barcode field: "15", "0015", "00015"
       if (
-        storedPluPart === cleanDigits ||
-        storedPluPart === pluPad4 ||
-        storedPluPart === pluPad5 ||
-        parseInt(storedPluPart, 10) === pluNum
+        raw === cleanDigits ||
+        raw === pluStrNoZeros ||
+        raw === pluPad4 ||
+        raw === pluPad5
       ) {
         return true;
       }
-    }
-    // User scanned an entire 12-13 digit scale sticker into the barcode field: match its PLU prefix!
-    if (/^2\d\d{10,11}$/.test(raw)) {
-      const p4 = parseInt(raw.slice(2, 6), 10);
-      const p5 = parseInt(raw.slice(2, 7), 10);
-      if (p4 === pluNum || p5 === pluNum) return true;
+      // 6-digit or 7-digit scale prefix + PLU (e.g. "200015", "270015", "290015", "2000015")
+      if (/^2\d/.test(raw) && raw.length >= 6 && raw.length <= 7) {
+        const storedPluPart = raw.slice(2);
+        if (
+          storedPluPart === cleanDigits ||
+          storedPluPart === pluPad4 ||
+          storedPluPart === pluPad5 ||
+          parseInt(storedPluPart, 10) === pluNum
+        ) {
+          return true;
+        }
+      }
+      // User scanned an entire 12-13 digit scale sticker into the barcode field: match its PLU prefix!
+      if (/^2\d\d{10,11}$/.test(raw)) {
+        const p4 = parseInt(raw.slice(2, 6), 10);
+        const p5 = parseInt(raw.slice(2, 7), 10);
+        if (p4 === pluNum || p5 === pluNum) return true;
+      }
     }
     return false;
   });
@@ -1332,6 +1234,7 @@ export function parseScaleBarcode(
   weightGrams: number;
   calc: PosScaleItemResult;
   barcodeKind?: 'scale_weight' | 'scale_price' | 'plu' | 'sku';
+  matchedVariant?: WeightVariant;
 } | null {
   const rawTrimmed = (code || '').trim();
   const clean = normalizeBarcodeScanInput(rawTrimmed);
@@ -1342,7 +1245,8 @@ export function parseScaleBarcode(
     product: Product,
     idx: number,
     explicitGrams?: number,
-    explicitPrice?: number
+    explicitPrice?: number,
+    scannedBarcodeLabel?: string
   ) => {
     if (explicitGrams && explicitGrams > 0 && !isUnitProduct(product)) {
       return {
@@ -1380,30 +1284,95 @@ export function parseScaleBarcode(
           rawCostEgp,
           netProfitEgp,
           marginPercent,
-          barcodeLabel: product.barcode || getProductBarcode(product, idx),
+          barcodeLabel: scannedBarcodeLabel || product.barcode || getProductBarcode(product, idx),
         },
       };
     }
+    const baseCalc = calculatePosItemByGrams(product, 250, idx);
     return {
       product,
       weightGrams: 250,
       barcodeKind: 'sku' as const,
-      calc: calculatePosItemByGrams(product, 250, idx),
+      calc: scannedBarcodeLabel
+        ? { ...baseCalc, barcodeLabel: scannedBarcodeLabel }
+        : baseCalc,
     };
   };
 
-  // -2. Direct exact match against raw QR/Barcode text stored on a product (supports alphanumeric QR strings / URLs)
+  // Helper to resolve a direct match on a specific WeightVariant / Pack barcode
+  const buildVariantScanResult = (
+    product: Product,
+    idx: number,
+    variant: WeightVariant,
+    scannedBarcodeLabel?: string
+  ) => {
+    const unitMode = isUnitProduct(product);
+    const weightGrams = unitMode
+      ? Math.max(1000, Math.round((variant.unitsCount || 1) * 1000))
+      : Math.max(5, Math.round(Number(variant.weightGrams || variant.grams) || 250));
+    const unitPrice =
+      typeof variant.price === 'number' && Number.isFinite(variant.price) && variant.price > 0
+        ? variant.price
+        : getProductPriceForWeight(product, weightGrams);
+    const rawCostEgp = getProductCostForWeight(product, weightGrams);
+    const netProfitEgp = Math.round((unitPrice - rawCostEgp) * 100) / 100;
+    const marginPercent =
+      unitPrice > 0 ? Math.round((netProfitEgp / unitPrice) * 1000) / 10 : 0;
+    return {
+      product,
+      weightGrams,
+      barcodeKind: 'sku' as const,
+      matchedVariant: variant,
+      calc: {
+        weightGrams,
+        weightLabel:
+          variant.label ||
+          (unitMode ? product.unitLabel?.trim() || 'قطعة واحدة' : `${weightGrams} جم`),
+        unitPrice,
+        rawCostEgp,
+        netProfitEgp,
+        marginPercent,
+        barcodeLabel:
+          scannedBarcodeLabel || variant.barcode || product.barcode || getProductBarcode(product, idx),
+      },
+    };
+  };
+
+  const findProductVariantHit = (
+    codeCandidate: string
+  ): { product: Product; idx: number; variant: WeightVariant } | null => {
+    for (let i = 0; i < products.length; i += 1) {
+      const variant = findMatchingWeightVariantByBarcode(products[i], codeCandidate);
+      if (variant) return { product: products[i], idx: i, variant };
+    }
+    return null;
+  };
+
+  // -2. Direct exact match against raw QR/Barcode text stored on a product or any of its additional/variant barcodes
   const isDynamicScaleTicket =
     /^2\d\d{10,16}$/.test(clean) || /^02\d\d{11}$/.test(clean);
 
   if (rawTrimmed && !isDynamicScaleTicket) {
+    const variantHit = findProductVariantHit(rawTrimmed) || (clean ? findProductVariantHit(clean) : null);
+    if (variantHit) {
+      return buildVariantScanResult(
+        variantHit.product,
+        variantHit.idx,
+        variantHit.variant,
+        clean || rawTrimmed
+      );
+    }
     const rawExactIdx = products.findIndex(
-      (p) =>
-        isBarcodeDirectMatch(p.barcode, clean) ||
-        (p.barcode && p.barcode.trim().toLowerCase() === rawTrimmed.toLowerCase())
+      (p) => productHasBarcode(p, rawTrimmed) || (clean ? productHasBarcode(p, clean) : false)
     );
     if (rawExactIdx !== -1) {
-      return buildProductScanResult(products[rawExactIdx], rawExactIdx);
+      return buildProductScanResult(
+        products[rawExactIdx],
+        rawExactIdx,
+        undefined,
+        undefined,
+        clean || rawTrimmed
+      );
     }
   }
 
@@ -1432,9 +1401,18 @@ export function parseScaleBarcode(
         if (byPlu) {
           return buildProductScanResult(byPlu.product, byPlu.index, grams || undefined, price || undefined);
         }
+        const qrVariantHit = !grams && !price ? findProductVariantHit(codeKey) : null;
+        if (qrVariantHit) {
+          return buildVariantScanResult(
+            qrVariantHit.product,
+            qrVariantHit.idx,
+            qrVariantHit.variant,
+            pluClean || codeKey
+          );
+        }
         const byCodeIdx = products.findIndex(
           (p, idx) =>
-            (p.barcode && p.barcode.trim().toLowerCase() === codeKey.toLowerCase()) ||
+            productHasBarcode(p, codeKey) ||
             getProductBarcode(p, idx) === pluClean ||
             p.id.toLowerCase() === codeKey.toLowerCase() ||
             p.slug.toLowerCase() === codeKey.toLowerCase()
@@ -1444,7 +1422,8 @@ export function parseScaleBarcode(
             products[byCodeIdx],
             byCodeIdx,
             grams || undefined,
-            price || undefined
+            price || undefined,
+            pluClean || codeKey
           );
         }
       }
@@ -1483,9 +1462,18 @@ export function parseScaleBarcode(
       if (byPlu) {
         return buildProductScanResult(byPlu.product, byPlu.index, grams || undefined, price || undefined);
       }
+      const kvVariantHit = !grams && !price ? findProductVariantHit(kvCode) : null;
+      if (kvVariantHit) {
+        return buildVariantScanResult(
+          kvVariantHit.product,
+          kvVariantHit.idx,
+          kvVariantHit.variant,
+          pluClean || kvCode
+        );
+      }
       const byCodeIdx = products.findIndex(
         (p, idx) =>
-          (p.barcode && p.barcode.trim().toLowerCase() === kvCode.toLowerCase()) ||
+          productHasBarcode(p, kvCode) ||
           getProductBarcode(p, idx) === pluClean ||
           p.id.toLowerCase() === kvCode.toLowerCase() ||
           p.slug.toLowerCase() === kvCode.toLowerCase()
@@ -1495,16 +1483,26 @@ export function parseScaleBarcode(
           products[byCodeIdx],
           byCodeIdx,
           grams || undefined,
-          price || undefined
+          price || undefined,
+          pluClean || kvCode
         );
       }
     }
   }
 
-  // 0. Exact match on custom SKU / EAN-13 / UPC barcode first (unless it's a dynamic 12-18 digit 2x scale ticket)
-  const exactCustomIdx = products.findIndex((p) => isBarcodeDirectMatch(p.barcode, clean));
+  // 0. Exact match on custom SKU / EAN-13 / UPC barcode (primary, additional, or variant) first
+  const exactCustomVariantHit = clean ? findProductVariantHit(clean) : null;
+  if (exactCustomVariantHit && !isDynamicScaleTicket) {
+    return buildVariantScanResult(
+      exactCustomVariantHit.product,
+      exactCustomVariantHit.idx,
+      exactCustomVariantHit.variant,
+      clean
+    );
+  }
+  const exactCustomIdx = products.findIndex((p) => productHasBarcode(p, clean));
   if (exactCustomIdx !== -1 && !isDynamicScaleTicket) {
-    return buildProductScanResult(products[exactCustomIdx], exactCustomIdx);
+    return buildProductScanResult(products[exactCustomIdx], exactCustomIdx, undefined, undefined, clean);
   }
 
   // Normalize 14-digit leading-zero scale ticket (02X...) -> 13-digit (2X...)
@@ -1622,9 +1620,17 @@ export function parseScaleBarcode(
     }
   }
 
-  // 2. If exactCustomIdx matched a 2x 12-13 digit barcode stored directly on a fixed product, use it now
+  // 2. If exactCustomVariantHit or exactCustomIdx matched a 2x 12-13 digit barcode stored directly on a fixed product, use it now
+  if (exactCustomVariantHit) {
+    return buildVariantScanResult(
+      exactCustomVariantHit.product,
+      exactCustomVariantHit.idx,
+      exactCustomVariantHit.variant,
+      clean
+    );
+  }
   if (exactCustomIdx !== -1) {
-    return buildProductScanResult(products[exactCustomIdx], exactCustomIdx);
+    return buildProductScanResult(products[exactCustomIdx], exactCustomIdx, undefined, undefined, clean);
   }
 
   // 3. Check 6-7 digit scale PLU code (e.g. 200001..299999 or 2000001)
@@ -1642,10 +1648,10 @@ export function parseScaleBarcode(
     }
   }
 
-  // 4. Direct match by normalized product.barcode, generated barcode, id, slug, or name substring
+  // 4. Direct match by normalized product.barcode, additionalBarcodes, variant barcode, generated barcode, id, slug, or name substring
   const foundIdx = products.findIndex(
     (p, idx) =>
-      isBarcodeDirectMatch(p.barcode, clean) ||
+      productHasBarcode(p, clean) ||
       getProductBarcode(p, idx) === clean ||
       p.id.toLowerCase() === clean.toLowerCase() ||
       p.slug.toLowerCase() === clean.toLowerCase() ||

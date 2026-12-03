@@ -2,9 +2,11 @@ import type { Category, Product, ProductSellingMode } from '@/types/store';
 import { escapeCsvField } from '@/lib/csv';
 import {
   generateWeightsFromKiloPrice,
-  isBarcodeDirectMatch,
   isUnitProduct,
   normalizeBarcodeScanInput,
+  parseBarcodeInputTokens,
+  productHasBarcode,
+  sanitizeAdditionalBarcodes,
 } from '@/lib/pricing';
 import { getSafeImageUrl } from '@/lib/defaults';
 
@@ -19,6 +21,7 @@ export const CATALOG_CSV_HEADERS = [
   'وحدة البيع',
   'متاح كاشير',
   'متاح أونلاين',
+  'الباركودات الإضافية',
 ] as const;
 
 function makeProductSlug(name: string, barcode: string): string {
@@ -35,6 +38,7 @@ function makeProductSlug(name: string, barcode: string): string {
 
 export interface RapidScanUpsertInput {
   barcode: string;
+  additionalBarcodes?: string[];
   name: string;
   categoryId: string;
   sellingMode: ProductSellingMode;
@@ -58,6 +62,9 @@ export function upsertRapidScannedProduct(
   isUpdate: boolean;
 } {
   const cleanBarcode = normalizeBarcodeScanInput(input.barcode || '').trim();
+  const incomingAdditional = Array.isArray(input.additionalBarcodes)
+    ? input.additionalBarcodes
+    : [];
   const cleanName = (input.name || '').trim();
   const safeRetail = Math.max(0.01, Math.round(Number(input.retailPrice) * 100) / 100 || 1);
   const hasExplicitCost =
@@ -75,7 +82,10 @@ export function upsertRapidScannedProduct(
     categories.some((c) => c.id === input.categoryId) ? input.categoryId : fallbackCategoryId;
 
   const existingIdx = existingProducts.findIndex((p) => {
-    if (cleanBarcode && p.barcode && isBarcodeDirectMatch(p.barcode, cleanBarcode)) {
+    if (cleanBarcode && productHasBarcode(p, cleanBarcode)) {
+      return true;
+    }
+    if (incomingAdditional.some((extra) => productHasBarcode(p, extra))) {
       return true;
     }
     if (!cleanBarcode && cleanName && p.name.trim() === cleanName) {
@@ -137,10 +147,22 @@ export function upsertRapidScannedProduct(
         ? { [Object.keys(prev.warehouseStocks)[0]]: nextStock }
         : prev.warehouseStocks;
 
+    const nextPrimaryBarcode = prev.barcode || cleanBarcode || undefined;
+    const mergedAdditional = sanitizeAdditionalBarcodes(
+      nextPrimaryBarcode,
+      [
+        ...(prev.additionalBarcodes || []),
+        ...(cleanBarcode && prev.barcode && cleanBarcode !== prev.barcode ? [cleanBarcode] : []),
+        ...incomingAdditional,
+      ],
+      (prev.weights || []).map((w) => w.barcode)
+    );
+
     const updated: Product = {
       ...prev,
       name: cleanName || prev.name,
-      barcode: cleanBarcode || prev.barcode,
+      barcode: nextPrimaryBarcode,
+      additionalBarcodes: mergedAdditional.length > 0 ? mergedAdditional : undefined,
       ...(typeof input.pluCode === 'number' && Number.isFinite(input.pluCode) && input.pluCode > 0
         ? { pluCode: Math.round(input.pluCode) }
         : {}),
@@ -168,6 +190,7 @@ export function upsertRapidScannedProduct(
     ? Math.round(input.costPrice! * 100) / 100
     : Math.round(safeRetail * 0.78 * 100) / 100;
   const safeStockInput = hasExplicitStock ? Math.round(input.stockQty! * 1000) / 1000 : 0;
+  const createdAdditional = sanitizeAdditionalBarcodes(cleanBarcode || undefined, incomingAdditional);
 
   const newId = `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const created: Product = {
@@ -195,6 +218,7 @@ export function upsertRapidScannedProduct(
     showInPos: input.showInPos ?? true,
     showOnline: input.showOnline ?? true,
     barcode: cleanBarcode || undefined,
+    ...(createdAdditional.length > 0 ? { additionalBarcodes: createdAdditional } : {}),
     ...(typeof input.pluCode === 'number' && Number.isFinite(input.pluCode) && input.pluCode > 0
       ? { pluCode: Math.round(input.pluCode) }
       : {}),
@@ -238,6 +262,7 @@ export function generateCatalogProductsCsv(
       unitMode ? p.unitLabel || 'قطعة' : 'كجم',
       p.showInPos === false ? 'لا' : 'نعم',
       p.showOnline === false ? 'لا' : 'نعم',
+      Array.isArray(p.additionalBarcodes) ? p.additionalBarcodes.join(' | ') : '',
     ]
       .map(escapeCsvField)
       .join(',');
@@ -357,6 +382,10 @@ export function parseCatalogProductsCsv(
   const colUnit = findCol(['وحدة البيع', 'وحدة', 'unit'], 7);
   const colPos = findCol(['متاح كاشير', 'كاشير', 'pos'], 8);
   const colOnline = findCol(['متاح أونلاين', 'أونلاين', 'اونلاين', 'online'], 9);
+  const colAdditionalBarcodes = findCol(
+    ['الباركودات الإضافية', 'باركودات إضافية', 'باركود إضافي', 'additional_barcodes', 'additionalbarcodes', 'extra_barcodes'],
+    -1
+  );
   const colPlu = findCol(['plu', 'رقم الميزان', 'ميزان'], -1);
 
   let workingProducts = [...existingProducts];
@@ -367,7 +396,15 @@ export function parseCatalogProductsCsv(
 
   for (let r = 1; r < lines.length; r++) {
     const cols = splitCsvLine(lines[r], delimiter);
-    const rawBarcode = normalizeBarcodeScanInput(cols[colBarcode] || '').trim();
+    const primaryBarcodeTokens = parseBarcodeInputTokens(cols[colBarcode] || '');
+    const rawBarcode = primaryBarcodeTokens[0] || '';
+    const extraFromPrimaryCol = primaryBarcodeTokens.slice(1);
+    const extraFromAdditionalCol =
+      colAdditionalBarcodes >= 0 ? parseBarcodeInputTokens(cols[colAdditionalBarcodes] || '') : [];
+    const parsedAdditionalBarcodes = sanitizeAdditionalBarcodes(rawBarcode, [
+      ...extraFromPrimaryCol,
+      ...extraFromAdditionalCol,
+    ]);
     const rawName = (cols[colName] || '').trim();
     const rawPriceStr = normalizeBarcodeScanInput(cols[colPrice] || '').replace(/,/g, '').trim();
     const rawPrice = rawPriceStr ? Number(rawPriceStr) : NaN;
@@ -426,6 +463,9 @@ export function parseCatalogProductsCsv(
     const res = upsertRapidScannedProduct(
       {
         barcode: rawBarcode,
+        ...(parsedAdditionalBarcodes.length > 0
+          ? { additionalBarcodes: parsedAdditionalBarcodes }
+          : {}),
         name: rawName,
         categoryId: matchedCat?.id || 'cat-general',
         sellingMode: isWeight ? 'weight' : 'unit',

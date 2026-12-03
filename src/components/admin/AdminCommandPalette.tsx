@@ -12,6 +12,7 @@ import {
   Command,
 } from 'lucide-react';
 import type { Order, Product } from '@/types/store';
+import { productMatchesBarcodeQuery } from '@/lib/pricing';
 
 export interface CommandPaletteNavItem {
   id: string;
@@ -104,8 +105,8 @@ export default function AdminCommandPalette({
     if (!q) return [];
     return products
       .filter((p) => {
-        const hay = `${p.name} ${p.slug || ''} ${p.barcode || ''}`.toLowerCase();
-        return hay.includes(q);
+        const hay = `${p.name} ${p.slug || ''}`.toLowerCase();
+        return hay.includes(q) || productMatchesBarcodeQuery(p, q);
       })
       .slice(0, 5);
   }, [products, q]);

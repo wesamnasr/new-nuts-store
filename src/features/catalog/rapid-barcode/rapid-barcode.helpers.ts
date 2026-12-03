@@ -1,9 +1,18 @@
 import type { Category, Product } from '@/types/store';
-import { isBarcodeDirectMatch, isUnitProduct, normalizeBarcodeScanInput } from '@/lib/pricing';
+import {
+  findProductBarcodeCollision,
+  isUnitProduct,
+  normalizeBarcodeScanInput,
+  productHasBarcode,
+  productMatchesBarcodeQuery,
+  sanitizeAdditionalBarcodes,
+} from '@/lib/pricing';
 import {
   generateCatalogProductsCsv,
   parseCatalogProductsCsv,
 } from '@/modules/catalog/catalog-csv';
+
+export type RapidBindMode = 'replace' | 'append';
 
 export interface RapidBarcodeCatalogModalProps {
   isOpen: boolean;
@@ -30,13 +39,19 @@ export interface SessionTab2LogEntry {
 export function isRealPrintedBarcode(
   barcode?: string,
   productId?: string,
-  sessionBoundIds?: Set<string>
+  sessionBoundIds?: Set<string>,
+  additionalBarcodes?: string[]
 ): boolean {
-  const clean = normalizeBarcodeScanInput(barcode || '').trim();
-  if (!clean) return false;
   if (productId && sessionBoundIds?.has(productId)) return true;
-  if (/^(20|29)\d{4}$/.test(clean)) return false;
-  return clean.length >= 1;
+  const clean = normalizeBarcodeScanInput(barcode || '').trim();
+  if (clean && !/^(20|29)\d{4}$/.test(clean)) return true;
+  if (Array.isArray(additionalBarcodes) && additionalBarcodes.some((b) => {
+    const c = normalizeBarcodeScanInput(b || '').trim();
+    return Boolean(c && !/^(20|29)\d{4}$/.test(c));
+  })) {
+    return true;
+  }
+  return false;
 }
 
 export function sanitizeDecimalInput(raw: string): string {
@@ -67,14 +82,13 @@ export function filterProductsForBind(
   const q = search.trim().toLowerCase();
   const qNorm = normalizeBarcodeScanInput(search).trim().toLowerCase();
   return list.filter((p) => {
-    const coded = isRealPrintedBarcode(p.barcode, p.id, sessionBoundIds);
+    const coded = isRealPrintedBarcode(p.barcode, p.id, sessionBoundIds, p.additionalBarcodes);
     if (filter === 'uncoded' && coded) return false;
     if (filter === 'coded' && !coded) return false;
     if (q) {
-      const bc = normalizeBarcodeScanInput(p.barcode || '').toLowerCase();
       return (
         p.name.toLowerCase().includes(q) ||
-        bc.includes(qNorm || q) ||
+        productMatchesBarcodeQuery(p, search) ||
         (p.pluCode ? String(p.pluCode).includes(qNorm || q) : false) ||
         p.id.toLowerCase().includes(q)
       );
@@ -101,6 +115,7 @@ export function processBindBarcodeUpdate(params: {
   activeBindProduct: Product;
   rawInputVal: string;
   bindPluValue: string;
+  bindMode?: RapidBindMode;
   stagedProducts: Product[];
   filteredBindProducts: Product[];
   sessionBoundIds: Set<string>;
@@ -113,12 +128,14 @@ export function processBindBarcodeUpdate(params: {
       nextProducts: Product[];
       nextBound: Set<string>;
       nextCandidate: Product | null;
+      stayPinned: boolean;
       message: string;
     } {
   const {
     activeBindProduct,
     rawInputVal,
     bindPluValue,
+    bindMode = 'replace',
     stagedProducts,
     filteredBindProducts,
     sessionBoundIds,
@@ -147,13 +164,19 @@ export function processBindBarcodeUpdate(params: {
   }
 
   if (cleanCode) {
-    const duplicate = stagedProducts.find(
-      (p) => p.id !== activeBindProduct.id && isBarcodeDirectMatch(p.barcode, cleanCode)
-    );
+    const duplicate = findProductBarcodeCollision(stagedProducts, activeBindProduct.id, cleanCode);
     if (duplicate) {
       return {
         ok: false,
         warning: `تنبيه: الباركود (${cleanCode}) مربوط بالفعل بصنف «${duplicate.name}» — تأكد من العبوة أو امسح باركوداً آخر`,
+        clearScan: true,
+        focusScan: true,
+      };
+    }
+    if (bindMode === 'append' && productHasBarcode(activeBindProduct, cleanCode)) {
+      return {
+        ok: false,
+        warning: `الباركود (${cleanCode}) مضاف بالفعل لنفس الصنف «${activeBindProduct.name}» — امسح باركوداً مختلفاً`,
         clearScan: true,
         focusScan: true,
       };
@@ -175,9 +198,27 @@ export function processBindBarcodeUpdate(params: {
   const nextBound = new Set(sessionBoundIds);
   if (cleanCode) nextBound.add(activeBindProduct.id);
 
+  const hasExistingRealPrimary = Boolean(
+    normalizeBarcodeScanInput(activeBindProduct.barcode || '').trim() &&
+      !/^(20|29)\d{4}$/.test(normalizeBarcodeScanInput(activeBindProduct.barcode || '').trim())
+  );
+  const appendedAsAdditional = Boolean(cleanCode && bindMode === 'append' && hasExistingRealPrimary);
+
   const nextProducts = stagedProducts.map((p) => {
     if (p.id !== activeBindProduct.id) return p;
-    const nextProd: Product = { ...p, ...(cleanCode ? { barcode: cleanCode } : {}) };
+    const nextPrimary = appendedAsAdditional ? p.barcode : cleanCode || p.barcode;
+    const nextAdditional = sanitizeAdditionalBarcodes(
+      nextPrimary,
+      appendedAsAdditional
+        ? [...(p.additionalBarcodes || []), cleanCode]
+        : p.additionalBarcodes,
+      (p.weights || []).map((w) => w.barcode)
+    );
+    const nextProd: Product = {
+      ...p,
+      barcode: nextPrimary,
+      additionalBarcodes: nextAdditional.length > 0 ? nextAdditional : undefined,
+    };
     if (!isUnitProduct(activeBindProduct)) {
       if (cleanPluNum && Number.isFinite(cleanPluNum) && cleanPluNum > 0) {
         nextProd.pluCode = cleanPluNum;
@@ -188,31 +229,43 @@ export function processBindBarcodeUpdate(params: {
     return nextProd;
   });
 
-  const curIdxInList = filteredBindProducts.findIndex((p) => p.id === activeBindProduct.id);
-  const nextFiltered = filterProductsForBind(nextProducts, bindFilter, bindSearch, nextBound);
-  const stillVisibleIdx = nextFiltered.findIndex((p) => p.id === activeBindProduct.id);
+  const updatedActive = nextProducts.find((p) => p.id === activeBindProduct.id) || activeBindProduct;
+  const stayPinned = bindMode === 'append';
 
   let nextCandidate: Product | null = null;
-  if (nextFiltered.length > 0) {
-    if (stillVisibleIdx !== -1) {
-      nextCandidate = nextFiltered[stillVisibleIdx + 1] || nextFiltered[0];
-    } else {
-      nextCandidate =
-        nextFiltered[curIdxInList] || nextFiltered[curIdxInList - 1] || nextFiltered[0];
+  if (stayPinned) {
+    nextCandidate = updatedActive;
+  } else {
+    const curIdxInList = filteredBindProducts.findIndex((p) => p.id === activeBindProduct.id);
+    const nextFiltered = filterProductsForBind(nextProducts, bindFilter, bindSearch, nextBound);
+    const stillVisibleIdx = nextFiltered.findIndex((p) => p.id === activeBindProduct.id);
+    if (nextFiltered.length > 0) {
+      if (stillVisibleIdx !== -1) {
+        nextCandidate = nextFiltered[stillVisibleIdx + 1] || nextFiltered[0];
+      } else {
+        nextCandidate =
+          nextFiltered[curIdxInList] || nextFiltered[curIdxInList - 1] || nextFiltered[0];
+      }
     }
   }
 
-  const message = `تم ربط «${activeBindProduct.name}»${
-    cleanCode ? ` بالباركود (${cleanCode})` : ''
-  }${
-    pluChanged
-      ? cleanPluNum
-        ? ` • PLU #${cleanPluNum}`
-        : ' • تم مسح رقم PLU'
-      : ''
-  }${nextCandidate && nextCandidate.id !== activeBindProduct.id ? ' — تم الانتقال للصنف التالي' : ''}`;
+  const message = appendedAsAdditional
+    ? `تمت إضافة باركود إضافي (${cleanCode}) لنفس الصنف «${activeBindProduct.name}» — امسح باركوداً آخر أو اختر صنفاً جديداً`
+    : `تم ربط «${activeBindProduct.name}»${cleanCode ? ` بالباركود (${cleanCode})` : ''}${
+        pluChanged
+          ? cleanPluNum
+            ? ` • PLU #${cleanPluNum}`
+            : ' • تم مسح رقم PLU'
+          : ''
+      }${
+        stayPinned
+          ? ' — يمكنك الآن مسح باركودات إضافية لنفس الصنف'
+          : nextCandidate && nextCandidate.id !== activeBindProduct.id
+            ? ' — تم الانتقال للصنف التالي'
+            : ''
+      }`;
 
-  return { ok: true, nextProducts, nextBound, nextCandidate, message };
+  return { ok: true, nextProducts, nextBound, nextCandidate, stayPinned, message };
 }
 
 export function processCsvImportBuffer(params: {

@@ -3,13 +3,19 @@
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Category, Product, ProductSellingMode } from '@/types/store';
-import { isBarcodeDirectMatch, isUnitProduct, normalizeBarcodeScanInput } from '@/lib/pricing';
+import {
+  isBarcodeDirectMatch,
+  isUnitProduct,
+  normalizeBarcodeScanInput,
+  productHasBarcode,
+} from '@/lib/pricing';
 import {
   exportCatalogCsvFile,
   filterProductsForBind,
   isRealPrintedBarcode,
   processBindBarcodeUpdate,
   processCsvImportBuffer,
+  RapidBindMode,
   sanitizeDecimalInput,
   SessionTab2LogEntry,
 } from './rapid-barcode.helpers';
@@ -56,6 +62,7 @@ export function useRapidBarcodeState({
   const [pinnedBindProductId, setPinnedBindProductId] = useState<string>('');
   const [bindScanValue, setBindScanValue] = useState('');
   const [bindPluValue, setBindPluValue] = useState('');
+  const [bindMode, setBindMode] = useState<RapidBindMode>('replace');
 
   const [barcode, setBarcode] = useState('');
   const [name, setName] = useState('');
@@ -93,6 +100,7 @@ export function useRapidBarcodeState({
       setBindSearch('');
       setPinnedBindProductId('');
       setBindScanValue('');
+      setBindMode('replace');
       setBarcode('');
       lastLookedUpBarcodeRef.current = '';
       userPickedSellingModeRef.current = false;
@@ -103,7 +111,7 @@ export function useRapidBarcodeState({
       setStockOperation('set');
       setMatchedExisting(null);
       const firstUncoded =
-        products.find((p) => !isRealPrintedBarcode(p.barcode, p.id, emptyBound)) || products[0];
+        products.find((p) => !isRealPrintedBarcode(p.barcode, p.id, emptyBound, p.additionalBarcodes)) || products[0];
       setSelectedBindProductId(firstUncoded?.id || '');
       setBindPluValue(firstUncoded?.pluCode ? String(firstUncoded.pluCode) : '');
       setActiveMode('bind_existing');
@@ -134,7 +142,10 @@ export function useRapidBarcodeState({
   }, [isOpen, onClose]);
 
   const codedCount = useMemo(
-    () => stagedProducts.filter((p) => isRealPrintedBarcode(p.barcode, p.id, sessionBoundIds)).length,
+    () =>
+      stagedProducts.filter((p) =>
+        isRealPrintedBarcode(p.barcode, p.id, sessionBoundIds, p.additionalBarcodes)
+      ).length,
     [stagedProducts, sessionBoundIds]
   );
 
@@ -219,6 +230,28 @@ export function useRapidBarcodeState({
     setTimeout(() => bindScanInputRef.current?.focus(), 30);
   };
 
+  const handleRemoveActiveAdditionalBarcode = (codeToRemove: string) => {
+    if (!activeBindProduct) return;
+    const targetId = activeBindProduct.id;
+    const nextAdditional = (activeBindProduct.additionalBarcodes || []).filter(
+      (bc) => !isBarcodeDirectMatch(bc, codeToRemove)
+    );
+    setPinnedBindProductId(targetId);
+    setSelectedBindProductId(targetId);
+    setStagedProducts((prev) =>
+      prev.map((p) =>
+        p.id === targetId
+          ? { ...p, additionalBarcodes: nextAdditional.length > 0 ? nextAdditional : undefined }
+          : p
+      )
+    );
+    setSessionCount((c) => c + 1);
+    setHasUnsavedChanges(true);
+    setFeedbackTone('ok');
+    setFeedback(`تم حذف الباركود الإضافي (${codeToRemove}) من «${activeBindProduct.name}»`);
+    setTimeout(() => bindScanInputRef.current?.focus(), 30);
+  };
+
   const handleApplyBindBarcode = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeBindProduct) return;
@@ -226,6 +259,7 @@ export function useRapidBarcodeState({
       activeBindProduct,
       rawInputVal: bindScanInputRef.current?.value ?? bindScanValue,
       bindPluValue,
+      bindMode,
       stagedProducts,
       filteredBindProducts,
       sessionBoundIds,
@@ -239,7 +273,7 @@ export function useRapidBarcodeState({
       if (res.focusScan) bindScanInputRef.current?.focus();
       return;
     }
-    setPinnedBindProductId('');
+    setPinnedBindProductId(res.stayPinned && res.nextCandidate ? res.nextCandidate.id : '');
     setSessionBoundIds(res.nextBound);
     setStagedProducts(res.nextProducts);
     setSessionCount((c) => c + 1);
@@ -264,7 +298,7 @@ export function useRapidBarcodeState({
       setMatchedExisting(null);
       return;
     }
-    const found = stagedProducts.find((p) => p.barcode && isBarcodeDirectMatch(p.barcode, clean));
+    const found = stagedProducts.find((p) => productHasBarcode(p, clean));
     if (found) {
       const unitMode = isUnitProduct(found);
       userPickedSellingModeRef.current = false;
@@ -440,7 +474,7 @@ export function useRapidBarcodeState({
     activeMode, setActiveMode, stagedProducts, sessionBoundIds, sessionCount,
     feedback, feedbackTone, hasUnsavedChanges, confirmCloseOpen, setConfirmCloseOpen,
     codedCount, bindFilter, setBindFilter, bindSearch, setBindSearch, setPinnedBindProductId,
-    bindScanValue, setBindScanValue, bindPluValue, setBindPluValue,
+    bindScanValue, setBindScanValue, bindPluValue, setBindPluValue, bindMode, setBindMode,
     filteredBindProducts, activeBindProduct,
     barcode, setBarcode, name, setName, categoryId, setCategoryId,
     sellingMode, setSellingMode, unitLabel, setUnitLabel,
@@ -448,7 +482,7 @@ export function useRapidBarcodeState({
     stockQty, setStockQty, stockOperation, setStockOperation,
     matchedExisting, setMatchedExisting, sessionTab2Log, autoCostPreview,
     handleRequestClose, handleDiscardAndClose, handleSelectBindProduct,
-    handleClearActiveBarcode, handleClearActivePlu, handleApplyBindBarcode,
+    handleClearActiveBarcode, handleClearActivePlu, handleRemoveActiveAdditionalBarcode, handleApplyBindBarcode,
     handleLookupBarcode, handleStageItem, handleUndoTab2Entry,
     handleExportTemplateCsv, handleImportCsvFile, handleCommitAll,
   };

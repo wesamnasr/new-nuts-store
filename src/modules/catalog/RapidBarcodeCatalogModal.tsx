@@ -181,10 +181,13 @@ export default function RapidBarcodeCatalogModal({
               setBindScanValue={s.setBindScanValue}
               bindPluValue={s.bindPluValue}
               setBindPluValue={s.setBindPluValue}
+              bindMode={s.bindMode}
+              setBindMode={s.setBindMode}
               bindScanInputRef={s.bindScanInputRef}
               onSelectBindProduct={s.handleSelectBindProduct}
               onClearActiveBarcode={s.handleClearActiveBarcode}
               onClearActivePlu={s.handleClearActivePlu}
+              onRemoveActiveAdditionalBarcode={s.handleRemoveActiveAdditionalBarcode}
               onApplyBindBarcode={s.handleApplyBindBarcode}
             />
           ) : (

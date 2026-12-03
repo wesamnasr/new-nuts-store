@@ -21,7 +21,11 @@ import {
   RoastingBatch,
 } from '@/types/store';
 import type { ProductInventoryVelocity } from '@/lib/inventory-velocity';
-import { getProductStockUnitLabel, isUnitProduct } from '@/lib/pricing';
+import {
+  getProductStockUnitLabel,
+  isUnitProduct,
+  productMatchesBarcodeQuery,
+} from '@/lib/pricing';
 
 interface InventoryAdjustmentModalProps {
   isOpen: boolean;
@@ -174,7 +178,7 @@ export default function InventoryAdjustmentModal({
   const filteredBatchProducts = useMemo(() => {
     const q = batchSearch.trim().toLowerCase();
     return products.filter((p) => {
-      if (q && !p.name.toLowerCase().includes(q) && !(p.barcode || '').toLowerCase().includes(q)) {
+      if (q && !p.name.toLowerCase().includes(q) && !productMatchesBarcodeQuery(p, batchSearch)) {
         return false;
       }
       if (onlyUrgentStock) {

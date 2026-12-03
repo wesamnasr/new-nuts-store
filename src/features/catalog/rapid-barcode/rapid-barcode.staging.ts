@@ -1,5 +1,5 @@
 import type { Category, Product, ProductSellingMode } from '@/types/store';
-import { isBarcodeDirectMatch, isUnitProduct, normalizeBarcodeScanInput } from '@/lib/pricing';
+import { isUnitProduct, normalizeBarcodeScanInput, productHasBarcode } from '@/lib/pricing';
 import { upsertRapidScannedProduct } from '@/modules/catalog/catalog-csv';
 import { sanitizeDecimalInput, SessionTab2LogEntry } from './rapid-barcode.helpers';
 
@@ -81,7 +81,7 @@ export function buildStagedRapidItemResult(params: {
   }
 
   const existingBefore = cleanCode
-    ? stagedProducts.find((p) => p.barcode && isBarcodeDirectMatch(p.barcode, cleanCode)) || null
+    ? stagedProducts.find((p) => productHasBarcode(p, cleanCode)) || null
     : stagedProducts.find((p) => p.name.trim() === name.trim()) || null;
 
   const effectiveCost =

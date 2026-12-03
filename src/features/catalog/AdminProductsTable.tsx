@@ -6,6 +6,7 @@ import DataTableShell from '@/components/ui/DataTableShell';
 import type { Category, Product } from '@/types/store';
 import { formatCategoryName, getSafeImageUrl } from '@/lib/defaults';
 import {
+  getProductExtraBarcodesCount,
   getProductStockUnitLabel,
   isUnitProduct,
   normalizeBarcodeScanInput,
@@ -156,6 +157,7 @@ export default function AdminProductsTable({
             );
             const isSelected = selectedProductIds.includes(prod.id);
             const cleanBc = normalizeBarcodeScanInput(prod.barcode || '');
+            const extraBarcodesCount = getProductExtraBarcodesCount(prod);
             const unitMode = isUnitProduct(prod);
             const w1000 = prod.weights.find((w) => w.weightGrams === 1000 || w.grams === 1000);
             const basePrice =
@@ -217,6 +219,11 @@ export default function AdminProductsTable({
                           >
                             <Barcode className="w-3 h-3" />
                             <span>{cleanBc}</span>
+                          </span>
+                        )}
+                        {extraBarcodesCount > 0 && (
+                          <span className="inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 tabular-nums">
+                            +{extraBarcodesCount} باركود
                           </span>
                         )}
                       </div>

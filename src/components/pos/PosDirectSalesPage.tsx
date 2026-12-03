@@ -29,7 +29,7 @@ import {
   getProductStockUnitLabel,
   getResolvedProductWeights,
   isUnitProduct,
-  normalizeBarcodeScanInput,
+  productMatchesBarcodeQuery,
 } from '@/lib/pricing';
 import { formatCategoryName, getSafeImageUrl } from '@/lib/defaults';
 import { StickerPreviewData } from '@/components/SupermarketReceiptModal';
@@ -163,14 +163,11 @@ export default function PosDirectSalesPage({
 
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
-        const qNorm = normalizeBarcodeScanInput(searchQuery).trim().toLowerCase();
-        const prodBc = normalizeBarcodeScanInput(p.barcode || '').toLowerCase();
         return (
           p.name.toLowerCase().includes(q) ||
           (p.subCategoryName || '').toLowerCase().includes(q) ||
           p.id.toLowerCase().includes(q) ||
-          (p.barcode || '').toLowerCase().includes(q) ||
-          (qNorm.length > 0 && prodBc.includes(qNorm))
+          productMatchesBarcodeQuery(p, searchQuery)
         );
       }
       return true;

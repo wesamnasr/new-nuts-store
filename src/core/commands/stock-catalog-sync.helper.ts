@@ -8,13 +8,15 @@ import { applyStockMovement, nextDocumentSequence } from '@/lib/inventory-ledger
 import { COA_CODES } from '@/lib/accounting-coa';
 import { postInventoryAdjustmentJournal, postJournalEntry } from '@/lib/journal-engine';
 import { appendAuditLog } from '@/lib/audit-log';
+import { sanitizeProductBarcodes } from '@/lib/product-barcodes';
 import { CommandActor, asAdminRole, assertAccountingPeriodOpen } from './pipeline';
 
 export function syncCatalogProductsStockInTx(
   db: DatabaseSchema,
   actor: CommandActor,
-  incomingProds: Product[]
+  rawIncomingProds: Product[]
 ): void {
+  const incomingProds = (rawIncomingProds || []).map((p) => sanitizeProductBarcodes(p));
   const prevStockMap = new Map((db.products || []).map((p) => [p.id, p]));
   const hasAnyStockMutation = incomingProds.some((nextP) => {
     const prevP = prevStockMap.get(nextP.id);
