@@ -316,6 +316,7 @@ export function clearPosOfflineQueue(): void {
     if (desktopBridge) {
       void desktopBridge.clear().catch(() => {});
     }
+    notifyOfflineOutboxChanged();
   } catch (err) {
     console.error('Failed to clear POS offline queue:', err);
   }

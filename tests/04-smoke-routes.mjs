@@ -549,12 +549,27 @@ try {
     assert.equal(bkpPayload.data.staffAccounts[0].passwordHash, undefined);
     assert.equal(bkpPayload.data.products.length, seedDb.products.length);
 
-    // Purge must clear transactional data + reset coupon usedCount to 0 while preserving catalog & staff
+    // Purge must reject wrong password (403), then clear ALL invoice types & sequences with valid Super Admin password
+    const badPurgeRes = await resetRoute.POST(
+      new NextRequest('http://localhost:3000/api/admin/reset-transactions', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          confirmationText: 'تصفير البرنامج للبدء من جديد',
+          password: 'Wrong#Password999',
+        }),
+      })
+    );
+    assert.equal(badPurgeRes.status, 403, 'Pre-launch purge must reject wrong Super Admin password');
+
     const purgeRes = await resetRoute.POST(
       new NextRequest('http://localhost:3000/api/admin/reset-transactions', {
         method: 'POST',
         headers: adminHeaders,
-        body: JSON.stringify({ confirmationText: 'تصفير العمليات التجريبية' }),
+        body: JSON.stringify({
+          confirmationText: 'تصفير البرنامج للبدء من جديد',
+          password: 'Hafsa#Launch2026!',
+        }),
       })
     );
     assert.equal(purgeRes.status, 200);
@@ -565,6 +580,9 @@ try {
 
     const afterDb = dbStore.getDb();
     assert.equal(afterDb.orders.length, 0);
+    assert.equal((afterDb.posReturns || []).length, 0);
+    assert.equal((afterDb.supplyInvoices || []).length, 0);
+    assert.equal(Object.keys(afterDb.sequences || {}).length, 0, 'All invoice sequences must reset to 0');
     assert.equal(afterDb.journalEntries.length, 0);
     assert.equal(afterDb.stockMovements.length, 0);
     assert.equal(afterDb.coupons[0].usedCount, 0, 'Pre-launch purge must reset coupons[].usedCount to 0');

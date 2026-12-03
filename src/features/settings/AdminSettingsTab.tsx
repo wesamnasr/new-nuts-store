@@ -282,7 +282,7 @@ export default function AdminSettingsTab({
           { id: 'payment', label: 'الدفع والشحن' },
           { id: 'security', label: 'الحسابات والأمان' },
           { id: 'telegram', label: 'إشعارات تلجرام' },
-          { id: 'backup', label: 'النسخ الاحتياطي والنظام' },
+          { id: 'backup', label: 'النسخ الاحتياطي وتصفير النظام' },
         ] as const).map((sub) => (
           <button
             key={sub.id}

@@ -129,19 +129,19 @@ export default function SettingsBackupPanel({
         </div>
       </div>
 
-      {currentRole === 'super_admin' && <DesktopBackupKeyCard adminToken={adminToken} />}
-
-      <AuditLogsViewer adminToken={adminToken} initialLogs={storeData?.auditLogs || []} />
-
       {currentRole === 'super_admin' && (
         <PreLaunchResetSafeguard
           adminToken={adminToken}
           isSuperAdmin={true}
           onResetComplete={() => {
-            refreshStore();
+            refreshStore({ force: true });
           }}
         />
       )}
+
+      {currentRole === 'super_admin' && <DesktopBackupKeyCard adminToken={adminToken} />}
+
+      <AuditLogsViewer adminToken={adminToken} initialLogs={storeData?.auditLogs || []} />
     </div>
   );
 }

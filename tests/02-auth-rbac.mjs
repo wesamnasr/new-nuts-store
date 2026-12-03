@@ -251,9 +251,32 @@ try {
     const preDb = dbStore.getDb();
     const preProducts = preDb.products.length;
     const preStaff = preDb.staffAccounts.length;
+    // Missing or wrong Super Admin password MUST be rejected with 403
+    assert.equal(
+      (await resetRoute.POST(
+        makeReq('http://localhost:3000/api/admin/reset-transactions', 'POST', tokensByRole.super_admin, {
+          confirmationText: 'تصفير البرنامج للبدء من جديد',
+        })
+      )).status,
+      403,
+      'Missing Super Admin password must return 403'
+    );
+    assert.equal(
+      (await resetRoute.POST(
+        makeReq('http://localhost:3000/api/admin/reset-transactions', 'POST', tokensByRole.super_admin, {
+          confirmationText: 'تصفير البرنامج للبدء من جديد',
+          password: 'WrongPassword#999',
+        })
+      )).status,
+      403,
+      'Wrong Super Admin password must return 403'
+    );
+    assert.equal(dbStore.getDb().orders.length, 1, 'Rejected reset must leave orders untouched');
+
     const purgeRes = await resetRoute.POST(
       makeReq('http://localhost:3000/api/admin/reset-transactions', 'POST', tokensByRole.super_admin, {
-        confirmationText: 'تصفير العمليات التجريبية',
+        confirmationText: 'تصفير البرنامج للبدء من جديد',
+        password: 'Hafsa#Owner2026',
       })
     );
     assert.equal(purgeRes.status, 200);

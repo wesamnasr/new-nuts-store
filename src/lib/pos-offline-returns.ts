@@ -222,3 +222,15 @@ export async function removePosOfflineReturnsAsync(
     return [];
   }
 }
+
+export async function clearPosOfflineReturns(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(POS_OFFLINE_RETURNS_STORAGE_KEY);
+    const bridge = getDesktopReturnsBridge();
+    if (bridge?.clearReturns) {
+      await bridge.clearReturns().catch(() => {});
+    }
+    notifyOfflineOutboxChanged();
+  } catch {}
+}

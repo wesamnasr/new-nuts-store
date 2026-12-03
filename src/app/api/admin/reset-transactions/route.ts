@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAdminRequest } from '@/lib/auth';
+import { verifyAdminRequest, verifyPasswordConstantTime } from '@/lib/auth';
 import { getDbAsync, withDbTransaction } from '@/lib/db';
 import { DatabaseSchema } from '@/types/store';
 import { sendRawTelegramMessage, escapeTelegramHtml } from '@/lib/telegram';
 import { appendAuditLog } from '@/lib/audit-log';
+import { verifySameOriginCsrf } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
 export interface ResetTransactionsRequestPayload {
   confirmationText: string;
+  password?: string;
   clearOrders?: boolean;
   clearShifts?: boolean;
   clearExpenses?: boolean;
@@ -18,8 +20,13 @@ export interface ResetTransactionsRequestPayload {
 }
 
 export async function POST(request: NextRequest) {
+  const csrf = verifySameOriginCsrf(request);
+  if (!csrf.ok) {
+    return NextResponse.json({ error: csrf.error }, { status: 403 });
+  }
+
   // 1. Hydrate DB on cold start & enforce Super Admin ONLY
-  await getDbAsync();
+  const initialDb = await getDbAsync();
   const auth = verifyAdminRequest(request, ['super_admin']);
   if (!auth.isAuthenticated) {
     return NextResponse.json(
@@ -31,9 +38,11 @@ export async function POST(request: NextRequest) {
   try {
     const body: ResetTransactionsRequestPayload = await request.json().catch(() => ({}));
     const rawConfirmation = typeof body.confirmationText === 'string' ? body.confirmationText.trim() : '';
+    const rawPassword = typeof body.password === 'string' ? body.password : '';
 
     // 2. Strict Confirmation Text Guard
     const validConfirmations = [
+      'تصفير البرنامج للبدء من جديد',
       'تصفير العمليات التجريبية',
       'CONFIRM_PURGE_TEST_DATA',
       'CONFIRM_RESET',
@@ -43,10 +52,35 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            'نص التأكيد غير صحيح. يرجى كتابة «تصفير العمليات التجريبية» للمتابعة وحماية النظام من الحذف غير المقصود.',
-          requiredConfirmation: 'تصفير العمليات التجريبية',
+            'نص التأكيد غير صحيح. يرجى كتابة «تصفير البرنامج للبدء من جديد» للمتابعة وحماية النظام من الحذف غير المقصود.',
+          requiredConfirmation: 'تصفير البرنامج للبدء من جديد',
         },
         { status: 400 }
+      );
+    }
+
+    // 3. Mandatory Super-Admin Password Verification (Constant-Time scrypt)
+    if (!rawPassword.trim()) {
+      return NextResponse.json(
+        { error: 'يرجى إدخال كلمة سر المدير العام لتأكيد تصفير البرنامج للبدء من جديد.' },
+        { status: 403 }
+      );
+    }
+    const staffList = Array.isArray(initialDb.staffAccounts) ? initialDb.staffAccounts : [];
+    const liveSuperAdmin =
+      staffList.find((acc) => auth.staffId && acc.id === auth.staffId) ||
+      staffList.find(
+        (acc) => auth.username && acc.username.trim().toLowerCase() === auth.username.trim().toLowerCase()
+      );
+    const passwordMatches = Boolean(
+      liveSuperAdmin &&
+        liveSuperAdmin.active !== false &&
+        verifyPasswordConstantTime(rawPassword, liveSuperAdmin.passwordHash)
+    );
+    if (!passwordMatches) {
+      return NextResponse.json(
+        { error: 'كلمة سر المدير العام غير صحيحة — تم إلغاء عملية التصفير لحماية البيانات.' },
+        { status: 403 }
       );
     }
 
@@ -57,18 +91,20 @@ export async function POST(request: NextRequest) {
     const clearVipMembers = body.clearVipMembers !== false;
     const clearTreasury = body.clearTreasury !== false;
 
-    // 3. Atomic Database Purge Transaction (Neon Postgres + Local State)
+    // 4. Atomic Database Purge Transaction (Neon Postgres + Local State)
     const outcome = await withDbTransaction(async (db: DatabaseSchema) => {
       const countsBefore = {
         orders: Array.isArray(db.orders) ? db.orders.length : 0,
+        posReturns: Array.isArray(db.posReturns) ? db.posReturns.length : 0,
         posShifts: Array.isArray(db.posShifts) ? db.posShifts.length : 0,
         posExpenses: Array.isArray(db.posExpenses) ? db.posExpenses.length : 0,
         supplyInvoices: Array.isArray(db.supplyInvoices) ? db.supplyInvoices.length : 0,
+        supplyReturns: Array.isArray(db.supplyReturns) ? db.supplyReturns.length : 0,
         vipMembers: Array.isArray(db.vipMembers) ? db.vipMembers.length : 0,
-        posReturns: Array.isArray(db.posReturns) ? db.posReturns.length : 0,
         treasuryTransactions: Array.isArray(db.treasuryTransactions)
           ? db.treasuryTransactions.length
           : 0,
+        journalEntries: Array.isArray(db.journalEntries) ? db.journalEntries.length : 0,
       };
 
       if (clearOrders) {
@@ -111,7 +147,7 @@ export async function POST(request: NextRequest) {
         actorDisplayName: auth.displayName || auth.username || 'المدير العام',
         actorRole: auth.role || 'super_admin',
         targetType: 'database',
-        summary: `تصفير العمليات التجريبية (الطلبات: ${countsBefore.orders}، الورديات: ${countsBefore.posShifts}، التوريد: ${countsBefore.supplyInvoices})`,
+        summary: `تصفير البرنامج للبدء من جديد بكلمة السر (فواتير مبيعات: ${countsBefore.orders}، مرتجعات: ${countsBefore.posReturns}، توريد: ${countsBefore.supplyInvoices}، ورديات: ${countsBefore.posShifts})`,
         beforeValue: countsBefore,
       });
 
