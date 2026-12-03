@@ -16,6 +16,7 @@ import {
   getResolvedThemeConfig,
 } from '@/lib/defaults';
 import { appendAuditLog } from '@/lib/audit-log';
+import { applyStockMovement } from '@/lib/inventory-ledger';
 import { getProductCostForWeight } from '@/lib/pricing';
 import { FlashPromotion, Product } from '@/types/store';
 
@@ -497,16 +498,14 @@ export async function PUT(request: NextRequest) {
         db.categories = body.categories;
       }
       if (body.products) {
-        const oldPriceMap = new Map(
-          (Array.isArray(db.products) ? db.products : []).map((p) => [
-            p.id,
-            { name: p.name, pricePerKg: p.pricePerKg, unitPrice: p.unitPrice, costPerKg: p.costPerKg },
-          ])
+        const oldProductsMap = new Map(
+          (Array.isArray(db.products) ? db.products : []).map((p) => [p.id, p])
         );
         const incomingProds: Product[] = Array.isArray(body.products) ? body.products : [];
         const priceChanges: Array<{ id: string; name: string; from?: number; to?: number }> = [];
+        const stockDeltas: Array<{ product: Product; prevStock: number; targetStock: number }> = [];
         for (const nextP of incomingProds) {
-          const prevP = oldPriceMap.get(nextP.id);
+          const prevP = oldProductsMap.get(nextP.id);
           if (
             prevP &&
             (Number(prevP.pricePerKg || 0) !== Number(nextP.pricePerKg || 0) ||
@@ -519,8 +518,28 @@ export async function PUT(request: NextRequest) {
               to: nextP.unitPrice || nextP.pricePerKg,
             });
           }
+          if (prevP && typeof nextP.stockKg === 'number' && Number.isFinite(nextP.stockKg)) {
+            const prevStock = typeof prevP.stockKg === 'number' ? prevP.stockKg : 0;
+            const targetStock = Math.round(nextP.stockKg * 1000) / 1000;
+            if (Math.abs(targetStock - prevStock) >= 0.0005) {
+              // Restore prevStock temporarily so applyStockMovement records the exact immutable ledger delta
+              nextP.stockKg = prevStock;
+              stockDeltas.push({ product: nextP, prevStock, targetStock });
+            }
+          }
         }
-        db.products = body.products;
+        db.products = incomingProds;
+        for (const sd of stockDeltas) {
+          applyStockMovement(db, {
+            product: sd.product,
+            movementType: 'stock_adjustment',
+            qtyDelta: Math.round((sd.targetStock - sd.prevStock) * 1000) / 1000,
+            referenceType: 'adjustment',
+            referenceId: 'CATALOG-UPDATE',
+            actorUsername: auth.username || 'admin',
+            notes: `تعديل مباشر لرصيد المخزون من لوحة المنتجات (${sd.prevStock} ← ${sd.targetStock})`,
+          });
+        }
         if (priceChanges.length > 0) {
           appendAuditLog(db, {
             action: 'price_change',

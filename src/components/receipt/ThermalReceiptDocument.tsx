@@ -903,20 +903,32 @@ export function ThermalReceiptOrderContent({
         )}
 
         {cfg.showCashTenderedAndChange &&
-          order.cashTendered !== undefined &&
-          order.cashTendered > 0 && (
-            <div
-              className="sr-row"
-              style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', margin: '2px 0' }}
-            >
-              <span>
-                المدفوع: {formatNum(order.cashTendered)} {currency}
-              </span>
-              <span className="sr-black" style={{ fontWeight: 900 }}>
-                الباقي: {formatNum(order.changeDue || 0)} {currency}
-              </span>
-            </div>
-          )}
+          (() => {
+            const splitPaidTotal =
+              order.paymentMethod === 'split' && Array.isArray(order.paymentSplits)
+                ? Math.round(
+                    order.paymentSplits.reduce((s, sp) => s + (Number(sp.amount) || 0), 0) * 100
+                  ) / 100
+                : 0;
+            const effectivePaid =
+              splitPaidTotal > 0
+                ? Math.max(splitPaidTotal, Number(order.cashTendered) || 0)
+                : Number(order.cashTendered) || 0;
+            if (effectivePaid <= 0) return null;
+            return (
+              <div
+                className="sr-row"
+                style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', margin: '2px 0' }}
+              >
+                <span>
+                  المدفوع: {formatNum(effectivePaid)} {currency}
+                </span>
+                <span className="sr-black" style={{ fontWeight: 900 }}>
+                  الباقي: {formatNum(order.changeDue || 0)} {currency}
+                </span>
+              </div>
+            );
+          })()}
 
         {cfg.showVipCashback && (order.vipCashbackEarned || 0) > 0 && (
           <div

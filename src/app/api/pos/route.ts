@@ -47,7 +47,13 @@ import {
 import { appendAuditLog } from '@/lib/audit-log';
 import { calculateOrderTaxBreakdown } from '@/lib/tax';
 import { buildSignedEtaReceiptV12 } from '@/lib/eta-ereceipt';
-import { recordTreasuryTransaction } from '@/lib/treasury';
+import {
+  paymentMethodToTreasuryAccount,
+  recordOrderElectronicTreasury,
+  recordTreasuryTransaction,
+  reverseOrderDirectTreasury,
+} from '@/lib/treasury';
+import { getAccountingLockError } from '@/lib/accounting-lock';
 import { verifyManagerPinWithLockout } from '@/lib/manager-pin';
 import {
   buildInitialPackagingCounts,
@@ -58,10 +64,16 @@ import { resolvePosCoffeeCardOrBagValuation } from '@/lib/pos-coffee-catalog';
 import { generateSecureOrderNumber, getTrustedClientIp } from '@/lib/security';
 import { applyStockMovement } from '@/lib/inventory-ledger';
 import {
+  postCashMovementJournal,
+  postCreditCollectionJournal,
+  postPaymentReclassJournal,
   postPosExpenseJournal,
+  postRiderCodSettlementJournal,
   postSaleOrderJournal,
   postSaleReturnJournal,
   postShiftCloseJournal,
+  postShiftOpenFloatJournal,
+  reverseJournalEntriesForReference,
 } from '@/lib/journal-engine';
 import { lookupIdempotencyKey, registerIdempotencyKey } from '@/lib/pg-targeted-tx';
 import {
@@ -770,6 +782,29 @@ export async function POST(request: Request) {
 
         db.posShifts.unshift(newShift);
 
+        // Reconcile new cash float taken from main safe (excluding float already left in drawer from previous shift)
+        const carriedFloatFromPrev = Math.max(0, Number(prevClosedOnReg?.floatCarriedForward) || 0);
+        const floatTakenFromSafe = Math.max(
+          0,
+          Math.round((openingCash - carriedFloatFromPrev) * 100) / 100
+        );
+        if (floatTakenFromSafe > 0) {
+          recordTreasuryTransaction(db, {
+            accountId: 'main_safe',
+            direction: 'out',
+            category: 'cash_topup',
+            amount: floatTakenFromSafe,
+            referenceId: newShift.shiftNumber,
+            title: `عهدة افتتاحية لدرج الوردية #${newShift.shiftNumber} (${registerName})`,
+            recordedBy: cashierName,
+          });
+          try {
+            postShiftOpenFloatJournal(db, newShift.shiftNumber, floatTakenFromSafe, cashierName);
+          } catch (jeErr) {
+            console.warn('Shift open float journal skipped:', jeErr);
+          }
+        }
+
         appendAuditLog(db, {
           action: 'pos_shift_open',
           actorUsername: cashierId,
@@ -883,23 +918,52 @@ export async function POST(request: Request) {
               recordedBy: recorder,
             });
           }
-          if ((activeShift.instapayTotal || 0) > 0) {
+          // Avoid double-posting electronic settlements already recorded per-order on checkout
+          const shiftOrderNums = new Set(
+            (db.orders || [])
+              .filter((o) => o.shiftId === activeShift.id && o.status !== 'cancelled')
+              .map((o) => o.orderNumber)
+          );
+          const alreadyPostedForAccount = (accId: 'instapay_bank' | 'vodafone_wallet' | 'card_bank') =>
+            Math.round(
+              (db.treasuryTransactions || [])
+                .filter(
+                  (t) =>
+                    t.accountId === accId &&
+                    t.direction === 'in' &&
+                    t.category === 'electronic_settlement' &&
+                    !t.reversed &&
+                    t.referenceId &&
+                    shiftOrderNums.has(t.referenceId)
+                )
+                .reduce((s, t) => s + (Number(t.amount) || 0), 0) * 100
+            ) / 100;
+
+          const remainingInstapay = Math.max(
+            0,
+            Math.round(((activeShift.instapayTotal || 0) - alreadyPostedForAccount('instapay_bank')) * 100) / 100
+          );
+          if (remainingInstapay > 0.01) {
             recordTreasuryTransaction(db, {
               accountId: 'instapay_bank',
               direction: 'in',
               category: 'electronic_settlement',
-              amount: activeShift.instapayTotal,
+              amount: remainingInstapay,
               referenceId: activeShift.shiftNumber,
               title: `تسوية مقبوضات إنستاباي للوردية #${activeShift.shiftNumber}`,
               recordedBy: recorder,
             });
           }
-          if ((activeShift.vodafoneCashTotal || 0) > 0) {
+          const remainingVodafone = Math.max(
+            0,
+            Math.round(((activeShift.vodafoneCashTotal || 0) - alreadyPostedForAccount('vodafone_wallet')) * 100) / 100
+          );
+          if (remainingVodafone > 0.01) {
             recordTreasuryTransaction(db, {
               accountId: 'vodafone_wallet',
               direction: 'in',
               category: 'electronic_settlement',
-              amount: activeShift.vodafoneCashTotal,
+              amount: remainingVodafone,
               referenceId: activeShift.shiftNumber,
               title: `تسوية مقبوضات فودافون كاش للوردية #${activeShift.shiftNumber}`,
               recordedBy: recorder,
@@ -909,12 +973,16 @@ export async function POST(request: Request) {
             0,
             Math.round((activeShift.cardSalesTotal ?? activeShift.cardSales ?? 0) * 100) / 100
           );
-          if (pureCardAmount > 0) {
+          const remainingCard = Math.max(
+            0,
+            Math.round((pureCardAmount - alreadyPostedForAccount('card_bank')) * 100) / 100
+          );
+          if (remainingCard > 0.01) {
             recordTreasuryTransaction(db, {
               accountId: 'card_bank',
               direction: 'in',
               category: 'electronic_settlement',
-              amount: pureCardAmount,
+              amount: remainingCard,
               referenceId: activeShift.shiftNumber,
               title: `تسوية ماكينة الفيزا للوردية #${activeShift.shiftNumber}`,
               recordedBy: recorder,
@@ -991,7 +1059,7 @@ export async function POST(request: Request) {
         }
 
         const movementType: 'cash_drop' | 'cash_topup' =
-          body.movementType === 'cash_topup' ? 'cash_topup' : 'cash_drop';
+          (body.movementType || body.type) === 'cash_topup' ? 'cash_topup' : 'cash_drop';
         const amount = Math.round((Number(body.amount) || 0) * 100) / 100;
         const reason = String(body.reason || body.notes || '').trim();
 
@@ -1062,6 +1130,12 @@ export async function POST(request: Request) {
         activeShift.expectedCash = computeExpectedDrawerCash(activeShift);
         activeShift.expectedCashInDrawer = activeShift.expectedCash;
 
+        try {
+          postCashMovementJournal(db, movementType, activeShift.shiftNumber, amount, reason, recorder);
+        } catch (jeErr) {
+          console.warn('Cash movement journal skipped:', jeErr);
+        }
+
         appendAuditLog(db, {
           action: 'pos_cash_movement',
           actorUsername: auth.username || 'cashier',
@@ -1110,6 +1184,15 @@ export async function POST(request: Request) {
             { error: 'الفاتورة غير موجودة أو ملغاة ولا يمكن تعديل وسيلة دفعها' },
             { status: 404 }
           );
+        }
+
+        const corrLockErr = getAccountingLockError(
+          order.createdAt,
+          db.settings,
+          `تصحيح وسيلة دفع الفاتورة #${order.orderNumber}`
+        );
+        if (corrLockErr) {
+          return NextResponse.json({ error: corrLockErr }, { status: 423 });
         }
 
         const linkedShift = order.shiftId
@@ -1185,6 +1268,61 @@ export async function POST(request: Request) {
         order.paymentMethod = nextMethod;
         order.paymentSplits = undefined;
         order.paymentReference = newRef || undefined;
+
+        const corrActor = auth.displayName || auth.username || 'الكاشير';
+        // Reverse any prior credit balance due if old payment included credit
+        const prevCreditDue = Math.max(
+          0,
+          (Number(order.creditDueAmount) || 0) - (Number(order.creditPaidAmount) || 0)
+        );
+        if (prevCreditDue > 0 && order.customerPhone) {
+          const creditMember = db.vipMembers.find((m) => m.phone === order.customerPhone);
+          if (creditMember) {
+            creditMember.creditBalanceDue = Math.max(
+              0,
+              Math.round(((creditMember.creditBalanceDue || 0) - prevCreditDue) * 100) / 100
+            );
+            creditMember.creditBalance = creditMember.creditBalanceDue;
+          }
+          order.creditDueAmount = 0;
+          order.creditPaidAmount = 0;
+        }
+
+        // Sync Treasury & GL reclassification for payment method correction
+        try {
+          reverseOrderDirectTreasury(db, order.orderNumber, 'تصحيح وسيلة الدفع', corrActor);
+          recordOrderElectronicTreasury(db, order, corrActor);
+        } catch (trsErr) {
+          console.warn('Payment correction treasury sync skipped:', trsErr);
+        }
+        try {
+          const useDrawerForCash = Boolean(linkedShift);
+          if (oldMethod === 'split' && Array.isArray(oldSplits) && oldSplits.length > 0) {
+            for (const sp of oldSplits) {
+              postPaymentReclassJournal(
+                db,
+                order.orderNumber,
+                sp.method,
+                nextMethod,
+                Number(sp.amount) || 0,
+                useDrawerForCash,
+                corrActor
+              );
+            }
+          } else {
+            postPaymentReclassJournal(
+              db,
+              order.orderNumber,
+              oldMethod,
+              nextMethod,
+              orderTotal,
+              useDrawerForCash,
+              corrActor
+            );
+          }
+        } catch (jeErr) {
+          console.warn('Payment correction journal skipped:', jeErr);
+        }
 
         appendAuditLog(db, {
           action: 'pos_payment_correction',
@@ -1309,7 +1447,8 @@ export async function POST(request: Request) {
           body.shiftId,
           auth.username || auth.staffId
         );
-        if (!activeShift && !canSeeProfits) {
+        const isShiftWorkMode = db.settings?.posWorkMode === 'shift';
+        if (!activeShift && !canSeeProfits && isShiftWorkMode) {
           return NextResponse.json(
             { error: 'يجب فتح وردية كاشير أولاً لتسجيل مصروف نثري من الدرج' },
             { status: 400 }
@@ -1372,6 +1511,18 @@ export async function POST(request: Request) {
           activeShift.expensesTotal = Math.round(((activeShift.expensesTotal || 0) + amount) * 100) / 100;
           activeShift.expectedCash = computeExpectedDrawerCash(activeShift);
           activeShift.expectedCashInDrawer = activeShift.expectedCash;
+        } else {
+          // Paid directly from main_safe when no shift is open (Daily mode / Admin direct expense)
+          recordTreasuryTransaction(db, {
+            accountId: 'main_safe',
+            direction: 'out',
+            category: 'pos_expense_safe',
+            amount,
+            referenceId: newExpense.id,
+            title: `مصروف تشغيلي من الخزينة: ${title}`,
+            notes: newExpense.notes,
+            recordedBy: newExpense.createdBy || 'cashier',
+          });
         }
 
         appendAuditLog(db, {
@@ -1411,6 +1562,10 @@ export async function POST(request: Request) {
         if (!expense) {
           return NextResponse.json({ error: 'المصروف المطلوب غير موجود' }, { status: 404 });
         }
+        const expEditLockErr = getAccountingLockError(expense.createdAt, db.settings, `المصروف "${expense.title}"`);
+        if (expEditLockErr) {
+          return NextResponse.json({ error: expEditLockErr }, { status: 423 });
+        }
         const oldAmount = Number(expense.amount) || 0;
         const oldTitle = expense.title;
         const nextTitle = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : expense.title;
@@ -1434,6 +1589,7 @@ export async function POST(request: Request) {
         }
 
         const delta = Math.round((nextAmount - oldAmount) * 100) / 100;
+        const expEditor = auth.displayName || auth.username || 'super_admin';
         if (expense.shiftId && delta !== 0 && Array.isArray(db.posShifts)) {
           const linkedShift = db.posShifts.find((s) => s.id === expense.shiftId);
           if (linkedShift) {
@@ -1441,6 +1597,30 @@ export async function POST(request: Request) {
             linkedShift.expensesTotal = Math.max(0, Math.round(((linkedShift.expensesTotal || 0) + delta) * 100) / 100);
             linkedShift.expectedCash = computeExpectedDrawerCash(linkedShift);
             linkedShift.expectedCashInDrawer = linkedShift.expectedCash;
+          }
+        } else if (!expense.shiftId && Math.abs(delta) >= 0.01) {
+          recordTreasuryTransaction(db, {
+            accountId: 'main_safe',
+            direction: delta > 0 ? 'out' : 'in',
+            category: 'pos_expense_safe',
+            amount: Math.abs(delta),
+            referenceId: expense.id,
+            title: `تسوية تعديل مصروف "${expense.title}" (${oldAmount} ← ${nextAmount} ج.م)`,
+            recordedBy: expEditor,
+          });
+        }
+        if (Math.abs(delta) >= 0.01) {
+          try {
+            reverseJournalEntriesForReference(
+              db,
+              ['pos_expense'],
+              expense.id,
+              `تعديل مصروف "${oldTitle}"`,
+              expEditor
+            );
+            postPosExpenseJournal(db, expense, Boolean(expense.shiftId), expEditor);
+          } catch (jeErr) {
+            console.warn('Edit expense journal sync skipped:', jeErr);
           }
         }
 
@@ -1478,7 +1658,16 @@ export async function POST(request: Request) {
         if (idx === -1) {
           return NextResponse.json({ error: 'المصروف غير موجود' }, { status: 404 });
         }
+        const expDelLockErr = getAccountingLockError(
+          db.posExpenses[idx].createdAt,
+          db.settings,
+          `حذف المصروف "${db.posExpenses[idx].title}"`
+        );
+        if (expDelLockErr) {
+          return NextResponse.json({ error: expDelLockErr }, { status: 423 });
+        }
         const [removed] = db.posExpenses.splice(idx, 1);
+        const expDeleter = auth.displayName || auth.username || 'super_admin';
         if (removed.shiftId && Array.isArray(db.posShifts)) {
           const linkedShift = db.posShifts.find((s) => s.id === removed.shiftId);
           if (linkedShift) {
@@ -1487,6 +1676,27 @@ export async function POST(request: Request) {
             linkedShift.expectedCash = computeExpectedDrawerCash(linkedShift);
             linkedShift.expectedCashInDrawer = linkedShift.expectedCash;
           }
+        } else if (!removed.shiftId && removed.amount > 0) {
+          recordTreasuryTransaction(db, {
+            accountId: 'main_safe',
+            direction: 'in',
+            category: 'pos_expense_safe',
+            amount: removed.amount,
+            referenceId: removed.id,
+            title: `استرداد خزينة لحذف المصروف "${removed.title}"`,
+            recordedBy: expDeleter,
+          });
+        }
+        try {
+          reverseJournalEntriesForReference(
+            db,
+            ['pos_expense'],
+            removed.id,
+            `حذف مصروف "${removed.title}"`,
+            expDeleter
+          );
+        } catch (jeErr) {
+          console.warn('Delete expense journal reversal skipped:', jeErr);
         }
 
         appendAuditLog(db, {
@@ -1576,6 +1786,17 @@ export async function POST(request: Request) {
             }
           }
           awardPendingVipCashback(db, order);
+          const posQueueActor = auth.displayName || auth.username || 'cashier';
+          try {
+            recordOrderElectronicTreasury(db, order, posQueueActor);
+          } catch (trsErr) {
+            console.warn('POS queue delivery electronic treasury skipped:', trsErr);
+          }
+          try {
+            postSaleOrderJournal(db, order, posQueueActor);
+          } catch (jeErr) {
+            console.warn('POS queue delivery journal skipped:', jeErr);
+          }
         }
         return NextResponse.json({
           success: true,
@@ -1600,7 +1821,7 @@ export async function POST(request: Request) {
         });
       }
 
-      // 4.2 SETTLE RIDER COD CUSTODY INTO ACTIVE CASHIER DRAWER
+      // 4.2 SETTLE RIDER COD CUSTODY INTO ACTIVE CASHIER DRAWER OR MAIN SAFE
       if (action === 'settle_rider_cod') {
         const activeShift = resolveActiveShift(
           db.posShifts,
@@ -1608,7 +1829,8 @@ export async function POST(request: Request) {
           body.shiftId,
           auth.username || auth.staffId
         );
-        if (!activeShift) {
+        const allowSafeSettlement = !activeShift && (canSeeProfits || db.settings?.posWorkMode !== 'shift');
+        if (!activeShift && !allowSafeSettlement) {
           return NextResponse.json(
             { error: 'لا توجد وردية كاشير مفتوحة حالياً لاستلام وتوريد نقدية المندوب بالدرج' },
             { status: 400 }
@@ -1658,7 +1880,7 @@ export async function POST(request: Request) {
         }
 
         const nowIso = new Date().toISOString();
-        const receiverLabel = auth.displayName || auth.username || activeShift.cashierName || 'كاشير الفرع';
+        const receiverLabel = auth.displayName || auth.username || activeShift?.cashierName || 'كاشير الفرع';
         let settledAmount = 0;
 
         for (const ord of eligibleOrders) {
@@ -1666,16 +1888,63 @@ export async function POST(request: Request) {
           ord.cashCollected = collected;
           ord.riderCodSettled = true;
           ord.riderCodSettledAt = nowIso;
-          ord.riderCodSettledShiftId = activeShift.id;
+          ord.riderCodSettledShiftId = activeShift?.id;
           ord.riderCodSettledBy = receiverLabel;
           settledAmount = Math.round((settledAmount + collected) * 100) / 100;
         }
 
-        activeShift.riderCodSettledTotal = Math.round(
-          ((activeShift.riderCodSettledTotal || 0) + settledAmount) * 100
-        ) / 100;
-        activeShift.expectedCash = computeExpectedDrawerCash(activeShift);
-        activeShift.expectedCashInDrawer = activeShift.expectedCash;
+        const settlementRef =
+          eligibleOrders.length === 1
+            ? eligibleOrders[0].orderNumber
+            : `COD-${eligibleOrders.length}-${Date.now().toString().slice(-4)}`;
+
+        if (activeShift) {
+          activeShift.riderCodSettledTotal = Math.round(
+            ((activeShift.riderCodSettledTotal || 0) + settledAmount) * 100
+          ) / 100;
+          activeShift.expectedCash = computeExpectedDrawerCash(activeShift);
+          activeShift.expectedCashInDrawer = activeShift.expectedCash;
+        } else if (settledAmount > 0) {
+          recordTreasuryTransaction(db, {
+            accountId: 'main_safe',
+            direction: 'in',
+            category: 'rider_cod_settlement',
+            amount: settledAmount,
+            referenceId: settlementRef,
+            title: `توريد عهدة مناديب التوصيل (${eligibleOrders.length} طلب) للخزينة`,
+            recordedBy: receiverLabel,
+          });
+        }
+
+        try {
+          postRiderCodSettlementJournal(
+            db,
+            settlementRef,
+            settledAmount,
+            Boolean(activeShift),
+            receiverLabel
+          );
+        } catch (jeErr) {
+          console.warn('Rider COD settlement journal skipped:', jeErr);
+        }
+
+        appendAuditLog(db, {
+          action: 'pos_cash_movement',
+          actorUsername: auth.username || 'cashier',
+          actorDisplayName: receiverLabel,
+          actorRole: auth.role || 'cashier',
+          targetType: 'rider_cod',
+          targetId: settlementRef,
+          summary: `توريد عهدة مناديب التوصيل (${eligibleOrders.length} طلب) بإجمالي ${settledAmount} ج.م إلى ${
+            activeShift ? `درج الوردية #${activeShift.shiftNumber}` : 'الخزينة الرئيسية'
+          }`,
+          afterValue: {
+            settledCount: eligibleOrders.length,
+            settledAmount,
+            orderNumbers: eligibleOrders.map((o) => o.orderNumber),
+          },
+          ipAddress: clientIp,
+        });
 
         return NextResponse.json({
           success: true,
@@ -1684,7 +1953,7 @@ export async function POST(request: Request) {
           settledOrders: canSeeProfits
             ? eligibleOrders
             : eligibleOrders.map(sanitizeOrderForCashier),
-          activeShift: maskShiftForCaller(activeShift),
+          activeShift: maskShiftForCaller(activeShift || null),
         });
       }
 
@@ -1774,6 +2043,15 @@ export async function POST(request: Request) {
             { error: 'يرجى إدخال سبب الارتجاع (إلزامي قبل إتمام عملية الاسترجاع)' },
             { status: 400 }
           );
+        }
+
+        const returnLockErr = getAccountingLockError(
+          new Date().toISOString(),
+          db.settings,
+          `مرتجع مبيعات على الفاتورة #${order.orderNumber}`
+        );
+        if (returnLockErr) {
+          return NextResponse.json({ error: returnLockErr }, { status: 423 });
         }
 
         const rawReturnItems: PosReturnItem[] = Array.isArray(body.items) ? body.items : [];
@@ -2013,6 +2291,7 @@ export async function POST(request: Request) {
         const taxRefundAmount = Math.round(totalRefundAmount * taxRatio * 100) / 100;
 
         // Claw back proportional VIP cashback that was already awarded on this order
+        let vipCashbackClawbackAmount = 0;
         if (
           (order.vipCashbackEarned || 0) > 0 &&
           !order.vipCashbackPending &&
@@ -2028,7 +2307,9 @@ export async function POST(request: Request) {
             ) / 100;
             if (clawback > 0) {
               const currBal = Number(vipMember.pointsBalance ?? vipMember.walletBalance ?? 0);
-              const nextBal = Math.max(0, Math.round((currBal - clawback) * 100) / 100);
+              const actualClawback = Math.min(currBal, clawback);
+              const nextBal = Math.max(0, Math.round((currBal - actualClawback) * 100) / 100);
+              vipCashbackClawbackAmount = actualClawback;
               vipMember.pointsBalance = nextBal;
               vipMember.walletBalance = nextBal;
               vipMember.walletBalanceEgp = nextBal;
@@ -2037,8 +2318,8 @@ export async function POST(request: Request) {
                 id: `tx-ret-claw-${Date.now()}`,
                 date: new Date().toISOString(),
                 type: 'cashier_debit',
-                amount: clawback,
-                amountEgp: clawback,
+                amount: actualClawback,
+                amountEgp: actualClawback,
                 orderNumber: returnNumber,
                 description: `تسوية استرداد كاش باك عن مرتجع الفاتورة #${order.orderNumber} (${returnNumber})`,
               });
@@ -2081,6 +2362,17 @@ export async function POST(request: Request) {
               (activeShift.cupsOpeningCount || 0) - activeShift.cupsSoldCount
             );
           }
+        } else if (refundMethod === 'cash' && !activeShift) {
+          // Refund paid directly from main_safe (Daily mode / Admin no-shift refund)
+          recordTreasuryTransaction(db, {
+            accountId: 'main_safe',
+            direction: 'out',
+            category: 'sale_return_refund',
+            amount: totalRefundAmount,
+            referenceId: returnNumber,
+            title: `رد نقدي من الخزينة لمرتجع الفاتورة #${order.orderNumber} (${returnNumber})`,
+            recordedBy: processorName,
+          });
         } else if (refundMethod === 'vip_wallet') {
           const phoneCheck = validateEgyptianPhone(body.customerPhone || order.customerPhone || '');
           const lookupPhone = phoneCheck.isValid ? phoneCheck.normalized : order.customerPhone;
@@ -2148,14 +2440,13 @@ export async function POST(request: Request) {
             );
           }
         } else if (refundMethod === 'original_electronic') {
-          const targetAccount =
-            order.paymentMethod === 'instapay'
-              ? 'instapay_bank'
-              : order.paymentMethod === 'vodafone_cash'
-                ? 'vodafone_wallet'
-                : 'card_bank';
+          let targetAccount = paymentMethodToTreasuryAccount(order.paymentMethod);
+          if (!targetAccount && order.paymentMethod === 'split' && Array.isArray(order.paymentSplits)) {
+            const elecSplit = order.paymentSplits.find((sp) => Boolean(paymentMethodToTreasuryAccount(sp.method)));
+            targetAccount = paymentMethodToTreasuryAccount(elecSplit?.method);
+          }
           recordTreasuryTransaction(db, {
-            accountId: targetAccount,
+            accountId: targetAccount || 'instapay_bank',
             direction: 'out',
             category: 'electronic_settlement',
             amount: totalRefundAmount,
@@ -2201,7 +2492,18 @@ export async function POST(request: Request) {
             if (pi.condition === 'restock') restockedCogsVal += unitCogs * pi.returnQty;
             else damagedCogsVal += unitCogs * pi.returnQty;
           }
-          postSaleReturnJournal(db, order, returnRecord, restockedCogsVal, damagedCogsVal, processorName);
+          postSaleReturnJournal(
+            db,
+            order,
+            returnRecord,
+            restockedCogsVal,
+            damagedCogsVal,
+            processorName,
+            {
+              fromMainSafe: !activeShift,
+              vipCashbackClawback: vipCashbackClawbackAmount,
+            }
+          );
         } catch (jeErr) {
           console.warn('POS return journal skipped:', jeErr);
         }
@@ -2231,6 +2533,10 @@ export async function POST(request: Request) {
 
       // 4.4 COLLECT CUSTOMER CREDIT DEBT AT POS COUNTER (تحصيل مديونية عميل آجل)
       if (action === 'collect_customer_debt') {
+        const debtLockErr = getAccountingLockError(new Date().toISOString(), db.settings, 'تحصيل مديونية عميل آجل');
+        if (debtLockErr) {
+          return NextResponse.json({ error: debtLockErr }, { status: 423 });
+        }
         const phoneCheck = validateEgyptianPhone(String(body.phone || ''));
         if (!phoneCheck.isValid) {
           return NextResponse.json(
@@ -2305,6 +2611,18 @@ export async function POST(request: Request) {
             Math.round(((activeShift.debtCollectionsCashTotal || 0) + payAmount) * 100) / 100;
           activeShift.expectedCash = computeExpectedDrawerCash(activeShift);
           activeShift.expectedCashInDrawer = activeShift.expectedCash;
+          try {
+            postCreditCollectionJournal(
+              db,
+              member.phone,
+              payAmount,
+              'drawer',
+              `POS-DEBT-${Date.now().toString().slice(-5)}`,
+              collector
+            );
+          } catch (jeErr) {
+            console.warn('POS credit collection journal skipped:', jeErr);
+          }
         } else {
           const targetAcc =
             payMethod === 'instapay'
@@ -2314,7 +2632,7 @@ export async function POST(request: Request) {
                 : payMethod === 'card'
                   ? 'card_bank'
                   : 'main_safe';
-          recordTreasuryTransaction(db, {
+          const debtTx = recordTreasuryTransaction(db, {
             accountId: targetAcc,
             direction: 'in',
             category: 'customer_debt_collection',
@@ -2323,6 +2641,18 @@ export async function POST(request: Request) {
             title: `تحصيل مديونية آجلة من العميل «${member.customerName || member.name || member.phone}»`,
             recordedBy: collector,
           });
+          try {
+            postCreditCollectionJournal(
+              db,
+              member.phone,
+              payAmount,
+              targetAcc,
+              debtTx?.txNumber || member.phone,
+              collector
+            );
+          } catch (jeErr) {
+            console.warn('POS credit collection journal skipped:', jeErr);
+          }
         }
 
         appendAuditLog(db, {
@@ -3225,9 +3555,17 @@ export async function POST(request: Request) {
       }
 
       // Update Active Shift Metrics (Supports Single Tender, Credit & Split Payments; Isolates unpaid Phone-Delivery COD!)
-      // Post certified double-entry journal for this POS sale (revenue + VAT + COGS + VIP liability)
+      // Post certified double-entry journal & real-time electronic Treasury settlement for this POS sale
+      const salePoster = auth.displayName || auth.username || 'cashier';
       try {
-        postSaleOrderJournal(db, createdOrder, auth.displayName || auth.username || 'cashier');
+        recordOrderElectronicTreasury(db, createdOrder, salePoster);
+      } catch (trsErr) {
+        console.warn('POS electronic treasury settlement skipped:', trsErr);
+      }
+      try {
+        postSaleOrderJournal(db, createdOrder, salePoster, {
+          cashToMainSafe: !activeShift,
+        });
       } catch (jeErr) {
         console.warn('POS sale journal skipped:', jeErr);
       }

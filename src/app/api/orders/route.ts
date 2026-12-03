@@ -46,6 +46,7 @@ import { appendAuditLog } from '@/lib/audit-log';
 import { getAccountingLockError } from '@/lib/accounting-lock';
 import { applyStockMovement } from '@/lib/inventory-ledger';
 import { postSaleOrderJournal } from '@/lib/journal-engine';
+import { recordOrderElectronicTreasury } from '@/lib/treasury';
 import {
   checkMemoryRateLimit,
   countRecentAuditFailures,
@@ -1344,6 +1345,23 @@ export async function PATCH(request: NextRequest) {
           if (order.status === 'delivered') {
             awardPendingVipCashback(db, order);
           }
+          const isRealized =
+            order.orderSource === 'pos' ||
+            order.orderNumber?.startsWith('POS-') ||
+            order.status === 'delivered';
+          if (isRealized) {
+            const poster = auth.displayName || auth.username || 'super_admin';
+            try {
+              recordOrderElectronicTreasury(db, order, poster);
+            } catch (trsErr) {
+              console.warn('Edit order electronic treasury skipped:', trsErr);
+            }
+            try {
+              postSaleOrderJournal(db, order, poster);
+            } catch (jeErr) {
+              console.warn('Edit order journal repost skipped:', jeErr);
+            }
+          }
         }
 
         appendAuditLog(db, {
@@ -1367,6 +1385,14 @@ export async function PATCH(request: NextRequest) {
       if (status) {
         const prevStatus = db.orders[orderIndex].status;
         if (status === 'cancelled' && prevStatus !== 'cancelled') {
+          const cancelLockErr = getAccountingLockError(
+            db.orders[orderIndex].createdAt,
+            db.settings,
+            `الطلب #${db.orders[orderIndex].orderNumber}`
+          );
+          if (cancelLockErr) {
+            return NextResponse.json({ error: cancelLockErr }, { status: 423 });
+          }
           if (auth.role === 'cashier') {
             const pinCheck = verifyManagerPinWithLockout(db, body.managerPin, {
               username: auth.username || 'cashier',
@@ -1407,9 +1433,15 @@ export async function PATCH(request: NextRequest) {
             db.orders[orderIndex].cashCollected = db.orders[orderIndex].total;
           }
           awardPendingVipCashback(db, db.orders[orderIndex]);
+          const poster = auth.displayName || auth.username || 'admin';
+          try {
+            recordOrderElectronicTreasury(db, db.orders[orderIndex], poster);
+          } catch (trsErr) {
+            console.warn('Online delivery electronic treasury skipped:', trsErr);
+          }
           // Certified revenue recognition: post double-entry journal ONLY once online order is delivered
           try {
-            postSaleOrderJournal(db, db.orders[orderIndex], auth.displayName || auth.username || 'admin');
+            postSaleOrderJournal(db, db.orders[orderIndex], poster);
           } catch (jeErr) {
             console.warn('Online delivery journal skipped:', jeErr);
           }

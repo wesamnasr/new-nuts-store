@@ -316,8 +316,12 @@ function TrackContent() {
                         </span>
                       </div>
                       <p className="text-xs text-[#5C4A3D] mt-1">
-                        العميل: <strong>{order.customerName}</strong> • {order.governorate} —{' '}
-                        {order.address}
+                        العميل: <strong>{order.customerName}</strong> •{' '}
+                        {order.address &&
+                        order.governorate &&
+                        order.address.trim().includes(order.governorate.trim())
+                          ? order.address.trim()
+                          : [order.governorate, order.address].filter(Boolean).join(' — ')}
                       </p>
                     </div>
 

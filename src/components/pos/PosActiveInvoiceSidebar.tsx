@@ -595,7 +595,7 @@ export default function PosActiveInvoiceSidebar({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto min-h-[150px] bg-white">
+      <div className="flex-1 overflow-y-auto min-h-[84px] bg-white">
         {posItems.length === 0 ? (
           <div className="h-full min-h-[110px] flex flex-col items-center justify-center text-center p-4">
             <div className="w-12 h-12 rounded-2xl bg-[#FAF6F0] border border-[#E8E0D5] flex items-center justify-center mb-3">
@@ -1122,7 +1122,7 @@ export default function PosActiveInvoiceSidebar({
                 ))}
               </div>
 
-              <div className="flex items-center gap-2 flex-1 justify-end min-w-[190px]">
+              <div className="flex items-center gap-1.5 flex-1 justify-end min-w-[210px]">
                 <input
                   type="number"
                   value={cashTenderedInput}
@@ -1130,7 +1130,7 @@ export default function PosActiveInvoiceSidebar({
                     setCashTenderedInput(e.target.value === '' ? '' : Number(e.target.value))
                   }
                   placeholder={`المدفوع (${fmtNum(posNetTotal)})`}
-                  className={`w-24 bg-[#FAF6F0] focus:bg-white border rounded-lg px-2 py-1.5 text-xs font-bold tabular-nums outline-none text-center ${
+                  className={`w-[122px] shrink-0 bg-[#FAF6F0] focus:bg-white border rounded-lg px-2 py-1.5 text-xs font-bold tabular-nums outline-none text-center ${
                     isCashShort
                       ? 'border-[#B91C1C] bg-red-50 text-[#B91C1C]'
                       : 'border-[#E8E0D5] focus:border-[#231710]'

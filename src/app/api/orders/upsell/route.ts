@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withDbTransaction } from '@/lib/db';
-import { CartItem, Product } from '@/types/store';
+import { CartItem } from '@/types/store';
 import { validateEgyptianPhone } from '@/lib/validation';
 import {
   calculateVipCashback,
@@ -10,6 +10,7 @@ import {
 import { getSafeImageUrl } from '@/lib/defaults';
 import { calculateOrderTaxBreakdown } from '@/lib/tax';
 import { calculateOrderCogs, roundCurrency } from '@/lib/financials';
+import { applyStockMovement } from '@/lib/inventory-ledger';
 import { sendStoreTelegramAlert, type LowStockAlertItem } from '@/lib/telegram';
 import { stripOrderCosts } from '@/lib/order-sanitize';
 import {
@@ -21,27 +22,6 @@ import {
 export const dynamic = 'force-dynamic';
 
 const UPSELL_WINDOW_MS = 15 * 60 * 1000;
-
-function depleteStockAtomic(
-  product: Product,
-  consumedQty: number,
-  crossedAlerts: LowStockAlertItem[]
-) {
-  const prevStockKg = typeof product.stockKg === 'number' ? product.stockKg : 50;
-  product.stockKg = Math.max(0, Math.round((prevStockKg - consumedQty) * 1000) / 1000);
-  if (product.stockKg <= 0) {
-    product.inStock = false;
-  }
-  const nextStockKg = product.stockKg;
-  if ((prevStockKg > 5 && nextStockKg <= 5) || (prevStockKg > 0 && nextStockKg <= 0)) {
-    crossedAlerts.push({
-      productId: product.id,
-      productName: product.name,
-      previousStockKg: prevStockKg,
-      remainingStockKg: nextStockKg,
-    });
-  }
-}
 
 export async function POST(request: NextRequest) {
   try {
@@ -218,35 +198,41 @@ export async function POST(request: NextRequest) {
         roundCurrency(totalBeforeWallet - (Number(order.vipWalletRedeemed) || 0))
       );
 
-      // Update VIP cashback delta if total increased
+      // Update pending VIP cashback ONLY (never mint spendable VIP balance on an undelivered online order!)
       const eligibleValue = Math.max(0, order.subtotal - (Number(order.discountAmount) || 0));
       const newCashback = calculateVipCashback(
         eligibleValue,
         db.settings.vipMinOrderForCashback || 150,
-        db.settings.vipCashbackPercentage || 5
+        db.settings.vipCashbackPercent ?? db.settings.vipCashbackPercentage ?? 5
       );
       const cashbackDelta = Math.max(0, roundCurrency(newCashback - prevCashback));
       if (cashbackDelta > 0) {
         order.vipCashbackEarned = roundCurrency(prevCashback + cashbackDelta);
-        if (!Array.isArray(db.vipMembers)) db.vipMembers = [];
-        const member = db.vipMembers.find((m) => m.phone === phoneValidation.normalized);
-        if (member) {
-          member.pointsBalance = roundCurrency((member.pointsBalance || 0) + cashbackDelta);
-          member.totalSpent = roundCurrency((member.totalSpent || 0) + upsellPrice);
-          if (!Array.isArray(member.transactions)) member.transactions = [];
-          member.transactions.unshift({
-            id: `vip-tx-upsell-${Date.now()}`,
-            type: 'earned',
-            amountEgp: cashbackDelta,
-            orderNumber: order.orderNumber,
-            description: `كاش باك إضافي لعرض شاشة الشكر على الطلب #${order.orderNumber}`,
-            date: new Date().toISOString(),
-          });
-        }
+        order.vipCashbackPending = true;
+        order.vipCashbackAwarded = false;
       }
 
       const crossedAlerts: LowStockAlertItem[] = [];
-      depleteStockAtomic(prod, consumedQty, crossedAlerts);
+      const prevStockKg = typeof prod.stockKg === 'number' ? prod.stockKg : 50;
+      applyStockMovement(db, {
+        product: prod,
+        warehouseId: order.warehouseId || 'wh-pos',
+        movementType: 'online_sale_out',
+        qtyDelta: -consumedQty,
+        referenceType: 'order',
+        referenceId: order.orderNumber,
+        actorUsername: 'storefront',
+        notes: `إضافة عرض شاشة الشكر للطلب #${order.orderNumber}`,
+      });
+      const nextStockKg = prod.stockKg ?? 0;
+      if ((prevStockKg > 5 && nextStockKg <= 5) || (prevStockKg > 0 && nextStockKg <= 0)) {
+        crossedAlerts.push({
+          productId: prod.id,
+          productName: prod.name,
+          previousStockKg: prevStockKg,
+          remainingStockKg: nextStockKg,
+        });
+      }
 
       const computedCogs = calculateOrderCogs(order, db.products);
       order.rawCostTotal = computedCogs;

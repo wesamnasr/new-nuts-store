@@ -24,6 +24,7 @@ import { generateSecureOrderNumber } from '@/lib/security';
 import { appendAuditLog } from '@/lib/audit-log';
 import { applyOrderPackagingDeltaToShift } from '@/lib/packaging-custody';
 import { postSaleOrderJournal } from '@/lib/journal-engine';
+import { recordOrderElectronicTreasury, recordTreasuryTransaction } from '@/lib/treasury';
 import { lookupIdempotencyKey, registerIdempotencyKey } from '@/lib/pg-targeted-tx';
 import { computeExpectedDrawerCash, resolveActiveShift } from './shift-helpers.service';
 import type { LowStockAlertItem } from '@/lib/telegram';
@@ -294,6 +295,17 @@ export function processOfflineInvoiceSyncBatch(ctx: OfflineSyncContext): {
       newOrder.vipCashbackEarned = offlineEarned;
       newOrder.vipCashbackAwarded = true;
       newOrder.vipCashbackPending = false;
+      if (offlineRedeemed > 0) {
+        member.transactions.unshift({
+          id: `vip-tx-off-red-${Date.now()}`,
+          type: 'redeemed',
+          amount: offlineRedeemed,
+          amountEgp: offlineRedeemed,
+          orderNumber,
+          description: `استبدال رصيد VIP على فاتورة أوفلاين متزامنة #${orderNumber}`,
+          date: newOrder.createdAt,
+        });
+      }
       if (offlineEarned > 0) {
         member.transactions.unshift({
           id: `vip-tx-off-${Date.now()}`,
@@ -303,6 +315,22 @@ export function processOfflineInvoiceSyncBatch(ctx: OfflineSyncContext): {
           orderNumber,
           description: `كاش باك فاتورة أوفلاين متزامنة #${orderNumber}`,
           date: newOrder.createdAt,
+        });
+      }
+      if (paymentMethod === 'credit' && finalTotal > 0) {
+        member.creditBalanceDue = Math.round(((member.creditBalanceDue || 0) + finalTotal) * 100) / 100;
+        member.creditBalance = member.creditBalanceDue;
+        newOrder.creditDueAmount = finalTotal;
+        newOrder.creditPaidAmount = 0;
+        if (!Array.isArray(member.creditTransactions)) member.creditTransactions = [];
+        member.creditTransactions.unshift({
+          id: `cr-off-${Date.now()}`,
+          date: newOrder.createdAt,
+          type: 'credit_sale',
+          amount: finalTotal,
+          orderNumber,
+          recordedBy: ctx.actorDisplayName || ctx.actorUsername,
+          notes: `فاتورة آجل متزامنة أوفلاين #${orderNumber}`,
         });
       }
     }
@@ -316,9 +344,42 @@ export function processOfflineInvoiceSyncBatch(ctx: OfflineSyncContext): {
       });
     }
 
+    // Record electronic payments & off-shift cash into Treasury immediately so Treasury matches GL
+    const syncPoster = ctx.actorDisplayName || ctx.actorUsername;
+    try {
+      recordOrderElectronicTreasury(db, newOrder, syncPoster);
+    } catch (trsErr) {
+      console.warn('Offline sync electronic treasury skipped:', trsErr);
+    }
+    const isPhoneDeliveryCodOffline =
+      newOrder.posOrderType === 'phone_delivery' && paymentMethod === 'cod';
+    if (!targetShiftForSync && !isPhoneDeliveryCodOffline) {
+      let offlineCashAmt = 0;
+      if (paymentMethod === 'split' && Array.isArray(paymentSplits)) {
+        offlineCashAmt = paymentSplits
+          .filter((sp) => sp.method === 'cod' || (sp.method as string) === 'cash')
+          .reduce((s, sp) => s + (Number(sp.amount) || 0), 0);
+      } else if (paymentMethod === 'cod') {
+        offlineCashAmt = finalTotal;
+      }
+      if (offlineCashAmt > 0) {
+        recordTreasuryTransaction(db, {
+          accountId: 'main_safe',
+          direction: 'in',
+          category: 'shift_close',
+          amount: offlineCashAmt,
+          referenceId: newOrder.orderNumber,
+          title: `توريد نقدي مباشر لفاتورة أوفلاين #${newOrder.orderNumber}`,
+          recordedBy: syncPoster,
+        });
+      }
+    }
+
     // Post balanced double-entry accounting journal
     try {
-      postSaleOrderJournal(db, newOrder, ctx.actorDisplayName || ctx.actorUsername);
+      postSaleOrderJournal(db, newOrder, syncPoster, {
+        cashToMainSafe: !targetShiftForSync,
+      });
     } catch (jeErr) {
       console.warn('Offline sync journal skipped:', jeErr);
     }

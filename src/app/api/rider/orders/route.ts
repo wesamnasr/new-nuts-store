@@ -3,6 +3,8 @@ import { getDbAsync, withDbTransaction } from '@/lib/db';
 import { extractAdminToken, verifyAdminRequest } from '@/lib/auth';
 import { appendAuditLog } from '@/lib/audit-log';
 import { awardPendingVipCashback } from '@/lib/order-reversal';
+import { postSaleOrderJournal } from '@/lib/journal-engine';
+import { recordOrderElectronicTreasury } from '@/lib/treasury';
 import { Order, OrderStatus } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
@@ -234,6 +236,20 @@ export async function PATCH(request: NextRequest) {
 
       const targetOrder = db.orders[orderIndex];
 
+      // Strict Terminal-Status Guard: prevent mutating cancelled orders (stock already reversed) or reverting delivered orders
+      if (targetOrder.status === 'cancelled') {
+        return NextResponse.json(
+          { error: 'لا يمكن تحديث حالة طلب ملغى — تم استرداد مخزونه بالفعل' },
+          { status: 400 }
+        );
+      }
+      if (targetOrder.status === 'delivered' && status && status !== 'delivered' && isRider) {
+        return NextResponse.json(
+          { error: 'تم تسليم هذا الطلب واعتماده بالفعل — لا يمكن تغيير حالته من بوابة المندوب' },
+          { status: 400 }
+        );
+      }
+
       if (isRider) {
         const isAssigned =
           targetOrder.riderId === auth.staffId ||
@@ -313,23 +329,27 @@ export async function PATCH(request: NextRequest) {
         });
       }
 
-      // Handle door payment switch to InstaPay / Vodafone Cash
+      // Handle door payment switch to InstaPay / Vodafone Cash (accepts both riderPaymentMethod & paymentCollectedMethod)
+      const effectiveDoorMethod =
+        riderPaymentMethod || (body.paymentCollectedMethod as 'cod' | 'instapay' | 'vodafone_cash' | undefined);
+      const effectiveDoorRef = riderPaymentRef ?? body.paymentReference;
       const isDoorElectronic =
-        riderPaymentMethod === 'instapay' || riderPaymentMethod === 'vodafone_cash';
+        effectiveDoorMethod === 'instapay' || effectiveDoorMethod === 'vodafone_cash';
       if (isDoorElectronic) {
-        const cleanRef = String(riderPaymentRef || '').trim();
+        const cleanRef = String(effectiveDoorRef || '').trim();
         if (db.settings.requireElectronicPaymentRef !== false && !cleanRef) {
           return NextResponse.json(
             { error: 'يرجى إدخال الرقم المرجعي للتحويل الإلكتروني عند استلام الدفع على الباب' },
             { status: 400 }
           );
         }
-        targetOrder.riderPaymentMethod = riderPaymentMethod;
+        targetOrder.riderPaymentMethod = effectiveDoorMethod;
+        targetOrder.paymentMethod = effectiveDoorMethod;
         targetOrder.riderPaymentRef = cleanRef || undefined;
         targetOrder.paymentReference = cleanRef || targetOrder.paymentReference;
         targetOrder.cashCollected = 0;
         targetOrder.riderCodSettled = true;
-      } else if (riderPaymentMethod === 'cod') {
+      } else if (effectiveDoorMethod === 'cod') {
         targetOrder.riderPaymentMethod = 'cod';
       }
 
@@ -371,8 +391,21 @@ export async function PATCH(request: NextRequest) {
       if (status) {
         targetOrder.status = status;
         if (status === 'delivered') {
-          targetOrder.deliveredAt = new Date().toISOString();
+          if (!targetOrder.deliveredAt) {
+            targetOrder.deliveredAt = new Date().toISOString();
+          }
           awardPendingVipCashback(db, targetOrder);
+          const riderPoster = auth.displayName || auth.username || 'rider';
+          try {
+            recordOrderElectronicTreasury(db, targetOrder, riderPoster);
+          } catch (trsErr) {
+            console.warn('Rider delivery electronic treasury skipped:', trsErr);
+          }
+          try {
+            postSaleOrderJournal(db, targetOrder, riderPoster);
+          } catch (jeErr) {
+            console.warn('Rider delivery journal skipped:', jeErr);
+          }
         }
       }
 

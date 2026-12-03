@@ -12,6 +12,7 @@ import {
   sanitizeVipMember,
 } from '@/lib/vip-pin';
 import { appendAuditLog } from '@/lib/audit-log';
+import { postVipManualAdjustmentJournal } from '@/lib/journal-engine';
 import { verifyManagerPinWithLockout } from '@/lib/manager-pin';
 import {
   checkMemoryRateLimit,
@@ -484,6 +485,16 @@ export async function POST(request: NextRequest) {
             afterValue: { balance: nextBal, added: pointsAdded },
             ipAddress: clientIp,
           });
+          try {
+            postVipManualAdjustmentJournal(
+              db,
+              normalizedPhone,
+              pointsAdded,
+              'issue',
+              `كاش باك VIP يدوي (${normalizedPhone})`,
+              auth.displayName || auth.username || 'admin'
+            );
+          } catch {}
         } else if (syncMode === 'redeem_points') {
           const redeemAmount = Math.max(0, Number(body.amount) || 0);
           if (redeemAmount <= 0 || redeemAmount > prevBal) {
@@ -519,6 +530,16 @@ export async function POST(request: NextRequest) {
             afterValue: { balance: nextBal, redeemed: redeemAmount },
             ipAddress: clientIp,
           });
+          try {
+            postVipManualAdjustmentJournal(
+              db,
+              normalizedPhone,
+              redeemAmount,
+              'redeem',
+              `استبدال رصيد VIP يدوي (${normalizedPhone})`,
+              auth.displayName || auth.username || 'cashier'
+            );
+          } catch {}
         } else if (syncMode === 'manual_add') {
           const bonusAmount = Math.max(0, Math.round((Number(body.amount) || 0) * 100) / 100);
           if (bonusAmount <= 0) {
@@ -551,6 +572,16 @@ export async function POST(request: NextRequest) {
             afterValue: { balance: nextBal, bonusAmount },
             ipAddress: clientIp,
           });
+          try {
+            postVipManualAdjustmentJournal(
+              db,
+              normalizedPhone,
+              bonusAmount,
+              'issue',
+              `إضافة رصيد هدية VIP (${normalizedPhone})`,
+              auth.displayName || auth.username || 'admin'
+            );
+          } catch {}
         }
 
         return NextResponse.json({ success: true, member: sanitizeVipMember(member) });

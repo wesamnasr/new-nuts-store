@@ -728,15 +728,15 @@ export default function PosDirectSalesPage({
       {/* ON-DEMAND SCALE / ROAST / SELL-BY-AMOUNT MODAL                      */}
       {/* =================================================================== */}
       {scaleModalProduct && scaleCalculation && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-5 border border-[#E8E0D5] shadow-xl space-y-4 max-h-[92vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-3">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-4 border border-[#E8E0D5] shadow-xl space-y-2.5 max-h-[94vh] overflow-y-auto">
             {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-3">
+            <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
                   src={getSafeImageUrl(scaleModalProduct.image)}
                   alt=""
-                  className="w-16 h-16 rounded-2xl object-cover border border-[#E8E0D5] shrink-0"
+                  className="w-12 h-12 rounded-xl object-cover border border-[#E8E0D5] shrink-0"
                 />
                 <div className="min-w-0">
                   <h3 className="font-cairo font-bold text-sm text-[#231710] truncate">

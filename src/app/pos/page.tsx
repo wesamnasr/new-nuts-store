@@ -152,6 +152,7 @@ export default function HafsaPosCashierPage() {
   const [posRole, setPosRole] = useState<AdminRole>('cashier');
   const [posToken, setPosToken] = useState<string>('');
   const [posStaffDisplayName, setPosStaffDisplayName] = useState<string>('');
+  const [posStaffUsername, setPosStaffUsername] = useState<string>('');
   const [posLoginUsername, setPosLoginUsername] = useState<string>('');
   const [posLoginPassword, setPosLoginPassword] = useState<string>('');
   const [posLoginError, setPosLoginError] = useState<string>('');
@@ -464,6 +465,15 @@ export default function HafsaPosCashierPage() {
   const toggleAdminFocusMode = useCallback(() => {
     setIsAdminFocusMode((prev) => !prev);
   }, []);
+
+  useEffect(() => {
+    if (!showQuickAddProduct) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowQuickAddProduct(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showQuickAddProduct]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !isEmbeddedInAdmin) return;
@@ -922,6 +932,9 @@ export default function HafsaPosCashierPage() {
             if (data.displayName || data.username) {
               setPosStaffDisplayName(data.displayName || data.username);
             }
+            if (data.username) {
+              setPosStaffUsername(String(data.username).trim());
+            }
             setPosAuthenticated(true);
             setPosAuthChecking(false);
             void refreshStore({ force: true });
@@ -941,7 +954,10 @@ export default function HafsaPosCashierPage() {
         ) {
           setPosToken(savedToken);
           setPosRole(savedRole || 'cashier');
-          if (savedUsername) setPosStaffDisplayName(savedUsername);
+          if (savedUsername) {
+            setPosStaffDisplayName(savedUsername);
+            setPosStaffUsername(savedUsername);
+          }
           setPosAuthenticated(true);
           const snap = await loadPosOfflineSnapshot();
           if (snap) {
@@ -1019,6 +1035,9 @@ export default function HafsaPosCashierPage() {
       setPosRole(role);
       if (data.displayName || data.username) {
         setPosStaffDisplayName(data.displayName || data.username);
+      }
+      if (data.username || posLoginUsername.trim()) {
+        setPosStaffUsername(String(data.username || posLoginUsername).trim());
       }
       setPosAuthenticated(true);
       setPosLoginPassword('');
@@ -4050,11 +4069,16 @@ export default function HafsaPosCashierPage() {
               setUnlockLoading(true);
               setUnlockError('');
               try {
+                const resolvedUnlockUser =
+                  unlockUsername.trim() ||
+                  posStaffUsername.trim() ||
+                  posLoginUsername.trim() ||
+                  (posRole === 'super_admin' || posRole === 'admin' ? 'admin' : 'cash');
                 const res = await fetch('/api/admin/login', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
-                    username: unlockUsername.trim() || posLoginUsername.trim() || 'cashier',
+                    username: resolvedUnlockUser,
                     password: pwd,
                   }),
                 });
@@ -4103,7 +4127,7 @@ export default function HafsaPosCashierPage() {
                   type="text"
                   value={unlockUsername}
                   onChange={(e) => setUnlockUsername(e.target.value)}
-                  placeholder={posStaffDisplayName || posLoginUsername || 'cashier'}
+                  placeholder={posStaffUsername || posLoginUsername || 'cash'}
                   className="w-full min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold outline-none focus:border-[#231710]"
                 />
               </div>

@@ -235,6 +235,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!data) return;
     lastFetchTimeRef.current = Date.now();
     setStoreData(data);
+    // Auto-prune stale/deleted catalog items from localStorage cart so checkout never hits 400
+    if (Array.isArray(data.products) && data.products.length > 0) {
+      const validIds = new Set(data.products.map((p) => p.id));
+      setCart((prev) => {
+        if (!Array.isArray(prev) || prev.length === 0) return prev;
+        const cleaned = prev.filter((item) => {
+          if (
+            item.isCustomMix ||
+            item.isPartitionedBox ||
+            item.isCoffeeBlend ||
+            item.isFlashPromo ||
+            String(item.productId || '').startsWith('flash-promo-') ||
+            String(item.productId || '').startsWith('custom-') ||
+            String(item.productId || '').startsWith('box-') ||
+            String(item.productId || '').startsWith('blend-')
+          ) {
+            return true;
+          }
+          return validIds.has(item.productId);
+        });
+        return cleaned.length === prev.length ? prev : cleaned;
+      });
+    }
     setThemeOverrideState(null);
     setLoading(false);
     if (typeof window !== 'undefined') {
@@ -289,6 +312,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (res.ok) {
           const data: DatabaseSchema = await res.json();
           setStoreData(data);
+    // Auto-prune stale/deleted catalog items from localStorage cart so checkout never hits 400
+    if (Array.isArray(data.products) && data.products.length > 0) {
+      const validIds = new Set(data.products.map((p) => p.id));
+      setCart((prev) => {
+        if (!Array.isArray(prev) || prev.length === 0) return prev;
+        const cleaned = prev.filter((item) => {
+          if (
+            item.isCustomMix ||
+            item.isPartitionedBox ||
+            item.isCoffeeBlend ||
+            item.isFlashPromo ||
+            String(item.productId || '').startsWith('flash-promo-') ||
+            String(item.productId || '').startsWith('custom-') ||
+            String(item.productId || '').startsWith('box-') ||
+            String(item.productId || '').startsWith('blend-')
+          ) {
+            return true;
+          }
+          return validIds.has(item.productId);
+        });
+        return cleaned.length === prev.length ? prev : cleaned;
+      });
+    }
           setThemeOverrideState(null);
           if (!hasStaffToken && typeof window !== 'undefined') {
             try {
