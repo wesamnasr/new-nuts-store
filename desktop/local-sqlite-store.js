@@ -1,12 +1,15 @@
 /**
- * Crash-Safe Local Offline Store for Electron Desktop POS (Zero External Native Deps)
+ * Crash-Safe Offline Outbox Queue & Read-Only Catalog Snapshot for Electron Desktop POS
+ * (`desktop/local-sqlite-store.js`)
+ *
+ * Permanent Governance Boundary (`AGENTS.md` §1):
+ * - STRICTLY an Offline Outbox Queue (`offline_invoices`) + Read-Only Catalog Snapshot (`catalog_snapshots`).
+ * - NEVER stores operational ledgers, historical orders, staff password hashes, treasury, or journal entries.
+ * - Pending offline invoices replay into the server's unified sale command using `clientIdempotencyKey`.
  *
  * Storage Engine Priority:
  * 1. Native Node v22 `node:sqlite` (`DatabaseSync` with `PRAGMA journal_mode=WAL; synchronous=FULL`)
- * 2. Atomic Write-Ahead JSON Store (`tmp write + fsync + atomic rename`) fallback when running
- *    in an Electron runtime build without `node:sqlite`.
- *
- * Guarantees zero lost or duplicate offline invoices even on sudden power failure mid-print.
+ * 2. Atomic Write-Ahead JSON Store (`tmp write + fsync + atomic rename`) fallback
  */
 
 const fs = require('fs');
@@ -17,6 +20,58 @@ try {
   nativeSqlite = require('node:sqlite');
 } catch {
   nativeSqlite = null;
+}
+
+const ALLOWED_CATALOG_SNAPSHOT_KEYS = new Set([
+  'categories',
+  'products',
+  'coupons',
+  'shippingRates',
+  'vipMembers',
+  'activeShift',
+  'posRegisters',
+  'prepMethods',
+  'productAddons',
+  'settings',
+]);
+
+const FORBIDDEN_SETTINGS_SECRET_KEYS = [
+  'adminPassword',
+  'supplierPassword',
+  'cashierPassword',
+  'accountantPassword',
+  'riderPassword',
+  'managerPin',
+  'desktopBackupSecret',
+  'metaCapiAccessToken',
+  'telegramBotToken',
+];
+
+function sanitizeReadOnlyCatalogSnapshot(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return { products: [], categories: [], coupons: [], vipMembers: [], readOnlySnapshot: true };
+  }
+
+  const sanitized = { readOnlySnapshot: true };
+  for (const key of Object.keys(raw)) {
+    if (!ALLOWED_CATALOG_SNAPSHOT_KEYS.has(key)) continue;
+    if (key === 'vipMembers' && Array.isArray(raw.vipMembers)) {
+      sanitized.vipMembers = raw.vipMembers.map((m) => {
+        if (!m || typeof m !== 'object') return m;
+        const { pinHash: _ph, ...safeMember } = m;
+        return safeMember;
+      });
+    } else if (key === 'settings' && raw.settings && typeof raw.settings === 'object') {
+      const safeSettings = { ...raw.settings };
+      for (const secretKey of FORBIDDEN_SETTINGS_SECRET_KEYS) {
+        delete safeSettings[secretKey];
+      }
+      sanitized.settings = safeSettings;
+    } else {
+      sanitized[key] = raw[key];
+    }
+  }
+  return sanitized;
 }
 
 class LocalOfflinePosStore {
@@ -80,6 +135,7 @@ class LocalOfflinePosStore {
   getEngineInfo() {
     return {
       engine: this.engine,
+      role: 'offline_outbox_only',
       dir: this.baseDir,
       pendingCount: this.listInvoices().length,
     };
@@ -100,10 +156,16 @@ class LocalOfflinePosStore {
     if (!invoice || typeof invoice !== 'object') return this.listInvoices();
     const key = String(
       invoice.clientIdempotencyKey || invoice.orderNumber || invoice.id || `off-${Date.now()}`
-    );
-    const orderNumber = String(invoice.orderNumber || key);
+    ).trim();
+    const orderNumber = String(invoice.orderNumber || key).trim();
     const queuedAt = invoice.queuedAt || new Date().toISOString();
-    const normalized = { ...invoice, clientIdempotencyKey: key, orderNumber, queuedAt };
+    const normalized = {
+      ...invoice,
+      clientIdempotencyKey: key,
+      orderNumber,
+      queuedAt,
+      outboxOnly: true,
+    };
 
     if (this.db) {
       this.db
@@ -161,7 +223,8 @@ class LocalOfflinePosStore {
 
   saveSnapshot(snapshot) {
     const nowIso = new Date().toISOString();
-    const payload = { ...snapshot, id: 'active_snapshot', updatedAt: nowIso };
+    const cleanCatalog = sanitizeReadOnlyCatalogSnapshot(snapshot);
+    const payload = { ...cleanCatalog, id: 'active_snapshot', updatedAt: nowIso };
     if (this.db) {
       this.db
         .prepare(
@@ -184,6 +247,15 @@ class LocalOfflinePosStore {
       return row ? JSON.parse(row.payload_json) : null;
     }
     return this._readJsonSafe(this.walSnapshotPath, null);
+  }
+
+  close() {
+    if (this.db && typeof this.db.close === 'function') {
+      try {
+        this.db.close();
+      } catch {}
+      this.db = null;
+    }
   }
 }
 

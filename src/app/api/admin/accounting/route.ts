@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDbAsync, withDbTransaction } from '@/lib/db';
+import { getDbAsync, PostgresUnavailableError, withDbTransaction } from '@/lib/db';
 import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
-import { CHART_OF_ACCOUNTS, getAccountNameAr } from '@/lib/accounting-coa';
-import {
-  buildAccountingStatements,
-  buildTrialBalance,
-  postJournalEntry,
-} from '@/lib/journal-engine';
-import { isTimestampInCairoDateRange } from '@/lib/cairo-time';
+import { CHART_OF_ACCOUNTS } from '@/lib/accounting-coa';
+import { postJournalEntry } from '@/lib/journal-engine';
+import { queryAccountingReportDirect } from '@/core/queries';
 import { appendAuditLog } from '@/lib/audit-log';
 import { getAccountingLockError } from '@/lib/accounting-lock';
 import { escapeCsvField } from '@/lib/csv';
@@ -17,6 +13,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * GET /api/admin/accounting?view=statements|trial_balance|journal|ledger&accountCode=...&preset=...&format=csv
+ * Queries PostgreSQL `journal_lines JOIN journal_entries` directly across unlimited historical rows (zero 2,000-row cap).
  */
 export async function GET(request: NextRequest) {
   try {
@@ -48,8 +45,12 @@ export async function GET(request: NextRequest) {
     const format = (searchParams.get('format') || 'json').toLowerCase();
     const dateFilter: FinancialDateRangeFilter = { preset, startDate, endDate };
 
-    const entries = Array.isArray(db.journalEntries) ? db.journalEntries : [];
-    const statements = buildAccountingStatements(entries, dateFilter);
+    const report = await queryAccountingReportDirect({
+      dateFilter,
+      accountCode: accountCode || undefined,
+      entriesLimit: 200,
+    });
+    const { statements } = report;
 
     if (format === 'csv') {
       const tb = statements.trialBalance;
@@ -94,54 +95,22 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const filteredEntries = entries.filter((e) =>
-      isTimestampInCairoDateRange(e.createdAt || e.entryDate, dateFilter)
-    );
-
-    const ledgerLines = accountCode
-      ? filteredEntries
-          .slice()
-          .reverse()
-          .flatMap((entry) =>
-            (entry.lines || [])
-              .filter((l) => l.accountCode === accountCode)
-              .map((l) => ({
-                entryNumber: entry.entryNumber,
-                entryDate: entry.entryDate,
-                createdAt: entry.createdAt,
-                referenceType: entry.referenceType,
-                referenceId: entry.referenceId,
-                description: entry.description,
-                debit: l.debit,
-                credit: l.credit,
-                memo: l.memo,
-              }))
-          )
-      : [];
-
     return NextResponse.json({
       success: true,
       chartOfAccounts: CHART_OF_ACCOUNTS,
-      accountingLockDate: db.settings?.accountingLockDate || null,
-      trialBalance: buildTrialBalance(entries, dateFilter),
+      accountingLockDate: report.settings?.accountingLockDate || null,
+      trialBalance: statements.trialBalance,
       incomeStatement: statements.incomeStatement,
       balanceSheet: statements.balanceSheet,
-      entries: filteredEntries.slice(0, 200),
-      ...(accountCode
-        ? {
-            accountLedger: {
-              accountCode,
-              accountName: getAccountNameAr(accountCode),
-              lines: ledgerLines,
-            },
-          }
-        : {}),
+      entries: report.entries,
+      ...(report.accountLedger ? { accountLedger: report.accountLedger } : {}),
     });
   } catch (err: any) {
     console.error('GET /api/admin/accounting error:', err);
+    const status = err instanceof PostgresUnavailableError ? 503 : 500;
     return NextResponse.json(
       { error: 'تعذر تحميل القوائم وميزان المراجعة', details: err?.message },
-      { status: 500 }
+      { status }
     );
   }
 }

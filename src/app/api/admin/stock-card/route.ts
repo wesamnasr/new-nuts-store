@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDbAsync } from '@/lib/db';
+import { getDbAsync, PostgresUnavailableError } from '@/lib/db';
 import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
-import { verifyInventoryLedgerParity } from '@/lib/inventory-ledger';
-import { toCairoDateSlug } from '@/lib/cairo-time';
+import { queryStockCardDirect } from '@/core/queries';
 import { escapeCsvField } from '@/lib/csv';
 import type { StockMovementType } from '@/types/store';
 
@@ -26,8 +25,7 @@ const MOVEMENT_TYPE_LABELS: Record<StockMovementType, string> = {
 
 /**
  * GET /api/admin/stock-card?productId=...&fromDate=...&toDate=...&format=csv
- * Returns the complete immutable Stock Card (كارت الصنف) with running balance, WAC cost,
- * active FEFO batches, and automatic ledger-vs-product parity check.
+ * Queries PostgreSQL `stock_movements` directly across unlimited historical rows (zero 3,000-row cap).
  */
 export async function GET(request: NextRequest) {
   try {
@@ -58,35 +56,17 @@ export async function GET(request: NextRequest) {
     const fromDate = (searchParams.get('fromDate') || '').trim();
     const toDate = (searchParams.get('toDate') || '').trim();
     const format = (searchParams.get('format') || 'json').trim().toLowerCase();
+    const isCsv = format === 'csv';
 
-    const allMovements = Array.isArray(db.stockMovements) ? db.stockMovements : [];
-    const parity = verifyInventoryLedgerParity(db);
+    const card = await queryStockCardDirect({
+      productId: productId || undefined,
+      fromDate: fromDate || undefined,
+      toDate: toDate || undefined,
+      limit: 500,
+      includeAllForCsv: isCsv,
+    });
 
-    let filtered = productId
-      ? allMovements.filter((m) => m.productId === productId)
-      : allMovements;
-
-    if (fromDate) {
-      filtered = filtered.filter((m) => {
-        const slug = toCairoDateSlug(m.createdAt);
-        return !slug || slug >= fromDate;
-      });
-    }
-    if (toDate) {
-      filtered = filtered.filter((m) => {
-        const slug = toCairoDateSlug(m.createdAt);
-        return !slug || slug <= toDate;
-      });
-    }
-
-    const product = productId ? db.products.find((p) => p.id === productId) || null : null;
-    const activeBatches = productId
-      ? (db.inventoryBatches || []).filter(
-          (b) => b.productId === productId && b.status === 'active' && b.remainingQty > 0
-        )
-      : [];
-
-    if (format === 'csv') {
+    if (isCsv) {
       const headers = [
         'رقم الحركة',
         'التاريخ (القاهرة)',
@@ -102,7 +82,7 @@ export async function GET(request: NextRequest) {
         'المستخدم',
         'ملاحظات',
       ];
-      const rows = filtered.map((m) =>
+      const rows = card.movements.map((m) =>
         [
           escapeCsvField(m.movementNumber),
           escapeCsvField(m.createdAt),
@@ -129,45 +109,32 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const totalIn =
-      Math.round(
-        filtered.filter((m) => m.qtyDelta > 0).reduce((s, m) => s + m.qtyDelta, 0) * 1000
-      ) / 1000;
-    const totalOut =
-      Math.round(
-        filtered.filter((m) => m.qtyDelta < 0).reduce((s, m) => s + Math.abs(m.qtyDelta), 0) * 1000
-      ) / 1000;
-
     return NextResponse.json({
       success: true,
-      product: product
+      product: card.product
         ? {
-            id: product.id,
-            name: product.name,
-            sellingMode: product.sellingMode || 'weight',
-            unitLabel: product.unitLabel || 'كجم',
-            stockKg: product.stockKg ?? 0,
-            costPerKg: product.costPerKg ?? 0,
-            warehouseStocks: product.warehouseStocks || {},
-            packagingCustodyKey: product.packagingCustodyKey || null,
+            id: card.product.id,
+            name: card.product.name,
+            sellingMode: card.product.sellingMode || 'weight',
+            unitLabel: card.product.unitLabel || 'كجم',
+            stockKg: card.product.stockKg ?? 0,
+            costPerKg: card.product.costPerKg ?? 0,
+            warehouseStocks: card.product.warehouseStocks || {},
+            packagingCustodyKey: card.product.packagingCustodyKey || null,
           }
         : null,
-      summary: {
-        movementsCount: filtered.length,
-        totalIn,
-        totalOut,
-        netDelta: Math.round((totalIn - totalOut) * 1000) / 1000,
-      },
-      movements: filtered.slice(0, 500),
-      activeBatches,
-      parity,
+      summary: card.summary,
+      movements: card.movements,
+      activeBatches: card.activeBatches,
+      parity: card.parity,
       movementTypeLabels: MOVEMENT_TYPE_LABELS,
     });
   } catch (err: any) {
     console.error('GET /api/admin/stock-card error:', err);
+    const status = err instanceof PostgresUnavailableError ? 503 : 500;
     return NextResponse.json(
       { error: 'تعذر تحميل كارت الصنف', details: err?.message },
-      { status: 500 }
+      { status }
     );
   }
 }

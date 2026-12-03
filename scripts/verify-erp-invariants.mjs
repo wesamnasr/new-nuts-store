@@ -66,9 +66,29 @@ function compileSrcModulesToTemp(relFiles) {
       const sub = request.slice(2);
       const mapped = path.join(TMP_BUILD_DIR, sub);
       for (const candidate of [mapped, `${mapped}.js`, path.join(mapped, 'index.js')]) {
-        if (fs.existsSync(candidate)) return candidate;
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
       }
       for (const srcRel of [`${sub}.ts`, `${sub}.tsx`, path.join(sub, 'index.ts')]) {
+        const compiled = compileSingleSrc(srcRel);
+        if (compiled) return compiled;
+      }
+    }
+    if (
+      typeof request === 'string' &&
+      (request.startsWith('./') || request.startsWith('../')) &&
+      parent?.filename &&
+      parent.filename.startsWith(TMP_BUILD_DIR)
+    ) {
+      if (request.endsWith('data/store-db.json')) {
+        return path.join(ROOT_DIR, 'data', 'store-db.json');
+      }
+      const parentRelDir = path.relative(TMP_BUILD_DIR, path.dirname(parent.filename));
+      const targetRel = path.normalize(path.join(parentRelDir, request));
+      const mapped = path.join(TMP_BUILD_DIR, targetRel);
+      for (const candidate of [mapped, `${mapped}.js`, path.join(mapped, 'index.js')]) {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
+      }
+      for (const srcRel of [`${targetRel}.ts`, `${targetRel}.tsx`, path.join(targetRel, 'index.ts')]) {
         const compiled = compileSingleSrc(srcRel);
         if (compiled) return compiled;
       }
@@ -294,11 +314,14 @@ async function main() {
     assert.equal(passwordHash.verifyPasswordConstantTime('123456', hashedStrong), false);
   });
 
-  await runCheck('INV-1.2: No hardcoded Wesam literal password or forced 123456 downgrade in db.ts/auth.ts', async () => {
-    const dbSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/lib/db.ts'), 'utf8');
+  await runCheck('INV-1.2: No hardcoded Wesam literal password or forced 123456 downgrade in db/auth modules', async () => {
+    const dbSrc =
+      fs.readFileSync(path.join(ROOT_DIR, 'src/lib/db.ts'), 'utf8') +
+      fs.readFileSync(path.join(ROOT_DIR, 'src/infra/db/staff-bootstrap.ts'), 'utf8') +
+      fs.readFileSync(path.join(ROOT_DIR, 'src/infra/db/store.ts'), 'utf8');
     const authSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/lib/auth.ts'), 'utf8');
-    assert.equal(dbSrc.includes('Wesam@2026'), false, 'db.ts must not contain hardcoded Wesam@2026');
-    assert.equal(dbSrc.includes("hashPassword('123456')"), false, 'db.ts must not force reset to 123456');
+    assert.equal(dbSrc.includes('Wesam@2026'), false, 'db modules must not contain hardcoded Wesam@2026');
+    assert.equal(dbSrc.includes("hashPassword('123456')"), false, 'db modules must not force reset to 123456');
     assert.equal(authSrc.includes("|| '123456'"), false, 'auth.ts must not fall back to 123456');
   });
 
@@ -809,7 +832,137 @@ async function main() {
     assert.equal(snap.products.length, db.products.length);
     store2.removeInvoices(['idem-wal-001']);
     assert.equal(store2.listInvoices().length, 0);
-    if (store2.db && typeof store2.db.close === 'function') store2.db.close();
+    store2.close();
+  });
+
+  // ── 7. STAGE 1 DATABASE UNIFICATION & FULL-HISTORY REPORTING (>3,000 ROWS) ──
+  await runCheck('INV-7.1: Schema DDL parity, <=500-line modular ceiling & strict Cloud No-Silent-Fallback', async () => {
+    compileSrcModulesToTemp([
+      'infra/db/client.ts',
+      'infra/db/schema.ts',
+      'infra/db/store.ts',
+    ]);
+    const dbClient = require(path.join(TMP_BUILD_DIR, 'infra/db/client.js'));
+    const dbSchema = require(path.join(TMP_BUILD_DIR, 'infra/db/schema.js'));
+    const dbStore = require(path.join(TMP_BUILD_DIR, 'infra/db/store.js'));
+
+    const schemaSql = fs.readFileSync(path.join(ROOT_DIR, 'src/infra/db/schema.sql'), 'utf8');
+    assert.ok(schemaSql.includes('CREATE TABLE IF NOT EXISTS schema_migrations'), 'schema.sql must define schema_migrations');
+    for (const tbl of dbSchema.RELATIONAL_TABLES) {
+      assert.ok(
+        schemaSql.includes(`CREATE TABLE IF NOT EXISTS ${tbl}`),
+        `schema.sql must explicitly define relational table ${tbl}`
+      );
+    }
+
+    // Verify <= 500 line ceiling across all new Stage 1 modules
+    for (const dirRel of ['src/infra/db', 'src/core/queries']) {
+      const absDir = path.join(ROOT_DIR, dirRel);
+      for (const fname of fs.readdirSync(absDir)) {
+        if (!fname.endsWith('.ts')) continue;
+        const lines = fs.readFileSync(path.join(absDir, fname), 'utf8').split(/\r?\n/).length;
+        assert.ok(lines <= 500, `${dirRel}/${fname} exceeds 500-line ceiling (${lines} lines)`);
+      }
+    }
+
+    // Verify strict Cloud Production guard refuses silent local JSON fallback when DATABASE_URL is missing
+    const prevVercel = process.env.VERCEL;
+    const prevDbUrl = process.env.DATABASE_URL;
+    try {
+      process.env.VERCEL = '1';
+      delete process.env.DATABASE_URL;
+      let threwUnavailable = false;
+      try {
+        await dbStore.getDbAsync();
+      } catch (err) {
+        threwUnavailable = err instanceof dbClient.PostgresUnavailableError || err?.name === 'PostgresUnavailableError';
+      }
+      assert.equal(threwUnavailable, true, 'Cloud runtime without DATABASE_URL must throw PostgresUnavailableError');
+    } finally {
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+      if (prevDbUrl !== undefined) process.env.DATABASE_URL = prevDbUrl;
+    }
+  });
+
+  await runCheck('INV-7.2: Full-history reporting over 3,500+ rows (zero 2000/3000 cap) & Desktop Outbox sanitization', async () => {
+    compileSrcModulesToTemp([
+      'core/queries/shared.ts',
+      'core/queries/accounting.queries.ts',
+    ]);
+    const accQueries = require(path.join(TMP_BUILD_DIR, 'core/queries/accounting.queries.js'));
+
+    // 1. Test 3,500 journal entries & 3,500 stock movements (> old 2000/3000 limits!)
+    const db = makeBaseDb();
+    const pistachio = db.products[0];
+    pistachio.stockKg = 0;
+    pistachio.warehouseStocks = { 'wh-pos': 0 };
+
+    for (let i = 0; i < 3500; i++) {
+      inventoryLedger.applyStockMovement(db, {
+        product: pistachio,
+        warehouseId: 'wh-pos',
+        movementType: i % 2 === 0 ? 'supply_in' : 'pos_sale_out',
+        qtyDelta: i % 2 === 0 ? 1.0 : -0.5,
+        unitCostWac: 400,
+        referenceType: 'system',
+        referenceId: `STRESS-${i}`,
+        actorUsername: 'stress',
+      });
+      journalEngine.postJournalEntry(db, {
+        referenceType: 'pos_sale',
+        referenceId: `POS-STRESS-${i}`,
+        description: `Stress entry #${i}`,
+        lines: [
+          { accountCode: '1120', debit: 100 },
+          { accountCode: '4110', credit: 100 },
+        ],
+        postedBy: 'stress',
+        skipLockCheck: true,
+      });
+    }
+
+    assert.equal(db.stockMovements.length, 3500);
+    assert.equal(db.journalEntries.length, 3500);
+
+    const parity = inventoryLedger.verifyInventoryLedgerParity(db);
+    assert.equal(parity.ok, true, '3,500 stock movements must maintain 0.000 kg parity');
+    assert.equal(db.products[0].stockKg, 875);
+
+    const aggStatements = accQueries.buildStatementsFromAccountTotals(
+      [
+        { accountCode: '1120', debit: 350000, credit: 0 },
+        { accountCode: '4110', debit: 0, credit: 350000 },
+      ],
+      3500
+    );
+    assert.equal(aggStatements.trialBalance.entriesCount, 3500);
+    assert.equal(aggStatements.trialBalance.isBalanced, true);
+    assert.equal(aggStatements.trialBalance.totalDebit, 350000);
+    assert.equal(aggStatements.balanceSheet.isBalanced, true);
+    assert.equal(aggStatements.incomeStatement.netIncome, 350000);
+
+    // 2. Verify Desktop Offline Store strictly strips operational tables & secret hashes
+    const outboxDir = path.join(TMP_BUILD_DIR, 'desktop-outbox-boundary');
+    const outbox = new LocalOfflinePosStore(outboxDir);
+    outbox.saveSnapshot({
+      products: db.products,
+      categories: [],
+      orders: [{ id: 'forbidden-order' }],
+      staffAccounts: [{ id: 'forbidden-staff', passwordHash: 'secret' }],
+      journalEntries: db.journalEntries,
+      vipMembers: [{ phone: '01000000000', pointsBalance: 50, pinHash: 'scrypt$secret' }],
+      settings: { storeName: 'حفصة', adminPassword: 'plain', managerPin: '9999' },
+    });
+    const cleanSnap = outbox.loadSnapshot();
+    assert.equal(cleanSnap.readOnlySnapshot, true);
+    assert.equal(cleanSnap.orders, undefined, 'Offline snapshot must never persist orders');
+    assert.equal(cleanSnap.staffAccounts, undefined, 'Offline snapshot must never persist staffAccounts');
+    assert.equal(cleanSnap.journalEntries, undefined, 'Offline snapshot must never persist journalEntries');
+    assert.equal(cleanSnap.vipMembers[0].pinHash, undefined, 'Offline snapshot must strip VIP pinHash');
+    assert.equal(cleanSnap.settings.adminPassword, undefined, 'Offline snapshot must strip settings secrets');
+    assert.equal(cleanSnap.settings.managerPin, undefined, 'Offline snapshot must strip managerPin');
+    outbox.close();
   });
 
   console.log('\n====================================================================');
