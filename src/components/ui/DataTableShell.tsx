@@ -37,7 +37,7 @@ export function DataTableShell({
   const endItem = Math.min(totalItems, safePage * safePageSize);
 
   return (
-    <div dir="rtl" className={`ds-table-wrap ${className}`.trim()}>
+    <div dir="rtl" className={`ds-table-wrap w-full max-w-full min-w-0 ${className}`.trim()}>
       {selectedCount > 0 && (
         <div className="px-4 py-2.5 border-b border-blue-200 bg-blue-50/80 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
@@ -66,7 +66,7 @@ export function DataTableShell({
           {emptyState}
         </div>
       ) : (
-        <div className="overflow-x-auto">{children}</div>
+        <div className="w-full max-w-full overflow-x-auto">{children}</div>
       )}
 
       {(totalItems > 0 || footerSlot) && (

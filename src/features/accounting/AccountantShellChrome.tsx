@@ -99,12 +99,12 @@ export default function AccountantShellChrome(props: AccountantShellChromeProps)
   );
 
   return (
-    <section className="bg-white rounded-2xl border border-[#E8E0D5] overflow-hidden flex flex-col lg:flex-row min-h-[calc(100vh-110px)]">
+    <section className="bg-white rounded-2xl border border-[#E8E0D5] overflow-x-clip flex flex-col lg:flex-row lg:items-start min-h-[calc(100vh-110px)]">
       {/* RIGHT COLUMN: SLIM COLLAPSIBLE 4-GROUP REPORTS DIRECTORY */}
       {directoryOpen && (
-        <aside className="w-full lg:w-[215px] xl:w-[225px] shrink-0 bg-[#FAF6F0]/80 border-b lg:border-b-0 lg:border-l border-[#E8E0D5] flex flex-col justify-between">
-          <div>
-            <div className="px-3.5 py-2.5 border-b border-[#E8E0D5] flex items-center justify-between gap-2">
+        <aside className="w-full lg:w-[215px] xl:w-[225px] shrink-0 lg:sticky lg:top-16 lg:self-start lg:h-[calc(100vh-84px)] lg:max-h-[calc(100vh-84px)] overflow-hidden lg:rounded-r-2xl bg-[#FAF6F0]/80 border-b lg:border-b-0 lg:border-l border-[#E8E0D5] flex flex-col justify-between">
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+            <div className="shrink-0 px-3.5 py-2.5 border-b border-[#E8E0D5] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <Calculator className="w-4 h-4 text-[#9A6836] shrink-0" />
                 <span className="text-xs font-black text-[#231710] truncate">فهرس التقارير</span>
@@ -119,7 +119,7 @@ export default function AccountantShellChrome(props: AccountantShellChromeProps)
               </button>
             </div>
 
-            <nav className="p-2.5 space-y-3 overflow-y-auto">
+            <nav className="flex-1 min-h-0 p-2.5 space-y-3 overflow-y-auto">
               {REPORT_GROUPS.map((grp) => {
                 const items = reportNavItems.filter((item) => item.group === grp.id);
                 return (
@@ -175,7 +175,7 @@ export default function AccountantShellChrome(props: AccountantShellChromeProps)
             </nav>
           </div>
 
-          <div className="p-2.5 border-t border-[#E8E0D5] bg-[#FAF6F0]">
+          <div className="shrink-0 p-2.5 border-t border-[#E8E0D5] bg-[#FAF6F0]">
             <button
               type="button"
               onClick={() => setShowInventoryModal(true)}
@@ -189,7 +189,7 @@ export default function AccountantShellChrome(props: AccountantShellChromeProps)
       )}
 
       {/* LEFT COLUMN: FOCUSED CLEAN WHITE ACCOUNTING REPORT SHEET */}
-      <div className="flex-1 min-w-0 bg-white flex flex-col">
+      <div className="flex-1 min-w-0 w-full bg-white flex flex-col lg:rounded-l-2xl">
         {/* FULL-WIDTH HORIZONTAL REPORT SWITCHER STRIP */}
         <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {reportNavItems.map((item) => {
@@ -365,7 +365,7 @@ export default function AccountantShellChrome(props: AccountantShellChromeProps)
 
         <div
           ref={reportSheetRef}
-          className={`flex-1 p-4 sm:p-5 bg-white space-y-5 acct-density-${tableDensity}`}
+          className={`flex-1 min-w-0 p-4 sm:p-5 bg-white space-y-5 acct-density-${tableDensity}`}
         >
           {children}
         </div>

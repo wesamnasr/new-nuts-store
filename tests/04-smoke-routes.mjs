@@ -207,6 +207,14 @@ try {
     assert.equal(pricingModCheck.calculatePosItemByGrams(sampleWeightProd, 3, 0).weightGrams, 3, 'Small weights (<5g) must not be silently forced to 5g');
     assert.equal(pricingModCheck.calculatePosItemByAmountEgp(sampleWeightProd, 2, 0).unitPrice, 2, 'Small amounts (<5 EGP) must not be silently forced to 5 EGP');
 
+    // Guard against dashboard/accounting/permissions sidebars stretching on long/wide tables
+    const adminShellSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/admin/AdminShellLayout.tsx'), 'utf8');
+    const acctShellSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/accounting/AccountantShellChrome.tsx'), 'utf8');
+    const accessSidebarSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/settings/access/AccessDirectorySidebar.tsx'), 'utf8');
+    assert.ok(adminShellSrc.includes('h-screen max-h-screen') && adminShellSrc.includes('shrink-0 lg:self-start'), 'Admin sidebar must stay locked to viewport height with shrink-0 and lg:self-start');
+    assert.ok(acctShellSrc.includes('overflow-x-clip') && acctShellSrc.includes('lg:sticky') && acctShellSrc.includes('lg:self-start'), 'Accountant directory sidebar must stay viewport-locked & sticky without stretching on long tables');
+    assert.ok(accessSidebarSrc.includes('lg:sticky') && accessSidebarSrc.includes('lg:self-start') && accessSidebarSrc.includes('lg:max-h-['), 'Access directory sidebar must stay viewport-locked & sticky without stretching on long tables');
+
     const scriptsDir = path.join(h.ROOT_DIR, 'scripts');
     assert.equal(fs.existsSync(path.join(scriptsDir, 'launch_hafsa_pos_kiosk.bat')), true, 'Kiosk launcher script must be preserved');
     const leftoverJunk = fs

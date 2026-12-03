@@ -47,9 +47,9 @@ export default function AccessDirectorySidebar({
   onRequestDeleteRole,
 }: AccessDirectorySidebarProps) {
   return (
-    <aside className="w-full lg:w-[225px] xl:w-[235px] shrink-0 bg-[#FAF6F0]/80 border-b lg:border-b-0 lg:border-l border-[#E8E0D5] flex flex-col justify-between">
-      <div>
-        <div className="px-3.5 py-2.5 border-b border-[#E8E0D5] flex items-center justify-between gap-2">
+    <aside className="w-full lg:w-[225px] xl:w-[235px] shrink-0 lg:sticky lg:top-16 lg:self-start lg:h-[calc(100vh-84px)] lg:max-h-[calc(100vh-84px)] overflow-hidden lg:rounded-r-2xl bg-[#FAF6F0]/80 border-b lg:border-b-0 lg:border-l border-[#E8E0D5] flex flex-col justify-between">
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        <div className="shrink-0 px-3.5 py-2.5 border-b border-[#E8E0D5] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <KeyRound className="w-4 h-4 text-[#9A6836] shrink-0" />
             <span className="text-xs font-black text-[#231710] truncate">الأمان والصلاحيات</span>
@@ -64,7 +64,7 @@ export default function AccessDirectorySidebar({
           </button>
         </div>
 
-        <nav className="p-2.5 space-y-3 overflow-y-auto">
+        <nav className="flex-1 min-h-0 p-2.5 space-y-3 overflow-y-auto">
           {/* GROUP 1: STAFF ACCOUNTS */}
           <div className="space-y-0.5">
             <div className="px-2 py-1 text-[11px] font-black text-[#8A735E]">
@@ -282,7 +282,7 @@ export default function AccessDirectorySidebar({
         </nav>
       </div>
 
-      <div className="p-2.5 border-t border-[#E8E0D5] bg-[#FAF6F0] space-y-1.5">
+      <div className="shrink-0 p-2.5 border-t border-[#E8E0D5] bg-[#FAF6F0] space-y-1.5">
         <button
           type="button"
           onClick={onOpenCreateStaffModal}

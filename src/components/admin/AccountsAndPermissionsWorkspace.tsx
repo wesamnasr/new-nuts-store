@@ -133,7 +133,7 @@ export default function AccountsAndPermissionsWorkspace({
 
   return (
     <div className="animate-fade-in" dir="rtl">
-      <section className="bg-white rounded-2xl border border-[#E8E0D5] overflow-hidden flex flex-col lg:flex-row min-h-[calc(100vh-110px)]">
+      <section className="bg-white rounded-2xl border border-[#E8E0D5] overflow-x-clip flex flex-col lg:flex-row lg:items-start min-h-[calc(100vh-110px)]">
         {directoryOpen && (
           <AccessDirectorySidebar
             activeTab={activeTab}
@@ -152,7 +152,7 @@ export default function AccountsAndPermissionsWorkspace({
           />
         )}
 
-        <div className="flex-1 min-w-0 bg-white flex flex-col">
+        <div className="flex-1 min-w-0 w-full bg-white flex flex-col lg:rounded-l-2xl">
           <AccessHeaderAndFilters
             activeTab={activeTab}
             directoryOpen={directoryOpen}
@@ -188,7 +188,7 @@ export default function AccountsAndPermissionsWorkspace({
             onSaveAllMatrix={roles.handleSaveAllMatrix}
           />
 
-          <div className="flex-1 p-4 sm:p-5 bg-white space-y-4">
+          <div className="flex-1 min-w-0 p-4 sm:p-5 bg-white space-y-4">
             {activeTab === 'staff' && (
               <StaffAccountsView
                 staffCount={staff.staffList.length}

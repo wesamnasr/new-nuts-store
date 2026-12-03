@@ -128,7 +128,7 @@ export default function AdminShellLayout({
     });
 
   return (
-    <div className="min-h-screen bg-[#F1F5F9] text-slate-900 flex flex-col lg:flex-row">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F1F5F9] text-slate-900 flex flex-col lg:flex-row lg:items-start">
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[1px] lg:hidden"
@@ -140,11 +140,11 @@ export default function AdminShellLayout({
       <aside
         className={`${
           activeTab === 'cashier_portal' && posFocusMode ? 'hidden' : 'flex'
-        } fixed lg:sticky top-0 right-0 z-50 lg:z-30 h-screen w-60 bg-white text-slate-900 border-l border-slate-200 shadow-[0_1px_4px_rgba(15,23,42,0.06)] flex-col justify-between transition-transform duration-200 ${
+        } fixed lg:sticky top-0 right-0 z-50 lg:z-30 h-screen max-h-screen w-60 shrink-0 lg:self-start overflow-hidden bg-white text-slate-900 border-l border-slate-200 shadow-[0_1px_4px_rgba(15,23,42,0.06)] flex-col justify-between transition-transform duration-200 ${
           sidebarOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="px-4 py-3.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2">
+        <div className="shrink-0 px-4 py-3.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
               <img
@@ -170,7 +170,7 @@ export default function AdminShellLayout({
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+        <nav className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-4">
           {NAV_GROUPS.map((grp) => {
             const groupItems = navItems.filter((item) => item.group === grp.id);
             if (groupItems.length === 0) return null;
@@ -222,7 +222,7 @@ export default function AdminShellLayout({
           })}
         </nav>
 
-        <div className="p-3 border-t border-slate-200 space-y-1.5 bg-slate-50/80">
+        <div className="shrink-0 p-3 border-t border-slate-200 space-y-1.5 bg-slate-50/80">
           {(isFullAdmin || currentRole === 'cashier') && (
             <Link
               href="/pos"
@@ -250,7 +250,7 @@ export default function AdminShellLayout({
       </aside>
 
       {/* MAIN WORKSPACE CONTENT AREA */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 w-full max-w-full">
         <header
           className={`${
             activeTab === 'cashier_portal' && posFocusMode ? 'hidden' : 'block'
@@ -422,9 +422,9 @@ export default function AdminShellLayout({
           className={
             activeTab === 'cashier_portal'
               ? posFocusMode
-                ? 'p-1.5 sm:p-2 w-full max-w-none'
-                : 'p-2 sm:p-3 w-full max-w-none'
-              : 'p-3 sm:p-4 lg:px-5 space-y-4 w-full max-w-none'
+                ? 'p-1.5 sm:p-2 w-full max-w-none min-w-0'
+                : 'p-2 sm:p-3 w-full max-w-none min-w-0'
+              : 'p-3 sm:p-4 lg:px-5 space-y-4 w-full max-w-none min-w-0'
           }
         >
           {children}
