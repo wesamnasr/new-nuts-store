@@ -1,11 +1,5 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
-  typescript: {
-    ignoreBuildErrors: true,
-  },
   images: {
     remotePatterns: [
       {
@@ -91,6 +85,11 @@ const nextConfig = {
       {
         source: '/accountant',
         destination: '/admin',
+        permanent: false,
+      },
+      {
+        source: '/supplier',
+        destination: '/admin?tab=supply_invoices',
         permanent: false,
       },
     ];
