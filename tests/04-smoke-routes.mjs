@@ -22,6 +22,8 @@ try {
   const loginRoute = h.loadSrc('app/api/admin/login/route.ts');
   const posRoute = h.loadSrc('app/api/pos/route.ts');
   const ordersRoute = h.loadSrc('app/api/orders/route.ts');
+  const backupRoute = h.loadSrc('app/api/admin/backup/route.ts');
+  const resetRoute = h.loadSrc('app/api/admin/reset-transactions/route.ts');
 
   const seedDbRaw = fs.readFileSync(path.join(h.ROOT_DIR, 'data', 'store-db.json'), 'utf8');
   const seedDb = JSON.parse(seedDbRaw);
@@ -461,6 +463,110 @@ try {
       try { store2?.close(); } catch {}
       try { fs.rmSync(tempOutboxDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
     }
+  });
+
+  await h.runCheck('SMK-09: Stage 6 Launch Gate — 10 UX Constitution controls, redacted backup & safe pre-launch purge', async () => {
+    // 1. Structural verification of all mandatory UX Constitution launch controls
+    const posSidebarSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/pos/PosActiveInvoiceSidebar.tsx'), 'utf8');
+    const posDirectSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/pos/PosDirectSalesPage.tsx'), 'utf8');
+    const mobileNavSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/MobileBottomNav.tsx'), 'utf8');
+    const procSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/InternalProcurementStudio.tsx'), 'utf8');
+    const opsStudioSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/HafsaOperationsStudio.tsx'), 'utf8');
+    const partnersSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/PartnersAndChannelsPanel.tsx'), 'utf8');
+
+    assert.ok(posSidebarSrc.includes('isCashShort'), 'UX #6: POS cash credit-lock (isCashShort) must exist');
+    assert.ok(posSidebarSrc.includes('showVip150Prompt'), 'UX #1/#6: POS 150 EGP VIP prompt must exist');
+    assert.ok(posDirectSrc.includes('نفد المخزون'), 'UX #4: POS out-of-stock muscle-memory badge must exist');
+    assert.ok(posDirectSrc.includes('sellByAmountMode'), 'UX #9: POS sell-by-amount audit tag must exist');
+    assert.ok(mobileNavSrc.includes('grid-cols-5'), 'UX #2: Mobile 5-icon bottom nav must exist');
+    assert.ok(procSrc.includes('isPriceHikeOver5'), 'UX #9: Procurement >5% price-hike alert must exist');
+    assert.ok(opsStudioSrc.includes('18%'), 'UX #6: 18% minimum profit-margin floor UI must exist');
+    assert.ok(partnersSrc.includes('25%'), 'UX #9: Accountant 4-partner 25% distribution panel must exist');
+
+    // 2. Redacted Pre-Launch Reference Backup + Safe Pre-Launch Purge E2E
+    const launchDb = structuredClone(seedDb);
+    const nowIso = new Date().toISOString();
+    launchDb.staffAccounts = [
+      {
+        id: 'st-launch-admin',
+        username: 'launch_super',
+        displayName: 'المدير العام للافتتاح',
+        role: 'super_admin',
+        passwordHash: passwordHash.hashPasswordScrypt('Hafsa#Launch2026!'),
+        active: true,
+        isPrimary: true,
+        createdAt: nowIso,
+      },
+    ];
+    if (Array.isArray(launchDb.coupons) && launchDb.coupons[0]) {
+      launchDb.coupons[0].usedCount = 9;
+    }
+    launchDb.orders = [
+      {
+        id: 'ord-demo-launch-1',
+        orderNumber: 'POS-DEMO01',
+        orderSource: 'pos',
+        status: 'delivered',
+        customerName: 'عميل تجريبي',
+        customerPhone: '01000000000',
+        governorate: 'المنيا',
+        address: 'فرع بني مزار',
+        items: [],
+        subtotal: 200,
+        shippingCost: 0,
+        discountAmount: 0,
+        total: 200,
+        paymentMethod: 'cod',
+        createdAt: nowIso,
+      },
+    ];
+    dbStore.saveDb(launchDb);
+
+    const loginReq = new NextRequest('http://localhost:3000/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000', Host: 'localhost:3000' },
+      body: JSON.stringify({ username: 'launch_super', password: 'Hafsa#Launch2026!' }),
+    });
+    const loginData = await (await loginRoute.POST(loginReq)).json();
+    assert.ok(loginData.token);
+
+    const adminHeaders = {
+      'Content-Type': 'application/json',
+      Origin: 'http://localhost:3000',
+      Host: 'localhost:3000',
+      Authorization: `Bearer ${loginData.token}`,
+      'x-admin-token': loginData.token,
+    };
+
+    // Backup must carry Hafsa filename and redact all secrets & password hashes
+    const bkpRes = await backupRoute.GET(new NextRequest('http://localhost:3000/api/admin/backup', { headers: adminHeaders }));
+    assert.equal(bkpRes.status, 200);
+    assert.ok((bkpRes.headers.get('content-disposition') || '').includes('hafsa-roastery-backup-'));
+    const bkpPayload = await bkpRes.json();
+    assert.equal(bkpPayload.redactedSecrets, true);
+    assert.equal(bkpPayload.data.staffAccounts[0].passwordHash, undefined);
+    assert.equal(bkpPayload.data.products.length, seedDb.products.length);
+
+    // Purge must clear transactional data + reset coupon usedCount to 0 while preserving catalog & staff
+    const purgeRes = await resetRoute.POST(
+      new NextRequest('http://localhost:3000/api/admin/reset-transactions', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmationText: 'تصفير العمليات التجريبية' }),
+      })
+    );
+    assert.equal(purgeRes.status, 200);
+    const purgeJson = await purgeRes.json();
+    assert.equal(purgeJson.success, true);
+    assert.equal(purgeJson.preserved.productsCount, seedDb.products.length);
+    assert.equal(purgeJson.preserved.categoriesCount, seedDb.categories.length);
+
+    const afterDb = dbStore.getDb();
+    assert.equal(afterDb.orders.length, 0);
+    assert.equal(afterDb.journalEntries.length, 0);
+    assert.equal(afterDb.stockMovements.length, 0);
+    assert.equal(afterDb.coupons[0].usedCount, 0, 'Pre-launch purge must reset coupons[].usedCount to 0');
+    assert.ok(afterDb.auditLogs.some((a) => a.action === 'system_reset'), 'Purge must record immutable system_reset audit log');
   });
 } finally {
   h.finish();

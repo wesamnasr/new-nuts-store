@@ -109,7 +109,7 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'Content-Disposition': `attachment; filename="mizan-full-backup-${dateSlug}.json"`,
+        'Content-Disposition': `attachment; filename="hafsa-roastery-backup-${dateSlug}.json"`,
         'Cache-Control': 'no-store, max-age=0',
       },
     });

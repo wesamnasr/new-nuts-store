@@ -74,6 +74,9 @@ export async function POST(request: NextRequest) {
       if (clearOrders) {
         db.orders = [];
         db.posReturns = [];
+        if (Array.isArray(db.coupons)) {
+          db.coupons = db.coupons.map((c) => ({ ...c, usedCount: 0 }));
+        }
       }
       if (clearShifts) {
         db.posShifts = [];
