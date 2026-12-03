@@ -108,18 +108,43 @@ export function usePosLayoutAndAudio(params: {
 
   useEffect(() => {
     if (!isDraggingSplit) return;
-    const handleMouseMove = (e: MouseEvent) => {
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'ew-resize';
+    document.body.style.userSelect = 'none';
+
+    const updateFromClientX = (clientX: number) => {
       const el = splitContainerRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      if (rect.width > 0) updateCatalogSplitPct(((rect.right - e.clientX) / rect.width) * 100);
+      if (rect.width > 0) {
+        const isRtl = window.getComputedStyle(el).direction !== 'ltr';
+        const rawPct = isRtl
+          ? ((rect.right - clientX) / rect.width) * 100
+          : ((clientX - rect.left) / rect.width) * 100;
+        updateCatalogSplitPct(rawPct);
+      }
     };
-    const handleMouseUp = () => setIsDraggingSplit(false);
+    const handlePointerMove = (e: PointerEvent) => {
+      e.preventDefault();
+      updateFromClientX(e.clientX);
+    };
+    const handleMouseMove = (e: MouseEvent) => updateFromClientX(e.clientX);
+    const handleEnd = () => setIsDraggingSplit(false);
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
     window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('mouseup', handleEnd);
     return () => {
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect;
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
       window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('mouseup', handleEnd);
     };
   }, [isDraggingSplit, updateCatalogSplitPct]);
 

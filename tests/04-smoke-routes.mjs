@@ -185,6 +185,14 @@ try {
     assert.equal(/ignoreBuildErrors\s*:\s*true/.test(nextConfigSrc), false, 'next.config.mjs must NEVER ignoreBuildErrors');
     assert.equal(/ignoreDuringBuilds\s*:\s*true/.test(nextConfigSrc), false, 'next.config.mjs must NEVER ignoreDuringBuilds');
 
+    const tailwindCfg = fs.readFileSync(path.join(h.ROOT_DIR, 'tailwind.config.js'), 'utf8');
+    assert.ok(
+      tailwindCfg.includes('./src/features/**/*.{js,ts,jsx,tsx,mdx}'),
+      'tailwind.config.js must scan src/features/** so modular feature Tailwind classes compile into CSS'
+    );
+    const wsBodySrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/pos/PosWorkspaceBody.tsx'), 'utf8');
+    assert.ok(wsBodySrc.includes('--pos-catalog-w') && wsBodySrc.includes('onPointerDown'), 'POS split-pane must support dynamic width CSS vars and pointer dragging');
+
     const scriptsDir = path.join(h.ROOT_DIR, 'scripts');
     assert.equal(fs.existsSync(path.join(scriptsDir, 'launch_hafsa_pos_kiosk.bat')), true, 'Kiosk launcher script must be preserved');
     const leftoverJunk = fs

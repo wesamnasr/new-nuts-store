@@ -140,7 +140,7 @@ export default function PosTopBar({
         />
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {activePage === 'direct_sales' && (
+          {isSellingPage && (
             <div
               title="تحكم سريع في عرض منطقة المنتجات والفاتورة"
               className="hidden lg:flex items-center bg-slate-100 border border-slate-200 rounded-lg p-0.5 gap-0.5"

@@ -144,18 +144,18 @@ export interface PosWorkspaceBodyProps {
 
 export default function PosWorkspaceBody(p: PosWorkspaceBodyProps) {
   if (p.isSellingPage) {
-    if (p.activePage === 'direct_sales') {
-      return (
+    return (
+      <div
+        ref={p.splitContainerRef}
+        className={`flex flex-col lg:flex-row gap-2.5 lg:gap-0 items-start w-full ${
+          p.isDraggingSplit ? 'select-none cursor-ew-resize' : ''
+        }`}
+      >
         <div
-          ref={p.splitContainerRef}
-          className={`flex flex-col lg:flex-row gap-2.5 lg:gap-0 items-start ${
-            p.isDraggingSplit ? 'select-none cursor-ew-resize' : ''
-          }`}
+          style={{ '--pos-catalog-w': `${p.catalogWidthPct}%` } as React.CSSProperties}
+          className="w-full lg:shrink-0 lg:grow-0 lg:basis-[calc(var(--pos-catalog-w)-6px)] lg:w-[calc(var(--pos-catalog-w)-6px)] min-w-0 lg:pl-1.5"
         >
-          <div
-            style={{ '--pos-catalog-w': `${p.catalogWidthPct}%` } as React.CSSProperties}
-            className="w-full lg:w-[var(--pos-catalog-w)] min-w-0 lg:pl-1.5"
-          >
+          {p.activePage === 'direct_sales' && (
             <PosDirectSalesPage
               products={p.products}
               categories={p.categories}
@@ -174,46 +174,7 @@ export default function PosWorkspaceBody(p: PosWorkspaceBodyProps) {
               onOpenQuickAddProduct={p.onOpenQuickAddProduct}
               allowOutOfStockSale={p.allowOutOfStockSale}
             />
-          </div>
-
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="سحب لتغيير عرض منطقة المنتجات ومنطقة الفاتورة"
-            title="اسحب لتغيير عرض منطقة المنتجات والفاتورة — انقر مرتين للتوسيط 50/50"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              p.setIsDraggingSplit(true);
-            }}
-            onDoubleClick={() => p.updateCatalogSplitPct(50)}
-            className="hidden lg:flex flex-col items-center justify-center w-3 shrink-0 self-stretch cursor-ew-resize group z-20"
-          >
-            <div
-              className={`sticky top-1/2 -translate-y-1/2 w-2.5 h-20 rounded-full border flex items-center justify-center transition ${
-                p.isDraggingSplit
-                  ? 'bg-[#231710] text-white border-[#231710] scale-110 shadow'
-                  : 'bg-white text-[#8C7A6B] border-[#E0D5C6] group-hover:bg-[#231710] group-hover:text-white group-hover:border-[#231710]'
-              }`}
-            >
-              <GripVertical className="w-3 h-3" />
-            </div>
-          </div>
-
-          <div
-            style={{ '--pos-invoice-w': `${100 - p.catalogWidthPct}%` } as React.CSSProperties}
-            className={`w-full lg:w-[var(--pos-invoice-w)] min-w-0 lg:pr-1.5 lg:sticky ${
-              p.isEmbeddedInAdmin && !p.isAdminFocusMode ? 'lg:top-[64px]' : 'lg:top-[52px]'
-            } z-10`}
-          >
-            <PosActiveInvoiceSidebar {...p.invoiceSidebarProps} />
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="flex flex-col lg:flex-row gap-3 items-start">
-        <div className="flex-1 min-w-0 w-full">
+          )}
           {p.activePage === 'boxes' && (
             <PosBoxesPage
               products={p.products}
@@ -238,8 +199,37 @@ export default function PosWorkspaceBody(p: PosWorkspaceBodyProps) {
             />
           )}
         </div>
+
         <div
-          className={`w-full lg:w-[44%] lg:shrink-0 min-w-0 lg:sticky ${
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="سحب لتغيير عرض منطقة المنتجات ومنطقة الفاتورة"
+          title="اسحب يميناً أو يساراً لتغيير العرض — انقر مرتين للتوسيط 50/50"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            p.setIsDraggingSplit(true);
+          }}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            p.setIsDraggingSplit(true);
+          }}
+          onDoubleClick={() => p.updateCatalogSplitPct(50)}
+          className="hidden lg:flex flex-col items-center justify-center w-3 shrink-0 self-stretch cursor-ew-resize touch-none group z-20"
+        >
+          <div
+            className={`sticky top-1/2 -translate-y-1/2 w-2.5 h-20 rounded-full border flex items-center justify-center transition ${
+              p.isDraggingSplit
+                ? 'bg-[#231710] text-white border-[#231710] scale-110 shadow'
+                : 'bg-white text-[#8C7A6B] border-[#E0D5C6] group-hover:bg-[#231710] group-hover:text-white group-hover:border-[#231710]'
+            }`}
+          >
+            <GripVertical className="w-3 h-3" />
+          </div>
+        </div>
+
+        <div
+          style={{ '--pos-invoice-w': `${100 - p.catalogWidthPct}%` } as React.CSSProperties}
+          className={`w-full lg:shrink-0 lg:grow-0 lg:basis-[calc(var(--pos-invoice-w)-6px)] lg:w-[calc(var(--pos-invoice-w)-6px)] min-w-0 lg:pr-1.5 lg:sticky ${
             p.isEmbeddedInAdmin && !p.isAdminFocusMode ? 'lg:top-[64px]' : 'lg:top-[52px]'
           } z-10`}
         >
