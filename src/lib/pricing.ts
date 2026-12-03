@@ -1101,7 +1101,14 @@ export function normalizeBarcodeScanInput(raw: string): string {
   // If entire string contains Arabic keyboard letters from an English SKU/Order code (e.g. POS-1001 scanned under AR layout)
   if (/^[\u0600-\u06FF0-9\-_*]+$/.test(out) && /\d/.test(out) && /[\u0600-\u06FF]/.test(out)) {
     let mapped = '';
-    for (const ch of out) {
+    for (let i = 0; i < out.length; i += 1) {
+      // Windows Arabic 101 layout types 'لا' (two chars: ل + ا) for physical key B
+      if (out[i] === 'ل' && out[i + 1] === 'ا') {
+        mapped += 'B';
+        i += 1;
+        continue;
+      }
+      const ch = out[i];
       mapped += ARABIC_KEYBOARD_TO_ASCII_MAP[ch] ?? ch;
     }
     return mapped;
@@ -1143,7 +1150,7 @@ function normalizeStoredBarcode(barcode?: string): string {
   return normalizeBarcodeScanInput(barcode).trim();
 }
 
-function isBarcodeDirectMatch(storedRaw: string | undefined, scannedClean: string): boolean {
+export function isBarcodeDirectMatch(storedRaw: string | undefined, scannedClean: string): boolean {
   const stored = normalizeStoredBarcode(storedRaw);
   if (!stored || !scannedClean) return false;
   const sLower = stored.toLowerCase();

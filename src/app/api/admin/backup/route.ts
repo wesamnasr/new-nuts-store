@@ -261,26 +261,16 @@ export async function POST(request: NextRequest) {
 
     const summaryStats = await withDbTransaction(async (db) => {
       // Preserve existing live credentials, secrets & hashes when restoring a redacted backup
+      // (Never re-inject plaintext password keys into settings — scrypt staffAccounts is the sole auth source)
       const existingSettings = db.settings;
       const incomingSettings: Partial<StoreSettings> = candidate.settings || {};
       const safeAdminUsername =
         incomingSettings.adminUsername?.trim() || existingSettings.adminUsername || 'admin';
-      const safeAdminPassword =
-        incomingSettings.adminPassword?.trim() || existingSettings.adminPassword || '123456';
 
-      db.settings = {
+      const mergedSettings: StoreSettings = {
         ...existingSettings,
         ...incomingSettings,
         adminUsername: safeAdminUsername,
-        adminPassword: safeAdminPassword,
-        supplierPassword:
-          incomingSettings.supplierPassword?.trim() || existingSettings.supplierPassword,
-        cashierPassword:
-          incomingSettings.cashierPassword?.trim() || existingSettings.cashierPassword,
-        accountantPassword:
-          incomingSettings.accountantPassword?.trim() || existingSettings.accountantPassword,
-        riderPassword:
-          incomingSettings.riderPassword?.trim() || existingSettings.riderPassword,
         managerPin: incomingSettings.managerPin?.trim() || existingSettings.managerPin,
         telegramBotToken:
           incomingSettings.telegramBotToken?.trim() || existingSettings.telegramBotToken,
@@ -289,6 +279,12 @@ export async function POST(request: NextRequest) {
         metaCapiAccessToken:
           incomingSettings.metaCapiAccessToken?.trim() || existingSettings.metaCapiAccessToken,
       };
+      delete mergedSettings.adminPassword;
+      delete mergedSettings.supplierPassword;
+      delete mergedSettings.cashierPassword;
+      delete mergedSettings.accountantPassword;
+      delete mergedSettings.riderPassword;
+      db.settings = mergedSettings;
       db.categories = candidate.categories || [];
       db.products = candidate.products || [];
       if (Array.isArray(candidate.shippingRates)) db.shippingRates = candidate.shippingRates;
@@ -350,6 +346,16 @@ export async function POST(request: NextRequest) {
       if (Array.isArray(candidate.expenseCategories)) db.expenseCategories = candidate.expenseCategories;
       if (Array.isArray(candidate.partnerWithdrawals)) db.partnerWithdrawals = candidate.partnerWithdrawals;
       if (Array.isArray(candidate.roastingBatches)) db.roastingBatches = candidate.roastingBatches;
+      if (Array.isArray(candidate.journalEntries)) db.journalEntries = candidate.journalEntries;
+      if (Array.isArray(candidate.stockMovements)) db.stockMovements = candidate.stockMovements;
+      if (Array.isArray(candidate.inventoryBatches)) db.inventoryBatches = candidate.inventoryBatches;
+      if (Array.isArray(candidate.auditLogs)) db.auditLogs = candidate.auditLogs;
+      if (candidate.sequences && typeof candidate.sequences === 'object') {
+        db.sequences = candidate.sequences;
+      }
+      if (candidate.idempotencyKeys && typeof candidate.idempotencyKeys === 'object') {
+        db.idempotencyKeys = candidate.idempotencyKeys;
+      }
 
       appendAuditLog(db, {
         action: 'system_restore',

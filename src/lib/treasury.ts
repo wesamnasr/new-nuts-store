@@ -1,5 +1,6 @@
 import {
   DatabaseSchema,
+  Order,
   TreasuryAccountId,
   TreasuryTransaction,
 } from '@/types/store';
@@ -115,4 +116,108 @@ export function recordTreasuryTransaction(
 
   db.treasuryTransactions.unshift(tx);
   return tx;
+}
+
+export function paymentMethodToTreasuryAccount(method?: string): TreasuryAccountId | null {
+  if (method === 'instapay') return 'instapay_bank';
+  if (method === 'vodafone_cash') return 'vodafone_wallet';
+  if (method === 'card') return 'card_bank';
+  return null;
+}
+
+/**
+ * Idempotently posts an order's electronic payment leg(s) (InstaPay / Vodafone Cash / Visa Card)
+ * into Treasury immediately upon sale/delivery so Treasury matches GL 1130/1140/1150 in real time.
+ */
+export function recordOrderElectronicTreasury(
+  db: DatabaseSchema,
+  order: Order,
+  recordedBy: string
+): TreasuryTransaction[] {
+  const created: TreasuryTransaction[] = [];
+  if (!order || !order.orderNumber) return created;
+  if (!Array.isArray(db.treasuryTransactions)) db.treasuryTransactions = [];
+
+  const legs: Array<{ accountId: TreasuryAccountId; amount: number; label: string }> = [];
+  if (order.paymentMethod === 'split' && Array.isArray(order.paymentSplits)) {
+    for (const sp of order.paymentSplits) {
+      const acc = paymentMethodToTreasuryAccount(sp.method);
+      const amt = Math.round((Number(sp.amount) || 0) * 100) / 100;
+      if (acc && amt > 0) {
+        legs.push({ accountId: acc, amount: amt, label: TREASURY_ACCOUNT_META[acc].label });
+      }
+    }
+  } else {
+    const acc = paymentMethodToTreasuryAccount(order.paymentMethod);
+    const amt = Math.round((Number(order.total) || 0) * 100) / 100;
+    if (acc && amt > 0) {
+      legs.push({ accountId: acc, amount: amt, label: TREASURY_ACCOUNT_META[acc].label });
+    }
+  }
+
+  for (const leg of legs) {
+    const alreadyRecorded = db.treasuryTransactions.some(
+      (t) =>
+        t.referenceId === order.orderNumber &&
+        t.accountId === leg.accountId &&
+        t.direction === 'in' &&
+        t.category === 'electronic_settlement' &&
+        !t.reversed
+    );
+    if (alreadyRecorded) continue;
+    const tx = recordTreasuryTransaction(db, {
+      accountId: leg.accountId,
+      direction: 'in',
+      category: 'electronic_settlement',
+      amount: leg.amount,
+      referenceId: order.orderNumber,
+      title: `تحصيل إلكتروني (${leg.label}) للفاتورة #${order.orderNumber}`,
+      recordedBy,
+    });
+    if (tx) created.push(tx);
+  }
+  return created;
+}
+
+/**
+ * Reverses any direct Treasury receipts recorded against a cancelled/deleted/edited order.
+ */
+export function reverseOrderDirectTreasury(
+  db: DatabaseSchema,
+  orderNumber: string,
+  reason: string,
+  recordedBy: string
+): TreasuryTransaction[] {
+  const reversals: TreasuryTransaction[] = [];
+  if (!orderNumber || !Array.isArray(db.treasuryTransactions)) return reversals;
+
+  const originals = db.treasuryTransactions.filter(
+    (t) =>
+      t.referenceId === orderNumber &&
+      t.direction === 'in' &&
+      !t.reversed &&
+      !t.reversalOfTxId
+  );
+
+  for (const orig of originals) {
+    const rev = recordTreasuryTransaction(db, {
+      accountId: orig.accountId,
+      direction: 'out',
+      category: orig.category,
+      amount: orig.amount,
+      referenceId: orderNumber,
+      title: `عكس تحصيل #${orderNumber} (${reason})`,
+      notes: `قيد عكسي تلقائي للحركة #${orig.txNumber}`,
+      recordedBy,
+    });
+    if (rev) {
+      rev.reversalOfTxId = orig.id;
+      orig.reversed = true;
+      orig.reversedAt = new Date().toISOString();
+      orig.reversedBy = recordedBy;
+      orig.reversalTxId = rev.id;
+      reversals.push(rev);
+    }
+  }
+  return reversals;
 }

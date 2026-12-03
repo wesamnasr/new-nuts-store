@@ -2,6 +2,8 @@ import { CartItem, DatabaseSchema, FlashPromotion, Order, PosShift, Product } fr
 import { validateEgyptianPhone } from './validation';
 import { applyOrderPackagingDeltaToShift } from './packaging-custody';
 import { applyStockMovement } from './inventory-ledger';
+import { reverseJournalEntriesForReference } from './journal-engine';
+import { reverseOrderDirectTreasury } from './treasury';
 
 function normalizePhone(phone: string): string {
   const res = validateEgyptianPhone(phone);
@@ -432,6 +434,25 @@ export function reverseOrderEffects(
   // 4. Synchronize linked POS shift totals, cups & expected cash
   if (!options?.skipShiftSync) {
     syncOrderWithShift(db, order, -1);
+  }
+
+  // 5. Reverse any posted double-entry GL journal and direct Treasury receipts for this order
+  try {
+    reverseJournalEntriesForReference(
+      db,
+      ['pos_sale', 'online_sale_delivered'],
+      order.orderNumber,
+      `إلغاء الطلب #${order.orderNumber}`,
+      'system',
+      { skipLockCheck: true }
+    );
+  } catch (jeErr) {
+    console.warn('Order cancellation journal reversal skipped:', jeErr);
+  }
+  try {
+    reverseOrderDirectTreasury(db, order.orderNumber, 'إلغاء الطلب', 'system');
+  } catch (trsErr) {
+    console.warn('Order cancellation treasury reversal skipped:', trsErr);
   }
 
   order.inventoryReversed = true;

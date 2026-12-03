@@ -9,6 +9,7 @@ import {
 } from '@/lib/journal-engine';
 import { isTimestampInCairoDateRange } from '@/lib/cairo-time';
 import { appendAuditLog } from '@/lib/audit-log';
+import { getAccountingLockError } from '@/lib/accounting-lock';
 import { escapeCsvField } from '@/lib/csv';
 import type { FinancialDateRangeFilter } from '@/lib/financials';
 
@@ -152,7 +153,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     await getDbAsync();
-    const auth = verifyAdminRequest(request, ['super_admin']);
+    const auth = verifyAdminRequest(request, ['super_admin', 'admin']);
     if (!auth.isAuthenticated) {
       return NextResponse.json(
         { error: auth.error || 'غير مصرح — القيود اليدوية والعكسية للمدير العام فقط' },
@@ -173,6 +174,14 @@ export async function POST(request: NextRequest) {
         );
         if (!orig) {
           return NextResponse.json({ error: 'القيد المحاسبي غير موجود' }, { status: 404 });
+        }
+        const lockErr = getAccountingLockError(
+          orig.entryDate || orig.createdAt,
+          db.settings,
+          'القيد المحاسبي'
+        );
+        if (lockErr) {
+          return NextResponse.json({ error: lockErr }, { status: 423 });
         }
         if (orig.reversed) {
           return NextResponse.json({ error: 'تم عكس هذا القيد مسبقاً' }, { status: 400 });
@@ -203,9 +212,17 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: true, reversalEntry: reversal }, { status: 201 });
       }
 
-      if (action === 'manual_entry') {
+      if (action === 'manual_entry' || action === 'create_manual_entry') {
         const description = String(body.description || '').trim();
         const lines = Array.isArray(body.lines) ? body.lines : [];
+        const lockErr = getAccountingLockError(
+          body.entryDate ? String(body.entryDate) : new Date().toISOString(),
+          db.settings,
+          'قيد اليومية اليدوي'
+        );
+        if (lockErr) {
+          return NextResponse.json({ error: lockErr }, { status: 423 });
+        }
         if (!description || lines.length < 2) {
           return NextResponse.json(
             { error: 'يرجى إدخال بيان القيد وسطرين على الأقل (مدين ودائن متوازنان)' },

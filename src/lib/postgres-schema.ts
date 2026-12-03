@@ -1190,12 +1190,15 @@ export function buildRelationalSyncStatements(
     });
   }
 
-  // 17. stock_movements (append-only immutable inventory ledger)
+  // 17. stock_movements (append-only immutable inventory ledger; purge only on explicit full reset)
   const smList = Array.isArray(db.stockMovements) ? db.stockMovements : [];
   const prevSm = previousDb
     ? (Array.isArray(previousDb.stockMovements) ? previousDb.stockMovements : [])
     : undefined;
   const smDiff = diffTableRows(smList, prevSm, (m) => m.id);
+  if (smList.length === 0 && (prevSm?.length || 0) > 0) {
+    stmts.push({ text: `DELETE FROM stock_movements`, values: [] });
+  }
   if (smDiff.upsertRows.length > 0) {
     stmts.push({
       text: `INSERT INTO stock_movements (
@@ -1267,12 +1270,15 @@ export function buildRelationalSyncStatements(
     });
   }
 
-  // 19. journal_entries & 20. journal_lines (double-entry accounting ledger)
+  // 19. journal_entries & 20. journal_lines (double-entry accounting ledger; purge only on explicit full reset)
   const jeList = Array.isArray(db.journalEntries) ? db.journalEntries : [];
   const prevJe = previousDb
     ? (Array.isArray(previousDb.journalEntries) ? previousDb.journalEntries : [])
     : undefined;
   const jeDiff = diffTableRows(jeList, prevJe, (e) => e.id);
+  if (jeList.length === 0 && (prevJe?.length || 0) > 0) {
+    stmts.push({ text: `DELETE FROM journal_entries`, values: [] });
+  }
   if (jeDiff.upsertRows.length > 0) {
     stmts.push({
       text: `INSERT INTO journal_entries (
@@ -1345,6 +1351,9 @@ export function buildRelationalSyncStatements(
       }))
     : undefined;
   const idemDiff = diffTableRows(idemEntries, prevIdemEntries, (x) => x.key);
+  if (idemEntries.length === 0 && (prevIdemEntries?.length || 0) > 0) {
+    stmts.push({ text: `DELETE FROM idempotency_keys`, values: [] });
+  }
   if (idemDiff.upsertRows.length > 0) {
     stmts.push({
       text: `INSERT INTO idempotency_keys (key, scope, reference_id, reference_number, created_at)
@@ -1571,6 +1580,7 @@ export async function executeAtomicPostgresTransaction<T>(
           const [
             staffR, catR, prodR, ordR, shiftR, expR, supR, spR,
             vipR, coupR, adjR, rstR, retR, trsR, audR,
+            smR, batchR, jeR, idemR,
           ] = await Promise.all([
             client.query(`SELECT payload FROM staff_accounts ORDER BY is_primary DESC, created_at ASC`),
             client.query(`SELECT payload FROM categories ORDER BY sort_order ASC`),
@@ -1587,9 +1597,24 @@ export async function executeAtomicPostgresTransaction<T>(
             client.query(`SELECT payload FROM pos_returns ORDER BY created_at DESC`),
             client.query(`SELECT payload FROM treasury_transactions ORDER BY created_at DESC`),
             client.query(`SELECT payload FROM audit_logs ORDER BY created_at DESC LIMIT 1500`),
+            client.query(`SELECT payload FROM stock_movements ORDER BY created_at DESC LIMIT 3000`),
+            client.query(`SELECT payload FROM inventory_batches ORDER BY received_at ASC LIMIT 2000`),
+            client.query(`SELECT payload FROM journal_entries ORDER BY created_at DESC LIMIT 2000`),
+            client.query(`SELECT key, scope, reference_id, reference_number, created_at FROM idempotency_keys ORDER BY created_at DESC LIMIT 2000`),
           ]);
           const mapRows = <R>(r: { rows: any[] }): R[] =>
             (r.rows || []).map((x) => parseJsonPayload<R>(x.payload));
+          const wsIdem: NonNullable<DatabaseSchema['idempotencyKeys']> = {};
+          for (const r of idemR.rows || []) {
+            if (r?.key) {
+              wsIdem[String(r.key)] = {
+                scope: String(r.scope || 'pos_sale'),
+                referenceId: String(r.reference_id || ''),
+                referenceNumber: String(r.reference_number || ''),
+                createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+              };
+            }
+          }
           workingDb = normalizeFn({
             ...configSlice,
             staffAccounts: mapRows(staffR),
@@ -1607,6 +1632,10 @@ export async function executeAtomicPostgresTransaction<T>(
             posReturns: mapRows(retR),
             treasuryTransactions: mapRows(trsR),
             auditLogs: mapRows(audR),
+            stockMovements: mapRows(smR),
+            inventoryBatches: mapRows(batchR),
+            journalEntries: mapRows(jeR),
+            idempotencyKeys: wsIdem,
           });
           baselineDb = structuredClone(workingDb);
           globalThis.__newNutsRelationalSchemaReady = true;

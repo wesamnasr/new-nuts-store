@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDbAsync, withDbTransaction } from '@/lib/db';
 import { verifyAdminRequest, hasRolePermission } from '@/lib/auth';
 import { appendAuditLog } from '@/lib/audit-log';
+import { getAccountingLockError } from '@/lib/accounting-lock';
 import { generateWeightsFromKiloPrice, isUnitProduct } from '@/lib/pricing';
 import { getProductEffectiveWac, nextDocumentSequence } from '@/lib/inventory-ledger';
 import { WarehouseTransfer } from '@/types/store';
@@ -111,6 +112,10 @@ export async function POST(request: NextRequest) {
 
       // 1. Atomic Multi-Warehouse Stock Transfer ("تحويل مخزني")
       if (action === 'transfer_stock') {
+        const lockErr = getAccountingLockError(new Date().toISOString(), db.settings, 'التحويل المخزني');
+        if (lockErr) {
+          return NextResponse.json({ error: lockErr }, { status: 423 });
+        }
         const fromWarehouseId = String(body.fromWarehouseId || '');
         const toWarehouseId = String(body.toWarehouseId || '');
         const productId = String(body.productId || '');
@@ -141,6 +146,12 @@ export async function POST(request: NextRequest) {
         }
 
         const fromBefore = Number(stocks[fromWarehouseId] || 0);
+        if (!db.settings?.allowOutOfStockSale && fromBefore + 1e-6 < qty) {
+          return NextResponse.json(
+            { error: `رصيد «${prod.name}» في «${fromWh.name}» (${fromBefore}) لا يكفي لتحويل (${qty})` },
+            { status: 400 }
+          );
+        }
         const toBefore = Number(stocks[toWarehouseId] || 0);
         stocks[fromWarehouseId] = Math.round((fromBefore - qty) * 1000) / 1000;
         stocks[toWarehouseId] = Math.round((toBefore + qty) * 1000) / 1000;

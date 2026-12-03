@@ -3849,6 +3849,7 @@ export default function AccountantIsolationPortal({
           dateFilter={dateFilter}
           adminToken={adminToken}
           currency={currency}
+          canMutate={canMutate}
         />
       )}
           </div>

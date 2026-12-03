@@ -710,6 +710,9 @@ export function calculateFinancialSummary(params: {
     }
   }
   for (const adj of filteredAdjustments) {
+    // Roasting shrinkage is already capitalized into effectiveRoastedCostPerKg (and realized in COGS);
+    // never double-count it as a separate operating expense.
+    if (adj.reason === 'roasting_shrinkage') continue;
     if (typeof adj.totalCostImpact === 'number' && adj.totalCostImpact < 0) {
       operatingExpenses += Math.abs(adj.totalCostImpact);
     }

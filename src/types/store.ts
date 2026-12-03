@@ -678,6 +678,9 @@ export interface TreasuryTransaction {
     | 'supplier_payment'
     | 'customer_debt_collection'
     | 'general_expense'
+    | 'pos_expense_safe'
+    | 'sale_return_refund'
+    | 'rider_cod_settlement'
     | 'owner_deposit'
     | 'owner_withdrawal'
     | 'transfer';
@@ -1351,12 +1354,17 @@ export interface JournalEntry {
     | 'supply_approve'
     | 'supply_payment'
     | 'supply_return'
+    | 'shift_open'
     | 'shift_close'
+    | 'cash_movement'
+    | 'rider_cod_settlement'
+    | 'payment_reclass'
     | 'pos_expense'
     | 'treasury_tx'
     | 'inventory_adjustment'
     | 'roasting_batch'
     | 'credit_collection'
+    | 'vip_adjustment'
     | 'reversal'
     | 'manual';
   referenceId: string;

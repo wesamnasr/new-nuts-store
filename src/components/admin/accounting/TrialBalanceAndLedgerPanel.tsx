@@ -6,12 +6,16 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  Plus,
   RefreshCw,
+  RotateCcw,
   Scale,
   AlertTriangle,
+  X,
 } from 'lucide-react';
 import type { JournalEntry, Product, StockMovementRecord } from '@/types/store';
 import type { FinancialDateRangeFilter } from '@/lib/financials';
+import { CHART_OF_ACCOUNTS } from '@/lib/accounting-coa';
 
 interface TrialBalanceRow {
   accountCode: string;
@@ -72,11 +76,13 @@ export default function TrialBalanceAndLedgerPanel({
   dateFilter,
   adminToken,
   currency = 'ج.م',
+  canMutate = false,
 }: {
   products: Product[];
   dateFilter: FinancialDateRangeFilter;
   adminToken?: string;
   currency?: string;
+  canMutate?: boolean;
 }) {
   const [subView, setSubView] = useState<'trial_balance' | 'journal' | 'stock_card'>('trial_balance');
   const [loading, setLoading] = useState(false);
@@ -84,6 +90,19 @@ export default function TrialBalanceAndLedgerPanel({
   const [selectedProductId, setSelectedProductId] = useState<string>(products[0]?.id || '');
   const [stockCard, setStockCard] = useState<StockCardPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Manual Journal Entry modal state
+  const [showManualModal, setShowManualModal] = useState(false);
+  const [manualDesc, setManualDesc] = useState('');
+  const [manualLines, setManualLines] = useState<
+    Array<{ accountCode: string; debit: string; credit: string; memo: string }>
+  >([
+    { accountCode: '1120', debit: '', credit: '', memo: '' },
+    { accountCode: '3100', debit: '', credit: '', memo: '' },
+  ]);
+  const [submittingManual, setSubmittingManual] = useState(false);
+  const [reversingId, setReversingId] = useState<string | null>(null);
 
   const authHeaders = useCallback((): Record<string, string> => {
     const h: Record<string, string> = {};
@@ -153,6 +172,86 @@ export default function TrialBalanceAndLedgerPanel({
     }
   }, [subView, selectedProductId, loadAccounting, loadStockCard]);
 
+  const manualTotalDebit = Math.round(
+    manualLines.reduce((s, l) => s + (Math.max(0, Number(l.debit) || 0)), 0) * 100
+  ) / 100;
+  const manualTotalCredit = Math.round(
+    manualLines.reduce((s, l) => s + (Math.max(0, Number(l.credit) || 0)), 0) * 100
+  ) / 100;
+  const manualBalanced =
+    manualTotalDebit > 0 && Math.abs(manualTotalDebit - manualTotalCredit) <= 0.01;
+
+  const handleCreateManualEntry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualBalanced || !manualDesc.trim()) return;
+    setSubmittingManual(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/accounting', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({
+          action: 'manual_entry',
+          description: manualDesc.trim(),
+          lines: manualLines
+            .map((l) => ({
+              accountCode: l.accountCode,
+              debit: Math.max(0, Number(l.debit) || 0),
+              credit: Math.max(0, Number(l.credit) || 0),
+              memo: l.memo.trim() || undefined,
+            }))
+            .filter((l) => l.debit > 0 || l.credit > 0),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setError(data.error || 'تعذر ترحيل القيد اليدوي');
+      } else {
+        setShowManualModal(false);
+        setManualDesc('');
+        setManualLines([
+          { accountCode: '1120', debit: '', credit: '', memo: '' },
+          { accountCode: '3100', debit: '', credit: '', memo: '' },
+        ]);
+        setNotice(data.message || 'تم ترحيل القيد المحاسبي المتوازن بنجاح');
+        await loadAccounting();
+      }
+    } catch {
+      setError('تعذر الاتصال بالخادم أثناء ترحيل القيد اليدوي');
+    } finally {
+      setSubmittingManual(false);
+    }
+  };
+
+  const handleReverseEntry = async (entry: JournalEntry) => {
+    setReversingId(entry.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/accounting', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({
+          action: 'reverse_entry',
+          entryId: entry.id,
+          reason: `عكس قيد ${entry.entryNumber} من دفتر اليومية`,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setError(data.error || 'تعذر عكس القيد');
+      } else {
+        setNotice(data.message || 'تم إنشاء القيد العكسي بنجاح');
+        await loadAccounting();
+      }
+    } catch {
+      setError('تعذر الاتصال بالخادم أثناء عكس القيد');
+    } finally {
+      setReversingId(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 bg-white rounded-xl border border-slate-200 p-3">
@@ -195,7 +294,17 @@ export default function TrialBalanceAndLedgerPanel({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {canMutate && subView !== 'stock_card' && (
+            <button
+              type="button"
+              onClick={() => setShowManualModal(true)}
+              className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold cursor-pointer flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>قيد يومية يدوي</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => (subView === 'stock_card' ? loadStockCard(selectedProductId) : loadAccounting())}
@@ -217,6 +326,15 @@ export default function TrialBalanceAndLedgerPanel({
           </a>
         </div>
       </div>
+
+      {notice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800 flex items-center justify-between">
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} className="cursor-pointer">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-800">
@@ -337,8 +455,25 @@ export default function TrialBalanceAndLedgerPanel({
                     <span className="font-mono text-blue-700 ml-2">{entry.entryNumber}</span>
                     <span>{entry.description}</span>
                   </div>
-                  <div className="text-[11px] font-bold text-slate-500 tabular-nums">
-                    {entry.entryDate} • المرجع: {entry.referenceId} • {entry.postedBy}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="text-[11px] font-bold text-slate-500 tabular-nums">
+                      {entry.entryDate} • المرجع: {entry.referenceId} • {entry.postedBy}
+                    </div>
+                    {entry.reversed ? (
+                      <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold">
+                        معكوس
+                      </span>
+                    ) : canMutate && entry.referenceType !== 'reversal' ? (
+                      <button
+                        type="button"
+                        disabled={reversingId === entry.id}
+                        onClick={() => handleReverseEntry(entry)}
+                        className="px-2 py-0.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-extrabold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>{reversingId === entry.id ? 'جارٍ العكس...' : 'قيد عكسي'}</span>
+                      </button>
+                    ) : null}
                   </div>
                 </div>
                 <table className="w-full text-right text-xs tabular-nums">
@@ -452,6 +587,160 @@ export default function TrialBalanceAndLedgerPanel({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {showManualModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-3"
+          onClick={() => setShowManualModal(false)}
+        >
+          <form
+            onSubmit={handleCreateManualEntry}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl p-4 space-y-3 text-right max-h-[92vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+              <div>
+                <h3 className="font-cairo font-black text-sm text-slate-900">
+                  إنشاء قيد يومية يدوي (قيد مزدوج متوازن)
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  يُشترط تساوي إجمالي المدين مع إجمالي الدائن لاعتماد وترحيل القيد في دفتر الأستاذ
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowManualModal(false)}
+                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">بيان القيد المحاسبي</label>
+              <input
+                type="text"
+                required
+                value={manualDesc}
+                onChange={(e) => setManualDesc(e.target.value)}
+                placeholder="مثال: إثبات رصيد افتتاحي للخزينة أو تسوية حسابية..."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-900 outline-none focus:border-blue-600"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-slate-700">أطراف القيد (الحسابات)</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setManualLines((prev) => [
+                      ...prev,
+                      { accountCode: '5210', debit: '', credit: '', memo: '' },
+                    ])
+                  }
+                  className="text-[11px] font-extrabold text-blue-700 hover:underline cursor-pointer"
+                >
+                  + إضافة سطر حساب
+                </button>
+              </div>
+              {manualLines.map((ln, idx) => (
+                <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
+                  <select
+                    value={ln.accountCode}
+                    onChange={(e) =>
+                      setManualLines((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, accountCode: e.target.value } : row))
+                      )
+                    }
+                    className="col-span-5 rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-bold text-slate-900"
+                  >
+                    {CHART_OF_ACCOUNTS.map((acc) => (
+                      <option key={acc.code} value={acc.code}>
+                        {acc.code} — {acc.nameAr}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="مدين"
+                    value={ln.debit}
+                    onChange={(e) =>
+                      setManualLines((prev) =>
+                        prev.map((row, i) =>
+                          i === idx ? { ...row, debit: e.target.value, credit: e.target.value ? '' : row.credit } : row
+                        )
+                      )
+                    }
+                    className="col-span-3 rounded-lg border border-emerald-300 bg-emerald-50/40 px-2 py-1.5 text-xs font-bold tabular-nums text-center"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="دائن"
+                    value={ln.credit}
+                    onChange={(e) =>
+                      setManualLines((prev) =>
+                        prev.map((row, i) =>
+                          i === idx ? { ...row, credit: e.target.value, debit: e.target.value ? '' : row.debit } : row
+                        )
+                      )
+                    }
+                    className="col-span-3 rounded-lg border border-blue-300 bg-blue-50/40 px-2 py-1.5 text-xs font-bold tabular-nums text-center"
+                  />
+                  <div className="col-span-1 flex justify-center">
+                    {manualLines.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => setManualLines((prev) => prev.filter((_, i) => i !== idx))}
+                        className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div
+              className={`rounded-xl px-3 py-2 text-xs font-extrabold flex items-center justify-between tabular-nums border ${
+                manualBalanced
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-amber-50 border-amber-200 text-amber-900'
+              }`}
+            >
+              <span>إجمالي المدين: {fmt(manualTotalDebit)} {currency}</span>
+              <span>إجمالي الدائن: {fmt(manualTotalCredit)} {currency}</span>
+              <span>
+                {manualBalanced
+                  ? 'متوازن وجاهز للترحيل'
+                  : `فرق: ${fmt(Math.abs(manualTotalDebit - manualTotalCredit))}`}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowManualModal(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={!manualBalanced || !manualDesc.trim() || submittingManual}
+                className="px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-40 text-white text-xs font-extrabold cursor-pointer"
+              >
+                {submittingManual ? 'جارٍ الترحيل...' : 'اعتماد وترحيل القيد'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

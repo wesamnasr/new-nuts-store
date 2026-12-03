@@ -14,7 +14,12 @@ import { appendAuditLog } from '@/lib/audit-log';
 import { getAccountingLockError } from '@/lib/accounting-lock';
 import { applyStockMovement, nextDocumentSequence } from '@/lib/inventory-ledger';
 import { createInventoryBatch } from '@/lib/batch-fefo';
-import { postSupplierPaymentJournal, postSupplyApprovalJournal } from '@/lib/journal-engine';
+import {
+  postSupplierPaymentJournal,
+  postSupplyApprovalJournal,
+  postSupplyReturnJournal,
+  reverseJournalEntriesForReference,
+} from '@/lib/journal-engine';
 
 export const dynamic = 'force-dynamic';
 
@@ -626,6 +631,22 @@ export async function PATCH(request: Request) {
         ) / 100;
         syncInvoicePayableFields(invoice);
 
+        if (invoice.status === 'approved') {
+          try {
+            reverseJournalEntriesForReference(
+              db,
+              ['supply_approve'],
+              invoice.invoiceNumber,
+              `تعديل فاتورة مشتريات #${invoice.invoiceNumber}`,
+              reviewerLabel,
+              { skipLockCheck: true }
+            );
+            postSupplyApprovalJournal(db, invoice, reviewerLabel);
+          } catch (jeErr) {
+            console.warn('Supply edit journal sync skipped:', jeErr);
+          }
+        }
+
         appendAuditLog(db, {
           actorUsername: reviewerLabel,
           actorRole: auth.role || 'super_admin',
@@ -646,6 +667,10 @@ export async function PATCH(request: Request) {
 
       // Action A: Record Supplier Payment (Partial or Full Settlement)
       if (action === 'record_payment') {
+        const payLockErr = getAccountingLockError(new Date().toISOString(), db.settings, 'سداد دفعة مورد');
+        if (payLockErr) {
+          return NextResponse.json({ error: payLockErr }, { status: 423 });
+        }
         if (invoice.status !== 'approved') {
           return NextResponse.json(
             { error: 'لا يمكن سداد دفعة لفاتورة غير معتمدة بعد' },
@@ -748,6 +773,10 @@ export async function PATCH(request: Request) {
 
       // Action B: Create Purchase Return to Supplier (مرتجع مشتريات للمورد)
       if (action === 'create_supply_return') {
+        const retLockErr = getAccountingLockError(new Date().toISOString(), db.settings, 'مرتجع مشتريات للمورد');
+        if (retLockErr) {
+          return NextResponse.json({ error: retLockErr }, { status: 423 });
+        }
         if (invoice.status !== 'approved') {
           return NextResponse.json(
             { error: 'لا يمكن عمل مرتجع مشتريات إلا لفاتورة توريد معتمدة' },
@@ -770,7 +799,7 @@ export async function PATCH(request: Request) {
         for (const reqItem of rawReturnItems) {
           const invItem = invoice.items.find((it) => it.productId === reqItem.productId);
           if (!invItem) continue;
-          const returnQty = Number(reqItem.returnQty ?? reqItem.quantity);
+          const returnQty = Number(reqItem.returnQty ?? reqItem.quantity ?? reqItem.quantityKg);
           if (isNaN(returnQty) || returnQty <= 0) continue;
 
           // Check previously returned qty for this product on this invoice
@@ -871,9 +900,10 @@ export async function PATCH(request: Request) {
           Math.round(((invoice.returnedAmount || 0) + totalReturnAmount) * 100) / 100;
 
         // If invoice was already overpaid after return, optionally record cash refund from supplier to main_safe
+        let cashRefundFromSupplier = 0;
         const netAfterReturn = Math.max(0, invoice.totalAmount - invoice.returnedAmount);
         if ((invoice.paidAmount || 0) > netAfterReturn) {
-          const cashRefundFromSupplier =
+          cashRefundFromSupplier =
             Math.round(((invoice.paidAmount || 0) - netAfterReturn) * 100) / 100;
           invoice.paidAmount = netAfterReturn;
           recordTreasuryTransaction(db, {
@@ -888,6 +918,20 @@ export async function PATCH(request: Request) {
         }
 
         syncInvoicePayableFields(invoice);
+
+        try {
+          postSupplyReturnJournal(
+            db,
+            invoice.invoiceNumber,
+            invoice.supplierName,
+            totalReturnAmount,
+            cashRefundFromSupplier,
+            'main_safe',
+            reviewerLabel
+          );
+        } catch (jeErr) {
+          console.warn('Supply return journal skipped:', jeErr);
+        }
 
         appendAuditLog(db, {
           actorUsername: reviewerLabel,
@@ -915,6 +959,10 @@ export async function PATCH(request: Request) {
       }
 
       if (targetStatus === 'approved') {
+        const approveLockErr = getAccountingLockError(new Date().toISOString(), db.settings, `اعتماد فاتورة التوريد #${invoice.invoiceNumber}`);
+        if (approveLockErr) {
+          return NextResponse.json({ error: approveLockErr }, { status: 423 });
+        }
         const approvedNowIso = new Date().toISOString();
         const targetWh = body.warehouseId || 'wh-pos';
         // Atomic stock increment via immutable ledger + FEFO batch + certified WAC update
@@ -977,10 +1025,9 @@ export async function PATCH(request: Request) {
         const upfrontPaid = Math.max(0, Math.round((Number(body.paidAmount) || 0) * 100) / 100);
         if (upfrontPaid > 0) {
           const actualUpfront = Math.min(invoice.totalAmount, upfrontPaid);
-          const accountId: TreasuryAccountId = TREASURY_ACCOUNT_META[
-            body.accountId as TreasuryAccountId
-          ]
-            ? (body.accountId as TreasuryAccountId)
+          const rawAccount = (body.accountId || body.paymentAccountId) as TreasuryAccountId;
+          const accountId: TreasuryAccountId = TREASURY_ACCOUNT_META[rawAccount]
+            ? rawAccount
             : 'main_safe';
           const paymentRec: SupplierPaymentRecord = {
             id: `sup-pay-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
@@ -1008,6 +1055,19 @@ export async function PATCH(request: Request) {
             title: `سداد دفعة عند اعتماد فاتورة توريد #${invoice.invoiceNumber} (${invoice.supplierName})`,
             recordedBy: reviewerLabel,
           });
+          try {
+            postSupplierPaymentJournal(
+              db,
+              invoice.invoiceNumber,
+              invoice.supplierName,
+              actualUpfront,
+              accountId,
+              reviewerLabel,
+              paymentRec.createdAt
+            );
+          } catch (jeErr) {
+            console.warn('Upfront supplier payment journal skipped:', jeErr);
+          }
         }
 
         appendAuditLog(db, {
@@ -1109,6 +1169,14 @@ export async function DELETE(request: Request) {
         return NextResponse.json({ error: 'فاتورة التوريد غير موجودة' }, { status: 404 });
       }
       const invoice = db.supplyInvoices[idx];
+      const delLockErr = getAccountingLockError(
+        invoice.reviewedAt || invoice.createdAt,
+        db.settings,
+        `حذف فاتورة التوريد #${invoice.invoiceNumber}`
+      );
+      if (delLockErr) {
+        return NextResponse.json({ error: delLockErr }, { status: 423 });
+      }
       if ((invoice.paidAmount || 0) > 0) {
         return NextResponse.json(
           {
@@ -1136,6 +1204,18 @@ export async function DELETE(request: Request) {
               notes: `عكس مخزون حذف فاتورة مشتريات #${invoice.invoiceNumber}`,
             });
           }
+        }
+        try {
+          reverseJournalEntriesForReference(
+            db,
+            ['supply_approve'],
+            invoice.invoiceNumber,
+            `حذف فاتورة مشتريات #${invoice.invoiceNumber}`,
+            auth.displayName || auth.username || 'super_admin',
+            { skipLockCheck: true }
+          );
+        } catch (jeErr) {
+          console.warn('Supply delete journal reversal skipped:', jeErr);
         }
       }
 

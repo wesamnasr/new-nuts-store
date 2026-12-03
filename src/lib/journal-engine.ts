@@ -19,6 +19,7 @@ import type {
   PosShift,
   SupplyInvoice,
   TreasuryAccountId,
+  TreasuryTransaction,
 } from '@/types/store';
 import {
   CHART_OF_ACCOUNTS,
@@ -132,16 +133,24 @@ export function postJournalEntry(
 export function postSaleOrderJournal(
   db: DatabaseSchema,
   order: Order,
-  postedBy: string
+  postedBy: string,
+  options?: { cashToMainSafe?: boolean }
 ): JournalEntry | null {
   const isPos = order.orderSource === 'pos' || order.orderNumber?.startsWith('POS-');
+  const isWhatsappPosCounter =
+    order.posOrderType === 'whatsapp_online' &&
+    order.status === 'delivered' &&
+    !order.riderId;
   const refType = isPos ? 'pos_sale' : 'online_sale_delivered';
 
   // Idempotency guard: never post duplicate journal for same order
   if (
     Array.isArray(db.journalEntries) &&
     db.journalEntries.some(
-      (e) => e.referenceType === refType && e.referenceId === order.orderNumber && !e.reversed
+      (e) =>
+        (e.referenceType === 'pos_sale' || e.referenceType === 'online_sale_delivered') &&
+        e.referenceId === order.orderNumber &&
+        !e.reversed
     )
   ) {
     return null;
@@ -161,9 +170,15 @@ export function postSaleOrderJournal(
     const clean = r2(Math.max(0, amount));
     if (clean <= 0) return;
     if (method === 'cod' || method === 'cash') {
-      const isRiderCod = !isPos || order.posOrderType === 'phone_delivery';
+      const isRiderCod =
+        (!isPos && !isWhatsappPosCounter) || order.posOrderType === 'phone_delivery';
+      const cashAcc = isRiderCod
+        ? COA_CODES.RIDER_COD_CUSTODY
+        : options?.cashToMainSafe
+          ? COA_CODES.MAIN_SAFE
+          : COA_CODES.POS_CASH_DRAWER;
       lines.push({
-        accountCode: isRiderCod ? COA_CODES.RIDER_COD_CUSTODY : COA_CODES.POS_CASH_DRAWER,
+        accountCode: cashAcc,
         debit: clean,
         memo: `تحصيل نقدي #${order.orderNumber}`,
       });
@@ -260,13 +275,29 @@ export function postSaleOrderJournal(
   });
 }
 
+function resolveElectronicCoaForOrder(order: Order): string {
+  if (order.paymentMethod === 'vodafone_cash') return COA_CODES.VODAFONE_WALLET;
+  if (order.paymentMethod === 'card') return COA_CODES.CARD_BANK;
+  if (order.paymentMethod === 'instapay') return COA_CODES.INSTAPAY_BANK;
+  if (order.paymentMethod === 'split' && Array.isArray(order.paymentSplits)) {
+    const elec = order.paymentSplits.find(
+      (s) => s.method === 'vodafone_cash' || s.method === 'card' || s.method === 'instapay'
+    );
+    if (elec?.method === 'vodafone_cash') return COA_CODES.VODAFONE_WALLET;
+    if (elec?.method === 'card') return COA_CODES.CARD_BANK;
+    if (elec?.method === 'instapay') return COA_CODES.INSTAPAY_BANK;
+  }
+  return COA_CODES.INSTAPAY_BANK;
+}
+
 export function postSaleReturnJournal(
   db: DatabaseSchema,
   order: Order,
   returnRec: PosReturnRecord,
   restockedCogs: number,
   damagedCogs: number,
-  postedBy: string
+  postedBy: string,
+  options?: { fromMainSafe?: boolean; vipCashbackClawback?: number }
 ): JournalEntry | null {
   const refundAmt = r2(Math.max(0, Number(returnRec.totalRefundAmount) || 0));
   const taxRefund = r2(Math.max(0, Number(returnRec.taxRefundAmount) || 0));
@@ -286,8 +317,10 @@ export function postSaleReturnJournal(
         : returnRec.refundMethod === 'credit_deduction'
           ? COA_CODES.ACCOUNTS_RECEIVABLE
           : returnRec.refundMethod === 'original_electronic'
-            ? COA_CODES.INSTAPAY_BANK
-            : COA_CODES.POS_CASH_DRAWER;
+            ? resolveElectronicCoaForOrder(order)
+            : options?.fromMainSafe
+              ? COA_CODES.MAIN_SAFE
+              : COA_CODES.POS_CASH_DRAWER;
     lines.push({ accountCode: creditAccount, credit: refundAmt });
   }
 
@@ -300,6 +333,11 @@ export function postSaleReturnJournal(
   if (cleanDamaged > 0) {
     lines.push({ accountCode: COA_CODES.INVENTORY_SHRINKAGE, debit: cleanDamaged });
     lines.push({ accountCode: COA_CODES.COGS, credit: cleanDamaged });
+  }
+  const clawback = r2(Math.max(0, Number(options?.vipCashbackClawback) || 0));
+  if (clawback > 0) {
+    lines.push({ accountCode: COA_CODES.VIP_WALLET_LIABILITY, debit: clawback, memo: 'استرداد كاش باك VIP للمرتجع' });
+    lines.push({ accountCode: COA_CODES.VIP_LOYALTY_EXPENSE, credit: clawback });
   }
 
   return postJournalEntry(db, {
@@ -439,6 +477,303 @@ export function postInventoryAdjustmentJournal(
     lines,
     postedBy,
     createdAt: adjustment.createdAt,
+  });
+}
+
+/**
+ * Reverses all non-reversed journal entries matching (referenceTypes, referenceId)
+ * by posting exact mirrored Dr <-> Cr entries while keeping original rows immutable.
+ */
+export function reverseJournalEntriesForReference(
+  db: DatabaseSchema,
+  referenceTypes: JournalEntry['referenceType'][],
+  referenceId: string,
+  reason: string,
+  postedBy: string,
+  options?: { skipLockCheck?: boolean }
+): JournalEntry[] {
+  if (!referenceId || !Array.isArray(db.journalEntries)) return [];
+  const typeSet = new Set(referenceTypes);
+  const targets = db.journalEntries.filter(
+    (e) => typeSet.has(e.referenceType) && e.referenceId === referenceId && !e.reversed
+  );
+  const reversals: JournalEntry[] = [];
+  for (const orig of targets) {
+    const rev = postJournalEntry(db, {
+      referenceType: 'reversal',
+      referenceId: orig.referenceId,
+      description: `قيد عكسي للقيد ${orig.entryNumber} (${reason})`,
+      lines: orig.lines.map((l) => ({
+        accountCode: l.accountCode,
+        debit: l.credit,
+        credit: l.debit,
+        memo: l.memo ? `عكس: ${l.memo}` : `عكس ${orig.entryNumber}`,
+      })),
+      postedBy,
+      reversalOfEntryId: orig.id,
+      skipLockCheck: options?.skipLockCheck,
+    });
+    if (rev) {
+      orig.reversed = true;
+      reversals.push(rev);
+    }
+  }
+  return reversals;
+}
+
+export function postShiftOpenFloatJournal(
+  db: DatabaseSchema,
+  shiftNumber: string,
+  amountFromSafe: number,
+  postedBy: string
+): JournalEntry | null {
+  const clean = r2(Math.max(0, amountFromSafe));
+  if (clean <= 0) return null;
+  return postJournalEntry(db, {
+    referenceType: 'shift_open',
+    referenceId: shiftNumber,
+    description: `قيد عهدة افتتاحية لدرج الوردية #${shiftNumber} من الخزينة الرئيسية`,
+    lines: [
+      { accountCode: COA_CODES.POS_CASH_DRAWER, debit: clean },
+      { accountCode: COA_CODES.MAIN_SAFE, credit: clean },
+    ],
+    postedBy,
+  });
+}
+
+export function postCashMovementJournal(
+  db: DatabaseSchema,
+  type: 'cash_drop' | 'cash_topup',
+  shiftNumber: string,
+  amount: number,
+  reason: string,
+  postedBy: string
+): JournalEntry | null {
+  const clean = r2(Math.max(0, amount));
+  if (clean <= 0) return null;
+  const isDrop = type === 'cash_drop';
+  return postJournalEntry(db, {
+    referenceType: 'cash_movement',
+    referenceId: `${shiftNumber}-${Date.now().toString().slice(-4)}`,
+    description: isDrop
+      ? `قيد توريد نقدي منتصف الوردية #${shiftNumber} للخزينة (${reason})`
+      : `قيد تغذية درج الوردية #${shiftNumber} من الخزينة (${reason})`,
+    lines: isDrop
+      ? [
+          { accountCode: COA_CODES.MAIN_SAFE, debit: clean },
+          { accountCode: COA_CODES.POS_CASH_DRAWER, credit: clean },
+        ]
+      : [
+          { accountCode: COA_CODES.POS_CASH_DRAWER, debit: clean },
+          { accountCode: COA_CODES.MAIN_SAFE, credit: clean },
+        ],
+    postedBy,
+  });
+}
+
+export function postRiderCodSettlementJournal(
+  db: DatabaseSchema,
+  referenceId: string,
+  totalAmount: number,
+  toDrawer: boolean,
+  postedBy: string
+): JournalEntry | null {
+  const clean = r2(Math.max(0, totalAmount));
+  if (clean <= 0) return null;
+  return postJournalEntry(db, {
+    referenceType: 'rider_cod_settlement',
+    referenceId,
+    description: `قيد توريد وتحصيل عهدة مناديب التوصيل (${referenceId})`,
+    lines: [
+      { accountCode: toDrawer ? COA_CODES.POS_CASH_DRAWER : COA_CODES.MAIN_SAFE, debit: clean },
+      { accountCode: COA_CODES.RIDER_COD_CUSTODY, credit: clean },
+    ],
+    postedBy,
+  });
+}
+
+export function postCreditCollectionJournal(
+  db: DatabaseSchema,
+  customerPhone: string,
+  amount: number,
+  target: 'drawer' | TreasuryAccountId,
+  referenceId: string,
+  postedBy: string
+): JournalEntry | null {
+  const clean = r2(Math.max(0, amount));
+  if (clean <= 0) return null;
+  const debitAccount =
+    target === 'drawer' ? COA_CODES.POS_CASH_DRAWER : treasuryAccountToCoaCode(target);
+  return postJournalEntry(db, {
+    referenceType: 'credit_collection',
+    referenceId,
+    description: `قيد تحصيل دفعة ذمم عملاء آجل (${customerPhone})`,
+    lines: [
+      { accountCode: debitAccount, debit: clean },
+      { accountCode: COA_CODES.ACCOUNTS_RECEIVABLE, credit: clean },
+    ],
+    postedBy,
+  });
+}
+
+export function postPaymentReclassJournal(
+  db: DatabaseSchema,
+  orderNumber: string,
+  oldMethod: string,
+  newMethod: string,
+  amount: number,
+  useDrawerForCash: boolean,
+  postedBy: string
+): JournalEntry | null {
+  const clean = r2(Math.max(0, amount));
+  if (clean <= 0 || oldMethod === newMethod) return null;
+  const mapMethodToCoa = (m: string): string => {
+    if (m === 'instapay') return COA_CODES.INSTAPAY_BANK;
+    if (m === 'vodafone_cash') return COA_CODES.VODAFONE_WALLET;
+    if (m === 'card') return COA_CODES.CARD_BANK;
+    if (m === 'credit') return COA_CODES.ACCOUNTS_RECEIVABLE;
+    if (m === 'vip_wallet') return COA_CODES.VIP_WALLET_LIABILITY;
+    return useDrawerForCash ? COA_CODES.POS_CASH_DRAWER : COA_CODES.MAIN_SAFE;
+  };
+  const oldCode = mapMethodToCoa(oldMethod);
+  const newCode = mapMethodToCoa(newMethod);
+  if (oldCode === newCode) return null;
+  return postJournalEntry(db, {
+    referenceType: 'payment_reclass',
+    referenceId: orderNumber,
+    description: `قيد تصحيح وسيلة الدفع للفاتورة #${orderNumber} (${oldMethod} ← ${newMethod})`,
+    lines: [
+      { accountCode: newCode, debit: clean },
+      { accountCode: oldCode, credit: clean },
+    ],
+    postedBy,
+  });
+}
+
+export function postSupplyReturnJournal(
+  db: DatabaseSchema,
+  invoiceNumber: string,
+  supplierName: string,
+  totalReturnAmount: number,
+  cashRefundAmount: number,
+  refundAccountId: TreasuryAccountId,
+  postedBy: string
+): JournalEntry | null {
+  const cleanTotal = r2(Math.max(0, totalReturnAmount));
+  if (cleanTotal <= 0) return null;
+  const cleanRefund = r2(Math.min(cleanTotal, Math.max(0, cashRefundAmount)));
+  const apReduction = r2(Math.max(0, cleanTotal - cleanRefund));
+  const lines: PostJournalInput['lines'] = [];
+  if (apReduction > 0) {
+    lines.push({ accountCode: COA_CODES.ACCOUNTS_PAYABLE, debit: apReduction });
+  }
+  if (cleanRefund > 0) {
+    lines.push({ accountCode: treasuryAccountToCoaCode(refundAccountId), debit: cleanRefund });
+  }
+  lines.push({ accountCode: COA_CODES.INVENTORY, credit: cleanTotal });
+  return postJournalEntry(db, {
+    referenceType: 'supply_return',
+    referenceId: invoiceNumber,
+    description: `قيد مرتجع مشتريات للمورد (${supplierName}) على فاتورة #${invoiceNumber}`,
+    lines,
+    postedBy,
+  });
+}
+
+export function postTreasuryTransferJournal(
+  db: DatabaseSchema,
+  fromAccountId: TreasuryAccountId,
+  toAccountId: TreasuryAccountId,
+  amount: number,
+  referenceId: string,
+  notes: string | undefined,
+  postedBy: string
+): JournalEntry | null {
+  const clean = r2(Math.max(0, amount));
+  if (clean <= 0 || fromAccountId === toAccountId) return null;
+  return postJournalEntry(db, {
+    referenceType: 'treasury_tx',
+    referenceId,
+    description: `قيد تحويل مالي داخلي #${referenceId}${notes ? ` (${notes})` : ''}`,
+    lines: [
+      { accountCode: treasuryAccountToCoaCode(toAccountId), debit: clean },
+      { accountCode: treasuryAccountToCoaCode(fromAccountId), credit: clean },
+    ],
+    postedBy,
+  });
+}
+
+export function postTreasuryVoucherJournal(
+  db: DatabaseSchema,
+  tx: TreasuryTransaction,
+  postedBy: string
+): JournalEntry | null {
+  const clean = r2(Math.max(0, Number(tx.amount) || 0));
+  if (clean <= 0) return null;
+  const cashCode = treasuryAccountToCoaCode(tx.accountId);
+  let counterCode: string = COA_CODES.OWNER_EQUITY;
+  switch (tx.category) {
+    case 'owner_deposit':
+    case 'owner_withdrawal':
+      counterCode = COA_CODES.OWNER_EQUITY;
+      break;
+    case 'general_expense':
+      counterCode = COA_CODES.OPERATING_EXPENSES;
+      break;
+    case 'supplier_payment':
+      counterCode = COA_CODES.ACCOUNTS_PAYABLE;
+      break;
+    case 'customer_debt_collection':
+      counterCode = COA_CODES.ACCOUNTS_RECEIVABLE;
+      break;
+    default:
+      counterCode = tx.direction === 'out' ? COA_CODES.OPERATING_EXPENSES : COA_CODES.OWNER_EQUITY;
+      break;
+  }
+  return postJournalEntry(db, {
+    referenceType: 'treasury_tx',
+    referenceId: tx.txNumber,
+    description: `قيد سند خزينة #${tx.txNumber}: ${tx.title}`,
+    lines:
+      tx.direction === 'in'
+        ? [
+            { accountCode: cashCode, debit: clean },
+            { accountCode: counterCode, credit: clean },
+          ]
+        : [
+            { accountCode: counterCode, debit: clean },
+            { accountCode: cashCode, credit: clean },
+          ],
+    postedBy,
+    createdAt: tx.createdAt,
+  });
+}
+
+export function postVipManualAdjustmentJournal(
+  db: DatabaseSchema,
+  phone: string,
+  amount: number,
+  direction: 'issue' | 'redeem',
+  description: string,
+  postedBy: string
+): JournalEntry | null {
+  const clean = r2(Math.max(0, amount));
+  if (clean <= 0) return null;
+  return postJournalEntry(db, {
+    referenceType: 'vip_adjustment',
+    referenceId: `VIP-${phone}`,
+    description,
+    lines:
+      direction === 'issue'
+        ? [
+            { accountCode: COA_CODES.VIP_LOYALTY_EXPENSE, debit: clean },
+            { accountCode: COA_CODES.VIP_WALLET_LIABILITY, credit: clean },
+          ]
+        : [
+            { accountCode: COA_CODES.VIP_WALLET_LIABILITY, debit: clean },
+            { accountCode: COA_CODES.VIP_LOYALTY_EXPENSE, credit: clean },
+          ],
+    postedBy,
   });
 }
 

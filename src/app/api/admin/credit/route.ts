@@ -4,23 +4,24 @@ import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import { validateEgyptianPhone } from '@/lib/validation';
 import { recordTreasuryTransaction, TREASURY_ACCOUNT_META } from '@/lib/treasury';
 import { appendAuditLog } from '@/lib/audit-log';
+import { getAccountingLockError } from '@/lib/accounting-lock';
+import { postCreditCollectionJournal } from '@/lib/journal-engine';
 import { TreasuryAccountId, VipMember } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
+    const db = await getDbAsync();
     const auth = verifyAdminRequest(request);
     if (!auth.isAuthenticated) {
       return NextResponse.json({ error: 'غير مصرح (401)' }, { status: 401 });
     }
-
-    const db = await getDbAsync();
     const canView =
       auth.role === 'super_admin' ||
       auth.role === 'admin' ||
       auth.role === 'accountant' ||
-      hasRolePermission(auth.role, 'accounting_portal', db.settings);
+      hasRolePermission(auth.role, 'accounting_portal', db.settings, auth.customRoleId);
 
     if (!canView) {
       return NextResponse.json(
@@ -204,6 +205,11 @@ export async function POST(request: Request) {
     }
 
     return await withDbTransaction(async (db) => {
+      const lockErr = getAccountingLockError(new Date().toISOString(), db.settings, 'تحصيل ذمم عميل آجل');
+      if (lockErr) {
+        return NextResponse.json({ error: lockErr }, { status: 423 });
+      }
+
       const member = (db.vipMembers || []).find(
         (m) => m.phone === phoneCheck.normalized
       );
@@ -223,6 +229,28 @@ export async function POST(request: Request) {
       member.creditBalanceDue = nextDebt;
       member.creditBalance = nextDebt;
 
+      // Allocate collection FIFO across unpaid credit orders for this customer
+      let remainingToAllocate = paidAmount;
+      const customerUnpaidOrders = (db.orders || [])
+        .filter(
+          (o) =>
+            o.status !== 'cancelled' &&
+            o.customerPhone === member.phone &&
+            (Number(o.creditDueAmount) || 0) > (Number(o.creditPaidAmount) || 0)
+        )
+        .sort((a, b) => Date.parse(a.createdAt || '') - Date.parse(b.createdAt || ''));
+
+      for (const ord of customerUnpaidOrders) {
+        if (remainingToAllocate <= 0) break;
+        const due = Number(ord.creditDueAmount) || 0;
+        const alreadyPaid = Number(ord.creditPaidAmount) || 0;
+        const openBalance = Math.max(0, Math.round((due - alreadyPaid) * 100) / 100);
+        if (openBalance <= 0) continue;
+        const applyAmt = Math.min(openBalance, remainingToAllocate);
+        ord.creditPaidAmount = Math.round((alreadyPaid + applyAmt) * 100) / 100;
+        remainingToAllocate = Math.max(0, Math.round((remainingToAllocate - applyAmt) * 100) / 100);
+      }
+
       if (!Array.isArray(member.creditTransactions)) {
         member.creditTransactions = [];
       }
@@ -235,8 +263,11 @@ export async function POST(request: Request) {
         notes: notes || `تحصيل بالإدارة (${TREASURY_ACCOUNT_META[accountId]?.label || 'الخزينة'})`,
       });
 
+      const resolvedAccountId: TreasuryAccountId = TREASURY_ACCOUNT_META[accountId]
+        ? accountId
+        : 'main_safe';
       const tx = recordTreasuryTransaction(db, {
-        accountId: TREASURY_ACCOUNT_META[accountId] ? accountId : 'main_safe',
+        accountId: resolvedAccountId,
         direction: 'in',
         category: 'customer_debt_collection',
         amount: paidAmount,
@@ -245,6 +276,19 @@ export async function POST(request: Request) {
         notes: notes || undefined,
         recordedBy: actorName,
       });
+
+      try {
+        postCreditCollectionJournal(
+          db,
+          member.phone,
+          paidAmount,
+          resolvedAccountId,
+          tx?.txNumber || member.phone,
+          actorName
+        );
+      } catch (jeErr) {
+        console.warn('Credit collection journal skipped:', jeErr);
+      }
 
       appendAuditLog(db, {
         actorUsername: actorName,

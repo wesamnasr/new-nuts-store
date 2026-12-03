@@ -29,8 +29,8 @@ export async function GET(request: NextRequest) {
       auth.role === 'accountant' ||
       (auth.role &&
         auth.role !== 'delivery_rider' &&
-        (hasRolePermission(auth.role, 'accounting_portal', db.settings) ||
-          hasRolePermission(auth.role, 'settings', db.settings)));
+        (hasRolePermission(auth.role, 'accounting_portal', db.settings, auth.customRoleId) ||
+          hasRolePermission(auth.role, 'settings', db.settings, auth.customRoleId)));
 
     if (!canAudit) {
       return NextResponse.json(

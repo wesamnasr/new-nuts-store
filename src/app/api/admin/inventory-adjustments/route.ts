@@ -4,6 +4,7 @@ import { queryInventoryAndVelocityDirect } from '@/lib/relational-queries';
 import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import { sendStoreTelegramAlert } from '@/lib/telegram';
 import { appendAuditLog } from '@/lib/audit-log';
+import { getAccountingLockError } from '@/lib/accounting-lock';
 import { computeInventoryVelocities } from '@/lib/inventory-velocity';
 import { applyStockMovement, nextDocumentSequence } from '@/lib/inventory-ledger';
 import { createInventoryBatch } from '@/lib/batch-fefo';
@@ -65,8 +66,8 @@ export async function GET(request: Request) {
       auth.role === 'super_admin' ||
       auth.role === 'admin' ||
       auth.role === 'accountant' ||
-      hasRolePermission(auth.role, 'accounting_portal', settings) ||
-      hasRolePermission(auth.role, 'operations', settings);
+      hasRolePermission(auth.role, 'accounting_portal', settings, auth.customRoleId) ||
+      hasRolePermission(auth.role, 'operations', settings, auth.customRoleId);
 
     if (!canView) {
       return NextResponse.json(
@@ -172,6 +173,10 @@ export async function POST(request: Request) {
       const batchNotes = typeof body.notes === 'string' ? body.notes.trim() : '';
 
       return await withDbTransaction(async (db) => {
+        const lockErr = getAccountingLockError(new Date().toISOString(), db.settings, 'جلسة الجرد الجماعي');
+        if (lockErr) {
+          return NextResponse.json({ error: lockErr }, { status: 423 });
+        }
         if (!Array.isArray(db.inventoryAdjustments)) db.inventoryAdjustments = [];
         const batchNumber = `BC-${Math.floor(1000 + Math.random() * 9000)}`;
         const adjustedBy = auth.displayName || auth.username || 'إدارة المحمصة';
@@ -304,6 +309,10 @@ export async function POST(request: Request) {
       }
 
       return await withDbTransaction(async (db) => {
+        const lockErr = getAccountingLockError(new Date().toISOString(), db.settings, 'أمر التحميص الإنتاجي');
+        if (lockErr) {
+          return NextResponse.json({ error: lockErr }, { status: 423 });
+        }
         const rawProd = db.products.find((p) => p.id === rawProductId);
         const roastedProd = db.products.find((p) => p.id === roastedProductId);
         if (!rawProd || !roastedProd) {
@@ -474,6 +483,10 @@ export async function POST(request: Request) {
     }
 
     return await withDbTransaction(async (db) => {
+      const lockErr = getAccountingLockError(new Date().toISOString(), db.settings, 'تسوية جرد المخزون');
+      if (lockErr) {
+        return NextResponse.json({ error: lockErr }, { status: 423 });
+      }
       const product = db.products.find((p) => p.id === productId);
       if (!product) {
         return NextResponse.json(

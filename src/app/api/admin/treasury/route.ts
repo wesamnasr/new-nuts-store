@@ -9,6 +9,11 @@ import {
 } from '@/lib/treasury';
 import { appendAuditLog } from '@/lib/audit-log';
 import { getAccountingLockError, extractDateSlug } from '@/lib/accounting-lock';
+import {
+  postTreasuryTransferJournal,
+  postTreasuryVoucherJournal,
+  reverseJournalEntriesForReference,
+} from '@/lib/journal-engine';
 import { TreasuryAccountId, TreasuryTransaction } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
@@ -154,6 +159,10 @@ export async function POST(request: Request) {
 
       // Action B: Immutable Accounting Reversal Voucher (قيد عكسي بدلاً من الحذف التدميري)
       if (body.action === 'reverse_transaction') {
+        const lockTodayErr = getAccountingLockError(new Date().toISOString(), db.settings, 'إنشاء قيد عكسي بالخزينة');
+        if (lockTodayErr) {
+          return NextResponse.json({ error: lockTodayErr }, { status: 423 });
+        }
         const targetId = String(body.txId || body.id || '').trim();
         const reason = String(body.reason || 'تصحيح قيد محاسبي').trim().slice(0, 200);
         if (!targetId) {
@@ -196,6 +205,21 @@ export async function POST(request: Request) {
         origTx.reversedBy = actorName;
         origTx.reversalTxId = revTx?.id;
 
+        try {
+          const reversedEntries = reverseJournalEntriesForReference(
+            db,
+            ['treasury_tx'],
+            origTx.txNumber,
+            reason,
+            actorName
+          );
+          if (reversedEntries.length === 0 && revTx) {
+            postTreasuryVoucherJournal(db, revTx, actorName);
+          }
+        } catch (jeErr) {
+          console.warn('Treasury reversal journal skipped:', jeErr);
+        }
+
         appendAuditLog(db, {
           actorUsername: actorName,
           actorRole: auth.role || 'super_admin',
@@ -219,6 +243,10 @@ export async function POST(request: Request) {
       }
 
       if (body.action === 'transfer') {
+        const lockErr = getAccountingLockError(new Date().toISOString(), db.settings, 'التحويل المالي بالخزينة');
+        if (lockErr) {
+          return NextResponse.json({ error: lockErr }, { status: 423 });
+        }
         const fromAccountId = body.fromAccountId as TreasuryAccountId;
         const toAccountId = body.toAccountId as TreasuryAccountId;
         const amount = Math.round((Number(body.amount) || 0) * 100) / 100;
@@ -261,6 +289,20 @@ export async function POST(request: Request) {
           recordedBy: actorName,
         });
 
+        try {
+          postTreasuryTransferJournal(
+            db,
+            fromAccountId,
+            toAccountId,
+            amount,
+            outTx?.txNumber || `TRF-${Date.now()}`,
+            notes || undefined,
+            actorName
+          );
+        } catch (jeErr) {
+          console.warn('Treasury transfer journal skipped:', jeErr);
+        }
+
         appendAuditLog(db, {
           actorUsername: actorName,
           actorRole: auth.role || 'super_admin',
@@ -283,6 +325,10 @@ export async function POST(request: Request) {
       }
 
       // Standard manual receipt / disbursement voucher
+      const lockVoucherErr = getAccountingLockError(new Date().toISOString(), db.settings, 'سند الخزينة');
+      if (lockVoucherErr) {
+        return NextResponse.json({ error: lockVoucherErr }, { status: 423 });
+      }
       const accountId = (body.accountId || 'main_safe') as TreasuryAccountId;
       const direction: 'in' | 'out' = body.direction === 'out' ? 'out' : 'in';
       const category = (body.category ||
@@ -312,6 +358,14 @@ export async function POST(request: Request) {
         notes: notes || undefined,
         recordedBy: actorName,
       });
+
+      if (tx) {
+        try {
+          postTreasuryVoucherJournal(db, tx, actorName);
+        } catch (jeErr) {
+          console.warn('Treasury voucher journal skipped:', jeErr);
+        }
+      }
 
       appendAuditLog(db, {
         actorUsername: actorName,

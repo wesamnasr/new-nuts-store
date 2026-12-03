@@ -20,6 +20,8 @@ import type {
   Coupon,
   DatabaseSchema,
   InventoryAdjustment,
+  InventoryBatchRecord,
+  JournalEntry,
   Order,
   PosExpense,
   PosReturnRecord,
@@ -27,6 +29,7 @@ import type {
   Product,
   RoastingBatch,
   StaffAccount,
+  StockMovementRecord,
   StoreSettings,
   SupplierPaymentRecord,
   SupplyInvoice,
@@ -80,6 +83,7 @@ async function ensureConfigRowExists(pgUrl: string): Promise<StoreConfigSlice | 
     diningHalls: bootstrapped.diningHalls || [],
     expenseCategories: bootstrapped.expenseCategories || [],
     partnerWithdrawals: bootstrapped.partnerWithdrawals || [],
+    sequences: bootstrapped.sequences || {},
   };
 }
 
@@ -563,7 +567,25 @@ export async function queryFullBackupSnapshotDirect(): Promise<DatabaseSchema> {
       txn.query(`SELECT payload FROM pos_returns ORDER BY created_at DESC`),
       txn.query(`SELECT payload FROM treasury_transactions ORDER BY created_at DESC`),
       txn.query(`SELECT payload FROM audit_logs ORDER BY created_at DESC`),
+      txn.query(`SELECT payload FROM stock_movements ORDER BY created_at DESC`),
+      txn.query(`SELECT payload FROM inventory_batches ORDER BY received_at ASC`),
+      txn.query(`SELECT payload FROM journal_entries ORDER BY created_at DESC`),
+      txn.query(`SELECT key, scope, reference_id, reference_number, created_at FROM idempotency_keys ORDER BY created_at DESC`),
     ]);
+
+    const backupIdem: NonNullable<DatabaseSchema['idempotencyKeys']> = {};
+    if (Array.isArray(rows[18])) {
+      for (const r of rows[18] as any[]) {
+        if (r?.key) {
+          backupIdem[String(r.key)] = {
+            scope: String(r.scope || 'pos_sale'),
+            referenceId: String(r.reference_id || ''),
+            referenceNumber: String(r.reference_number || ''),
+            createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+          };
+        }
+      }
+    }
 
     return {
       ...configSlice,
@@ -582,6 +604,10 @@ export async function queryFullBackupSnapshotDirect(): Promise<DatabaseSchema> {
       posReturns: mapPayloadRows<PosReturnRecord>(rows[12]),
       treasuryTransactions: mapPayloadRows<TreasuryTransaction>(rows[13]),
       auditLogs: mapPayloadRows<AuditLogEntry>(rows[14]),
+      stockMovements: mapPayloadRows<StockMovementRecord>(rows[15]),
+      inventoryBatches: mapPayloadRows<InventoryBatchRecord>(rows[16]),
+      journalEntries: mapPayloadRows<JournalEntry>(rows[17]),
+      idempotencyKeys: backupIdem,
     };
   } catch (err) {
     console.warn('Full relational backup snapshot fallback:', err);
