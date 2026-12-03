@@ -66,6 +66,11 @@ export default function HafsaPosCashierPage() {
     activeShift: session.activeShift,
     currency,
     canSeeProfits,
+    posStaffDisplayName: session.posStaffDisplayName,
+    offlinePinVerifier: session.offlinePinVerifier,
+    recentPosOrders: session.recentPosOrders,
+    onlineQueueOrders: session.onlineQueueOrders,
+    onMarkOffline: session.markNetworkOffline,
     maxCashierExpenseWithoutPin: session.maxCashierExpenseWithoutPin,
     getPosAuthHeaders: session.getPosAuthHeaders,
     fetchPosData: session.fetchPosData,
@@ -92,6 +97,8 @@ export default function HafsaPosCashierPage() {
     posRegisters: session.posRegisters,
     activeShift: session.activeShift,
     posStaffDisplayName: session.posStaffDisplayName,
+    isOnline: session.isOnline,
+    onMarkOffline: session.markNetworkOffline,
     getPosAuthHeaders: session.getPosAuthHeaders,
     fetchPosData: session.fetchPosData,
     refreshStore,
@@ -294,7 +301,7 @@ export default function HafsaPosCashierPage() {
               isOnline={session.isOnline}
               offlineQueueCount={session.offlineQueueCount}
               isSyncingOffline={session.isSyncingOffline}
-              onSyncNow={session.handleSyncOfflineQueue}
+              onSyncNow={() => void session.handleSyncOfflineQueue({ silent: false })}
               onDismiss={() => modals.setOfflineBannerDismissed(true)}
             />
           )}
@@ -340,6 +347,7 @@ export default function HafsaPosCashierPage() {
               posShifts={session.posShifts}
               activeShift={session.activeShift}
               openShifts={session.openShifts}
+              isOnline={session.isOnline}
               posRegisters={session.posRegisters}
               selectedRegisterId={session.selectedRegisterId}
               onSelectRegisterId={session.handleSelectRegisterId}

@@ -61,6 +61,9 @@ function sendUpdateEvent(payload) {
 }
 
 async function runDesktopUpdateCheck(silent = true) {
+  if (silent && activeConnectionKind === 'local') {
+    return { ok: false, skippedOffline: true, updateAvailable: false };
+  }
   const cfg = readConfig();
   const baseCloud = (cfg.remoteUrl || DEFAULT_CLOUD_URL).trim().replace(/\/+$/, '');
   const manifestUrl = (cfg.updateManifestUrl || '').trim() || `${baseCloud}/api/desktop-update`;

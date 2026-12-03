@@ -17,13 +17,8 @@ import type {
   VipMember,
 } from '@/types/store';
 import { playOrderAlertChime } from '@/lib/audio-chime';
-import {
-  getPosOfflineQueue,
-  hydratePosOfflineQueueFromDesktop,
-  loadPosOfflineSnapshot,
-  savePosOfflineSnapshot,
-  syncPosOfflineQueue,
-} from '@/lib/pos-offline';
+import { loadPosOfflineSnapshot, savePosOfflineSnapshot } from '@/lib/pos-offline';
+import type { OfflineManagerPinVerifier } from '@/lib/pos-offline-returns';
 import {
   DEFAULT_POS_REGISTERS,
   POS_REGISTER_STORAGE_KEY,
@@ -35,6 +30,7 @@ import {
   persistPosSession,
   readStoredPosSession,
 } from './pos-session-storage';
+import { usePosOfflineOutboxSync } from './usePosOfflineOutboxSync';
 
 interface UsePosSessionAndSyncParams {
   isEmbeddedInAdmin: boolean;
@@ -63,10 +59,8 @@ export function usePosSessionAndSync({
   const [posLoginPassword, setPosLoginPassword] = useState('');
   const [posLoginError, setPosLoginError] = useState('');
 
-  // Network & Offline Outbox State
-  const [isOnline, setIsOnline] = useState(true);
-  const [offlineQueueCount, setOfflineQueueCount] = useState(0);
-  const [isSyncingOffline, setIsSyncingOffline] = useState(false);
+  // Offline Manager PIN Verifier (one-way salted hash — NEVER plaintext)
+  const [offlinePinVerifier, setOfflinePinVerifier] = useState<OfflineManagerPinVerifier | null>(null);
 
   // Server POS State & Multi-Register Support
   const [posWorkMode, setPosWorkMode] = useState<'daily' | 'shift'>('daily');
@@ -120,6 +114,11 @@ export function usePosSessionAndSync({
     if (snap.vipMembers?.length) setPosVipMembers(snap.vipMembers);
     if (snap.activeShift) setActiveShift(snap.activeShift);
     if (snap.posRegisters?.length) setPosRegisters(snap.posRegisters);
+    if (snap.recentPosOrders?.length) setRecentPosOrders(snap.recentPosOrders);
+    if (snap.posReturns?.length) setPosReturns(snap.posReturns);
+    if (snap.offlinePinVerifier?.salt && snap.offlinePinVerifier?.verifier) {
+      setOfflinePinVerifier(snap.offlinePinVerifier);
+    }
   }, []);
 
   const fetchPosData = useCallback(
@@ -162,6 +161,9 @@ export function usePosSessionAndSync({
           if (Array.isArray(data.prepMethods)) setPosPrepMethods(data.prepMethods);
           if (Array.isArray(data.productAddons)) setPosProductAddons(data.productAddons);
           if (Array.isArray(data.expenseCategories)) setPosExpenseCategories(data.expenseCategories);
+          if (data.offlinePinVerifier?.salt && data.offlinePinVerifier?.verifier) {
+            setOfflinePinVerifier(data.offlinePinVerifier);
+          }
           setRecentPosOrders(data.recentPosOrders || []);
           const incoming: Order[] = data.onlineQueueOrders || [];
           if (!isInitialPosFetchRef.current) {
@@ -191,7 +193,7 @@ export function usePosSessionAndSync({
     [posToken, selectedRegisterId, showToast, hydrateOfflineSnapshot]
   );
 
-  // Persist live catalog + POS state into IndexedDB
+  // Persist live catalog, recent POS orders, returns & PIN verifier into Desktop SQLite + IndexedDB
   useEffect(() => {
     if (!storeData?.products || storeData.products.length === 0) return;
     void savePosOfflineSnapshot({
@@ -201,6 +203,9 @@ export function usePosSessionAndSync({
       vipMembers: posVipMembers.length > 0 ? posVipMembers : storeData.vipMembers || [],
       activeShift,
       posRegisters,
+      recentPosOrders: recentPosOrders.slice(0, 120),
+      posReturns: posReturns.slice(0, 80),
+      offlinePinVerifier,
       settings: storeData.settings,
     });
   }, [
@@ -213,6 +218,9 @@ export function usePosSessionAndSync({
     posVipMembers,
     activeShift,
     posRegisters,
+    recentPosOrders,
+    posReturns,
+    offlinePinVerifier,
   ]);
 
   const handleSelectRegisterId = useCallback(
@@ -226,84 +234,27 @@ export function usePosSessionAndSync({
     [fetchPosData]
   );
 
-  const autoSyncedOnBootRef = useRef(false);
-
-  const handleSyncOfflineQueue = useCallback(async () => {
-    if (isSyncingOffline) return;
-    const currentQueue = await hydratePosOfflineQueueFromDesktop();
-    if (currentQueue.length === 0) {
-      setOfflineQueueCount(0);
-      return;
-    }
-    setIsSyncingOffline(true);
-    try {
-      const res = await syncPosOfflineQueue(posToken, {
-        registerId: selectedRegisterId,
-        shiftId: activeShift?.id,
-      });
-      if (res.success) {
-        setOfflineQueueCount(res.remainingCount);
-        await fetchPosData();
-        await refreshStore();
-        showToast(
-          `تمت مزامنة ${res.syncedCount} فاتورة طوارئ بنجاح مع الخادم`,
-          res.remainingCount > 0 ? `المتبقي: ${res.remainingCount}` : 'تم إفراغ طابور الطوارئ بالكامل'
-        );
-      } else {
-        showToast('تعذر إتمام مزامنة بعض فواتير الطوارئ', res.error);
-      }
-    } catch (e: unknown) {
-      showToast('خطأ في الاتصال أثناء المزامنة', e instanceof Error ? e.message : undefined);
-    } finally {
-      setIsSyncingOffline(false);
-    }
-  }, [isSyncingOffline, posToken, selectedRegisterId, activeShift?.id, fetchPosData, refreshStore, showToast]);
-
-  // Auto-replay pending Desktop SQLite outbox invoices once authenticated & online on boot
-  useEffect(() => {
-    if (!posAuthenticated || !isOnline || offlineQueueCount <= 0 || isSyncingOffline) return;
-    if (autoSyncedOnBootRef.current) return;
-    autoSyncedOnBootRef.current = true;
-    void handleSyncOfflineQueue();
-  }, [posAuthenticated, isOnline, offlineQueueCount, isSyncingOffline, handleSyncOfflineQueue]);
-
-  // Network listeners + desktop SQLite outbox hydration
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    setIsOnline(navigator.onLine);
-    setOfflineQueueCount(getPosOfflineQueue().length);
-    void hydratePosOfflineQueueFromDesktop().then((hydrated) => {
-      setOfflineQueueCount(hydrated.length);
-    });
-
-    const handleOnline = () => {
-      setIsOnline(true);
-      const queueLen = getPosOfflineQueue().length;
-      setOfflineQueueCount(queueLen);
-      if (queueLen > 0) void handleSyncOfflineQueue();
-    };
-    const handleOffline = () => {
-      setIsOnline(false);
-      setOfflineQueueCount(getPosOfflineQueue().length);
-    };
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, [handleSyncOfflineQueue]);
+  const offlineSync = usePosOfflineOutboxSync({
+    posAuthenticated,
+    posToken,
+    selectedRegisterId,
+    activeShift,
+    recentPosOrders,
+    posReturns,
+    fetchPosData,
+    refreshStore,
+    showToast,
+  });
 
   // 20s background polling for incoming online orders & live shift updates
   useEffect(() => {
-    if (!posAuthenticated || !isOnline) return;
+    if (!posAuthenticated || !offlineSync.isOnline) return;
     const pollInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       void fetchPosData();
     }, 20000);
     return () => clearInterval(pollInterval);
-  }, [posAuthenticated, isOnline, fetchPosData]);
+  }, [posAuthenticated, offlineSync.isOnline, fetchPosData]);
 
   // Verify Cashier Session on Mount (with Offline Reload Resilience)
   useEffect(() => {
@@ -456,12 +407,22 @@ export function usePosSessionAndSync({
   return {
     offlineCatalogProducts, offlineCatalogCategories, posAuthChecking, posAuthenticated, posRole,
     posToken, posStaffDisplayName, posStaffUsername, posLoginUsername, setPosLoginUsername,
-    posLoginPassword, setPosLoginPassword, posLoginError, isOnline, offlineQueueCount,
-    setOfflineQueueCount, isSyncingOffline, posWorkMode, allowOutOfStockSale, selectedRegisterId,
-    posRegisters, activeShift, openShifts, posShifts, posExpenses, posPrepMethods, posProductAddons,
-    posExpenseCategories, posReturns, posCoupons, posVipMembers, blindCloseActive,
-    suggestedOpeningFloat, maxCashierExpenseWithoutPin, requireElectronicPaymentRef, creditConfig,
-    taxConfig, recentPosOrders, onlineQueueOrders, availableRiders, getPosAuthHeaders,
-    fetchPosData, handleSelectRegisterId, handleSyncOfflineQueue, handlePosLogin, handlePosLogout,
+    posLoginPassword, setPosLoginPassword, posLoginError,
+    isOnline: offlineSync.isOnline,
+    offlineQueueCount: offlineSync.offlineQueueCount,
+    setOfflineQueueCount: offlineSync.setOfflineQueueCount,
+    isSyncingOffline: offlineSync.isSyncingOffline,
+    markNetworkOffline: offlineSync.markNetworkOffline,
+    offlinePinVerifier,
+    posWorkMode, allowOutOfStockSale, selectedRegisterId, posRegisters,
+    activeShift: offlineSync.effectiveActiveShift,
+    openShifts, posShifts, posExpenses, posPrepMethods, posProductAddons, posExpenseCategories,
+    posReturns: offlineSync.effectivePosReturns,
+    posCoupons, posVipMembers, blindCloseActive, suggestedOpeningFloat,
+    maxCashierExpenseWithoutPin, requireElectronicPaymentRef, creditConfig, taxConfig,
+    recentPosOrders: offlineSync.effectiveRecentPosOrders,
+    onlineQueueOrders, availableRiders, getPosAuthHeaders, fetchPosData, handleSelectRegisterId,
+    handleSyncOfflineQueue: offlineSync.handleSyncOfflineQueue,
+    handlePosLogin, handlePosLogout,
   };
 }

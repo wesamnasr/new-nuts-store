@@ -66,6 +66,7 @@ export interface PosWorkspaceBodyProps {
   posShifts: PosShift[];
   activeShift: PosShift | null;
   openShifts: PosShift[];
+  isOnline: boolean;
   posRegisters: PosRegisterConfig[];
   selectedRegisterId: string;
   onSelectRegisterId: (id: string) => Promise<void>;
@@ -256,6 +257,7 @@ export default function PosWorkspaceBody(p: PosWorkspaceBodyProps) {
           posShifts={p.posShifts}
           activeShift={p.activeShift}
           posReturns={p.posReturns}
+          isOnline={p.isOnline}
           canSeeProfits={p.canSeeProfits}
           requireManagerPin={!p.canSeeProfits}
           onReprintOrder={(order) => p.openPrintPreview('receipt', { order, reprint: true })}

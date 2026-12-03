@@ -3,11 +3,18 @@ import {
   Coupon,
   Order,
   PosRegisterConfig,
+  PosReturnRecord,
   PosShift,
   Product,
   StoreSettings,
   VipMember,
 } from '@/types/store';
+import {
+  hydratePosOfflineReturnsFromDesktop,
+  notifyOfflineOutboxChanged,
+  removePosOfflineReturnsAsync,
+  type OfflineManagerPinVerifier,
+} from './pos-offline-returns';
 
 export const POS_OFFLINE_QUEUE_STORAGE_KEY = 'nuts_pos_offline_queue';
 export const POS_IDB_NAME = 'mizan_pos_offline_db';
@@ -27,6 +34,9 @@ export interface PosOfflineCatalogSnapshot {
   vipMembers: VipMember[];
   activeShift: PosShift | null;
   posRegisters: PosRegisterConfig[];
+  recentPosOrders?: Order[];
+  posReturns?: PosReturnRecord[];
+  offlinePinVerifier?: OfflineManagerPinVerifier | null;
   settings?: StoreSettings;
 }
 
@@ -255,6 +265,7 @@ export function enqueuePosOfflineInvoice(order: Order): PosOfflineQueueItem[] {
     if (desktopBridge) {
       void desktopBridge.enqueue(item).catch(() => {});
     }
+    notifyOfflineOutboxChanged();
     return queue;
   } catch (err) {
     console.error('Failed to enqueue POS offline invoice:', err);
@@ -334,6 +345,7 @@ export async function removePosOfflineInvoicesAsync(
         if (desktopBridge) await desktopBridge.remove(idsOrNumbers);
       })(),
     ]);
+    notifyOfflineOutboxChanged();
     return remaining;
   } catch (err) {
     console.error('Failed to remove synced invoices from offline queue:', err);
@@ -352,16 +364,24 @@ export async function syncPosOfflineQueue(
 ): Promise<{
   success: boolean;
   syncedCount: number;
+  syncedReturnsCount: number;
   remainingCount: number;
   error?: string;
 }> {
   if (typeof window === 'undefined') {
-    return { success: false, syncedCount: 0, remainingCount: 0, error: 'Window not available' };
+    return {
+      success: false,
+      syncedCount: 0,
+      syncedReturnsCount: 0,
+      remainingCount: 0,
+      error: 'Window not available',
+    };
   }
 
   const queue = await hydratePosOfflineQueueFromDesktop();
-  if (queue.length === 0) {
-    return { success: true, syncedCount: 0, remainingCount: 0 };
+  const returnsQueue = await hydratePosOfflineReturnsFromDesktop();
+  if (queue.length === 0 && returnsQueue.length === 0) {
+    return { success: true, syncedCount: 0, syncedReturnsCount: 0, remainingCount: 0 };
   }
 
   try {
@@ -373,48 +393,96 @@ export async function syncPosOfflineQueue(
       headers['x-admin-token'] = token;
     }
 
-    const res = await fetch('/api/pos', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        action: 'sync_offline_invoices',
-        registerId: context?.registerId || undefined,
-        shiftId: context?.shiftId || undefined,
-        invoices: queue,
-      }),
-    });
+    let syncedCount = 0;
+    let remainingInvoices = queue;
 
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      return {
-        success: false,
-        syncedCount: 0,
-        remainingCount: queue.length,
-        error: errData.error || 'فشلت مزامنة طابور الطوارئ',
-      };
+    // Step A: Replay offline sales FIRST so offline returns referencing them find their parent order
+    if (queue.length > 0) {
+      const res = await fetch('/api/pos', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          action: 'sync_offline_invoices',
+          registerId: context?.registerId || undefined,
+          shiftId: context?.shiftId || undefined,
+          invoices: queue,
+        }),
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        return {
+          success: false,
+          syncedCount: 0,
+          syncedReturnsCount: 0,
+          remainingCount: queue.length + returnsQueue.length,
+          error: errData.error || 'فشلت مزامنة فواتير الطوارئ',
+        };
+      }
+
+      const data = await res.json();
+      const syncedOrders: Order[] = data.syncedOrders || [];
+      const syncedIdentifiers: string[] = [];
+      for (const o of syncedOrders) {
+        if (o.orderNumber) syncedIdentifiers.push(o.orderNumber);
+        if (o.id) syncedIdentifiers.push(o.id);
+        if (o.clientIdempotencyKey) syncedIdentifiers.push(o.clientIdempotencyKey);
+      }
+      remainingInvoices = await removePosOfflineInvoicesAsync(syncedIdentifiers);
+      syncedCount = syncedOrders.length;
     }
 
-    const data = await res.json();
-    const syncedOrders: Order[] = data.syncedOrders || [];
-    const syncedIdentifiers: string[] = [];
-    for (const o of syncedOrders) {
-      if (o.orderNumber) syncedIdentifiers.push(o.orderNumber);
-      if (o.id) syncedIdentifiers.push(o.id);
-      if (o.clientIdempotencyKey) syncedIdentifiers.push(o.clientIdempotencyKey);
+    // Step B: Replay offline returns into unified executeReturn
+    let syncedReturnsCount = 0;
+    let remainingReturns = returnsQueue;
+
+    if (returnsQueue.length > 0) {
+      const retRes = await fetch('/api/pos', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          action: 'sync_offline_returns',
+          registerId: context?.registerId || undefined,
+          shiftId: context?.shiftId || undefined,
+          returns: returnsQueue,
+        }),
+      });
+
+      if (!retRes.ok) {
+        const errData = await retRes.json().catch(() => ({}));
+        return {
+          success: false,
+          syncedCount,
+          syncedReturnsCount: 0,
+          remainingCount: remainingInvoices.length + returnsQueue.length,
+          error: errData.error || 'فشلت مزامنة مرتجعات الأوفلاين',
+        };
+      }
+
+      const retData = await retRes.json();
+      const syncedKeys: string[] = Array.isArray(retData.syncedKeys) ? retData.syncedKeys : [];
+      for (const r of retData.syncedReturns || []) {
+        if (r.returnNumber) syncedKeys.push(r.returnNumber);
+        if (r.id) syncedKeys.push(r.id);
+        if (r.clientIdempotencyKey) syncedKeys.push(r.clientIdempotencyKey);
+      }
+      remainingReturns = await removePosOfflineReturnsAsync(syncedKeys);
+      syncedReturnsCount = Array.isArray(retData.syncedReturns) ? retData.syncedReturns.length : 0;
     }
-    const remaining = await removePosOfflineInvoicesAsync(syncedIdentifiers);
 
     return {
       success: true,
-      syncedCount: syncedOrders.length,
-      remainingCount: remaining.length,
+      syncedCount,
+      syncedReturnsCount,
+      remainingCount: remainingInvoices.length + remainingReturns.length,
     };
   } catch (err: any) {
     console.error('syncPosOfflineQueue network error:', err);
     return {
       success: false,
       syncedCount: 0,
-      remainingCount: queue.length,
+      syncedReturnsCount: 0,
+      remainingCount: queue.length + returnsQueue.length,
       error: err.message || 'خطأ في الاتصال بالشبكة أثناء المزامنة',
     };
   }

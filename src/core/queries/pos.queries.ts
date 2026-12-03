@@ -5,6 +5,7 @@
 
 import type { DatabaseSchema } from '@/types/store';
 import { hasRolePermission } from '@/lib/auth';
+import { computeOfflineManagerPinVerifier } from '@/lib/manager-pin';
 import {
   getConfiguredRegisters,
   resolveActiveShift,
@@ -138,6 +139,7 @@ export function buildPosDashboardPayload(
       diningHalls: (db.diningHalls || []).filter((h) => h.active !== false),
       deliveryCompanies: (db.deliveryCompanies || []).filter((c) => c.active !== false),
       expenseCategories: (db.expenseCategories || []).filter((e) => e.active !== false),
+      offlinePinVerifier: computeOfflineManagerPinVerifier(db),
       warehouses: (db.warehouses || []).filter((w) => w.active !== false),
     },
   };

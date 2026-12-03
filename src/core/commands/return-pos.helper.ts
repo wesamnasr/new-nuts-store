@@ -17,6 +17,8 @@ import { applyOrderPackagingDeltaToShift } from '@/lib/packaging-custody';
 import { paymentMethodToTreasuryAccount, recordTreasuryTransaction } from '@/lib/treasury';
 import { postSaleReturnJournal } from '@/lib/journal-engine';
 import { appendAuditLog } from '@/lib/audit-log';
+import { lookupIdempotencyKey, registerIdempotencyKey } from '@/lib/pg-targeted-tx';
+import { verifyOfflineManagerPinDigest } from '@/lib/manager-pin';
 import {
   computeExpectedDrawerCash,
   resolveActiveShift,
@@ -41,21 +43,71 @@ export function runPosReturnInTx(
   if (!Array.isArray(db.vipMembers)) db.vipMembers = [];
   if (!Array.isArray(db.posShifts)) db.posShifts = [];
 
+  const isBlindCloseEnabled = db.settings?.featureFlags?.enableBlindShiftClose !== false;
+  const maskShift = (s: PosShift | null) =>
+    canSeeProfits ? s : sanitizeShiftForCashier(s, isBlindCloseEnabled);
+
+  const cleanIdempKey =
+    typeof body.clientIdempotencyKey === 'string' ? body.clientIdempotencyKey.trim() : '';
+  if (cleanIdempKey) {
+    const prior = lookupIdempotencyKey(db, cleanIdempKey);
+    const existingRet =
+      db.posReturns.find((r) => r.clientIdempotencyKey === cleanIdempKey) ||
+      (prior
+        ? db.posReturns.find(
+            (r) => r.id === prior.referenceId || r.returnNumber === prior.referenceNumber
+          )
+        : undefined);
+    if (existingRet) {
+      const matchedOrder = db.orders.find(
+        (o) => o.id === existingRet.orderId || o.orderNumber === existingRet.orderNumber
+      );
+      const shiftNow = resolveActiveShift(
+        db.posShifts,
+        body.registerId || matchedOrder?.registerId,
+        body.shiftId,
+        actor.username || actor.staffId
+      );
+      return {
+        status: 200,
+        payload: {
+          success: true,
+          deduplicated: true,
+          returnRecord: existingRet,
+          order: matchedOrder
+            ? canSeeProfits
+              ? matchedOrder
+              : sanitizeOrderForCashier(matchedOrder)
+            : undefined,
+          activeShift: maskShift(shiftNow || null),
+        },
+      };
+    }
+  }
+
   if (actor.role === 'cashier') {
-    assertManagerPinOrAdmin(
-      db,
-      body.managerPin,
-      actor,
-      `اعتماد مرتجع فاتورة ${body.orderNumber || body.orderId || ''}`
-    );
+    const validOfflineDigest =
+      Boolean(body.offlinePinDigest) && verifyOfflineManagerPinDigest(db, body.offlinePinDigest);
+    if (!validOfflineDigest) {
+      assertManagerPinOrAdmin(
+        db,
+        body.managerPin,
+        actor,
+        `اعتماد مرتجع فاتورة ${body.orderNumber || body.orderId || ''}`
+      );
+    }
   }
 
   const targetId = String(body.orderId || body.orderNumber || '').trim();
+  const targetOrderNum = String(body.orderNumber || '').trim().toLowerCase();
   if (!targetId) {
     throw new CommandError('يرجى تحديد رقم الفاتورة المراد استرجاعها', 400);
   }
   const order = db.orders.find(
-    (o) => o.id === targetId || o.orderNumber.toLowerCase() === targetId.toLowerCase()
+    (o) =>
+      o.id === targetId ||
+      o.orderNumber.toLowerCase() === targetId.toLowerCase() ||
+      (targetOrderNum !== '' && o.orderNumber.toLowerCase() === targetOrderNum)
   );
   if (!order) {
     throw new CommandError(`الفاتورة «${targetId}» غير موجودة في السجل`, 404);
@@ -376,13 +428,22 @@ export function runPosReturnInTx(
     items: processedItems,
     reason: returnReasonStr,
     processedBy: processorName,
-    createdAt: new Date().toISOString(),
+    createdAt: typeof body.createdAt === 'string' && body.createdAt ? body.createdAt : new Date().toISOString(),
+    clientIdempotencyKey: cleanIdempKey || undefined,
   };
 
   order.returnedAmountTotal = Math.round((alreadyReturned + totalRefundAmount) * 100) / 100;
   if (!Array.isArray(order.returnRecords)) order.returnRecords = [];
   order.returnRecords.unshift(returnRecord);
   db.posReturns.unshift(returnRecord);
+
+  if (cleanIdempKey) {
+    registerIdempotencyKey(db, cleanIdempKey, {
+      referenceId: returnRecord.id,
+      referenceNumber: returnRecord.returnNumber,
+      scope: 'pos_return',
+    });
+  }
 
   let restockedCogsVal = 0;
   let damagedCogsVal = 0;
@@ -419,14 +480,10 @@ export function runPosReturnInTx(
     actorRole: actor.role || 'cashier',
     targetType: 'order',
     targetId: order.id,
-    summary: `مرتجع مبيعات #${returnNumber} على الفاتورة #${order.orderNumber} بقيمة ${totalRefundAmount} ج.م (${refundMethod})`,
+    summary: `مرتجع مبيعات #${returnNumber} على الفاتورة #${order.orderNumber} بقيمة ${totalRefundAmount} ج.م (${refundMethod}) — السبب: ${returnReasonStr}`,
     afterValue: returnRecord,
     ipAddress: actor.clientIp,
   });
-
-  const isBlindCloseEnabled = db.settings?.featureFlags?.enableBlindShiftClose !== false;
-  const maskShift = (s: PosShift | null) =>
-    canSeeProfits ? s : sanitizeShiftForCashier(s, isBlindCloseEnabled);
 
   return {
     status: 201,

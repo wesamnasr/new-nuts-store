@@ -24,6 +24,8 @@ try {
   const ordersRoute = h.loadSrc('app/api/orders/route.ts');
   const backupRoute = h.loadSrc('app/api/admin/backup/route.ts');
   const resetRoute = h.loadSrc('app/api/admin/reset-transactions/route.ts');
+  const managerPinMod = h.loadSrc('lib/manager-pin.ts');
+  const offlineStateMod = h.loadSrc('lib/pos-offline-state.ts');
 
   const seedDbRaw = fs.readFileSync(path.join(h.ROOT_DIR, 'data', 'store-db.json'), 'utf8');
   const seedDb = JSON.parse(seedDbRaw);
@@ -567,6 +569,322 @@ try {
     assert.equal(afterDb.stockMovements.length, 0);
     assert.equal(afterDb.coupons[0].usedCount, 0, 'Pre-launch purge must reset coupons[].usedCount to 0');
     assert.ok(afterDb.auditLogs.some((a) => a.action === 'system_reset'), 'Purge must record immutable system_reset audit log');
+  });
+
+  await h.runCheck('SMK-10: Full offline invoice + offline return (preset & manual reasons, PIN digest, SQLite WAL, live reports & offline print guard)', async () => {
+    const { LocalOfflinePosStore } = requireFromCjs(path.join(h.ROOT_DIR, 'desktop/local-sqlite-store.js'));
+    const tempOutboxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hafsa-offret-'));
+    let store1 = null;
+    let store2 = null;
+
+    try {
+      const freshDb = structuredClone(seedDb);
+      const nowIso = new Date().toISOString();
+      freshDb.settings = { ...(freshDb.settings || {}), managerPin: '7391' };
+      freshDb.staffAccounts = [
+        {
+          id: 'st-offret-cashier',
+          username: 'offret_cashier',
+          displayName: 'كاشير اختبارات الأوفلاين والمرتجعات',
+          role: 'cashier',
+          passwordHash: passwordHash.hashPasswordScrypt('Hafsa#OffRet2026!'),
+          active: true,
+          isPrimary: false,
+          createdAt: nowIso,
+        },
+      ];
+      const baseShift = {
+        id: 'shift-offret-1',
+        shiftNumber: 'SH-OFFRET-1',
+        registerId: 'reg-1',
+        registerName: 'كاشير الفرع الرئيسي',
+        cashierId: 'offret_cashier',
+        cashierName: 'كاشير اختبارات الأوفلاين والمرتجعات',
+        shiftPeriod: 'الوردية الصباحية',
+        status: 'open',
+        openingCash: 500,
+        openingFloat: 500,
+        cashSales: 0,
+        cashSalesTotal: 0,
+        cardSales: 0,
+        cardSalesTotal: 0,
+        vodafoneCashTotal: 0,
+        instapayTotal: 0,
+        expensesTotal: 0,
+        cashReturnsTotal: 0,
+        expectedCash: 500,
+        expectedCashInDrawer: 500,
+        ordersCount: 0,
+        totalRevenue: 0,
+        totalRawCost: 0,
+        totalNetProfit: 0,
+        openedAt: nowIso,
+      };
+      freshDb.posShifts = [baseShift];
+      const prod = freshDb.products.find((p) => Number(p.stockKg || 0) >= 2 && Array.isArray(p.weights) && p.weights.length > 0);
+      assert.ok(prod, 'Seed DB must have an in-stock product with weights');
+      const wOpt = prod.weights[0];
+      const stockBefore = Number(prod.stockKg);
+      const qtyGrams = Number(wOpt.weightGrams || wOpt.grams || 250);
+      const unitPrice = Number(wOpt.price);
+      const expectedVerifier = managerPinMod.computeOfflineManagerPinVerifier(freshDb);
+      dbStore.saveDb(freshDb);
+
+      // 1. Login as cashier and verify GET /api/pos exposes one-way offlinePinVerifier (never plaintext PIN)
+      const loginRes = await loginRoute.POST(
+        new NextRequest('http://localhost:3000/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000', Host: 'localhost:3000' },
+          body: JSON.stringify({ username: 'offret_cashier', password: 'Hafsa#OffRet2026!' }),
+        })
+      );
+      const loginData = await loginRes.json();
+      assert.equal(loginRes.status, 200);
+      const cashierHeaders = {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:3000',
+        Host: 'localhost:3000',
+        Authorization: `Bearer ${loginData.token}`,
+        'x-admin-token': loginData.token,
+      };
+
+      const posGetRes = await posRoute.GET(new NextRequest('http://localhost:3000/api/pos', { headers: cashierHeaders }));
+      assert.equal(posGetRes.status, 200);
+      const posGetJson = await posGetRes.json();
+      assert.equal(posGetJson.offlinePinVerifier?.verifier, expectedVerifier.verifier);
+      assert.equal(posGetJson.managerPin, undefined, 'GET /api/pos must never expose plaintext managerPin');
+
+      // 2. Create 1 offline invoice (qty 2) + 2 offline returns (1 preset restock + 1 custom manual damaged) in SQLite WAL
+      const offlineInvoice = {
+        id: 'off-ret-inv-1',
+        orderNumber: 'POS-OFFRET1',
+        clientIdempotencyKey: 'idem-offret-inv-1',
+        shiftId: baseShift.id,
+        registerId: 'reg-1',
+        posOrderType: 'counter_takeaway',
+        paymentMethod: 'cod',
+        customerName: 'عميل تجربة المرتجع الأوفلاين',
+        customerPhone: '01000000000',
+        items: [
+          {
+            cartItemId: 'ci-offret-1',
+            productId: prod.id,
+            productName: prod.name,
+            weightLabel: wOpt.label,
+            customWeightGrams: qtyGrams,
+            weightGrams: qtyGrams,
+            roastOption: 'محمص',
+            unitPrice,
+            quantity: 2,
+          },
+        ],
+        subtotal: unitPrice * 2,
+        shippingCost: 0,
+        discountAmount: 0,
+        total: unitPrice * 2,
+        createdAt: nowIso,
+      };
+
+      const presetReason = 'خطأ في الوزن أو الصنف';
+      const manualReason = 'العميل طلب استبدال التحميص من غامق إلى وسط';
+      const offlineReturnPreset = {
+        id: 'ret-off-preset-1',
+        returnNumber: 'RET-OFF-P1',
+        clientIdempotencyKey: 'idem-offret-preset-1',
+        orderId: offlineInvoice.id,
+        orderNumber: offlineInvoice.orderNumber,
+        shiftId: baseShift.id,
+        registerId: 'reg-1',
+        refundMethod: 'cash',
+        totalRefundAmount: unitPrice,
+        items: [
+          {
+            cartItemId: 'ci-offret-1',
+            productId: prod.id,
+            productName: prod.name,
+            returnQty: 1,
+            weightGrams: qtyGrams,
+            unitLabel: wOpt.label,
+            refundAmount: unitPrice,
+            condition: 'restock',
+          },
+        ],
+        reason: presetReason,
+        processedBy: 'كاشير اختبارات الأوفلاين والمرتجعات',
+        offlinePinDigest: expectedVerifier.verifier,
+        managerPin: '7391', // Decoy: SQLite WAL store MUST strip plaintext managerPin!
+        createdAt: nowIso,
+      };
+      const offlineReturnManual = {
+        id: 'ret-off-manual-2',
+        returnNumber: 'RET-OFF-M2',
+        clientIdempotencyKey: 'idem-offret-manual-2',
+        orderId: offlineInvoice.id,
+        orderNumber: offlineInvoice.orderNumber,
+        shiftId: baseShift.id,
+        registerId: 'reg-1',
+        refundMethod: 'cash',
+        totalRefundAmount: unitPrice,
+        items: [
+          {
+            cartItemId: 'ci-offret-1',
+            productId: prod.id,
+            productName: prod.name,
+            returnQty: 1,
+            weightGrams: qtyGrams,
+            unitLabel: wOpt.label,
+            refundAmount: unitPrice,
+            condition: 'damaged',
+          },
+        ],
+        reason: manualReason,
+        processedBy: 'كاشير اختبارات الأوفلاين والمرتجعات',
+        offlinePinDigest: expectedVerifier.verifier,
+        createdAt: nowIso,
+      };
+
+      store1 = new LocalOfflinePosStore(tempOutboxDir);
+      store1.enqueueInvoice(offlineInvoice);
+      store1.enqueueReturn(offlineReturnPreset);
+      store1.enqueueReturn(offlineReturnManual);
+      store1.close();
+      store1 = null;
+
+      // Simulate PC reboot & reopen SQLite WAL store
+      store2 = new LocalOfflinePosStore(tempOutboxDir);
+      const persistedInvoices = store2.listInvoices();
+      const persistedReturns = store2.listReturns();
+      assert.equal(persistedInvoices.length, 1);
+      assert.equal(persistedReturns.length, 2);
+      assert.equal(store2.getEngineInfo().pendingReturnsCount, 2);
+      assert.equal(
+        persistedReturns.some((r) => 'managerPin' in r && r.managerPin),
+        false,
+        'Desktop SQLite store must strip plaintext managerPin before persistence'
+      );
+
+      // 3. Verify live offline overlay immediately projects into Invoices Table, Returns Ledger, Admin Reports & Shift Drawer
+      const liveOrders = offlineStateMod.mergeOrdersWithOfflineOutbox([], persistedInvoices, persistedReturns);
+      const liveReturns = offlineStateMod.mergeReturnsWithOfflineOutbox([], persistedReturns);
+      const liveShift = offlineStateMod.applyOfflineDeltasToShift(baseShift, persistedInvoices, persistedReturns);
+      assert.equal(liveOrders.length, 1, 'Offline invoice must appear immediately in POS & Admin orders');
+      assert.equal(liveOrders[0].offlinePendingSync, true);
+      assert.equal(liveOrders[0].returnedAmountTotal, unitPrice * 2, 'Offline returns must project onto parent invoice');
+      assert.equal(liveReturns.length, 2, 'Both offline returns must appear immediately in Returns Ledger');
+      assert.ok(liveReturns.some((r) => r.reason === presetReason));
+      assert.ok(liveReturns.some((r) => r.reason === manualReason));
+      assert.equal(
+        liveShift.expectedCashInDrawer,
+        500,
+        'Live shift drawer must reflect +cashSale -cashReturns accurately while offline'
+      );
+
+      // 4. Sync invoice FIRST, then test security guards + sync both returns (preset & manual)
+      const invSyncRes = await posRoute.POST(
+        new NextRequest('http://localhost:3000/api/pos', {
+          method: 'POST',
+          headers: cashierHeaders,
+          body: JSON.stringify({ action: 'sync_offline_invoices', registerId: 'reg-1', invoices: persistedInvoices }),
+        })
+      );
+      assert.equal(invSyncRes.status, 200);
+
+      // Wrong offline PIN digest MUST be rejected (403)
+      const badPinRes = await posRoute.POST(
+        new NextRequest('http://localhost:3000/api/pos', {
+          method: 'POST',
+          headers: cashierHeaders,
+          body: JSON.stringify({
+            action: 'sync_offline_returns',
+            registerId: 'reg-1',
+            returns: [{ ...persistedReturns[0], offlinePinDigest: '0'.repeat(64) }],
+          }),
+        })
+      );
+      assert.equal(badPinRes.status, 403, 'Invalid offline PIN digest must be rejected with 403');
+
+      // Missing/blank return reason MUST be rejected (400)
+      const blankReasonRes = await posRoute.POST(
+        new NextRequest('http://localhost:3000/api/pos', {
+          method: 'POST',
+          headers: cashierHeaders,
+          body: JSON.stringify({
+            action: 'sync_offline_returns',
+            registerId: 'reg-1',
+            returns: [{ ...persistedReturns[0], reason: ' ' }],
+          }),
+        })
+      );
+      assert.equal(blankReasonRes.status, 400, 'Blank return reason must be rejected with 400');
+
+      // Valid replay of BOTH returns (preset restock + custom manual damaged)
+      const syncReturnsOnce = async () => {
+        const res = await posRoute.POST(
+          new NextRequest('http://localhost:3000/api/pos', {
+            method: 'POST',
+            headers: cashierHeaders,
+            body: JSON.stringify({ action: 'sync_offline_returns', registerId: 'reg-1', returns: persistedReturns }),
+          })
+        );
+        return { status: res.status, data: await res.json() };
+      };
+
+      const retFirst = await syncReturnsOnce();
+      assert.equal(retFirst.status, 200);
+      assert.equal(retFirst.data.syncedCount, 2);
+      assert.equal(retFirst.data.duplicateCount, 0);
+
+      const dbAfterRet = dbStore.getDb();
+      const prodAfterRet = dbAfterRet.products.find((p) => p.id === prod.id);
+      const expectedNetDeductionKg = qtyGrams / 1000; // Sold 2, restocked 1, damaged 1 (not restocked)
+      assert.ok(
+        Math.abs(stockBefore - Number(prodAfterRet.stockKg) - expectedNetDeductionKg) < 0.001,
+        'Restocked item must return to stock while damaged item must stay out of stock'
+      );
+      assert.ok(dbAfterRet.posReturns.some((r) => r.reason === presetReason), 'Preset reason must persist verbatim');
+      assert.ok(dbAfterRet.posReturns.some((r) => r.reason === manualReason), 'Manual custom reason must persist verbatim');
+      assert.ok(
+        dbAfterRet.auditLogs.some((a) => String(a.summary || '').includes(manualReason)),
+        'Custom manual return reason must be recorded in audit logs'
+      );
+      for (const j of dbAfterRet.journalEntries || []) {
+        assert.ok(Math.abs(Number(j.totalDebit) - Number(j.totalCredit)) < 0.01, `Unbalanced GL entry ${j.id}`);
+      }
+
+      // Second replay MUST deduplicate 100% with zero double refund or double restock
+      const retSecond = await syncReturnsOnce();
+      assert.equal(retSecond.status, 200);
+      assert.equal(retSecond.data.duplicateCount, 2, 'Replayed offline returns must deduplicate 100%');
+      assert.equal(retSecond.data.syncedCount, 0);
+      assert.equal(
+        Number(dbStore.getDb().products.find((p) => p.id === prod.id).stockKg),
+        Number(prodAfterRet.stockKg),
+        'Duplicate offline return replay must not double-restock'
+      );
+
+      // Clear synced outboxes
+      assert.equal(store2.removeInvoices([offlineInvoice.clientIdempotencyKey]).length, 0);
+      assert.equal(store2.removeReturns(retFirst.data.syncedKeys).length, 0);
+      store2.close();
+      store2 = null;
+
+      // 5. Structural guards for offline printing, live Admin report overlay & effortless Return UX
+      const receiptSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/SupermarketReceiptModal.tsx'), 'utf8');
+      const returnModalSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/pos/PosReturnModal.tsx'), 'utf8');
+      const invTableSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/pos/PosInvoicesTablePage.tsx'), 'utf8');
+      const storeCtxSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/context/StoreContext.tsx'), 'utf8');
+
+      assert.ok(receiptSrc.includes('silentPrintFailed'), 'Receipt modal must surface print failures instead of silently closing');
+      assert.ok(receiptSrc.includes('isDesktopEnv'), 'Receipt modal must bypass network asset fetches on Desktop/offline');
+      assert.ok(returnModalSrc.includes('استرجاع الفاتورة بالكامل'), 'POS Return modal must include 1-tap full invoice return');
+      assert.ok(returnModalSrc.includes('+ سبب يدوي آخر'), 'POS Return modal must include dedicated custom manual reason flow');
+      assert.ok(invTableSrc.includes('مرتجع آخر فاتورة'), 'POS Invoices page must include 1-tap last-invoice return shortcut');
+      assert.ok(storeCtxSrc.includes('mergeOrdersWithOfflineOutbox'), 'StoreContext must overlay offline invoices/returns into Admin reports');
+    } finally {
+      try { store1?.close(); } catch {}
+      try { store2?.close(); } catch {}
+      try { fs.rmSync(tempOutboxDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
+    }
   });
 } finally {
   h.finish();

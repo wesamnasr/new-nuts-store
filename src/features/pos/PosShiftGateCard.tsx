@@ -24,8 +24,8 @@ export function PosOfflineBanner({
         <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
         <span className="font-cairo font-bold text-[11px] sm:text-xs text-amber-950 truncate">
           {!isOnline
-            ? 'وضع أوفلاين (البيع والطباعة مستمران محلياً — الترحيل تلقائي عند عودة الإنترنت)'
-            : `طابور الطوارئ: ${offlineQueueCount} فواتير محلية بانتظار المزامنة`}
+            ? 'وضع أوفلاين نشط — البيع والمرتجعات والطباعة والتقارير تعمل محلياً بالكامل (المزامنة تلقائية عند عودة الإنترنت)'
+            : `طابور الطوارئ: ${offlineQueueCount} عمليات محلية (فواتير / مرتجعات) بانتظار المزامنة`}
         </span>
       </div>
 

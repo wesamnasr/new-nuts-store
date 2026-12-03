@@ -38,6 +38,8 @@ interface UsePosCheckoutParams {
   posRegisters: PosRegisterConfig[];
   activeShift: PosShift | null;
   posStaffDisplayName: string;
+  isOnline: boolean;
+  onMarkOffline: () => void;
   getPosAuthHeaders: () => Record<string, string>;
   fetchPosData: () => Promise<void>;
   refreshStore: () => Promise<void>;
@@ -68,6 +70,8 @@ export function usePosCheckout({
   posRegisters,
   activeShift,
   posStaffDisplayName,
+  isOnline,
+  onMarkOffline,
   getPosAuthHeaders,
   fetchPosData,
   refreshStore,
@@ -279,7 +283,7 @@ export function usePosCheckout({
     try {
       const chosenPaymentMethod: PaymentMethod =
         typeof overridePaymentMethod === 'string' ? overridePaymentMethod : paymentMethod;
-      const currentlyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+      const currentlyOffline = !isOnline || (typeof navigator !== 'undefined' && !navigator.onLine);
       const selectedRegObj = posRegisters.find((r) => r.id === selectedRegisterId);
       const clientOrderId =
         extraAuth?.clientOrderId ||
@@ -291,33 +295,15 @@ export function usePosCheckout({
 
       const saveOfflineFallback = () => {
         const offlineOrder = buildOfflinePosOrder({
-          clientOrderId,
-          clientOrderNumber,
-          posOrderType,
-          chairNumber,
-          selectedRegisterId,
-          selectedRegObj,
-          activeShift,
-          posStaffDisplayName,
-          customerName,
-          customerPhone,
-          cityName,
-          deliveryAddress,
-          invoiceNotes,
-          posItems,
-          posSubtotal: totals.posSubtotal,
-          posShipping: totals.posShipping,
-          safeDiscount: totals.safeDiscount,
-          couponCode,
+          clientOrderId, clientOrderNumber, posOrderType, chairNumber, selectedRegisterId,
+          selectedRegObj, activeShift, posStaffDisplayName, customerName, customerPhone,
+          cityName, deliveryAddress, invoiceNotes, posItems, posSubtotal: totals.posSubtotal,
+          posShipping: totals.posShipping, safeDiscount: totals.safeDiscount, couponCode,
           couponIsValid: totals.couponValidation.isValid,
           posVipCashbackEarned: totals.posVipCashbackEarned,
-          taxBreakdown: totals.posTaxBreakdown,
-          posNetTotal: totals.posNetTotal,
-          chosenPaymentMethod,
-          effectiveCashTendered: totals.effectiveCashTendered,
-          changeDue: totals.changeDue,
-          paymentSplits,
-          paymentReference,
+          taxBreakdown: totals.posTaxBreakdown, posNetTotal: totals.posNetTotal,
+          chosenPaymentMethod, effectiveCashTendered: totals.effectiveCashTendered,
+          changeDue: totals.changeDue, paymentSplits, paymentReference,
         });
         enqueuePosOfflineInvoice(offlineOrder);
         setOfflineQueueCount(getPosOfflineQueue().length);
@@ -325,8 +311,8 @@ export function usePosCheckout({
         onOrderCompletedForPrint(offlineOrder);
         resetCartState();
         showToast(
-          `وضع الطوارئ (أوفلاين): تم حفظ الفاتورة ${clientOrderNumber} محلياً وجاهزة للطباعة`,
-          'سيتم ترحيل الفاتورة تلقائياً بنفس الرقم عند عودة الاتصال بالإنترنت'
+          `تم إصدار الفاتورة ${clientOrderNumber} بنجاح`,
+          'محفوظة محلياً وظاهرة في السجل والتقارير — ستُزامن تلقائياً فور عودة الإنترنت'
         );
       };
 
@@ -338,7 +324,7 @@ export function usePosCheckout({
 
       setPosLoading(true);
       const abortCtrl = new AbortController();
-      const timeoutId = setTimeout(() => abortCtrl.abort(), 6000);
+      const timeoutId = setTimeout(() => abortCtrl.abort(), 3500);
       try {
         const res = await fetch('/api/pos', {
           method: 'POST',
@@ -440,6 +426,7 @@ export function usePosCheckout({
         return { ok: true };
       } catch {
         clearTimeout(timeoutId);
+        onMarkOffline();
         saveOfflineFallback();
         return { ok: true };
       } finally {

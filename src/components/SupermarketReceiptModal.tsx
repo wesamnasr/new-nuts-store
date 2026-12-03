@@ -64,6 +64,7 @@ export default function SupermarketReceiptModal({
   const [mounted, setMounted] = useState(false);
   const [escPosStatus, setEscPosStatus] = useState<string>('');
   const [escPosBusy, setEscPosBusy] = useState<boolean>(false);
+  const [silentPrintFailed, setSilentPrintFailed] = useState<boolean>(false);
   const [viewAsPrepTicket, setViewAsPrepTicket] = useState<boolean>(mode === 'prep_ticket');
 
   useEffect(() => {
@@ -75,7 +76,13 @@ export default function SupermarketReceiptModal({
   useEffect(() => {
     setMounted(true);
     hasAutoKickedDrawerRef.current = false;
+    setSilentPrintFailed(false);
+    setEscPosStatus('');
   }, [order?.id, returnRecord?.id]);
+
+  const isDesktopEnv =
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as { mizanDesktop?: { isDesktop?: boolean } }).mizanDesktop?.isDesktop);
 
   // UX Constitution: Auto-open Cash Drawer ONLY on Cash / Split-with-Cash invoices & Cash returns
   // NEVER auto-open for Visa, InstaPay, Vodafone Cash, Credit, VIP Wallet, Z-Reports, or Stickers.
@@ -99,25 +106,37 @@ export default function SupermarketReceiptModal({
   const configuredPaperWidthMm = receiptConfig.paperWidthMm;
   const isNarrow58 = mode === 'sticker' || configuredPaperWidthMm === 58;
 
-  // Task 5: True Silent Auto-Print — when auto-print is active on a fresh sale (not reprint),
-  // NEVER show the preview modal backdrop; print immediately in the background & auto-close!
+  // Task 5: True Silent Auto-Print — when auto-print is active on a fresh sale/return (not reprint),
+  // hide preview while printing silently; if printing fails, IMMEDIATELY reveal preview + error so printing never fails silently!
   const isSilentAutoPrintMode = Boolean(
-    autoPrintOnMount && !isReprint && effectiveMode === 'receipt' && Boolean(order)
+    autoPrintOnMount &&
+      !isReprint &&
+      !silentPrintFailed &&
+      (effectiveMode === 'receipt' || effectiveMode === 'return') &&
+      Boolean(order || returnRecord)
   );
 
-  // Convert any <img> logos inside receipt element to inline base64 data URIs so logos ALWAYS print
+  // Convert any <img> logos inside receipt element to inline base64 data URIs on web online.
+  // On Electron Desktop OR when offline, skip network fetch immediately (< 1ms) because
+  // `desktop/printer.js` reads local `public/images/...` straight from disk with zero network delay!
   const buildInlinedReceiptHtml = async (el: HTMLElement): Promise<string> => {
     const clone = el.cloneNode(true) as HTMLElement;
+    const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+    if (isDesktopEnv || isOfflineNow) {
+      return clone.innerHTML;
+    }
     const imgs = Array.from(clone.querySelectorAll('img'));
     await Promise.all(
       imgs.map(async (img) => {
         const src = img.getAttribute('src') || '';
         if (!src || src.startsWith('data:')) return;
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 1200);
         try {
           const absUrl = src.startsWith('http')
             ? src
             : `${window.location.origin}${src.startsWith('/') ? '' : '/'}${src}`;
-          const resp = await fetch(absUrl);
+          const resp = await fetch(absUrl, { signal: ctrl.signal });
           if (!resp.ok) return;
           const blob = await resp.blob();
           const dataUrl = await new Promise<string | null>((resolve) => {
@@ -130,7 +149,10 @@ export default function SupermarketReceiptModal({
           if (dataUrl) {
             img.setAttribute('src', dataUrl);
           }
-        } catch {}
+        } catch {
+        } finally {
+          clearTimeout(timer);
+        }
       })
     );
     return clone.innerHTML;
@@ -191,15 +213,19 @@ export default function SupermarketReceiptModal({
         paymentSplits: order?.paymentSplits,
         refundMethod: returnRecord?.refundMethod,
       });
-      if (!res?.ok && kickNow) {
-        hasAutoKickedDrawerRef.current = false;
+      if (!res?.ok) {
+        if (kickNow) hasAutoKickedDrawerRef.current = false;
+        setSilentPrintFailed(true);
+        setEscPosStatus(
+          res?.error || 'تعذرت الطباعة الحرارية — افتح معالج الأجهزة (Ctrl+H) واختر الطابعة الحرارية'
+        );
+        return;
       }
+      setSilentPrintFailed(false);
       setEscPosStatus(
-        res?.ok
-          ? res.drawerKicked
-            ? 'تمت الطباعة الحرارية الصامتة وفتح درج النقدية (كاش) بنجاح'
-            : 'تمت الطباعة الحرارية الصامتة مباشرة عبر نسخة الديسك توب'
-          : res?.error || 'تعذر الطباعة الصامتة'
+        res.drawerKicked
+          ? 'تمت الطباعة الحرارية الصامتة وفتح درج النقدية (كاش) بنجاح'
+          : 'تمت الطباعة الحرارية الصامتة مباشرة عبر نسخة الديسك توب'
       );
       if (shouldCloseAfterPrint) {
         onClose();
@@ -438,8 +464,22 @@ export default function SupermarketReceiptModal({
         </div>
 
         {escPosStatus && (
-          <div className="w-full bg-amber-50 text-amber-950 text-[11px] font-cairo font-bold px-3 py-1.5 border-x border-amber-200 text-center no-print print:hidden">
-            {escPosStatus}
+          <div className="w-full bg-amber-50 text-amber-950 text-[11px] font-cairo font-bold px-3 py-1.5 border-x border-amber-200 text-center flex flex-wrap items-center justify-center gap-2 no-print print:hidden">
+            <span>{escPosStatus}</span>
+            {isDesktopEnv && silentPrintFailed && (
+              <button
+                type="button"
+                onClick={() => {
+                  const desk = (
+                    window as unknown as { mizanDesktop?: { openHardwareWizard?: () => Promise<unknown> } }
+                  ).mizanDesktop;
+                  void desk?.openHardwareWizard?.();
+                }}
+                className="bg-slate-900 text-white px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer"
+              >
+                فتح معالج الطابعة (Ctrl+H)
+              </button>
+            )}
           </div>
         )}
 
@@ -795,7 +835,7 @@ export default function SupermarketReceiptModal({
             className="flex-1 min-w-[130px] bg-blue-600 hover:bg-blue-500 text-white font-cairo font-bold text-xs py-2 px-2.5 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Printer className="w-4 h-4 shrink-0" />
-            <span>طباعة المتصفح</span>
+            <span>{isDesktopEnv ? 'طباعة حرارية فورية' : 'طباعة المتصفح'}</span>
           </button>
 
           <button

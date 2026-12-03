@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react';
 import type {
+  Order,
   PaymentMethod,
   PosRegisterConfig,
   PosReturnItem,
@@ -10,6 +11,7 @@ import type {
 } from '@/types/store';
 import { openCashDrawerDirect } from '@/lib/escpos-printer';
 import { getPosOfflineQueue, syncPosOfflineQueue } from '@/lib/pos-offline';
+import { getPosOfflineReturnsQueue, type OfflineManagerPinVerifier } from '@/lib/pos-offline-returns';
 import type { PosPinChallenge } from './pos.types';
 import { createPosOnlineAndRiderHandlers } from './pos-online-rider.helpers';
 
@@ -22,6 +24,11 @@ interface UsePosOperationsParams {
   activeShift: PosShift | null;
   currency: string;
   canSeeProfits: boolean;
+  posStaffDisplayName: string;
+  offlinePinVerifier: OfflineManagerPinVerifier | null;
+  recentPosOrders: Order[];
+  onlineQueueOrders: Order[];
+  onMarkOffline: () => void;
   maxCashierExpenseWithoutPin: number;
   getPosAuthHeaders: () => Record<string, string>;
   fetchPosData: (overrideToken?: string, overrideRegisterId?: string) => Promise<void>;
@@ -44,6 +51,11 @@ export function usePosOperations({
   activeShift,
   currency,
   canSeeProfits,
+  posStaffDisplayName,
+  offlinePinVerifier,
+  recentPosOrders,
+  onlineQueueOrders,
+  onMarkOffline,
   maxCashierExpenseWithoutPin,
   getPosAuthHeaders,
   fetchPosData,
@@ -128,13 +140,17 @@ export function usePosOperations({
     setPosLoading(true);
     try {
       const pendingOffline = getPosOfflineQueue();
-      if (pendingOffline.length > 0) {
-        const syncRes = await syncPosOfflineQueue(posToken);
+      const pendingOfflineReturns = getPosOfflineReturnsQueue();
+      if (pendingOffline.length > 0 || pendingOfflineReturns.length > 0) {
+        const syncRes = await syncPosOfflineQueue(posToken, {
+          registerId: selectedRegisterId,
+          shiftId: activeShift?.id,
+        });
         setOfflineQueueCount(syncRes.remainingCount);
         if (!syncRes.success || syncRes.remainingCount > 0) {
           showToast(
-            `يوجد ${syncRes.remainingCount || pendingOffline.length} فاتورة طوارئ لم تتم مزامنتها بعد`,
-            'يرجى التأكد من اتصال الإنترنت ومزامنة فواتير الطوارئ أولاً حتى تتطابق عهدة الدرج بدقة'
+            `يوجد ${syncRes.remainingCount || pendingOffline.length + pendingOfflineReturns.length} عمليات أوفلاين لم تتم مزامنتها بعد`,
+            'يرجى التأكد من اتصال الإنترنت ومزامنة الفواتير والمرتجعات أولاً حتى تتطابق عهدة الدرج بدقة'
           );
           return;
         }
@@ -359,9 +375,15 @@ export function usePosOperations({
   };
 
   const onlineAndRider = createPosOnlineAndRiderHandlers({
+    isOnline,
     selectedRegisterId,
     activeShiftId: activeShift?.id,
     canSeeProfits,
+    posStaffDisplayName,
+    offlinePinVerifier,
+    recentPosOrders,
+    onlineQueueOrders,
+    onMarkOffline,
     getPosAuthHeaders,
     fetchPosData,
     refreshStore,

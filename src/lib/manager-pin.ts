@@ -140,3 +140,44 @@ export function verifyManagerPinWithLockout(
 
   return { ok: true };
 }
+
+/**
+ * Generates a one-way salted SHA-256 verifier for offline POS Manager PIN checks.
+ * Sent ONLY to authenticated POS terminals in `GET /api/pos` — NEVER leaks the plaintext PIN.
+ */
+export function computeOfflineManagerPinVerifier(db: DatabaseSchema): {
+  salt: string;
+  verifier: string;
+} {
+  const seed =
+    process.env.ADMIN_SESSION_SECRET?.trim() ||
+    process.env.DATABASE_URL?.trim() ||
+    'hafsa-roastery-offline-pin-v1';
+  const salt = crypto
+    .createHash('sha256')
+    .update(`hafsa-offline-pin-salt:${seed}`)
+    .digest('hex')
+    .slice(0, 24);
+  const expectedPin = getResolvedManagerPin(db.settings);
+  const verifier = crypto
+    .createHash('sha256')
+    .update(`${salt}:${expectedPin}`)
+    .digest('hex');
+  return { salt, verifier };
+}
+
+/**
+ * Constant-time verification of a browser-computed one-way `offlinePinDigest`
+ * when replaying queued offline cashier returns.
+ */
+export function verifyOfflineManagerPinDigest(
+  db: DatabaseSchema,
+  suppliedDigestRaw: unknown
+): boolean {
+  const supplied = String(suppliedDigestRaw || '').trim().toLowerCase();
+  if (supplied.length !== 64) return false;
+  const { verifier } = computeOfflineManagerPinVerifier(db);
+  const a = Buffer.from(supplied, 'utf8');
+  const b = Buffer.from(verifier.toLowerCase(), 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}

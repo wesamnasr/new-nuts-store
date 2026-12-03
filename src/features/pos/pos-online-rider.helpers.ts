@@ -1,10 +1,22 @@
 import type { Order, OrderStatus, PaymentMethod, PosReturnItem, PosReturnRecord } from '@/types/store';
+import {
+  buildOfflineReturnRecord,
+  enqueuePosOfflineReturn,
+  verifyOfflineManagerPinLocally,
+  type OfflineManagerPinVerifier,
+} from '@/lib/pos-offline-returns';
 import type { PosPinChallenge } from './pos.types';
 
 export interface PosOnlineAndRiderDeps {
+  isOnline: boolean;
   selectedRegisterId: string;
   activeShiftId?: string;
   canSeeProfits: boolean;
+  posStaffDisplayName: string;
+  offlinePinVerifier: OfflineManagerPinVerifier | null;
+  recentPosOrders: Order[];
+  onlineQueueOrders: Order[];
+  onMarkOffline: () => void;
   getPosAuthHeaders: () => Record<string, string>;
   fetchPosData: () => Promise<void>;
   refreshStore: () => Promise<void>;
@@ -121,34 +133,95 @@ export function createPosOnlineAndRiderHandlers(deps: PosOnlineAndRiderDeps) {
     customerPhone?: string;
     managerPin?: string;
   }): Promise<PosReturnRecord | null> => {
+    const cleanReason = String(payload.reason || '').trim();
+    if (cleanReason.length < 2) {
+      deps.showToast('يرجى تحديد أو كتابة سبب المرتجع أولاً');
+      return null;
+    }
+
+    const matchedOrder = [...deps.recentPosOrders, ...deps.onlineQueueOrders].find(
+      (o) => o.id === payload.orderId || o.orderNumber === payload.orderId
+    );
+    const isOrderPendingOffline = Boolean(matchedOrder?.offlinePendingSync);
+    const currentlyOffline =
+      !deps.isOnline || (typeof navigator !== 'undefined' && !navigator.onLine);
+
+    const saveOfflineReturnFallback = async (): Promise<PosReturnRecord | null> => {
+      let offlinePinDigest: string | undefined;
+      if (!deps.canSeeProfits) {
+        const check = await verifyOfflineManagerPinLocally(
+          payload.managerPin || '',
+          deps.offlinePinVerifier
+        );
+        if (!check.ok) {
+          deps.showToast('تعذر اعتماد المرتجع أوفلاين', check.error);
+          return null;
+        }
+        offlinePinDigest = check.digest;
+      }
+
+      const offlineRet = buildOfflineReturnRecord({
+        orderId: matchedOrder?.id || payload.orderId,
+        orderNumber: matchedOrder?.orderNumber || payload.orderId,
+        items: payload.items,
+        refundMethod: payload.refundMethod,
+        reason: cleanReason,
+        processedBy: deps.posStaffDisplayName || 'كاشير الفرع',
+        shiftId: deps.activeShiftId,
+        registerId: deps.selectedRegisterId,
+        customerPhone: payload.customerPhone || matchedOrder?.customerPhone,
+        allowNoShiftRefund: true,
+        offlinePinDigest,
+      });
+      enqueuePosOfflineReturn(offlineRet);
+      deps.playCashierBeep(660, 0.2);
+      deps.showToast(
+        `تم اعتماد المرتجع ${offlineRet.returnNumber} بنجاح`,
+        `محفوظ محلياً وظاهر في السجل والدرج — المسترد: ${offlineRet.totalRefundAmount} ج.م`
+      );
+      return offlineRet;
+    };
+
     deps.setPosLoading(true);
     try {
-      const res = await fetch('/api/pos', {
-        method: 'POST',
-        headers: deps.getPosAuthHeaders(),
-        body: JSON.stringify({
-          action: 'create_return',
-          registerId: deps.selectedRegisterId,
-          shiftId: deps.activeShiftId,
-          ...payload,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        deps.showToast('تعذر اعتماد المرتجع', data.error || 'تحقق من البيانات والوردية المفتوحة');
-        return null;
+      if (currentlyOffline || isOrderPendingOffline) {
+        return await saveOfflineReturnFallback();
       }
-      deps.playCashierBeep(660, 0.2);
-      await deps.fetchPosData();
-      await deps.refreshStore();
-      deps.showToast(
-        `تم اعتماد المرتجع ${data.returnRecord.returnNumber} بنجاح`,
-        `إجمالي المسترد للعميل: ${data.returnRecord.totalRefundAmount} ج.م`
-      );
-      return data.returnRecord as PosReturnRecord;
-    } catch {
-      deps.showToast('خطأ في الاتصال بالخادم أثناء تنفيذ المرتجع');
-      return null;
+
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 3500);
+      try {
+        const res = await fetch('/api/pos', {
+          method: 'POST',
+          headers: deps.getPosAuthHeaders(),
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            action: 'create_return',
+            registerId: deps.selectedRegisterId,
+            shiftId: deps.activeShiftId,
+            ...payload,
+            reason: cleanReason,
+          }),
+        });
+        clearTimeout(timer);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          deps.showToast('تعذر اعتماد المرتجع', data.error || 'تحقق من البيانات والوردية المفتوحة');
+          return null;
+        }
+        deps.playCashierBeep(660, 0.2);
+        await deps.fetchPosData();
+        await deps.refreshStore();
+        deps.showToast(
+          `تم اعتماد المرتجع ${data.returnRecord.returnNumber} بنجاح`,
+          `إجمالي المسترد للعميل: ${data.returnRecord.totalRefundAmount} ج.م`
+        );
+        return data.returnRecord as PosReturnRecord;
+      } catch {
+        clearTimeout(timer);
+        deps.onMarkOffline();
+        return await saveOfflineReturnFallback();
+      }
     } finally {
       deps.setPosLoading(false);
     }

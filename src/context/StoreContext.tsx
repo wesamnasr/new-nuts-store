@@ -21,6 +21,16 @@ import { getResolvedThemeConfig, getSafeImageUrl, STORE_THEMES, stripUiEmojis } 
 import { PARTITIONED_BOX_PRESETS } from '@/lib/pricing';
 import { validateEgyptianPhone } from '@/lib/validation';
 import { updateUrlQueryParams, useBrowserUrlSync } from '@/lib/url-sync';
+import { getPosOfflineQueue, POS_OFFLINE_QUEUE_STORAGE_KEY } from '@/lib/pos-offline';
+import {
+  getPosOfflineReturnsQueue,
+  OFFLINE_OUTBOX_CHANGED_EVENT,
+  POS_OFFLINE_RETURNS_STORAGE_KEY,
+} from '@/lib/pos-offline-returns';
+import {
+  mergeOrdersWithOfflineOutbox,
+  mergeReturnsWithOfflineOutbox,
+} from '@/lib/pos-offline-state';
 
 interface ToastMessage {
   id: string;
@@ -169,6 +179,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [pixelEvents, setPixelEvents] = useState<PixelEventLog[]>([]);
   const [themeOverrideState, setThemeOverrideState] = useState<Partial<StoreThemeConfig> | null>(null);
+  const [offlineOutboxRev, setOfflineOutboxRev] = useState<number>(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const bump = () => setOfflineOutboxRev((n) => n + 1);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === POS_OFFLINE_QUEUE_STORAGE_KEY || e.key === POS_OFFLINE_RETURNS_STORAGE_KEY) {
+        bump();
+      }
+    };
+    window.addEventListener(OFFLINE_OUTBOX_CHANGED_EVENT, bump);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(OFFLINE_OUTBOX_CHANGED_EVENT, bump);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  const effectiveStoreData = React.useMemo<DatabaseSchema | null>(() => {
+    if (!storeData) return null;
+    if (typeof window === 'undefined') return storeData;
+    const offInvoices = getPosOfflineQueue();
+    const offReturns = getPosOfflineReturnsQueue();
+    if (offInvoices.length === 0 && offReturns.length === 0) return storeData;
+    return {
+      ...storeData,
+      orders: mergeOrdersWithOfflineOutbox(storeData.orders || [], offInvoices, offReturns),
+      posReturns: mergeReturnsWithOfflineOutbox(storeData.posReturns || [], offReturns),
+    };
+  }, [storeData, offlineOutboxRev]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -843,7 +883,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   return (
     <StoreContext.Provider
       value={{
-        storeData,
+        storeData: effectiveStoreData,
         loading,
         isLoading: loading,
         refreshStore,

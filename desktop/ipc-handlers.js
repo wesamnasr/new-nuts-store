@@ -254,6 +254,14 @@ function registerDesktopIpcHandlers(ctx) {
     getOfflinePosStore().removeInvoices(keysOrNumbers)
   );
   ipcMain.handle('mizan:offline-clear', async () => getOfflinePosStore().clearInvoices());
+  ipcMain.handle('mizan:offline-list-returns', async () => getOfflinePosStore().listReturns());
+  ipcMain.handle('mizan:offline-enqueue-return', async (_event, retRecord) =>
+    getOfflinePosStore().enqueueReturn(retRecord)
+  );
+  ipcMain.handle('mizan:offline-remove-returns', async (_event, keysOrNumbers) =>
+    getOfflinePosStore().removeReturns(keysOrNumbers)
+  );
+  ipcMain.handle('mizan:offline-clear-returns', async () => getOfflinePosStore().clearReturns());
   ipcMain.handle('mizan:offline-save-snapshot', async (_event, snapshot) =>
     getOfflinePosStore().saveSnapshot(snapshot)
   );

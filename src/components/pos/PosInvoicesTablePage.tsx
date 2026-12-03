@@ -13,10 +13,10 @@ import {
   RefreshCw,
   RotateCcw,
   X,
-  AlertTriangle,
   CheckCircle2,
   Pencil,
   ArrowLeftRight,
+  WifiOff,
 } from 'lucide-react';
 import {
   Order,
@@ -29,8 +29,7 @@ import { formatWhatsAppPhone } from '@/lib/validation';
 import { useStore } from '@/context/StoreContext';
 import ManagerPinModal from '@/components/pos/ManagerPinModal';
 import SalesInvoiceEditModal from '@/components/admin/SalesInvoiceEditModal';
-
-const RETURN_QUICK_REASONS = ['خطأ وزن', 'استبدال صنف', 'تالف'] as const;
+import PosReturnModal, { type PosReturnDraftPayload } from '@/features/pos/PosReturnModal';
 
 interface PosInvoicesTablePageProps {
   recentPosOrders: Order[];
@@ -38,6 +37,7 @@ interface PosInvoicesTablePageProps {
   posShifts: PosShift[];
   activeShift: PosShift | null;
   posReturns?: PosReturnRecord[];
+  isOnline?: boolean;
   canSeeProfits: boolean;
   requireManagerPin?: boolean;
   onReprintOrder: (order: Order) => void;
@@ -77,25 +77,13 @@ interface PosInvoicesTablePageProps {
   ) => void;
 }
 
-interface ReturnDraftRow {
-  key: string;
-  cartItemId?: string;
-  productId: string;
-  productName: string;
-  soldQty: number;
-  unitPrice: number;
-  unitLabel?: string;
-  weightGrams?: number;
-  returnQty: number;
-  condition: 'restock' | 'damaged';
-}
-
 export default function PosInvoicesTablePage({
   recentPosOrders,
   onlineQueueOrders,
   posShifts,
   activeShift,
   posReturns = [],
+  isOnline = true,
   canSeeProfits,
   requireManagerPin = false,
   onReprintOrder,
@@ -136,22 +124,11 @@ export default function PosInvoicesTablePage({
 
   // POS Partial/Full Return Modal State
   const [returnTargetOrder, setReturnTargetOrder] = useState<Order | null>(null);
-  const [returnDraftRows, setReturnDraftRows] = useState<ReturnDraftRow[]>([]);
-  const [returnRefundMethod, setReturnRefundMethod] =
-    useState<PosReturnRecord['refundMethod']>('cash');
-  const [returnReason, setReturnReason] = useState<string>('');
-  const [returnCustomerPhone, setReturnCustomerPhone] = useState<string>('');
   const [returnSubmitting, setReturnSubmitting] = useState<boolean>(false);
   const [quickReturnLookup, setQuickReturnLookup] = useState<string>('');
   const [pinModalOpen, setPinModalOpen] = useState<boolean>(false);
   const [pinModalError, setPinModalError] = useState<string | null>(null);
-  const [pendingReturnPayload, setPendingReturnPayload] = useState<{
-    orderId: string;
-    items: PosReturnItem[];
-    refundMethod: PosReturnRecord['refundMethod'];
-    reason?: string;
-    customerPhone?: string;
-  } | null>(null);
+  const [pendingReturnPayload, setPendingReturnPayload] = useState<PosReturnDraftPayload | null>(null);
 
   // Payment Method Correction Modal State
   const [switchPaymentOrder, setSwitchPaymentOrder] = useState<Order | null>(null);
@@ -166,35 +143,26 @@ export default function PosInvoicesTablePage({
 
   const openReturnModalForOrder = (ord: Order) => {
     setReturnTargetOrder(ord);
-    setReturnDraftRows(
-      ord.items.map((it, idx) => ({
-        key: it.cartItemId || `${it.productId}-${idx}`,
-        cartItemId: it.cartItemId,
-        productId: it.productId,
-        productName: it.productName,
-        soldQty: it.quantity || 1,
-        unitPrice: it.unitPrice,
-        unitLabel: it.weightLabel,
-        weightGrams: it.customWeightGrams,
-        returnQty: 0,
-        condition: 'restock',
-      }))
-    );
-    if (ord.paymentMethod === 'credit' || (ord.creditDueAmount || 0) > 0) {
-      setReturnRefundMethod('credit_deduction');
-    } else if (
-      ord.paymentMethod === 'card' ||
-      ord.paymentMethod === 'instapay' ||
-      ord.paymentMethod === 'vodafone_cash'
-    ) {
-      setReturnRefundMethod('original_electronic');
-    } else {
-      setReturnRefundMethod('cash');
+  };
+
+  const handleSubmitReturnDraft = async (draftPayload: PosReturnDraftPayload) => {
+    if (!onCreateReturn) return;
+    if (requireManagerPin) {
+      setPendingReturnPayload(draftPayload);
+      setPendingSwitchPayload(null);
+      setPinModalError(null);
+      setPinModalOpen(true);
+      return;
     }
-    setReturnReason('');
-    setReturnCustomerPhone(
-      ord.customerPhone && ord.customerPhone !== '01000000000' ? ord.customerPhone : ''
-    );
+
+    setReturnSubmitting(true);
+    const created = await onCreateReturn(draftPayload);
+    setReturnSubmitting(false);
+
+    if (created) {
+      setReturnTargetOrder(null);
+      onPrintReturnReceipt?.(created);
+    }
   };
 
   useEffect(() => {
@@ -444,40 +412,64 @@ export default function PosInvoicesTablePage({
 
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             {onCreateReturn && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const q = quickReturnLookup.trim().toLowerCase();
-                  if (!q) return;
-                  const match = allCombinedOrders.find(
-                    (o) =>
-                      o.orderNumber.toLowerCase() === q ||
-                      o.orderNumber.toLowerCase().endsWith(q)
-                  );
-                  if (match) {
-                    openReturnModalForOrder(match);
-                    setQuickReturnLookup('');
-                  } else {
-                    showToast('لم يتم العثور على الفاتورة', `تحقق من رقم الفاتورة: ${quickReturnLookup}`);
-                  }
-                }}
-                className="flex items-center gap-1.5 w-full sm:w-auto"
-              >
-                <input
-                  type="text"
-                  value={quickReturnLookup}
-                  onChange={(e) => setQuickReturnLookup(e.target.value)}
-                  placeholder="مسح / رقم فاتورة للمرتجع الفوري..."
-                  className="min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#B83B2B] rounded-xl px-3 py-2 text-xs font-bold outline-none flex-1 min-w-0 sm:w-48"
-                />
+              <>
                 <button
-                  type="submit"
-                  className="min-h-[40px] bg-rose-50 hover:bg-rose-100 text-[#B83B2B] border border-rose-200 px-3 py-2 rounded-xl text-xs font-cairo font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                  type="button"
+                  onClick={() => {
+                    const latestReturnable = allCombinedOrders.find(
+                      (o) =>
+                        o.status !== 'cancelled' &&
+                        (o.returnedAmountTotal || 0) < (o.total || 0)
+                    );
+                    if (latestReturnable) {
+                      openReturnModalForOrder(latestReturnable);
+                    } else {
+                      showToast('لا توجد فواتير قابلة للاسترجاع', 'أصدر فاتورة أولاً أو ابحث في سجل الفواتير');
+                    }
+                  }}
+                  title="فتح شاشة المرتجع مباشرةً على أحدث فاتورة"
+                  className="min-h-[40px] bg-[#D4AF37] hover:bg-[#c5a02f] text-[#231710] px-3.5 py-2 rounded-xl text-xs font-cairo font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 transition"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>مرتجع</span>
+                  <span>مرتجع آخر فاتورة</span>
                 </button>
-              </form>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const q = quickReturnLookup.trim().toLowerCase();
+                    if (!q) return;
+                    const match = allCombinedOrders.find(
+                      (o) =>
+                        o.orderNumber.toLowerCase() === q ||
+                        o.orderNumber.toLowerCase().endsWith(q) ||
+                        o.orderNumber.toLowerCase().includes(q)
+                    );
+                    if (match) {
+                      openReturnModalForOrder(match);
+                      setQuickReturnLookup('');
+                    } else {
+                      showToast('لم يتم العثور على الفاتورة', `تحقق من رقم الفاتورة: ${quickReturnLookup}`);
+                    }
+                  }}
+                  className="flex items-center gap-1.5 w-full sm:w-auto"
+                >
+                  <input
+                    type="text"
+                    value={quickReturnLookup}
+                    onChange={(e) => setQuickReturnLookup(e.target.value)}
+                    placeholder="مسح / رقم فاتورة للمرتجع الفوري..."
+                    className="min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#B83B2B] rounded-xl px-3 py-2 text-xs font-bold outline-none flex-1 min-w-0 sm:w-48"
+                  />
+                  <button
+                    type="submit"
+                    className="min-h-[40px] bg-rose-50 hover:bg-rose-100 text-[#B83B2B] border border-rose-200 px-3 py-2 rounded-xl text-xs font-cairo font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>مرتجع</span>
+                  </button>
+                </form>
+              </>
             )}
 
             <button
@@ -623,7 +615,13 @@ export default function PosInvoicesTablePage({
                   {posReturns.map((ret) => (
                     <tr key={ret.id} className="hover:bg-[#FAF6F0]">
                       <td className="py-2.5 px-3 font-cairo font-bold text-[#B83B2B]">
-                        {ret.returnNumber}
+                        <div>{ret.returnNumber}</div>
+                        {ret.offlinePendingSync && (
+                          <span className="mt-1 inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-300 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                            <WifiOff className="w-3 h-3" />
+                            <span>أوفلاين • بانتظار المزامنة</span>
+                          </span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 font-bold text-[#231710]">
                         #{ret.orderNumber}
@@ -643,6 +641,11 @@ export default function PosInvoicesTablePage({
                             </span>
                           </div>
                         ))}
+                        {ret.reason && (
+                          <div className="text-[11px] text-[#6B5B4E] mt-1 font-medium">
+                            السبب: <span className="text-[#231710] font-bold">{ret.reason}</span>
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 font-bold">
                         {ret.refundMethod === 'cash'
@@ -756,6 +759,12 @@ export default function PosInvoicesTablePage({
                             <span className="inline-block bg-[#FAF6F0] border border-[#E8E0D5] px-2.5 py-1 rounded-lg">
                               {ord.orderNumber}
                             </span>
+                            {ord.offlinePendingSync && (
+                              <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-md text-[10px] font-bold">
+                                <WifiOff className="w-3 h-3" />
+                                <span>أوفلاين • بانتظار المزامنة</span>
+                              </span>
+                            )}
                             {returnedTotal > 0 && (
                               <span className="block text-[11px] text-[#B83B2B] font-bold">
                                 مرتجع: -{returnedTotal} ج.م
@@ -877,7 +886,7 @@ export default function PosInvoicesTablePage({
                               <span>بون</span>
                             </button>
 
-                            {canSeeProfits && (
+                            {canSeeProfits && !ord.offlinePendingSync && (
                               <button
                                 type="button"
                                 onClick={() => setEditingPosOrder(ord)}
@@ -890,6 +899,7 @@ export default function PosInvoicesTablePage({
                             )}
 
                             {onCorrectPaymentMethod &&
+                              !ord.offlinePendingSync &&
                               ord.status !== 'cancelled' &&
                               !isFullyReturned &&
                               ord.paymentMethod !== 'split' &&
@@ -1018,307 +1028,18 @@ export default function PosInvoicesTablePage({
         )}
       </div>
 
-      {/* =================================================================== */}
-      {/* PARTIAL & FULL POS RETURN MODAL (مرتجع مبيعات جزئي أو كلي)          */}
-      {/* =================================================================== */}
-      {returnTargetOrder && onCreateReturn && (() => {
-        const maxOrderRefund = Math.max(
-          0,
-          Math.round((returnTargetOrder.total - (returnTargetOrder.returnedAmountTotal || 0)) * 100) / 100
-        );
-        const netOrderGoods = Math.max(
-          0,
-          (returnTargetOrder.total || 0) - (returnTargetOrder.shippingCost || 0)
-        );
-        const prorationRatio =
-          returnTargetOrder.subtotal > 0
-            ? Math.min(1, Math.max(0, netOrderGoods / returnTargetOrder.subtotal))
-            : 1;
-        const rawDraftRefund = Math.round(
-          returnDraftRows.reduce(
-            (sum, r) => sum + r.returnQty * r.unitPrice * prorationRatio,
-            0
-          ) * 100
-        ) / 100;
-        const effectiveRefund = Math.min(maxOrderRefund, rawDraftRefund);
-
-        return (
-          <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-2xl w-full p-5 border border-[#E8E0D5] shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
-              <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-3">
-                <div>
-                  <h3 className="font-cairo font-bold text-base text-[#231710] flex items-center gap-1.5">
-                    <RotateCcw className="w-4 h-4 text-[#B83B2B]" />
-                    <span>مرتجع فاتورة مبيعات #{returnTargetOrder.orderNumber}</span>
-                  </h3>
-                  <p className="text-xs text-[#6B5B4E] tabular-nums">
-                    إجمالي الفاتورة: {returnTargetOrder.total} ج.م • المتاح للاسترداد: {maxOrderRefund} ج.م
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setReturnTargetOrder(null)}
-                  className="w-10 h-10 rounded-xl bg-[#FAF6F0] hover:bg-red-50 text-[#231710] flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Select All / Clear All helper */}
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-cairo font-bold text-[#231710]">
-                  حدد الأصناف والكميات وحالة الصنف المرتجع:
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setReturnDraftRows((prev) =>
-                        prev.map((r) => ({ ...r, returnQty: r.soldQty }))
-                      )
-                    }
-                    className="min-h-[38px] bg-[#FAF6F0] hover:bg-[#231710] hover:text-white border border-[#E8E0D5] px-3 py-1.5 rounded-lg font-cairo font-bold text-[11px] cursor-pointer transition"
-                  >
-                    استرجاع كامل الفاتورة
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setReturnDraftRows((prev) =>
-                        prev.map((r) => ({ ...r, returnQty: 0 }))
-                      )
-                    }
-                    className="min-h-[38px] px-2.5 text-[11px] text-[#6B5B4E] hover:text-[#231710] font-bold cursor-pointer"
-                  >
-                    تصفير
-                  </button>
-                </div>
-              </div>
-
-              {/* Items List */}
-              <div className="space-y-2">
-                {returnDraftRows.map((row, idx) => (
-                  <div
-                    key={row.key}
-                    className={`rounded-xl p-3 border transition ${
-                      row.returnQty > 0
-                        ? 'bg-rose-50/40 border-rose-200'
-                        : 'bg-[#FAF6F0] border-[#E8E0D5]'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="font-cairo font-bold text-xs text-[#231710]">
-                          {row.productName}{' '}
-                          {row.unitLabel ? (
-                            <span className="text-[#6B5B4E] font-medium">({row.unitLabel})</span>
-                          ) : null}
-                        </div>
-                        <div className="text-[11px] text-[#6B5B4E] tabular-nums">
-                          المباع: {row.soldQty} • سعر الوحدة: {row.unitPrice} ج.م
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        {/* Quantity Input */}
-                        <div className="min-h-[40px] flex items-center gap-1 bg-white border border-[#E8E0D5] rounded-xl px-2.5 py-1">
-                          <span className="text-[11px] text-[#6B5B4E]">الكمية المرتجعة:</span>
-                          <input
-                            type="number"
-                            min={0}
-                            max={row.soldQty}
-                            step="1"
-                            value={row.returnQty}
-                            onChange={(e) => {
-                              const val = Math.min(
-                                row.soldQty,
-                                Math.max(0, Number(e.target.value) || 0)
-                              );
-                              setReturnDraftRows((prev) =>
-                                prev.map((r, rIdx) =>
-                                  rIdx === idx ? { ...r, returnQty: val } : r
-                                )
-                              );
-                            }}
-                            className="w-14 text-center font-bold text-xs tabular-nums outline-none"
-                          />
-                        </div>
-
-                        {/* Condition Toggle: Restock vs Damaged */}
-                        <select
-                          value={row.condition}
-                          onChange={(e) => {
-                            const cond = e.target.value as 'restock' | 'damaged';
-                            setReturnDraftRows((prev) =>
-                              prev.map((r, rIdx) =>
-                                rIdx === idx ? { ...r, condition: cond } : r
-                              )
-                            );
-                          }}
-                          className={`min-h-[40px] rounded-xl px-2.5 py-1.5 text-[11px] font-cairo font-bold border outline-none ${
-                            row.condition === 'restock'
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                              : 'bg-red-50 text-[#B83B2B] border-red-200'
-                          }`}
-                        >
-                          <option value="restock">سليم (يعود للمخزن)</option>
-                          <option value="damaged">تالف / هالك (لا يعود للمخزن)</option>
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Refund Method & Reason */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-cairo font-bold text-[#231710] mb-1">
-                    طريقة رد المبلغ للعميل:
-                  </label>
-                  <select
-                    value={returnRefundMethod}
-                    onChange={(e) =>
-                      setReturnRefundMethod(
-                        e.target.value as PosReturnRecord['refundMethod']
-                      )
-                    }
-                    className="w-full bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold text-[#231710] outline-none"
-                  >
-                    <option value="cash">رد نقداً من درج الكاشير النشط</option>
-                    <option value="vip_wallet">إضافة رصيد في محفظة العميل VIP</option>
-                    <option value="credit_deduction">خصم من مديونية العميل الآجلة</option>
-                    <option value="original_electronic">رد إلكتروني (فيزا / محفظة / إنستاباي)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-cairo font-bold text-[#231710] mb-1">
-                    سبب المرتجع (اختر زراً جاهزاً):
-                  </label>
-                  <div className="flex flex-wrap gap-1.5 mb-1.5">
-                    {RETURN_QUICK_REASONS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setReturnReason(preset)}
-                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                          returnReason === preset
-                            ? 'bg-[#231710] text-white border-[#231710]'
-                            : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5] hover:bg-[#F3ECE1]'
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    type="text"
-                    required
-                    value={returnReason}
-                    onChange={(e) => setReturnReason(e.target.value)}
-                    placeholder="اكتب سبب الارتجاع (إلزامي قبل التأكيد)..."
-                    className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-medium outline-none"
-                  />
-                </div>
-              </div>
-
-              {returnRefundMethod === 'vip_wallet' && (
-                <div>
-                  <label className="block text-xs font-cairo font-bold text-[#231710] mb-1">
-                    رقم موبايل العميل لإضافة رصيد المرتجع بالمحفظة:
-                  </label>
-                  <input
-                    type="tel"
-                    value={returnCustomerPhone}
-                    onChange={(e) => setReturnCustomerPhone(e.target.value)}
-                    placeholder="01XXXXXXXXX"
-                    className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-xs font-bold tabular-nums outline-none"
-                  />
-                </div>
-              )}
-
-              {/* Summary & Submit */}
-              <div className="bg-[#FAF6F0] rounded-2xl p-3.5 border border-[#E8E0D5] flex items-center justify-between">
-                <div className="text-xs text-[#6B5B4E]">
-                  <span className="flex items-center gap-1 font-bold text-[#231710]">
-                    <AlertTriangle className="w-3.5 h-3.5 text-[#9A6836]" />
-                    <span>سيتم تحديث المخزن والدرج وإصدار بون مرتجع رسمي فوراً</span>
-                  </span>
-                </div>
-                <div className="text-left tabular-nums">
-                  <span className="text-[11px] text-[#6B5B4E] block">إجمالي المبلغ المسترد</span>
-                  <span className="font-cairo font-bold text-xl text-[#B83B2B]">
-                    {effectiveRefund} ج.م
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                disabled={returnSubmitting || effectiveRefund <= 0 || returnReason.trim().length < 2}
-                onClick={async () => {
-                  if (returnReason.trim().length < 2) return;
-                  const netOrderGoods = Math.max(
-                    0,
-                    (returnTargetOrder.total || 0) - (returnTargetOrder.shippingCost || 0)
-                  );
-                  const prorationRatio =
-                    returnTargetOrder.subtotal > 0
-                      ? Math.min(1, Math.max(0, netOrderGoods / returnTargetOrder.subtotal))
-                      : 1;
-                  const selectedItems: PosReturnItem[] = returnDraftRows
-                    .filter((r) => r.returnQty > 0)
-                    .map((r) => ({
-                      cartItemId: r.cartItemId,
-                      productId: r.productId,
-                      productName: r.productName,
-                      returnQty: r.returnQty,
-                      weightGrams: r.weightGrams,
-                      unitLabel: r.unitLabel,
-                      refundAmount:
-                        Math.round(r.returnQty * r.unitPrice * prorationRatio * 100) / 100,
-                      condition: r.condition,
-                    }));
-                  if (selectedItems.length === 0) return;
-
-                  const draftPayload = {
-                    orderId: returnTargetOrder.id,
-                    items: selectedItems,
-                    refundMethod: returnRefundMethod,
-                    reason: returnReason.trim(),
-                    customerPhone: returnCustomerPhone.trim() || undefined,
-                  };
-
-                  if (requireManagerPin) {
-                    setPendingReturnPayload(draftPayload);
-                    setPinModalError(null);
-                    setPinModalOpen(true);
-                    return;
-                  }
-
-                  setReturnSubmitting(true);
-                  const created = await onCreateReturn(draftPayload);
-                  setReturnSubmitting(false);
-
-                  if (created) {
-                    setReturnTargetOrder(null);
-                    onPrintReturnReceipt?.(created);
-                  }
-                }}
-                className="w-full min-h-[44px] bg-[#B83B2B] hover:bg-[#9e3123] disabled:opacity-40 text-white font-cairo font-bold text-sm py-3 rounded-2xl flex items-center justify-center gap-2 cursor-pointer transition"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>
-                  {returnSubmitting
-                    ? 'جارٍ اعتماد المرتجع...'
-                    : `تأكيد المرتجع وطباعة إيصال الاسترداد (${effectiveRefund} ج.م)`}
-                </span>
-              </button>
-            </div>
-          </div>
-        );
-      })()}
+      {/* PARTIAL & FULL POS RETURN MODAL (مرتجع مبيعات جزئي أو كلي — يعمل أونلاين وأوفلاين) */}
+      {onCreateReturn && (
+        <PosReturnModal
+          order={returnTargetOrder}
+          posReturns={posReturns}
+          isOnline={isOnline}
+          submitting={returnSubmitting}
+          currency={currency}
+          onClose={() => setReturnTargetOrder(null)}
+          onSubmitDraft={handleSubmitReturnDraft}
+        />
+      )}
 
       {/* =================================================================== */}
       {/* PAYMENT METHOD CORRECTION MODAL (تصحيح طريقة الدفع)                 */}

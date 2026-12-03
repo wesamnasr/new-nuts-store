@@ -99,7 +99,7 @@ function guessMimeType(filePath) {
   return 'image/png';
 }
 
-function fetchImageAsDataUri(imageUrl, timeoutMs = 2200) {
+function fetchImageAsDataUri(imageUrl, timeoutMs = 900) {
   return new Promise((resolve) => {
     try {
       const client = imageUrl.startsWith('https://') ? https : http;

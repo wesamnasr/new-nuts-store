@@ -89,6 +89,8 @@ export interface PosReturnRecord {
   reason?: string;
   processedBy: string;
   createdAt: string;
+  clientIdempotencyKey?: string;
+  offlinePendingSync?: boolean;
 }
 
 export type DeliveryMethodType =
@@ -116,6 +118,7 @@ export interface Order {
   warehouseId?: string;       // Fulfilling warehouse ID
   registerId?: string;        // Multi-register POS identifier (e.g. "reg-1", "reg-2")
   registerName?: string;      // Display name of POS register
+  offlinePendingSync?: boolean; // True while stored locally in offline outbox pending server sync
   cashierId?: string;
   cashierName?: string;
   riderId?: string;

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ChevronDown, Coffee, Gift, Monitor, Receipt, Scale, Truck, Wallet, WifiOff } from 'lucide-react';
+import { ChevronDown, Coffee, Gift, Monitor, Receipt, RotateCcw, Scale, Truck, Wallet, WifiOff } from 'lucide-react';
 import type { StoreFeatureFlags } from '@/types/store';
 import { getSafeImageUrl } from '@/lib/defaults';
 import type { PosPageId } from './pos.types';
@@ -268,6 +268,24 @@ export default function PosTopBarNavMenus({
           </div>
         )}
       </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          setOpenNavMenu(null);
+          setActivePage('invoices_table');
+          syncPosUrl({ posPage: 'invoices_table', posSub: null });
+        }}
+        title="الفواتير والمرتجعات السريعة (F4)"
+        className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-cairo font-bold flex items-center gap-1.5 transition cursor-pointer border ${
+          activePage === 'invoices_table'
+            ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+            : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+        }`}
+      >
+        <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+        <span>مرتجع / فواتير</span>
+      </button>
 
       <button
         type="button"

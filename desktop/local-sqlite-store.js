@@ -32,6 +32,9 @@ const ALLOWED_CATALOG_SNAPSHOT_KEYS = new Set([
   'posRegisters',
   'prepMethods',
   'productAddons',
+  'recentPosOrders',
+  'posReturns',
+  'offlinePinVerifier',
   'settings',
 ]);
 
@@ -80,6 +83,7 @@ class LocalOfflinePosStore {
     fs.mkdirSync(this.baseDir, { recursive: true });
     this.sqlitePath = path.join(this.baseDir, 'pos-offline.sqlite');
     this.walQueuePath = path.join(this.baseDir, 'offline-queue.wal.json');
+    this.walReturnsPath = path.join(this.baseDir, 'offline-returns.wal.json');
     this.walSnapshotPath = path.join(this.baseDir, 'catalog-snapshot.wal.json');
     this.db = null;
     this.engine = 'atomic_wal_json';
@@ -91,6 +95,13 @@ class LocalOfflinePosStore {
         this.db.exec(`
           CREATE TABLE IF NOT EXISTS offline_invoices (
             idempotency_key TEXT PRIMARY KEY,
+            order_number TEXT NOT NULL,
+            queued_at TEXT NOT NULL,
+            payload_json TEXT NOT NULL
+          );
+          CREATE TABLE IF NOT EXISTS offline_returns (
+            idempotency_key TEXT PRIMARY KEY,
+            return_number TEXT NOT NULL,
             order_number TEXT NOT NULL,
             queued_at TEXT NOT NULL,
             payload_json TEXT NOT NULL
@@ -138,6 +149,7 @@ class LocalOfflinePosStore {
       role: 'offline_outbox_only',
       dir: this.baseDir,
       pendingCount: this.listInvoices().length,
+      pendingReturnsCount: this.listReturns().length,
     };
   }
 
@@ -218,6 +230,90 @@ class LocalOfflinePosStore {
       return [];
     }
     this._atomicWriteJson(this.walQueuePath, []);
+    return [];
+  }
+
+  listReturns() {
+    if (this.db) {
+      const rows = this.db
+        .prepare('SELECT payload_json FROM offline_returns ORDER BY queued_at ASC')
+        .all();
+      return rows.map((r) => JSON.parse(r.payload_json));
+    }
+    const list = this._readJsonSafe(this.walReturnsPath, []);
+    return Array.isArray(list) ? list : [];
+  }
+
+  enqueueReturn(retRecord) {
+    if (!retRecord || typeof retRecord !== 'object') return this.listReturns();
+    const key = String(
+      retRecord.clientIdempotencyKey || retRecord.returnNumber || retRecord.id || `ret-off-${Date.now()}`
+    ).trim();
+    const returnNumber = String(retRecord.returnNumber || key).trim();
+    const orderNumber = String(retRecord.orderNumber || retRecord.orderId || '').trim();
+    const queuedAt = retRecord.queuedAt || new Date().toISOString();
+    // Never persist plaintext managerPin on disk
+    const { managerPin: _stripPin, ...safeRet } = retRecord;
+    const normalized = {
+      ...safeRet,
+      clientIdempotencyKey: key,
+      returnNumber,
+      orderNumber,
+      queuedAt,
+      outboxOnly: true,
+    };
+
+    if (this.db) {
+      this.db
+        .prepare(
+          `INSERT INTO offline_returns (idempotency_key, return_number, order_number, queued_at, payload_json)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(idempotency_key) DO UPDATE SET payload_json = excluded.payload_json`
+        )
+        .run(key, returnNumber, orderNumber, queuedAt, JSON.stringify(normalized));
+      return this.listReturns();
+    }
+
+    const list = this.listReturns();
+    const idx = list.findIndex(
+      (q) => q.clientIdempotencyKey === key || q.returnNumber === returnNumber || q.id === retRecord.id
+    );
+    if (idx >= 0) list[idx] = normalized;
+    else list.push(normalized);
+    this._atomicWriteJson(this.walReturnsPath, list);
+    return list;
+  }
+
+  removeReturns(keysOrNumbers) {
+    const targets = new Set((keysOrNumbers || []).map(String));
+    if (targets.size === 0) return this.listReturns();
+
+    if (this.db) {
+      const stmt = this.db.prepare(
+        'DELETE FROM offline_returns WHERE idempotency_key = ? OR return_number = ?'
+      );
+      for (const k of targets) {
+        stmt.run(k, k);
+      }
+      return this.listReturns();
+    }
+
+    const remaining = this.listReturns().filter(
+      (item) =>
+        !targets.has(String(item.clientIdempotencyKey || '')) &&
+        !targets.has(String(item.returnNumber || '')) &&
+        !targets.has(String(item.id || ''))
+    );
+    this._atomicWriteJson(this.walReturnsPath, remaining);
+    return remaining;
+  }
+
+  clearReturns() {
+    if (this.db) {
+      this.db.exec('DELETE FROM offline_returns');
+      return [];
+    }
+    this._atomicWriteJson(this.walReturnsPath, []);
     return [];
   }
 
