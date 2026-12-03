@@ -235,10 +235,12 @@ export default function SupermarketReceiptModal({
 
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
+    iframe.style.left = '-9999px';
+    iframe.style.top = '0';
+    iframe.style.width = isNarrow58 ? '58mm' : '80mm';
+    iframe.style.height = '2400px';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
     iframe.style.border = '0';
     document.body.appendChild(iframe);
 
@@ -263,8 +265,8 @@ export default function SupermarketReceiptModal({
         if (document.body.contains(iframe)) {
           document.body.removeChild(iframe);
         }
-      }, 1500);
-    }, 120);
+      }, 2000);
+    }, 180);
   };
 
   const handleDirectEscPosPrint = async (kickDrawer?: boolean) => {
@@ -376,7 +378,7 @@ export default function SupermarketReceiptModal({
       id="supermarket-receipt-portal"
       className={
         isSilentAutoPrintMode
-          ? 'fixed -left-[9999px] top-0 w-[340px] opacity-0 pointer-events-none overflow-hidden'
+          ? `fixed -left-[9999px] top-0 ${isNarrow58 ? 'w-[240px]' : 'w-[302px]'} opacity-0 pointer-events-none overflow-visible`
           : 'fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto print:static print:bg-white print:p-0 print:block'
       }
     >
@@ -391,11 +393,12 @@ export default function SupermarketReceiptModal({
                 position: static !important;
                 width: ${isNarrow58 ? '52mm' : '74mm'} !important;
                 max-width: ${isNarrow58 ? '52mm' : '74mm'} !important;
-                height: fit-content !important;
+                height: auto !important;
                 min-height: 0 !important;
                 margin: 0 auto !important;
                 padding: 1.5mm !important;
                 background: #ffffff !important;
+                overflow: visible !important;
               }
             }
           `,

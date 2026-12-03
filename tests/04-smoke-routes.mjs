@@ -886,6 +886,81 @@ try {
       try { fs.rmSync(tempOutboxDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
     }
   });
+
+  await h.runCheck('SMK-11: Thermal receipt printing — zero top blank gap, zero bottom clipping (203-DPI ESC/POS raster + GDI CSS)', async () => {
+    const escposWin = requireFromCjs(path.join(h.ROOT_DIR, 'desktop/escpos-win.js'));
+    const printerMod = requireFromCjs(path.join(h.ROOT_DIR, 'desktop/printer.js'));
+
+    // 1. Verify 203-DPI BGRA -> GS v 0 monochrome raster trims top/bottom blank margin & preserves 100% of tall content
+    const width = 576; // 80mm thermal head (72 bytes/row)
+    const height = 1400; // 175mm tall receipt bitmap
+    const bitmap = Buffer.alloc(width * height * 4, 255); // pure opaque white BGRA
+    const drawBlackRow = (y) => {
+      for (let x = 20; x < width - 20; x++) {
+        const idx = (y * width + x) * 4;
+        bitmap[idx] = 0;     // B
+        bitmap[idx + 1] = 0; // G
+        bitmap[idx + 2] = 0; // R
+        bitmap[idx + 3] = 255;
+      }
+    };
+    // Leave 180 blank white rows at the very top, draw header at y=180, middle rows, and bottom footer at y=1250
+    drawBlackRow(180);
+    drawBlackRow(620);
+    drawBlackRow(980);
+    drawBlackRow(1250);
+
+    const enc = escposWin.encodeBgraToEscPosRaster(bitmap, width, height, { cutPaper: true });
+    assert.equal(enc.firstDarkRow, 180);
+    assert.equal(enc.lastDarkRow, 1250);
+    assert.ok(enc.trimmedTopRows >= 174, `Expected top blank gap trimmed (>=174 rows), got ${enc.trimmedTopRows}`);
+    assert.ok(enc.heightDots >= 1250 - 180 + 1, 'Bottom rows must NEVER be clipped');
+    assert.equal(enc.bytes[0], 0x1b, 'ESC/POS raster must start with ESC @ reset');
+    assert.equal(enc.bytes[1], 0x40);
+    // Verify GS v 0 header (1D 76 30 00 48 00 ...)
+    assert.equal(enc.bytes[2], 0x1d);
+    assert.equal(enc.bytes[3], 0x76);
+    assert.equal(enc.bytes[4], 0x30);
+    assert.equal(enc.bytes[6], 72, '80mm raster band width must be 72 bytes (576 dots)');
+    // Verify partial cut command at tail (1D 56 42 08)
+    const tail = Array.from(enc.bytes.slice(-4));
+    assert.deepEqual(tail, [0x1d, 0x56, 0x42, 0x08], 'ESC/POS raster must end with clean feed + partial cut');
+
+    // 2. Verify smart thermal vs virtual/A4 printer routing
+    assert.equal(printerMod.isNonEscPosPrinterName('XP-80C'), false);
+    assert.equal(printerMod.isNonEscPosPrinterName('Xprinter XP-N160II'), false);
+    assert.equal(printerMod.isNonEscPosPrinterName('POS-80C'), false);
+    assert.equal(printerMod.isNonEscPosPrinterName('EPSON TM-T20III'), false);
+    assert.equal(printerMod.isNonEscPosPrinterName('Microsoft Print to PDF'), true);
+    assert.equal(printerMod.isNonEscPosPrinterName('HP LaserJet Pro M404'), true);
+    assert.equal(printerMod.isNonEscPosPrinterName('Canon LBP2900'), true);
+    assert.equal(printerMod.isNonEscPosPrinterName('Epson L3150 EcoTank'), true);
+
+    // 3. Verify exact @page injection replaces invalid `size: 80mm auto` and enforces overflow:visible
+    const injected = printerMod.injectExactThermalPageStyle(
+      '<html><head><style>@page{size:80mm auto;margin:0;}</style></head><body>ok</body></html>',
+      80,
+      185
+    );
+    assert.equal(/80mm\s+auto/i.test(injected), false, 'Invalid `80mm auto` must be stripped');
+    assert.ok(injected.includes('size: 80mm 185mm'), 'Exact measured @page height must be injected');
+    assert.ok(injected.includes('overflow: visible !important'));
+
+    // 4. Structural guard across all receipt templates & print CSS (zero bottom-clipping rules)
+    const docSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/receipt/ThermalReceiptDocument.tsx'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/app/globals.css'), 'utf8');
+    const modalSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/SupermarketReceiptModal.tsx'), 'utf8');
+    const studioSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/ReceiptSettingsStudio.tsx'), 'utf8');
+    const printerSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'desktop/printer.js'), 'utf8');
+
+    assert.equal(/size\s*:\s*(80mm|58mm|\$\{m\.pageWidthCss\})\s+auto/i.test(docSrc), false, 'ThermalReceiptDocument must not emit invalid `@page size: ... auto`');
+    assert.equal(docSrc.includes('overflow: hidden !important'), false, 'ThermalReceiptDocument must never clip receipt body with overflow:hidden');
+    assert.equal(docSrc.includes('break-inside: avoid'), false, 'ThermalReceiptDocument must never put break-inside:avoid on body');
+    assert.equal(/size\s*:\s*80mm\s+auto/i.test(cssSrc), false, 'globals.css must not emit invalid `@page size: 80mm auto`');
+    assert.equal(/size\s*:\s*80mm\s+auto/i.test(printerSrc), false, 'desktop/printer.js test receipt must not emit invalid `@page size: 80mm auto`');
+    assert.equal(modalSrc.includes("iframe.style.width = '0'"), false, 'SupermarketReceiptModal must not print inside a 0x0 collapsed iframe');
+    assert.equal(studioSrc.includes("iframe.style.width = '0'"), false, 'ReceiptSettingsStudio must not print inside a 0x0 collapsed iframe');
+  });
 } finally {
   h.finish();
 }

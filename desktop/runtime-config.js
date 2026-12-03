@@ -22,6 +22,7 @@ function createDesktopRuntimeHelpers({ app, bundledSeedDbPath }) {
       remoteUrl: DEFAULT_CLOUD_URL,
       startRoute: '/admin?tab=overview',
       printerName: '',
+      printEngine: 'auto',
       drawerProfile: 'strong_100ms',
       localDbOnly: false,
       openAtLogin: false,

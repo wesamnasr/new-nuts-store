@@ -14,12 +14,33 @@ const VIRTUAL_PRINTER_PATTERNS = [
   /send to onenote/i,
   /adobe pdf/i,
   /foxit.*pdf/i,
+  /pdfcreator/i,
+  /cutepdf/i,
+];
+
+const OFFICE_A4_PRINTER_PATTERNS = [
+  /\bhp\b.*(laserjet|deskjet|officejet|envy|smart tank|neverstop)/i,
+  /\bcanon\b/i,
+  /\bbrother\b/i,
+  /\bricoh\b/i,
+  /\bkyocera\b/i,
+  /\bxerox\b/i,
+  /\bsamsung\b/i,
+  /\blexmark\b/i,
+  /\bkonica\b/i,
+  /\bepson\b.*(l\d{3,4}|ecotank|workforce|expression|stylus)/i,
 ];
 
 function isVirtualPrinterName(name) {
   const clean = String(name || '').trim();
   if (!clean) return false;
   return VIRTUAL_PRINTER_PATTERNS.some((re) => re.test(clean));
+}
+
+function isNonEscPosPrinterName(name) {
+  const clean = String(name || '').trim();
+  if (!clean) return false;
+  return isVirtualPrinterName(clean) || OFFICE_A4_PRINTER_PATTERNS.some((re) => re.test(clean));
 }
 
 const DRAWER_PROFILES = {
@@ -131,8 +152,9 @@ while ($true) {
   if ($line -eq "EXIT") { break }
   try {
     $parts = $line.Split("|")
+    $cmd = if ($parts.Length -ge 1) { $parts[0] } else { "KICK" }
     $b64 = if ($parts.Length -ge 2) { $parts[1] } else { "" }
-    $hexStr = if ($parts.Length -ge 3) { $parts[2] } else { "1B,70,00,32,FF,1B,70,01,32,FF" }
+    $arg3 = if ($parts.Length -ge 3) { $parts[2] } else { "1B,70,00,32,FF,1B,70,01,32,FF" }
     $targetPrinter = ""
     if (-not [string]::IsNullOrWhiteSpace($b64)) {
       $targetPrinter = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($b64)).Trim()
@@ -148,12 +170,28 @@ while ($true) {
       [Console]::Out.Flush()
       continue
     }
-    $byteTokens = $hexStr.Split(",") | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
-    [byte[]]$kickBytes = @()
-    foreach ($tok in $byteTokens) {
-      $kickBytes += [Convert]::ToByte($tok.Trim(), 16)
+    if ($cmd -eq "RAWFILE") {
+      if ($targetPrinter -match "(?i)(microsoft print to pdf|microsoft xps|onenote|^fax$|adobe pdf|foxit.*pdf|pdfcreator|cutepdf|laserjet|deskjet|officejet|smart tank|\bcanon\b|\bbrother\b|\bricoh\b|\bkyocera\b|\bxerox\b|\bsamsung\b|\blexmark\b|\bkonica\b|ecotank)") {
+        [Console]::Out.WriteLine("ERR:NON_ESCPOS:" + $targetPrinter)
+        [Console]::Out.Flush()
+        continue
+      }
+      $rawPath = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($arg3)).Trim()
+      if (-not (Test-Path -LiteralPath $rawPath)) {
+        [Console]::Out.WriteLine("ERR:FILE_MISSING:" + $targetPrinter)
+        [Console]::Out.Flush()
+        continue
+      }
+      [byte[]]$rawBytes = [System.IO.File]::ReadAllBytes($rawPath)
+      $diag = [HafsaRawPrinterHelper]::SendRawBytesDiagnostic($targetPrinter, $rawBytes)
+    } else {
+      $byteTokens = $arg3.Split(",") | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+      [byte[]]$kickBytes = @()
+      foreach ($tok in $byteTokens) {
+        $kickBytes += [Convert]::ToByte($tok.Trim(), 16)
+      }
+      $diag = [HafsaRawPrinterHelper]::SendRawBytesDiagnostic($targetPrinter, $kickBytes)
     }
-    $diag = [HafsaRawPrinterHelper]::SendRawBytesDiagnostic($targetPrinter, $kickBytes)
     if ($diag -eq "OK") {
       [Console]::Out.WriteLine("OK:" + $targetPrinter)
     } else {
@@ -219,7 +257,12 @@ function pumpDrawerQueue() {
 
   try {
     const encoded = Buffer.from(String(job.printerName || '').trim(), 'utf-8').toString('base64');
-    drawerWorker.stdin.write(`KICK|${encoded}|${job.hexBytes}\n`);
+    if (job.kind === 'rawfile') {
+      const encodedPath = Buffer.from(String(job.filePath || ''), 'utf-8').toString('base64');
+      drawerWorker.stdin.write(`RAWFILE|${encoded}|${encodedPath}\n`);
+    } else {
+      drawerWorker.stdin.write(`KICK|${encoded}|${job.hexBytes}\n`);
+    }
   } catch (err) {
     clearTimeout(job.timer);
     drawerActiveJob = null;
@@ -303,6 +346,7 @@ function ensureDrawerWorker() {
       } else {
         job.resolve({
           ok: false,
+          nonEscPos: line.includes('NON_ESCPOS'),
           error: translateDrawerWin32Error(line, job.printerName),
         });
       }
@@ -406,11 +450,49 @@ function openCashDrawerRawOnce(printerName = '', profileId = 'strong_100ms') {
   });
 }
 
+function sendRawFileToPrinterOnce(printerName = '', filePath = '') {
+  return new Promise((resolve) => {
+    try {
+      ensureDrawerWorker();
+      const job = {
+        kind: 'rawfile',
+        printerName: String(printerName || '').trim(),
+        filePath: String(filePath || ''),
+        profileId: 'escpos_raw',
+        resolve,
+        timer: null,
+        queueTimer: null,
+      };
+      job.queueTimer = setTimeout(() => {
+        const idx = drawerQueue.indexOf(job);
+        if (idx !== -1) {
+          drawerQueue.splice(idx, 1);
+          resolve({
+            ok: false,
+            workerDied: true,
+            error: 'انتهت مهلة إرسال بيانات الطباعة الحرارية إلى الطابعة.',
+          });
+        }
+      }, 11000);
+      drawerQueue.push(job);
+      pumpDrawerQueue();
+    } catch (err) {
+      resolve({
+        ok: false,
+        workerDied: true,
+        error: err?.message || 'تعذر إرسال بيانات الطباعة الحرارية إلى الطابعة',
+      });
+    }
+  });
+}
+
 module.exports = {
   DRAWER_PROFILES,
   isVirtualPrinterName,
+  isNonEscPosPrinterName,
   translateDrawerWin32Error,
   warmupDrawerWorker,
   shutdownDrawerWorker,
   openCashDrawerRawOnce,
+  sendRawFileToPrinterOnce,
 };

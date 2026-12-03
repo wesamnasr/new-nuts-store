@@ -188,6 +188,13 @@
       <button class="btn-soft" id="btnRefreshPrinters">تحديث الطابعات</button>
     </div>
     <div class="row" style="margin-top: 8px;">
+      <select id="printEngineSelect" style="flex:1;">
+        <option value="auto">محرك الطباعة: تلقائي ذكي (ESC/POS خام بدون فراغ أو قص للطابعات الحرارية + GDI للـ PDF — موصى به)</option>
+        <option value="escpos_raw">محرك الطباعة: خام ESC/POS 203-DPI دائماً (الأدق لطابعات XPrinter / Rongta / Epson)</option>
+        <option value="gdi_driver">محرك الطباعة: تعريف ويندوز العادي (للطابعات الوهمية PDF أو طابعات A4)</option>
+      </select>
+    </div>
+    <div class="row" style="margin-top: 8px;">
       <select id="drawerProfileSelect" style="flex:1;">
         <option value="strong_100ms">نبضة قوية 100ms (موصى به لدروج XPrinter / Rongta)</option>
         <option value="standard">نبضة قياسية 50ms (ESC/POS Pin 2 + Pin 5)</option>
@@ -384,6 +391,8 @@
       modeSelect.value = cfg.mode === 'local' ? 'local' : 'remote';
       startRouteSelect.value = cfg.startRoute === '/pos' ? '/pos' : '/admin?tab=overview';
       remoteUrlInput.value = cfg.remoteUrl || 'https://hafsahnuts.com';
+      const printEngineSelect = document.getElementById('printEngineSelect');
+      if (printEngineSelect) printEngineSelect.value = cfg.printEngine || 'auto';
       drawerProfileSelect.value = cfg.drawerProfile || 'strong_100ms';
       openAtLoginCheck.checked = Boolean(cfg.openAtLogin);
       autoBackupCheck.checked = cfg.autoBackupEnabled !== false;
@@ -446,11 +455,21 @@
       showStatus(printerStatus, 'info', 'جاري إرسال بون اختبار 80mm صامت إلى الطابعة...');
       const res = await bridge.printTestReceipt(printerSelect.value);
       if (res && res.ok) {
-        showStatus(printerStatus, 'ok', 'تمت الطباعة الحرارية الصامتة بنجاح! راجع الورقة الخارجة من الطابعة.');
+        const engLabel = res.engine === 'escpos_raw' ? 'ESC/POS خام 203-DPI' : 'تعريف ويندوز GDI';
+        const lenStr = res.heightMm ? ` • طول البون: ${res.heightMm} مم` : '';
+        showStatus(printerStatus, 'ok', `تمت الطباعة الحرارية الصامتة بنجاح (${engLabel}${lenStr})! راجع الورقة الخارجة من الطابعة.`);
       } else {
         showStatus(printerStatus, 'err', 'تعذرت الطباعة: ' + (res?.error || 'تحقق من توصيل الطابعة'));
       }
     });
+
+    const printEngineSelectEl = document.getElementById('printEngineSelect');
+    if (printEngineSelectEl) {
+      printEngineSelectEl.addEventListener('change', async () => {
+        await bridge.updateConfig({ printEngine: printEngineSelectEl.value });
+        showStatus(printerStatus, 'ok', 'تم حفظ محرك الطباعة الحرارية بنجاح.');
+      });
+    }
 
     drawerProfileSelect.addEventListener('change', async () => {
       await bridge.updateConfig({ drawerProfile: drawerProfileSelect.value });
@@ -594,6 +613,7 @@
         startRoute: startRouteSelect.value,
         remoteUrl: remoteUrlInput.value.trim() || 'https://hafsahnuts.com',
         printerName: printerSelect.value,
+        printEngine: document.getElementById('printEngineSelect')?.value || 'auto',
         drawerProfile: drawerProfileSelect.value,
         openAtLogin: openAtLoginCheck.checked,
         autoBackupEnabled: autoBackupCheck.checked,

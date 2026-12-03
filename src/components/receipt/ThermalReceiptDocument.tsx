@@ -75,7 +75,6 @@ export function buildThermalReceiptPrintHtml(params: {
   <title>${title}</title>
   <style>
     @page {
-      size: ${m.pageWidthCss} auto;
       margin: 0mm !important;
     }
     * {
@@ -88,46 +87,72 @@ export function buildThermalReceiptPrintHtml(params: {
     html {
       direction: ltr !important;
       width: 100% !important;
+      height: auto !important;
       margin: 0 !important;
       padding: 0 !important;
       background: #ffffff !important;
+      overflow: visible !important;
     }
     body {
       direction: rtl !important;
       width: ${m.bodyWidthCss} !important;
       max-width: ${m.bodyWidthCss} !important;
-      height: fit-content !important;
+      height: auto !important;
       min-height: 0 !important;
-      max-height: fit-content !important;
       margin: 0 !important;
       margin-left: 0 !important;
       margin-right: auto !important;
-      padding: ${config.compactHalf ? '0.2mm 1mm 0.5mm 1mm' : '0.4mm 1.2mm 1mm 1.2mm'} !important;
+      padding: ${config.compactHalf ? '0.4mm 1mm 1.5mm 1mm' : '0.6mm 1.2mm 2mm 1.2mm'} !important;
       background: #ffffff !important;
       color: #000000 !important;
       font-family: 'Tahoma', 'Segoe UI', 'Arial', sans-serif;
       font-size: ${m.baseFontPx}px;
-      line-height: ${config.compactHalf ? '1.14' : '1.24'};
-      overflow: hidden !important;
-      page-break-inside: avoid;
-      break-inside: avoid;
+      line-height: ${config.compactHalf ? '1.16' : '1.26'};
+      overflow: visible !important;
     }
     @media print {
       html {
         direction: ltr !important;
         width: 100% !important;
+        height: auto !important;
         margin: 0 !important;
         padding: 0 !important;
+        overflow: visible !important;
       }
       body {
         direction: rtl !important;
         width: ${m.bodyWidthCss} !important;
         max-width: ${m.bodyWidthCss} !important;
+        height: auto !important;
         margin: 0 !important;
         margin-left: 0 !important;
         margin-right: auto !important;
+        overflow: visible !important;
       }
     }
+    .flex { display: flex; }
+    .flex-col { flex-direction: column; }
+    .items-center { align-items: center; }
+    .text-center { text-align: center; }
+    .text-right { text-align: right; }
+    .font-bold { font-weight: 700; }
+    .italic { font-style: italic; }
+    .leading-tight { line-height: 1.2; }
+    .text-sm { font-size: ${m.titleFontPx}px; }
+    .text-xs { font-size: ${m.baseFontPx}px; }
+    .text-\[11px\] { font-size: ${m.subFontPx}px; }
+    .space-y-1 > * + * { margin-top: 3px; }
+    .space-y-0\.5 > * + * { margin-top: 1.5px; }
+    .my-1 { margin-top: 3px; margin-bottom: 3px; }
+    .my-1\.5 { margin-top: 4px; margin-bottom: 4px; }
+    .mt-0\.5 { margin-top: 2px; }
+    .mb-1 { margin-bottom: 3px; }
+    .py-0\.5 { padding-top: 2px; padding-bottom: 2px; }
+    .p-1 { padding: 3px 4px; }
+    .rounded { border-radius: 3px; }
+    .border { border: 1px solid #000000; }
+    .border-dashed { border-style: dashed; }
+    .border-black, .border-black\/40 { border-color: #000000; }
     img {
       max-width: 100%;
       display: block;

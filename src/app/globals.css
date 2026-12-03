@@ -1183,7 +1183,6 @@ table.sr-table tr:last-child td {
 }
 
 @page {
-  size: 80mm auto;
   margin: 0mm;
 }
 
@@ -1195,15 +1194,15 @@ table.sr-table tr:last-child td {
 
   html,
   body {
-    width: 80mm !important;
+    width: auto !important;
     min-height: 0 !important;
-    height: fit-content !important;
-    max-height: fit-content !important;
+    height: auto !important;
+    max-height: none !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
-    overflow: hidden !important;
+    overflow: visible !important;
   }
 
   header,

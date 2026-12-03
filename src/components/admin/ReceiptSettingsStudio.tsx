@@ -480,10 +480,12 @@ export default function ReceiptSettingsStudio({
 
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
+    iframe.style.left = '-9999px';
+    iframe.style.top = '0';
+    iframe.style.width = draft.paperWidthMm === 58 ? '58mm' : '80mm';
+    iframe.style.height = '2400px';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
     iframe.style.border = '0';
     document.body.appendChild(iframe);
 
@@ -500,8 +502,8 @@ export default function ReceiptSettingsStudio({
         if (document.body.contains(iframe)) {
           document.body.removeChild(iframe);
         }
-      }, 1500);
-    }, 150);
+      }, 2000);
+    }, 180);
   };
 
   const renderLineControl = (opts: {

@@ -16,11 +16,13 @@ const https = require('https');
 const {
   DRAWER_PROFILES,
   isVirtualPrinterName,
+  isNonEscPosPrinterName,
   translateDrawerWin32Error,
   warmupDrawerWorker,
   shutdownDrawerWorker,
   openCashDrawerRawOnce,
 } = require('./drawer-worker');
+const { printThermalEscPosRaw } = require('./escpos-win');
 
 function getElectronBrowserWindow() {
   // Lazy-require Electron so pure helpers can be unit-tested directly inside Node without Electron runtime
@@ -28,16 +30,9 @@ function getElectronBrowserWindow() {
   return electron.BrowserWindow;
 }
 
-/**
- * Safely normalizes `(printerName, profileId)` whether called with positional strings
- * or a legacy options object `{ printerName, profileId }`. Prevents `String({}) === "[object Object]"`.
- */
 function normalizeDrawerArgs(printerNameOrOpts = '', profileId = 'strong_100ms') {
   if (printerNameOrOpts && typeof printerNameOrOpts === 'object') {
-    const pName =
-      typeof printerNameOrOpts.printerName === 'string'
-        ? printerNameOrOpts.printerName.trim()
-        : '';
+    const pName = typeof printerNameOrOpts.printerName === 'string' ? printerNameOrOpts.printerName.trim() : '';
     const pProfile =
       typeof printerNameOrOpts.profileId === 'string' && printerNameOrOpts.profileId.trim()
         ? printerNameOrOpts.profileId.trim()
@@ -48,30 +43,18 @@ function normalizeDrawerArgs(printerNameOrOpts = '', profileId = 'strong_100ms')
   }
   return {
     printerName: typeof printerNameOrOpts === 'string' ? printerNameOrOpts.trim() : '',
-    profileId:
-      typeof profileId === 'string' && profileId.trim() ? profileId.trim() : 'strong_100ms',
+    profileId: typeof profileId === 'string' && profileId.trim() ? profileId.trim() : 'strong_100ms',
   };
 }
 
-/**
- * Hardware-level Cash-Only Drawer Policy Guard.
- * Enforces that automatic cash drawer pulses during thermal printing ONLY fire on genuine cash transactions.
- */
 function shouldAllowCashDrawerKick(payload) {
-  if (!payload || payload.openDrawer !== true) return false;
-  if (payload.isReprint === true) return false;
-
+  if (!payload || payload.openDrawer !== true || payload.isReprint === true) return false;
   const mode = typeof payload.mode === 'string' ? payload.mode.trim().toLowerCase() : 'receipt';
-  if (mode === 'sticker' || mode === 'zreport' || mode === 'prep_ticket') {
-    return false;
-  }
-
+  if (mode === 'sticker' || mode === 'zreport' || mode === 'prep_ticket') return false;
   if (mode === 'return') {
-    const refundMethod = String(payload.refundMethod || '').trim().toLowerCase();
-    return refundMethod === 'cash' || refundMethod === 'cod';
+    const rm = String(payload.refundMethod || '').trim().toLowerCase();
+    return rm === 'cash' || rm === 'cod';
   }
-
-  // If paymentMethod metadata is supplied, enforce strict cash / split-with-cash check
   if (payload.paymentMethod !== undefined && payload.paymentMethod !== null) {
     const method = String(payload.paymentMethod).trim().toLowerCase();
     if (method === 'cod' || method === 'cash') return true;
@@ -84,8 +67,6 @@ function shouldAllowCashDrawerKick(payload) {
     }
     return false;
   }
-
-  // Legacy printSilent call with openDrawer:true and no metadata (already gated in UI)
   return mode === 'receipt';
 }
 
@@ -222,16 +203,29 @@ function translatePrintErrorAr(rawError, printerName) {
   return `تعذرت الطباعة على ${label} — تأكد من توصيل كابل USB وتشغيل الطابعة ووجود ورق بكر ثم أعد المحاولة`;
 }
 
-async function printThermalHtml({ html, printerName = '', paperWidthMm = 80, publicRootDir = '' }) {
+function injectExactThermalPageStyle(html, paperWidthMm, heightMm) {
+  const safeW = Number(paperWidthMm) === 58 ? 58 : 80;
+  const safeH = Math.max(55, Math.ceil(Number(heightMm) || 120));
+  const cleaned = String(html || '').replace(/size\s*:\s*\d+mm\s+auto\s*;?/gi, '');
+  const exactStyle = `<style id="hafsa-exact-page">
+    @page { size: ${safeW}mm ${safeH}mm; margin: 0mm !important; }
+    html, body { height: auto !important; max-height: none !important; overflow: visible !important; break-inside: auto !important; page-break-inside: auto !important; margin-top: 0 !important; }
+  </style>`;
+  if (/<\/head>/i.test(cleaned)) {
+    return cleaned.replace(/<\/head>/i, `${exactStyle}</head>`);
+  }
+  return `${exactStyle}${cleaned}`;
+}
+
+async function printThermalGdi({ html, printerName = '', paperWidthMm = 80 }) {
   const safePaperMm = Number(paperWidthMm) === 58 ? 58 : 80;
   const contentWidthPx = Math.round((safePaperMm / 25.4) * 96);
-  const preparedHtml = await inlineReceiptImages(html, publicRootDir);
   const BrowserWindow = getElectronBrowserWindow();
 
   const win = new BrowserWindow({
     show: false,
     width: contentWidthPx,
-    height: 600,
+    height: 900,
     useContentSize: true,
     webPreferences: {
       nodeIntegration: false,
@@ -241,7 +235,7 @@ async function printThermalHtml({ html, printerName = '', paperWidthMm = 80, pub
   });
 
   try {
-    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(preparedHtml)}`);
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
 
     const measuredHeightPx = await win.webContents
       .executeJavaScript(
@@ -256,18 +250,39 @@ async function printThermalHtml({ html, printerName = '', paperWidthMm = 80, pub
           } catch {}
           await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 70))));
           const b = document.body;
-          const firstChild = b && b.firstElementChild;
-          const rectH = firstChild ? Math.ceil(firstChild.getBoundingClientRect().bottom) : 0;
-          const bodyH = b ? Math.max(b.scrollHeight, b.offsetHeight) : 0;
-          return Math.ceil(Math.max(rectH, bodyH, 160));
+          const d = document.documentElement;
+          let maxBottom = Math.max(b ? b.scrollHeight : 0, b ? b.offsetHeight : 0, d ? d.scrollHeight : 0);
+          if (b) {
+            for (const el of b.querySelectorAll('*')) {
+              const r = el.getBoundingClientRect();
+              if (r.height > 0 && r.bottom > maxBottom) maxBottom = r.bottom;
+            }
+          }
+          return Math.ceil(Math.max(maxBottom, 180));
         })()`,
         true
       )
-      .catch(() => 340);
+      .catch(() => 480);
 
     const pageWidthMicrons = Math.round(safePaperMm * 1000);
-    const heightMm = Math.max(45, Math.ceil((Number(measuredHeightPx || 340) * 25.4) / 96 + 3));
+    // +16mm print-DPI safety margin so Arabic line wrapping NEVER clips the bottom of any receipt in GDI mode
+    const heightMm = Math.max(60, Math.ceil((Number(measuredHeightPx || 480) * 25.4) / 96 + 16));
     const pageHeightMicrons = Math.round(heightMm * 1000);
+
+    // Inject exact valid @page { size: Wmm Hmm } so Chromium never ignores invalid `80mm auto`
+    await win.webContents
+      .executeJavaScript(
+        `(() => {
+          const old = document.getElementById('hafsa-exact-page');
+          if (old) old.remove();
+          const st = document.createElement('style');
+          st.id = 'hafsa-exact-page';
+          st.textContent = '@page { size: ${safePaperMm}mm ${heightMm}mm; margin: 0mm !important; } html, body { height: auto !important; max-height: none !important; overflow: visible !important; break-inside: auto !important; page-break-inside: auto !important; margin-top: 0 !important; }';
+          document.head.appendChild(st);
+        })()`,
+        true
+      )
+      .catch(() => {});
 
     const runPrint = (withCustomPageSize) =>
       new Promise((resolve) => {
@@ -283,7 +298,7 @@ async function printThermalHtml({ html, printerName = '', paperWidthMm = 80, pub
             : {}),
         };
         win.webContents.print(opts, (success, errorType) => {
-          resolve({ ok: Boolean(success), error: errorType || null });
+          resolve({ ok: Boolean(success), engine: 'gdi_driver', heightMm, error: errorType || null });
         });
       });
 
@@ -294,20 +309,58 @@ async function printThermalHtml({ html, printerName = '', paperWidthMm = 80, pub
     if (!result.ok) {
       return {
         ok: false,
+        engine: 'gdi_driver',
         error: translatePrintErrorAr(result.error, printerName),
       };
     }
     return result;
   } catch (err) {
-    return { ok: false, error: translatePrintErrorAr(err?.message, printerName) };
+    return { ok: false, engine: 'gdi_driver', error: translatePrintErrorAr(err?.message, printerName) };
   } finally {
     if (!win.isDestroyed()) win.close();
   }
 }
 
+async function printThermalHtml({
+  html,
+  printerName = '',
+  paperWidthMm = 80,
+  publicRootDir = '',
+  printEngine = 'auto',
+}) {
+  const preparedHtml = await inlineReceiptImages(html, publicRootDir);
+  const mode = String(printEngine || 'auto').trim().toLowerCase();
+  const tryRawFirst =
+    process.platform === 'win32' &&
+    (mode === 'escpos_raw' || (mode !== 'gdi_driver' && !isNonEscPosPrinterName(printerName)));
+
+  if (tryRawFirst) {
+    try {
+      const rawRes = await printThermalEscPosRaw({
+        html: preparedHtml,
+        printerName,
+        paperWidthMm,
+        cutPaper: true,
+      });
+      if (rawRes.ok) return rawRes;
+      if (mode === 'escpos_raw' && !rawRes.nonEscPos) return rawRes;
+    } catch {
+      if (mode === 'escpos_raw') {
+        return {
+          ok: false,
+          engine: 'escpos_raw',
+          error: translatePrintErrorAr('raw_failed', printerName),
+        };
+      }
+    }
+  }
+
+  return printThermalGdi({ html: preparedHtml, printerName, paperWidthMm });
+}
+
 async function openCashDrawerViaDriverJob(printerName = '') {
   const html = `<!DOCTYPE html><html><head><style>@page{size:80mm 8mm;margin:0}body{margin:0;padding:0;height:2mm;background:#fff;}</style></head><body>&nbsp;</body></html>`;
-  const res = await printThermalHtml({ html, printerName, paperWidthMm: 80 });
+  const res = await printThermalGdi({ html, printerName, paperWidthMm: 80 });
   if (res.ok) {
     return {
       ok: true,
@@ -360,30 +413,32 @@ async function openCashDrawer(printerNameOrOpts = '', profileId = 'strong_100ms'
   return firstTry;
 }
 
-async function printTestReceipt(printerName = '', publicRootDir = '') {
+async function printTestReceipt(printerName = '', publicRootDir = '', printEngine = 'auto') {
   const nowStr = new Date().toLocaleString('ar-EG');
   const html = `<!DOCTYPE html>
 <html lang="ar" dir="ltr">
 <head>
   <meta charset="UTF-8" />
   <style>
-    @page { size: 80mm auto; margin: 0 !important; }
+    @page { margin: 0 !important; }
     * { box-sizing: border-box; margin: 0; padding: 0; color: #000 !important; }
-    html { direction: ltr !important; width: 100% !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+    html { direction: ltr !important; width: 100% !important; height: auto !important; margin: 0 !important; padding: 0 !important; background: #fff !important; overflow: visible !important; }
     body {
       direction: rtl !important;
       width: 72mm !important;
       max-width: 72mm !important;
+      height: auto !important;
       margin: 0 !important;
       margin-left: 0 !important;
       margin-right: auto !important;
-      padding: 0.5mm 1.5mm 1mm 1.5mm !important;
+      padding: 0.6mm 1.5mm 2mm 1.5mm !important;
       font-family: 'Tahoma', 'Segoe UI', Arial, sans-serif;
       color: #000;
       background: #fff;
       font-size: 11px;
       line-height: 1.35;
       text-align: center;
+      overflow: visible !important;
     }
     img { width: 42px; height: 42px; object-fit: contain; display: block; margin: 0 auto 3px auto; filter: grayscale(100%) contrast(130%); }
     h1 { font-size: 15px; font-weight: 900; margin-bottom: 1px; }
@@ -394,29 +449,34 @@ async function printTestReceipt(printerName = '', publicRootDir = '') {
   </style>
 </head>
 <body>
-  <img src="/images/brand/hafsa-logo-icon.png" alt="" />
-  <h1>محمصة حفصة للبن والمكسرات</h1>
-  <div class="sub">مركز بني مزار — أمام مسجد الزراعيين</div>
-  <div class="line"></div>
-  <div class="ok">اختبار الطباعة الصامتة والشعار ناجح 100%</div>
-  <div class="row"><span>الطابعة:</span><span>${printerName || 'الافتراضية'}</span></div>
-  <div class="row"><span>الوقت:</span><span>${nowStr}</span></div>
-  <div class="line"></div>
-  <div class="sub">hafsahnuts.com • جاهز للتشغيل الفعلي</div>
+  <div dir="rtl">
+    <img src="/images/brand/hafsa-logo-icon.png" alt="" />
+    <h1>محمصة حفصة للبن والمكسرات</h1>
+    <div class="sub">مركز بني مزار — أمام مسجد الزراعيين</div>
+    <div class="line"></div>
+    <div class="ok">اختبار الطباعة الصامتة والشعار ناجح 100%</div>
+    <div class="row"><span>الطابعة:</span><span>${printerName || 'الافتراضية'}</span></div>
+    <div class="row"><span>الوقت:</span><span>${nowStr}</span></div>
+    <div class="line"></div>
+    <div class="sub">hafsahnuts.com • جاهز للتشغيل الفعلي — نهاية البون ✓</div>
+  </div>
 </body>
 </html>`;
 
-  return printThermalHtml({ html, printerName, paperWidthMm: 80, publicRootDir });
+  return printThermalHtml({ html, printerName, paperWidthMm: 80, publicRootDir, printEngine });
 }
 
 module.exports = {
   DRAWER_PROFILES,
   isVirtualPrinterName,
+  isNonEscPosPrinterName,
   normalizeDrawerArgs,
   shouldAllowCashDrawerKick,
   inlineReceiptImages,
+  injectExactThermalPageStyle,
   translatePrintErrorAr,
   translateDrawerWin32Error,
+  printThermalGdi,
   printThermalHtml,
   openCashDrawer,
   printTestReceipt,

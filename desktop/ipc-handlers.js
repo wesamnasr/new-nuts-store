@@ -49,6 +49,7 @@ function registerDesktopIpcHandlers(ctx) {
       printerName: targetPrinter,
       paperWidthMm: payload.paperWidthMm || 80,
       publicRootDir: PUBLIC_ROOT,
+      printEngine: payload?.printEngine || cfg.printEngine || 'auto',
     });
     let drawerKicked = false;
     let drawerError = null;
@@ -72,7 +73,11 @@ function registerDesktopIpcHandlers(ctx) {
 
   ipcMain.handle('mizan:print-test-receipt', async (_event, printerName) => {
     const cfg = readConfig();
-    return printTestReceipt(printerName || cfg.printerName || '', PUBLIC_ROOT);
+    return printTestReceipt(
+      printerName || cfg.printerName || '',
+      PUBLIC_ROOT,
+      cfg.printEngine || 'auto'
+    );
   });
 
   ipcMain.handle('mizan:get-printers', async () => {
