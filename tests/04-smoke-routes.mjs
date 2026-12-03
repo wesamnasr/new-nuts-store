@@ -193,6 +193,20 @@ try {
     const wsBodySrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/pos/PosWorkspaceBody.tsx'), 'utf8');
     assert.ok(wsBodySrc.includes('--pos-catalog-w') && wsBodySrc.includes('onPointerDown'), 'POS split-pane must support dynamic width CSS vars and pointer dragging');
 
+    // Guard against hijacking numeric typing via Math.max(5/10, ...) in scale/amount inputs + verify searchable weight dropdown
+    const directSalesSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/pos/PosDirectSalesPage.tsx'), 'utf8');
+    const coffeeBlendSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/pos/PosCoffeeBlendPage.tsx'), 'utf8');
+    assert.equal(directSalesSrc.includes('setScaleTargetEgp(Math.max('), false, 'Sell-by-amount input must never clamp keystrokes via Math.max');
+    assert.equal(directSalesSrc.includes('setScaleGrams(Math.max('), false, 'Sell-by-grams input must never clamp keystrokes via Math.max');
+    assert.equal(coffeeBlendSrc.includes('setTargetEgp(Math.max('), false, 'Coffee sell-by-amount input must never clamp keystrokes via Math.max');
+    assert.ok(directSalesSrc.includes('ScaleProductSearchSelect'), 'Weight/scale modal must use searchable product dropdown');
+
+    const pricingModCheck = h.loadSrc('lib/pricing.ts');
+    const sampleWeightProd = seedDb.products.find((p) => p.sellingMode !== 'unit');
+    assert.ok(sampleWeightProd);
+    assert.equal(pricingModCheck.calculatePosItemByGrams(sampleWeightProd, 3, 0).weightGrams, 3, 'Small weights (<5g) must not be silently forced to 5g');
+    assert.equal(pricingModCheck.calculatePosItemByAmountEgp(sampleWeightProd, 2, 0).unitPrice, 2, 'Small amounts (<5 EGP) must not be silently forced to 5 EGP');
+
     const scriptsDir = path.join(h.ROOT_DIR, 'scripts');
     assert.equal(fs.existsSync(path.join(scriptsDir, 'launch_hafsa_pos_kiosk.bat')), true, 'Kiosk launcher script must be preserved');
     const leftoverJunk = fs

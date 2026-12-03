@@ -1140,7 +1140,7 @@ export function calculatePosItemByGrams(
   weightGrams: number,
   productIndex = 0
 ): PosScaleItemResult {
-  const safeGrams = Math.max(5, Math.round(Number(weightGrams) || 250));
+  const safeGrams = Math.max(1, Math.round(Number(weightGrams) || 1));
   const unitPrice = getProductPriceForWeight(product, safeGrams);
   const rawCostEgp = getProductCostForWeight(product, safeGrams);
   const netProfitEgp = unitPrice - rawCostEgp;
@@ -1181,16 +1181,14 @@ export function calculatePosItemByAmountEgp(
   targetAmountEgp: number,
   productIndex = 0
 ): PosScaleItemResult {
-  const numericAmount = Math.max(1, Number(targetAmountEgp) || 50);
-  const hasPiastres = Math.abs(numericAmount - Math.round(numericAmount)) > 0.001;
-  const safeAmount = hasPiastres
-    ? Math.round(numericAmount * 100) / 100
-    : Math.max(5, Math.round(numericAmount));
+  const numericAmount = Math.max(0.5, Number(targetAmountEgp) || 0.5);
+  const safeAmount = Math.round(numericAmount * 100) / 100;
+  const hasPiastres = Math.abs(safeAmount - Math.round(safeAmount)) > 0.001;
   const kiloPrice =
     product.pricePerKg ||
     product.weights?.find((w) => (w.weightGrams || w.grams) === 1000)?.price ||
     400;
-  const weightGrams = Math.max(10, Math.round((safeAmount / kiloPrice) * 1000));
+  const weightGrams = Math.max(1, Math.round((safeAmount / kiloPrice) * 1000));
   const rawCostEgp = getProductCostForWeight(product, weightGrams);
   const netProfitEgp = Math.round((safeAmount - rawCostEgp) * 100) / 100;
   const marginPercent =

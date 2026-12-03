@@ -29,10 +29,12 @@ import {
   getProductStockUnitLabel,
   getResolvedProductWeights,
   isUnitProduct,
+  normalizeBarcodeScanInput,
   productMatchesBarcodeQuery,
 } from '@/lib/pricing';
 import { formatCategoryName, getSafeImageUrl } from '@/lib/defaults';
 import { StickerPreviewData } from '@/components/SupermarketReceiptModal';
+import ScaleProductSearchSelect from '@/features/pos/ScaleProductSearchSelect';
 
 interface PosDirectSalesPageProps {
   products: Product[];
@@ -132,11 +134,24 @@ export default function PosDirectSalesPage({
   // On-Demand Custom Scale / Roast / Sell-by-Amount Modal State
   const [scaleModalProduct, setScaleModalProduct] = useState<Product | null>(null);
   const [scaleMode, setScaleMode] = useState<'by_amount_egp' | 'by_grams'>('by_amount_egp');
-  const [scaleGrams, setScaleGrams] = useState<number>(250);
-  const [scaleTargetEgp, setScaleTargetEgp] = useState<number>(50);
+  const [scaleGramsInput, setScaleGramsInput] = useState<string>('250');
+  const [scaleTargetEgpInput, setScaleTargetEgpInput] = useState<string>('50');
   const [scaleRoast, setScaleRoast] = useState<string>('');
   const [scaleWorkerNotes, setScaleWorkerNotes] = useState<string>('');
   const [scaleSelectedAddons, setScaleSelectedAddons] = useState<ProductAddonOption[]>([]);
+
+  const parseNumericDraft = (raw: string): number => {
+    const clean = normalizeBarcodeScanInput(raw).replace(/[٫,]/g, '.').trim();
+    if (!clean) return NaN;
+    return Number(clean);
+  };
+  const parsedScaleGrams = parseNumericDraft(scaleGramsInput);
+  const parsedScaleTargetEgp = parseNumericDraft(scaleTargetEgpInput);
+  const isScaleGramsValid = Number.isFinite(parsedScaleGrams) && parsedScaleGrams > 0;
+  const isScaleAmountValid = Number.isFinite(parsedScaleTargetEgp) && parsedScaleTargetEgp > 0;
+  const scaleGrams = isScaleGramsValid ? Math.round(parsedScaleGrams) : 0;
+  const scaleTargetEgp = isScaleAmountValid ? Math.round(parsedScaleTargetEgp * 100) / 100 : 0;
+  const isScaleInputValid = scaleMode === 'by_amount_egp' ? isScaleAmountValid : isScaleGramsValid;
 
   const shortageCount = useMemo(() => {
     return products.filter((p) => {
@@ -184,10 +199,40 @@ export default function PosDirectSalesPage({
     if (!scaleModalProduct) return null;
     const prodIdx = Math.max(0, products.findIndex((p) => p.id === scaleModalProduct.id));
     if (scaleMode === 'by_amount_egp') {
+      if (!isScaleAmountValid) {
+        return {
+          weightGrams: 0,
+          weightLabel: 'أدخل مبلغاً صحيحاً',
+          unitPrice: 0,
+          rawCostEgp: 0,
+          netProfitEgp: 0,
+          marginPercent: 0,
+          barcodeLabel: getProductBarcode(scaleModalProduct, prodIdx),
+        };
+      }
       return calculatePosItemByAmountEgp(scaleModalProduct, scaleTargetEgp, prodIdx);
     }
+    if (!isScaleGramsValid) {
+      return {
+        weightGrams: 0,
+        weightLabel: 'أدخل وزناً صحيحاً',
+        unitPrice: 0,
+        rawCostEgp: 0,
+        netProfitEgp: 0,
+        marginPercent: 0,
+        barcodeLabel: getProductBarcode(scaleModalProduct, prodIdx),
+      };
+    }
     return calculatePosItemByGrams(scaleModalProduct, scaleGrams, prodIdx);
-  }, [scaleModalProduct, scaleMode, scaleGrams, scaleTargetEgp, products]);
+  }, [
+    scaleModalProduct,
+    scaleMode,
+    scaleGrams,
+    scaleTargetEgp,
+    isScaleGramsValid,
+    isScaleAmountValid,
+    products,
+  ]);
 
   // 1-Click Add Unit / Pack Variant
   const handleQuickAddUnitVariant = (prod: Product, variant: WeightVariant) => {
@@ -249,14 +294,14 @@ export default function PosDirectSalesPage({
     setScaleModalProduct(prod);
     setScaleMode(defaultMode);
     setScaleRoast(cardRoasts[prod.id] || prod.roastOptions?.[0] || '');
-    setScaleTargetEgp(50);
-    setScaleGrams(activeWeightObj.grams > 0 ? activeWeightObj.grams : 250);
+    setScaleTargetEgpInput('50');
+    setScaleGramsInput(String(activeWeightObj.grams > 0 ? activeWeightObj.grams : 250));
     setScaleWorkerNotes('');
     setScaleSelectedAddons([]);
   };
 
   const handleConfirmScaleModal = () => {
-    if (!scaleModalProduct || !scaleCalculation) return;
+    if (!scaleModalProduct || !scaleCalculation || !isScaleInputValid) return;
     if (scaleRoast) {
       setCardRoasts((prev) => ({ ...prev, [scaleModalProduct.id]: scaleRoast }));
     }
@@ -759,25 +804,17 @@ export default function PosDirectSalesPage({
               </button>
             </div>
 
-            {/* Product Switcher */}
+            {/* Searchable Weight Product Switcher */}
             <div>
-              <select
-                value={scaleModalProduct.id}
-                onChange={(e) => {
-                  const found = products.find((p) => p.id === e.target.value);
-                  if (found) {
-                    setScaleModalProduct(found);
-                    setScaleRoast(cardRoasts[found.id] || found.roastOptions?.[0] || '');
-                  }
+              <ScaleProductSearchSelect
+                products={weightProducts}
+                selectedProduct={scaleModalProduct}
+                currencySymbol={currencySymbol}
+                onSelect={(found) => {
+                  setScaleModalProduct(found);
+                  setScaleRoast(cardRoasts[found.id] || found.roastOptions?.[0] || '');
                 }}
-                className="w-full min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold text-[#231710] outline-none"
-              >
-                {weightProducts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({fmtNum(p.pricePerKg || 400)} {currencySymbol}/كجم)
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             {/* Product Roast Options (if available) */}
@@ -832,23 +869,45 @@ export default function PosDirectSalesPage({
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
                   <input
-                    type="number"
-                    min={5}
-                    step={5}
-                    value={scaleTargetEgp}
-                    onChange={(e) => setScaleTargetEgp(Math.max(5, Number(e.target.value) || 0))}
-                    className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-4 py-2.5 text-lg font-bold text-center text-[#231710] tabular-nums outline-none"
+                    type="text"
+                    inputMode="decimal"
+                    dir="ltr"
+                    value={scaleTargetEgpInput}
+                    onChange={(e) => {
+                      const cleaned = e.target.value.replace(/[^0-9٠-٩.,٫]/g, '');
+                      setScaleTargetEgpInput(cleaned);
+                    }}
+                    placeholder="أدخل المبلغ..."
+                    className={`w-full bg-[#FAF6F0] border rounded-xl px-4 py-2.5 text-lg font-bold text-center text-[#231710] tabular-nums outline-none ${
+                      !isScaleAmountValid
+                        ? 'border-rose-400 focus:border-rose-600 bg-rose-50/50'
+                        : 'border-[#E8E0D5] focus:border-[#231710]'
+                    }`}
                   />
                   <span className="font-cairo font-bold text-sm text-[#231710] shrink-0">
                     {currencySymbol}
                   </span>
                 </div>
+                {!isScaleAmountValid ? (
+                  <div className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>يرجى إدخال مبلغ صحيح أكبر من صفر للإضافة للفاتورة</span>
+                  </div>
+                ) : scaleTargetEgp < 5 ? (
+                  <div className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      تنبيه: المبلغ المدخل ({fmtNum(scaleTargetEgp)} {currencySymbol}) أقل من 5{' '}
+                      {currencySymbol} — يمكنك المتابعة إذا كان مقصوداً
+                    </span>
+                  </div>
+                ) : null}
                 <div className="grid grid-cols-5 gap-2">
                   {[20, 25, 30, 50, 100].map((amt) => (
                     <button
                       key={amt}
                       type="button"
-                      onClick={() => setScaleTargetEgp(amt)}
+                      onClick={() => setScaleTargetEgpInput(String(amt))}
                       className={`min-h-[48px] py-2 rounded-xl text-sm font-cairo font-extrabold tabular-nums cursor-pointer border transition ${
                         scaleTargetEgp === amt
                           ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
@@ -867,21 +926,42 @@ export default function PosDirectSalesPage({
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
                   <input
-                    type="number"
-                    min={10}
-                    step={10}
-                    value={scaleGrams}
-                    onChange={(e) => setScaleGrams(Math.max(10, Number(e.target.value) || 0))}
-                    className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-4 py-2.5 text-lg font-bold text-center text-[#231710] tabular-nums outline-none"
+                    type="text"
+                    inputMode="numeric"
+                    dir="ltr"
+                    value={scaleGramsInput}
+                    onChange={(e) => {
+                      const cleaned = e.target.value.replace(/[^0-9٠-٩]/g, '');
+                      setScaleGramsInput(cleaned);
+                    }}
+                    placeholder="أدخل الوزن بالجرام..."
+                    className={`w-full bg-[#FAF6F0] border rounded-xl px-4 py-2.5 text-lg font-bold text-center text-[#231710] tabular-nums outline-none ${
+                      !isScaleGramsValid
+                        ? 'border-rose-400 focus:border-rose-600 bg-rose-50/50'
+                        : 'border-[#E8E0D5] focus:border-[#231710]'
+                    }`}
                   />
                   <span className="font-cairo font-bold text-sm text-[#231710] shrink-0">جرام</span>
                 </div>
+                {!isScaleGramsValid ? (
+                  <div className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>يرجى إدخال وزن صحيح بالجرام أكبر من صفر للإضافة للفاتورة</span>
+                  </div>
+                ) : scaleGrams < 10 ? (
+                  <div className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      تنبيه: الوزن المدخل ({fmtNum(scaleGrams)} جم) أقل من 10 جم — يمكنك المتابعة إذا كان مقصوداً
+                    </span>
+                  </div>
+                ) : null}
                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                   {[100, 125, 200, 250, 500, 1000].map((g) => (
                     <button
                       key={g}
                       type="button"
-                      onClick={() => setScaleGrams(g)}
+                      onClick={() => setScaleGramsInput(String(g))}
                       className={`min-h-[36px] py-1.5 rounded-lg text-xs font-bold tabular-nums cursor-pointer border transition ${
                         scaleGrams === g
                           ? 'bg-[#231710] text-white border-[#231710]'
@@ -970,16 +1050,18 @@ export default function PosDirectSalesPage({
                   الوزن المطلوب وزنه على الميزان
                 </span>
                 <span className="font-cairo font-black text-3xl text-white tabular-nums">
-                  {fmtNum(scaleCalculation.weightGrams)} جم
+                  {isScaleInputValid ? fmtNum(scaleCalculation.weightGrams) : 0} جم
                 </span>
               </div>
               <div className="text-left">
                 <span className="text-xs text-[#FAF6F0]/75 block">السعر النهائي</span>
                 <span className="font-cairo font-black text-2xl text-[#D4AF37] tabular-nums">
-                  {fmtNum(
-                    scaleCalculation.unitPrice +
-                      scaleSelectedAddons.reduce((s, a) => s + Number(a.extraPrice || 0), 0)
-                  )}{' '}
+                  {isScaleInputValid
+                    ? fmtNum(
+                        scaleCalculation.unitPrice +
+                          scaleSelectedAddons.reduce((s, a) => s + Number(a.extraPrice || 0), 0)
+                      )
+                    : 0}{' '}
                   {currencySymbol}
                 </span>
               </div>
@@ -989,22 +1071,27 @@ export default function PosDirectSalesPage({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                disabled={!isScaleInputValid}
                 onClick={handleConfirmScaleModal}
-                className="flex-1 bg-[#231710] hover:bg-[#3A271C] text-white font-cairo font-bold text-xs py-3 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition"
+                className="flex-1 bg-[#231710] hover:bg-[#3A271C] disabled:opacity-40 disabled:cursor-not-allowed text-white font-cairo font-bold text-xs py-3 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition"
               >
                 <Plus className="w-4 h-4" />
                 <span>
                   إضافة للفاتورة (
-                  {fmtNum(
-                    scaleCalculation.unitPrice +
-                      scaleSelectedAddons.reduce((s, a) => s + Number(a.extraPrice || 0), 0)
-                  )}{' '}
+                  {isScaleInputValid
+                    ? fmtNum(
+                        scaleCalculation.unitPrice +
+                          scaleSelectedAddons.reduce((s, a) => s + Number(a.extraPrice || 0), 0)
+                      )
+                    : 0}{' '}
                   {currencySymbol})
                 </span>
               </button>
               <button
                 type="button"
+                disabled={!isScaleInputValid}
                 onClick={() => {
+                  if (!isScaleInputValid) return;
                   onPrintSticker({
                     title: scaleModalProduct.name,
                     weightLabel: scaleCalculation.weightLabel,
@@ -1015,7 +1102,7 @@ export default function PosDirectSalesPage({
                     date: new Date().toLocaleDateString('ar-EG'),
                   });
                 }}
-                className="bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] border border-[#E8E0D5] px-3.5 py-3 rounded-xl font-cairo font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                className="bg-[#FAF6F0] hover:bg-[#F3ECE1] disabled:opacity-40 disabled:cursor-not-allowed text-[#231710] border border-[#E8E0D5] px-3.5 py-3 rounded-xl font-cairo font-bold text-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <Tag className="w-4 h-4 text-[#9A6836]" />
                 <span>استيكر</span>

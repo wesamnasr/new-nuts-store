@@ -179,13 +179,18 @@ export default function SalesInvoiceEditModal({
       prev.map((row) => {
         if (row.key !== key) return row;
         const next = { ...row, ...patch };
-        if (patch.customWeightGrams !== undefined && row.isWeightMode) {
-          const grams = Math.max(10, Math.round(Number(patch.customWeightGrams) || 250));
+        if ('customWeightGrams' in patch && row.isWeightMode) {
+          const grams =
+            typeof patch.customWeightGrams === 'number' && Number.isFinite(patch.customWeightGrams)
+              ? Math.round(patch.customWeightGrams)
+              : undefined;
           next.customWeightGrams = grams;
-          next.weightLabel = grams >= 1000 ? `${grams / 1000} كجم` : `${grams} جم`;
-          const prod = products.find((p) => p.id === row.productId);
-          if (prod && prod.pricePerKg) {
-            next.unitPrice = Math.round((prod.pricePerKg * grams) / 1000);
+          if (grams && grams > 0) {
+            next.weightLabel = grams >= 1000 ? `${grams / 1000} كجم` : `${grams} جم`;
+            const prod = products.find((p) => p.id === row.productId);
+            if (prod && prod.pricePerKg) {
+              next.unitPrice = Math.round((prod.pricePerKg * grams) / 1000);
+            }
           }
         }
         return next;
@@ -201,6 +206,18 @@ export default function SalesInvoiceEditModal({
     if (savingRef.current) return;
     if (items.length === 0) {
       setError('يجب وجود صنف واحد على الأقل داخل الفاتورة');
+      return;
+    }
+    const invalidWeightRow = items.find(
+      (it) => it.isWeightMode && (!it.customWeightGrams || it.customWeightGrams <= 0)
+    );
+    if (invalidWeightRow) {
+      setError(`يرجى إدخال وزن صحيح بالجرام أكبر من صفر للصنف «${invalidWeightRow.productName}»`);
+      return;
+    }
+    const invalidQtyRow = items.find((it) => !it.quantity || it.quantity < 1);
+    if (invalidQtyRow) {
+      setError(`يرجى إدخال كمية صحيحة (1 فأكثر) للصنف «${invalidQtyRow.productName}»`);
       return;
     }
     savingRef.current = true;
@@ -469,15 +486,20 @@ export default function SalesInvoiceEditModal({
                           {row.isWeightMode ? (
                             <input
                               type="number"
-                              step="25"
-                              min="10"
-                              value={row.customWeightGrams || 250}
-                              onChange={(e) =>
+                              step="any"
+                              min="1"
+                              value={row.customWeightGrams ?? ''}
+                              onChange={(e) => {
+                                const raw = e.target.value;
                                 handleUpdateRow(row.key, {
-                                  customWeightGrams: Number(e.target.value) || 250,
-                                })
-                              }
-                              className="w-24 text-center bg-[#FAF6F0] border border-[#E8E0D5] rounded-lg px-2 py-1.5 font-bold text-[#231710]"
+                                  customWeightGrams: raw === '' ? undefined : Number(raw),
+                                });
+                              }}
+                              className={`w-24 text-center border rounded-lg px-2 py-1.5 font-bold text-[#231710] ${
+                                !row.customWeightGrams || row.customWeightGrams <= 0
+                                  ? 'bg-rose-50 border-rose-400'
+                                  : 'bg-[#FAF6F0] border-[#E8E0D5]'
+                              }`}
                             />
                           ) : (
                             <span className="text-[11px] text-[#6B5644] font-bold">بالقطعة</span>
@@ -488,13 +510,18 @@ export default function SalesInvoiceEditModal({
                             type="number"
                             min="1"
                             step="1"
-                            value={row.quantity}
-                            onChange={(e) =>
+                            value={row.quantity || ''}
+                            onChange={(e) => {
+                              const raw = e.target.value;
                               handleUpdateRow(row.key, {
-                                quantity: Math.max(1, Math.round(Number(e.target.value) || 1)),
-                              })
-                            }
-                            className="w-20 text-center bg-[#FAF6F0] border border-[#E8E0D5] rounded-lg px-2 py-1.5 font-bold text-[#231710]"
+                                quantity: raw === '' ? 0 : Math.round(Number(raw) || 0),
+                              });
+                            }}
+                            className={`w-20 text-center border rounded-lg px-2 py-1.5 font-bold text-[#231710] ${
+                              !row.quantity || row.quantity < 1
+                                ? 'bg-rose-50 border-rose-400'
+                                : 'bg-[#FAF6F0] border-[#E8E0D5]'
+                            }`}
                           />
                         </td>
                         <td className="p-2 text-center">

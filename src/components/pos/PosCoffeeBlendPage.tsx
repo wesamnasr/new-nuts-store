@@ -95,7 +95,14 @@ export default function PosCoffeeBlendPage({
   const [amountModalCard, setAmountModalCard] = useState<
     (typeof READY_COFFEE_CARDS)[number] | null
   >(null);
-  const [targetEgp, setTargetEgp] = useState<number>(50);
+  const [targetEgpInput, setTargetEgpInput] = useState<string>('50');
+  const parsedTargetEgp = useMemo(() => {
+    const clean = targetEgpInput.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٫,]/g, '.').trim();
+    if (!clean) return NaN;
+    return Number(clean);
+  }, [targetEgpInput]);
+  const isTargetEgpValid = Number.isFinite(parsedTargetEgp) && parsedTargetEgp > 0;
+  const targetEgp = isTargetEgpValid ? Math.round(parsedTargetEgp * 100) / 100 : 0;
 
   // Custom Bag State (Add beans by grams or EGP without percentage sliders)
   const [bagItems, setBagItems] = useState<CustomBagItem[]>([]);
@@ -170,10 +177,10 @@ export default function PosCoffeeBlendPage({
 
   // Confirm Ready Coffee by EGP Amount
   const handleConfirmAmountModal = () => {
-    if (!amountModalCard) return;
+    if (!amountModalCard || !isTargetEgpValid) return;
     const effectivePricePerKg = amountModalCard.pricePerKg + spicingSurchargePerKg;
     const effectiveCostPerKg = amountModalCard.costPerKg + spicingCostPerKg;
-    const grams = Math.max(25, Math.round((targetEgp / effectivePricePerKg) * 1000));
+    const grams = Math.max(1, Math.round((targetEgp / effectivePricePerKg) * 1000));
     const costEgp = Math.round((effectiveCostPerKg * grams) / 100) / 10;
     const specSummary = `تحميص ${roastLabel} • ${spicingLabel} • ${grindLabel}`;
 
@@ -415,7 +422,7 @@ export default function PosCoffeeBlendPage({
                       type="button"
                       onClick={() => {
                         setAmountModalCard(card);
-                        setTargetEgp(50);
+                        setTargetEgpInput('50');
                       }}
                       className="min-h-[38px] bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] px-3 py-1.5 rounded-lg text-xs font-cairo font-bold transition cursor-pointer"
                     >
@@ -657,19 +664,36 @@ export default function PosCoffeeBlendPage({
 
             <div className="space-y-2.5">
               <input
-                type="number"
-                min={10}
-                step={5}
-                value={targetEgp}
-                onChange={(e) => setTargetEgp(Math.max(10, Number(e.target.value) || 0))}
-                className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-2xl px-4 py-3 text-2xl font-bold text-center text-[#231710] tabular-nums outline-none"
+                type="text"
+                inputMode="decimal"
+                dir="ltr"
+                value={targetEgpInput}
+                onChange={(e) => {
+                  const cleaned = e.target.value.replace(/[^0-9٠-٩.,٫]/g, '');
+                  setTargetEgpInput(cleaned);
+                }}
+                placeholder="أدخل المبلغ..."
+                className={`w-full bg-[#FAF6F0] border rounded-2xl px-4 py-3 text-2xl font-bold text-center text-[#231710] tabular-nums outline-none ${
+                  !isTargetEgpValid
+                    ? 'border-rose-400 focus:border-rose-600 bg-rose-50/50'
+                    : 'border-[#E8E0D5] focus:border-[#231710]'
+                }`}
               />
+              {!isTargetEgpValid ? (
+                <div className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 text-center">
+                  يرجى إدخال مبلغ صحيح أكبر من صفر للمتابعة
+                </div>
+              ) : targetEgp < 10 ? (
+                <div className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-center">
+                  تنبيه: المبلغ المدخل ({targetEgp} ج.م) أقل من 10 ج.م — يمكنك المتابعة إذا كان مقصوداً
+                </div>
+              ) : null}
               <div className="grid grid-cols-5 gap-1.5">
                 {[30, 50, 100, 150, 200].map((amt) => (
                   <button
                     key={amt}
                     type="button"
-                    onClick={() => setTargetEgp(amt)}
+                    onClick={() => setTargetEgpInput(String(amt))}
                     className={`min-h-[40px] py-2 rounded-xl text-xs font-bold tabular-nums cursor-pointer border transition ${
                       targetEgp === amt
                         ? 'bg-[#231710] text-white border-[#231710]'
@@ -685,23 +709,25 @@ export default function PosCoffeeBlendPage({
             <div className="bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710] rounded-2xl p-3.5 flex items-center justify-between">
               <span className="text-xs text-[#6B5B4E] font-medium">الوزن المقابل للمبلغ:</span>
               <span className="font-cairo font-bold text-lg text-[#9A6836] tabular-nums">
-                {Math.max(
-                  25,
-                  Math.round(
-                    (targetEgp / (amountModalCard.pricePerKg + spicingSurchargePerKg)) *
-                      1000
-                  )
-                )}{' '}
+                {isTargetEgpValid
+                  ? Math.max(
+                      1,
+                      Math.round(
+                        (targetEgp / (amountModalCard.pricePerKg + spicingSurchargePerKg)) * 1000
+                      )
+                    )
+                  : 0}{' '}
                 جم
               </span>
             </div>
 
             <button
               type="button"
+              disabled={!isTargetEgpValid}
               onClick={handleConfirmAmountModal}
-              className="w-full min-h-[44px] bg-[#231710] hover:bg-[#3A271C] text-white font-cairo font-bold text-sm py-3.5 rounded-2xl cursor-pointer transition"
+              className="w-full min-h-[44px] bg-[#231710] hover:bg-[#3A271C] disabled:opacity-40 text-white font-cairo font-bold text-sm py-3.5 rounded-2xl cursor-pointer transition"
             >
-              + إضافة للفاتورة ({targetEgp} ج.م)
+              + إضافة للفاتورة ({isTargetEgpValid ? targetEgp : 0} ج.م)
             </button>
           </div>
         </div>

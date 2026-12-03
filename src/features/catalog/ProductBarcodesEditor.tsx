@@ -154,9 +154,10 @@ export default function ProductBarcodesEditor({
             value={editingProduct.pluCode ?? ''}
             onChange={(e) => {
               const val = e.target.value.trim();
+              const parsed = parseInt(val, 10);
               onChange({
                 ...editingProduct,
-                pluCode: val ? Math.max(1, parseInt(val, 10)) : undefined,
+                pluCode: val && Number.isFinite(parsed) ? parsed : undefined,
               });
             }}
             placeholder="مثال: 15 أو 104"

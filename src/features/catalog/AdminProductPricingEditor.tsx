@@ -325,14 +325,27 @@ export default function AdminProductPricingEditor({
                     <input
                       type="number"
                       min={1}
-                      value={w.unitsCount ?? 1}
+                      value={w.unitsCount ?? ''}
                       onChange={(e) => {
-                        const units = Math.max(1, Number(e.target.value) || 1);
+                        const raw = e.target.value;
                         const updated = [...editingProduct.weights];
-                        updated[idx] = { ...w, unitsCount: units, weightGrams: units * 1000, grams: units * 1000 };
+                        if (raw === '') {
+                          updated[idx] = { ...w, unitsCount: undefined };
+                        } else {
+                          const parsed = Number(raw);
+                          const units = Number.isFinite(parsed) ? parsed : 0;
+                          updated[idx] = {
+                            ...w,
+                            unitsCount: units,
+                            weightGrams: Math.max(1, units) * 1000,
+                            grams: Math.max(1, units) * 1000,
+                          };
+                        }
                         onChange({ ...editingProduct, weights: updated });
                       }}
-                      className="w-full min-h-[38px] bg-white border border-brand-200 rounded-lg px-2 py-1 text-xs font-bold"
+                      className={`w-full min-h-[38px] bg-white border rounded-lg px-2 py-1 text-xs font-bold ${
+                        !w.unitsCount || w.unitsCount < 1 ? 'border-rose-400 bg-rose-50/40' : 'border-brand-200'
+                      }`}
                     />
                   ) : (
                     <input
