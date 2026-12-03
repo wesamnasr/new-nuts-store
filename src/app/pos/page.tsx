@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { usePathname } from 'next/navigation';
 import { useStore } from '@/context/StoreContext';
-import type { Order, PosReturnRecord, PosShift } from '@/types/store';
 import { getCityName, getCurrencySymbol, getResolvedFeatureFlags } from '@/lib/defaults';
 import { updateUrlQueryParams } from '@/lib/url-sync';
 import SupermarketReceiptModal, { type StickerPreviewData } from '@/components/SupermarketReceiptModal';
-import type { PosPageId, PosPinChallenge, PosPrintMode } from '@/features/pos/pos.types';
+import type { PosPageId } from '@/features/pos/pos.types';
+import { usePosModalsAndPrint } from '@/features/pos/usePosModalsAndPrint';
 import { usePosSessionAndSync } from '@/features/pos/usePosSessionAndSync';
 import { usePosLayoutAndAudio } from '@/features/pos/usePosLayoutAndAudio';
 import { usePosOperations } from '@/features/pos/usePosOperations';
@@ -41,35 +41,12 @@ export default function HafsaPosCashierPage() {
   const cityName = getCityName(settings);
   const storeName = settings?.storeName || 'محمصة حفصة للبن والمكسرات';
 
-  // Modals, print & security state
-  const [offlineBannerDismissed, setOfflineBannerDismissed] = useState(false);
-  const [posLoading, setPosLoading] = useState(false);
-  const [showQuickAddProduct, setShowQuickAddProduct] = useState(false);
-  const [posScreenLocked, setPosScreenLocked] = useState(false);
-  const [printedOrder, setPrintedOrder] = useState<Order | null>(null);
-  const [printedOrderIsReprint, setPrintedOrderIsReprint] = useState(false);
-  const [printedShift, setPrintedShift] = useState<PosShift | null>(null);
-  const [printedReturn, setPrintedReturn] = useState<PosReturnRecord | null>(null);
-  const [initialReturnOrder, setInitialReturnOrder] = useState<Order | null>(null);
-  const [stickerPreviewItem, setStickerPreviewItem] = useState<StickerPreviewData | null>(null);
-  const [printMode, setPrintMode] = useState<PosPrintMode>('receipt');
-  const [showManualDiscountModal, setShowManualDiscountModal] = useState(false);
-  const [draftManualDiscount, setDraftManualDiscount] = useState('');
-  const [draftManualDiscountReason, setDraftManualDiscountReason] = useState('');
-  const [showManualDrawerReasonModal, setShowManualDrawerReasonModal] = useState(false);
-  const [manualDrawerReason, setManualDrawerReason] = useState('');
-  const [posPinChallenge, setPosPinChallenge] = useState<PosPinChallenge | null>(null);
-  const [posPinError, setPosPinError] = useState<string | null>(null);
-  const [posPinLoading, setPosPinLoading] = useState(false);
-
+  const modals = usePosModalsAndPrint();
   const session = usePosSessionAndSync({ isEmbeddedInAdmin, storeData, refreshStore, showToast });
   const layout = usePosLayoutAndAudio({
     isEmbeddedInAdmin,
     posAuthenticated: session.posAuthenticated,
-    onRequestDesktopDrawerOpen: useCallback(() => {
-      setManualDrawerReason('');
-      setShowManualDrawerReasonModal(true);
-    }, []),
+    onRequestDesktopDrawerOpen: modals.requestManualDrawerModal,
   });
 
   const canSeeProfits = session.posRole === 'super_admin' || session.posRole === 'accountant';
@@ -79,21 +56,6 @@ export default function HafsaPosCashierPage() {
   const categories =
     storeData?.categories && storeData.categories.length > 0 ? storeData.categories : session.offlineCatalogCategories;
   const promotions = storeData?.promotions || [];
-
-  const openPrintPreview = useCallback(
-    (
-      mode: PosPrintMode,
-      payload: { order?: Order | null; reprint?: boolean; sticker?: StickerPreviewData | null; shift?: PosShift | null; ret?: PosReturnRecord | null }
-    ) => {
-      setPrintedOrder(payload.order ?? null);
-      setPrintedOrderIsReprint(Boolean(payload.reprint));
-      setStickerPreviewItem(payload.sticker ?? null);
-      setPrintedShift(payload.shift ?? null);
-      setPrintedReturn(payload.ret ?? null);
-      setPrintMode(mode);
-    },
-    []
-  );
 
   const ops = usePosOperations({
     posAuthenticated: session.posAuthenticated,
@@ -110,11 +72,11 @@ export default function HafsaPosCashierPage() {
     refreshStore,
     showToast,
     playCashierBeep: layout.playCashierBeep,
-    setPosLoading,
+    setPosLoading: modals.setPosLoading,
     setOfflineQueueCount: session.setOfflineQueueCount,
-    setPosPinChallenge,
-    setPosPinError,
-    onShiftClosedZReport: (closedShift) => openPrintPreview('zreport', { shift: closedShift }),
+    setPosPinChallenge: modals.setPosPinChallenge,
+    setPosPinError: modals.setPosPinError,
+    onShiftClosedZReport: (closedShift) => modals.openPrintPreview('zreport', { shift: closedShift }),
   });
 
   const checkout = usePosCheckout({
@@ -136,38 +98,31 @@ export default function HafsaPosCashierPage() {
     showToast,
     playCashierBeep: layout.playCashierBeep,
     logPosException: ops.logPosException,
-    setPosLoading,
+    setPosLoading: modals.setPosLoading,
     setOfflineQueueCount: session.setOfflineQueueCount,
-    setPosPinChallenge,
-    setPosPinError,
-    onOrderCompletedForPrint: (order) => openPrintPreview('receipt', { order, reprint: false }),
+    setPosPinChallenge: modals.setPosPinChallenge,
+    setPosPinError: modals.setPosPinError,
+    onOrderCompletedForPrint: (order) => modals.openPrintPreview('receipt', { order, reprint: false }),
   });
-
-  const closeAllPrintModals = useCallback(() => {
-    setPrintedOrder(null);
-    setPrintedOrderIsReprint(false);
-    setPrintedReturn(null);
-    setStickerPreviewItem(null);
-    setPrintedShift(null);
-    if (printMode === 'zreport' || printMode === 'return') setPrintMode('receipt');
-  }, [printMode]);
 
   const { lastScanNotice, handleManualOrInputScan } = usePosBarcodeAndShortcuts({
     posAuthenticated: session.posAuthenticated,
-    posScreenLocked,
-    onLockScreen: () => setPosScreenLocked(true),
-    hasOpenPrintModal: Boolean(printedOrder || printedReturn || stickerPreviewItem || printedShift),
-    printMode,
-    onClosePrintModals: closeAllPrintModals,
+    posScreenLocked: modals.posScreenLocked,
+    onLockScreen: () => modals.setPosScreenLocked(true),
+    hasOpenPrintModal: Boolean(
+      modals.printedOrder || modals.printedReturn || modals.stickerPreviewItem || modals.printedShift
+    ),
+    printMode: modals.printMode,
+    onClosePrintModals: modals.closeAllPrintModals,
     featureFlags,
     posItemsCount: checkout.posItems.length,
-    posLoading,
+    posLoading: modals.posLoading,
     recentPosOrders: session.recentPosOrders,
     onlineQueueOrders: session.onlineQueueOrders,
     products,
     currency,
     setActivePage: layout.setActivePage,
-    setInitialReturnOrder,
+    setInitialReturnOrder: modals.setInitialReturnOrder,
     setPaymentMethod: checkout.setPaymentMethod,
     addPosItem: checkout.addPosItem,
     onHoldCurrentInvoice: checkout.handleHoldCurrentInvoice,
@@ -211,7 +166,8 @@ export default function HafsaPosCashierPage() {
     typeof settings?.allowOutOfStockSale === 'boolean'
       ? settings.allowOutOfStockSale
       : session.allowOutOfStockSale;
-  const showOfflineBanner = (!session.isOnline || session.offlineQueueCount > 0) && !offlineBannerDismissed;
+  const showOfflineBanner =
+    (!session.isOnline || session.offlineQueueCount > 0) && !modals.offlineBannerDismissed;
   const isShiftGateLocked = effectivePosWorkMode === 'shift' && !session.activeShift;
 
   const invoiceSidebarProps = {
@@ -261,9 +217,9 @@ export default function HafsaPosCashierPage() {
     posVipCashbackEarned: checkout.posVipCashbackEarned,
     changeDue: checkout.changeDue,
     canSeeProfits,
-    posLoading,
+    posLoading: modals.posLoading,
     onCompleteInvoice: checkout.handleCompletePosInvoice,
-    onPrintItemSticker: (sticker: StickerPreviewData) => openPrintPreview('sticker', { sticker }),
+    onPrintItemSticker: (sticker: StickerPreviewData) => modals.openPrintPreview('sticker', { sticker }),
     heldInvoices: checkout.heldInvoices,
     onHoldCurrentInvoice: checkout.handleHoldCurrentInvoice,
     onRestoreHeldInvoice: checkout.handleRestoreHeldInvoice,
@@ -281,9 +237,9 @@ export default function HafsaPosCashierPage() {
     vipMinOrder: settings?.vipMinOrderForCashback || 150,
     requireElectronicPaymentRef: session.requireElectronicPaymentRef,
     onRequestManualDiscount: () => {
-      setDraftManualDiscount(checkout.cashierDiscount > 0 ? String(checkout.cashierDiscount) : '');
-      setDraftManualDiscountReason(checkout.manualDiscountReason || '');
-      setShowManualDiscountModal(true);
+      modals.setDraftManualDiscount(checkout.cashierDiscount > 0 ? String(checkout.cashierDiscount) : '');
+      modals.setDraftManualDiscountReason(checkout.manualDiscountReason || '');
+      modals.setShowManualDiscountModal(true);
     },
     onItemRemovedFromCart: (removed: { productName: string; quantity: number; unitPrice: number }) =>
       ops.logPosException(
@@ -313,13 +269,13 @@ export default function HafsaPosCashierPage() {
           pendingOnlineCount={pendingOnlineCount}
           isOnline={session.isOnline}
           offlineQueueCount={session.offlineQueueCount}
-          offlineBannerDismissed={offlineBannerDismissed}
-          onShowOfflineBanner={() => setOfflineBannerDismissed(false)}
+          offlineBannerDismissed={modals.offlineBannerDismissed}
+          onShowOfflineBanner={() => modals.setOfflineBannerDismissed(false)}
           catalogWidthPct={layout.catalogWidthPct}
           onUpdateCatalogSplitPct={layout.updateCatalogSplitPct}
           posRole={session.posRole}
           canSeeProfits={canSeeProfits}
-          onOpenQuickAddProduct={() => setShowQuickAddProduct(true)}
+          onOpenQuickAddProduct={() => modals.setShowQuickAddProduct(true)}
           isPosAudioMuted={layout.isPosAudioMuted}
           setIsPosAudioMuted={layout.setIsPosAudioMuted}
           isPosAutoPrint={layout.isPosAutoPrint}
@@ -339,7 +295,7 @@ export default function HafsaPosCashierPage() {
               offlineQueueCount={session.offlineQueueCount}
               isSyncingOffline={session.isSyncingOffline}
               onSyncNow={session.handleSyncOfflineQueue}
-              onDismiss={() => setOfflineBannerDismissed(true)}
+              onDismiss={() => modals.setOfflineBannerDismissed(true)}
             />
           )}
 
@@ -348,7 +304,7 @@ export default function HafsaPosCashierPage() {
               currency={currency}
               posStaffDisplayName={session.posStaffDisplayName}
               suggestedOpeningFloat={session.suggestedOpeningFloat}
-              posLoading={posLoading}
+              posLoading={modals.posLoading}
               onOpenNewShift={ops.handleOpenNewShift}
             />
           ) : (
@@ -393,19 +349,19 @@ export default function HafsaPosCashierPage() {
               suggestedOpeningFloat={session.suggestedOpeningFloat}
               maxCashierExpenseWithoutPin={session.maxCashierExpenseWithoutPin}
               expenseCategories={session.posExpenseCategories}
-              posLoading={posLoading}
+              posLoading={modals.posLoading}
               defaultCashierName={session.posStaffDisplayName || undefined}
               requireEmployeeCredentials={effectivePosWorkMode === 'shift'}
               availableRiders={session.availableRiders}
-              initialReturnOrder={initialReturnOrder}
-              setInitialReturnOrder={setInitialReturnOrder}
+              initialReturnOrder={modals.initialReturnOrder}
+              setInitialReturnOrder={modals.setInitialReturnOrder}
               invoiceSourceFilter={layout.invoiceSourceFilter}
               setInvoiceSourceFilter={layout.setInvoiceSourceFilter}
               onlineDeliveryFilter={layout.onlineDeliveryFilter}
               setOnlineDeliveryFilter={layout.setOnlineDeliveryFilter}
               addPosItem={checkout.addPosItem}
-              onOpenQuickAddProduct={() => setShowQuickAddProduct(true)}
-              openPrintPreview={openPrintPreview}
+              onOpenQuickAddProduct={() => modals.setShowQuickAddProduct(true)}
+              openPrintPreview={modals.openPrintPreview}
               onRefreshPosData={() => session.fetchPosData()}
               playCashierBeep={layout.playCashierBeep}
               showToast={showToast}
@@ -424,12 +380,12 @@ export default function HafsaPosCashierPage() {
       </div>
 
       <PosQuickAddProductModal
-        isOpen={showQuickAddProduct}
+        isOpen={modals.showQuickAddProduct}
         categories={categories}
         rawProductsSource={rawProductsSource}
         currency={currency}
         posToken={session.posToken}
-        onClose={() => setShowQuickAddProduct(false)}
+        onClose={() => modals.setShowQuickAddProduct(false)}
         refreshStore={refreshStore}
         showToast={showToast}
       />
@@ -444,51 +400,51 @@ export default function HafsaPosCashierPage() {
         posLoginUsername={session.posLoginUsername}
         getPosAuthHeaders={session.getPosAuthHeaders}
         showToast={showToast}
-        showManualDiscountModal={showManualDiscountModal}
-        draftManualDiscount={draftManualDiscount}
-        draftManualDiscountReason={draftManualDiscountReason}
-        onDraftManualDiscountChange={setDraftManualDiscount}
-        onDraftManualDiscountReasonChange={setDraftManualDiscountReason}
-        onCloseManualDiscountModal={() => setShowManualDiscountModal(false)}
+        showManualDiscountModal={modals.showManualDiscountModal}
+        draftManualDiscount={modals.draftManualDiscount}
+        draftManualDiscountReason={modals.draftManualDiscountReason}
+        onDraftManualDiscountChange={modals.setDraftManualDiscount}
+        onDraftManualDiscountReasonChange={modals.setDraftManualDiscountReason}
+        onCloseManualDiscountModal={() => modals.setShowManualDiscountModal(false)}
         onApplyManualDiscount={(amount, reason, pin) => {
           checkout.setCashierDiscount(amount);
           checkout.setManualDiscountReason(reason);
           checkout.setApprovedDiscountPin(pin);
         }}
-        showManualDrawerReasonModal={showManualDrawerReasonModal}
-        manualDrawerReason={manualDrawerReason}
-        onManualDrawerReasonChange={setManualDrawerReason}
-        onCloseManualDrawerReasonModal={() => setShowManualDrawerReasonModal(false)}
+        showManualDrawerReasonModal={modals.showManualDrawerReasonModal}
+        manualDrawerReason={modals.manualDrawerReason}
+        onManualDrawerReasonChange={modals.setManualDrawerReason}
+        onCloseManualDrawerReasonModal={() => modals.setShowManualDrawerReasonModal(false)}
         executeManualDrawerOpen={ops.executeManualDrawerOpen}
-        posScreenLocked={posScreenLocked}
-        onUnlockScreen={() => setPosScreenLocked(false)}
-        posPinChallenge={posPinChallenge}
-        posPinError={posPinError}
-        posPinLoading={posPinLoading}
-        setPosPinChallenge={setPosPinChallenge}
-        setPosPinError={setPosPinError}
-        setPosPinLoading={setPosPinLoading}
+        posScreenLocked={modals.posScreenLocked}
+        onUnlockScreen={() => modals.setPosScreenLocked(false)}
+        posPinChallenge={modals.posPinChallenge}
+        posPinError={modals.posPinError}
+        posPinLoading={modals.posPinLoading}
+        setPosPinChallenge={modals.setPosPinChallenge}
+        setPosPinError={modals.setPosPinError}
+        setPosPinLoading={modals.setPosPinLoading}
       />
 
-      {(printedOrder || printedReturn || stickerPreviewItem || (printMode === 'zreport' && (printedShift || session.activeShift))) && (
+      {(modals.printedOrder ||
+        modals.printedReturn ||
+        modals.stickerPreviewItem ||
+        (modals.printMode === 'zreport' && (modals.printedShift || session.activeShift))) && (
         <SupermarketReceiptModal
-          order={printedOrder}
-          returnRecord={printedReturn}
-          sticker={stickerPreviewItem}
-          shift={printMode === 'zreport' ? printedShift || session.activeShift : null}
-          mode={printMode}
+          order={modals.printedOrder}
+          returnRecord={modals.printedReturn}
+          sticker={modals.stickerPreviewItem}
+          shift={modals.printMode === 'zreport' ? modals.printedShift || session.activeShift : null}
+          mode={modals.printMode}
           settings={settings}
           autoPrintOnMount={layout.isPosAutoPrint || Boolean(settings?.enableDirectEscPosPrint)}
           showProfit={canSeeProfits}
-          isReprint={printedOrderIsReprint}
+          isReprint={modals.printedOrderIsReprint}
           canManualDrawerOpen={canSeeProfits}
-          onRequestManualDrawerOpen={() => {
-            setManualDrawerReason('');
-            setShowManualDrawerReasonModal(true);
-          }}
+          onRequestManualDrawerOpen={modals.requestManualDrawerModal}
           onReprintPrinted={ops.handleReprintPrinted}
           onClose={() => {
-            closeAllPrintModals();
+            modals.closeAllPrintModals();
             setTimeout(() => {
               const input = document.getElementById('pos-barcode-input') as HTMLInputElement | null;
               if (input) input.focus();

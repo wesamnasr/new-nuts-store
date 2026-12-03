@@ -284,7 +284,7 @@ try {
   });
 
   await h.runCheck('AUTH-07: Login UI contains ZERO leaked staff usernames or client-side role selectors (AGENTS.md)', async () => {
-    const uiDirs = ['src/app', 'src/components', 'src/modules'];
+    const uiDirs = ['src/app', 'src/components', 'src/modules', 'src/features'];
     const leakedUsernames = /\b(admin_hafsa|supplier_arafat|cashier_pos|accountant_fin)\b/;
 
     function walkTsx(dirAbs) {

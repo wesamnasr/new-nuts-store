@@ -182,6 +182,50 @@ try {
       .filter((f) => /^(challenger_|adversarial_|empirical_|tier5_|verify)/i.test(f));
     assert.deepEqual(leftoverJunk, [], `Throwaway scripts must not linger in scripts/: ${leftoverJunk.join(', ')}`);
   });
+
+  await h.runCheck('SMK-07: Stage 4 modular UI governance locks all 8 refactored shells and src/features/** strictly <= 500 lines', async () => {
+    const stage4Shells = [
+      'src/app/admin/page.tsx',
+      'src/app/pos/page.tsx',
+      'src/components/admin/AccountantIsolationPortal.tsx',
+      'src/components/admin/AccountsAndPermissionsWorkspace.tsx',
+      'src/components/admin/TreasuryAndLedgersModule.tsx',
+      'src/modules/catalog/RapidBarcodeCatalogModal.tsx',
+      'src/app/checkout/page.tsx',
+      'src/app/rider/page.tsx',
+    ];
+
+    function walkFeatureFiles(dirAbs) {
+      if (!fs.existsSync(dirAbs)) return [];
+      const out = [];
+      for (const e of fs.readdirSync(dirAbs, { withFileTypes: true })) {
+        const full = path.join(dirAbs, e.name);
+        if (e.isDirectory()) out.push(...walkFeatureFiles(full));
+        else if (e.isFile() && /\.(tsx|ts)$/.test(e.name)) out.push(full);
+      }
+      return out;
+    }
+
+    const featureFiles = walkFeatureFiles(path.join(h.ROOT_DIR, 'src/features')).map((abs) =>
+      path.relative(h.ROOT_DIR, abs).replace(/\\/g, '/')
+    );
+    assert.ok(featureFiles.length >= 40, `Expected modular src/features/ hierarchy (>=40 files), found ${featureFiles.length}`);
+
+    const violations = [];
+    for (const rel of [...stage4Shells, ...featureFiles]) {
+      const abs = path.join(h.ROOT_DIR, rel);
+      assert.equal(fs.existsSync(abs), true, `Missing Stage 4 file: ${rel}`);
+      const lineCount = fs.readFileSync(abs, 'utf8').split(/\r?\n/).length;
+      if (lineCount > 500) {
+        violations.push(`${rel} (${lineCount} lines)`);
+      }
+    }
+    assert.deepEqual(
+      violations,
+      [],
+      `AGENTS.md §3 violation — Stage 4 shells and src/features/** must stay <= 500 lines: ${violations.join(', ')}`
+    );
+  });
 } finally {
   h.finish();
 }
