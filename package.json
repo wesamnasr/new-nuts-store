@@ -10,7 +10,7 @@
     "lint": "next lint",
     "test": "node tests/run-all.mjs",
     "desktop:dev": "electron desktop/main.js",
-    "desktop:build": "npm run build && electron-builder --config desktop/electron-builder.json --win"
+    "desktop:build": "npm run build && electron-builder --config desktop/electron-builder.json --win && node desktop/finalize-release.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",

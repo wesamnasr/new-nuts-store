@@ -37,7 +37,7 @@ function fetchJson(targetUrl, timeoutMs = 12000, redirectsLeft = 4) {
         {
           headers: {
             Accept: 'application/json',
-            'User-Agent': 'HafsaRoasteryPOS-Updater/1.1',
+            'User-Agent': 'HafsaRoasteryPOS-Updater/1.2',
           },
         },
         (res) => {
@@ -170,7 +170,7 @@ function downloadFileWithProgress(url, destPath, onProgress, redirectsLeft = 5) 
         url,
         {
           headers: {
-            'User-Agent': 'HafsaRoasteryPOS-Updater/1.1',
+            'User-Agent': 'HafsaRoasteryPOS-Updater/1.2',
           },
         },
         (res) => {

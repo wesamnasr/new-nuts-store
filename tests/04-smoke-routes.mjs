@@ -4,10 +4,13 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { createTestHarness } from './lib/harness.mjs';
 
+const requireFromCjs = createRequire(import.meta.url);
 const h = createTestHarness('Suite 04: Smoke Routes, Hafsa Roastery Identity & UX Guards');
 
 try {
@@ -15,6 +18,9 @@ try {
   const auth = h.loadSrc('lib/auth.ts');
   const seo = h.loadSrc('lib/seo.ts');
   const dbStore = h.loadSrc('infra/db/store.ts');
+  const passwordHash = h.loadSrc('lib/password-hash.ts');
+  const loginRoute = h.loadSrc('app/api/admin/login/route.ts');
+  const posRoute = h.loadSrc('app/api/pos/route.ts');
   const ordersRoute = h.loadSrc('app/api/orders/route.ts');
 
   const seedDbRaw = fs.readFileSync(path.join(h.ROOT_DIR, 'data', 'store-db.json'), 'utf8');
@@ -225,6 +231,236 @@ try {
       [],
       `AGENTS.md §3 violation — Stage 4 shells and src/features/** must stay <= 500 lines: ${violations.join(', ')}`
     );
+  });
+
+  await h.runCheck('SMK-08: Stage 5 Desktop offline SQLite -> execute-sale E2E, 80mm thermal & Cash-Only drawer governance', async () => {
+    // 1. Hardware Driver & Cash-Only Drawer Policy Verification (desktop/printer.js)
+    const printerMod = requireFromCjs(path.join(h.ROOT_DIR, 'desktop', 'printer.js'));
+    const {
+      shouldAllowCashDrawerKick,
+      isVirtualPrinterName,
+      normalizeDrawerArgs,
+      inlineReceiptImages,
+    } = printerMod;
+
+    // Cash-only positive cases
+    assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'receipt', paymentMethod: 'cod', isReprint: false }), true);
+    assert.equal(
+      shouldAllowCashDrawerKick({
+        openDrawer: true,
+        mode: 'receipt',
+        paymentMethod: 'split',
+        paymentSplits: [{ method: 'card', amount: 100 }, { method: 'cod', amount: 50 }],
+      }),
+      true
+    );
+    assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'return', refundMethod: 'cash' }), true);
+
+    // Non-cash / Reprint / Non-receipt MUST NEVER kick drawer
+    for (const nonCash of ['card', 'vodafone_cash', 'instapay', 'credit', 'vip_wallet']) {
+      assert.equal(
+        shouldAllowCashDrawerKick({ openDrawer: true, mode: 'receipt', paymentMethod: nonCash }),
+        false,
+        `Drawer MUST NOT auto-kick for ${nonCash}`
+      );
+    }
+    assert.equal(
+      shouldAllowCashDrawerKick({
+        openDrawer: true,
+        mode: 'receipt',
+        paymentMethod: 'split',
+        paymentSplits: [{ method: 'card', amount: 100 }, { method: 'instapay', amount: 50 }],
+      }),
+      false,
+      'Split without cash portion must NOT kick drawer'
+    );
+    assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'receipt', paymentMethod: 'cod', isReprint: true }), false);
+    assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'zreport', paymentMethod: 'cod' }), false);
+    assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'sticker', paymentMethod: 'cod' }), false);
+    assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'prep_ticket', paymentMethod: 'cod' }), false);
+    assert.equal(shouldAllowCashDrawerKick({ openDrawer: false, mode: 'receipt', paymentMethod: 'cod' }), false);
+
+    // Virtual printer guard & object-argument safety (no "[object Object]" printer name bug!)
+    assert.equal(isVirtualPrinterName('Microsoft Print to PDF'), true);
+    assert.equal(isVirtualPrinterName('OneNote (Desktop)'), true);
+    assert.equal(isVirtualPrinterName('Fax'), true);
+    assert.equal(isVirtualPrinterName('XP-80C'), false);
+    assert.equal(isVirtualPrinterName('Rongta RP80'), false);
+    assert.deepEqual(normalizeDrawerArgs({}), { printerName: '', profileId: 'strong_100ms' });
+    assert.deepEqual(normalizeDrawerArgs({ printerName: 'XP-80C', profileId: 'max_200ms' }), {
+      printerName: 'XP-80C',
+      profileId: 'max_200ms',
+    });
+
+    // Offline 80mm thermal logo base64 inlining from local public/
+    const sampleHtml = '<html><body><img src="/images/brand/hafsa-logo-icon.png" alt="logo" /></body></html>';
+    const inlinedHtml = await inlineReceiptImages(sampleHtml, path.join(h.ROOT_DIR, 'public'));
+    assert.ok(inlinedHtml.includes('data:image/png;base64,'), '80mm thermal receipt logo must inline to base64 offline');
+
+    // Zero unguarded Ctrl+D / top-menu drawer bypasses
+    const mainJsSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'desktop/main.js'), 'utf8');
+    const topMenuSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/desktop/DesktopTopRightMenus.tsx'), 'utf8');
+    assert.equal(
+      /!ev\.defaultPrevented\s*&&[\s\S]{0,80}openCashDrawer/.test(mainJsSrc),
+      false,
+      'desktop/main.js Ctrl+D must NEVER bypass Manager PIN & Audit Log'
+    );
+    assert.equal(
+      /!ev\.defaultPrevented\s*&&[\s\S]{0,80}openCashDrawer/.test(topMenuSrc),
+      false,
+      'DesktopTopRightMenus.tsx must NEVER bypass Manager PIN & Audit Log'
+    );
+
+    // Desktop module size governance (all desktop/*.js <= 500 lines) & single NSIS installer config
+    const desktopJsFiles = fs
+      .readdirSync(path.join(h.ROOT_DIR, 'desktop'))
+      .filter((f) => /\.(js|mjs)$/.test(f));
+    for (const f of desktopJsFiles) {
+      const lines = fs.readFileSync(path.join(h.ROOT_DIR, 'desktop', f), 'utf8').split(/\r?\n/).length;
+      assert.ok(lines <= 500, `desktop/${f} must stay <= 500 lines (currently ${lines})`);
+    }
+    const builderCfg = JSON.parse(fs.readFileSync(path.join(h.ROOT_DIR, 'desktop/electron-builder.json'), 'utf8'));
+    assert.equal(builderCfg.win.target.length, 1, 'electron-builder.json must emit ONE canonical Windows installer');
+    assert.equal(builderCfg.win.target[0].target, 'nsis');
+
+    // 2. End-to-End Desktop SQLite Outbox -> POST /api/pos (execute-sale offline_sync) Integration
+    const { LocalOfflinePosStore } = requireFromCjs(path.join(h.ROOT_DIR, 'desktop', 'local-sqlite-store.js'));
+    const tempOutboxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hafsa-stage5-outbox-'));
+    let store1 = null;
+    let store2 = null;
+    try {
+      const freshDb = structuredClone(seedDb);
+      const nowIso = new Date().toISOString();
+      freshDb.staffAccounts = [
+        {
+          id: 'st-stage5-cash',
+          username: 'stage5_cashier',
+          displayName: 'كاشير المرحلة الخامسة',
+          role: 'cashier',
+          passwordHash: passwordHash.hashPasswordScrypt('Hafsa#Stage5Pos2026'),
+          active: true,
+          isPrimary: true,
+          createdAt: nowIso,
+        },
+      ];
+      const prod = freshDb.products.find((p) => p.inStock && p.weights?.length > 0 && Number(p.stockKg) > 2);
+      assert.ok(prod, 'Seed product with >2kg stock required for Stage 5 offline E2E');
+      const wOpt = prod.weights[0];
+      const stockBefore = Number(prod.stockKg);
+      const qtyGrams = Number(wOpt.weightGrams || wOpt.grams || 250);
+      dbStore.saveDb(freshDb);
+
+      const loginReq = new NextRequest('http://localhost:3000/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000', Host: 'localhost:3000' },
+        body: JSON.stringify({ username: 'stage5_cashier', password: 'Hafsa#Stage5Pos2026' }),
+      });
+      const loginRes = await loginRoute.POST(loginReq);
+      const loginData = await loginRes.json();
+      assert.equal(loginRes.status, 200);
+      assert.ok(loginData.token);
+
+      // Enqueue 2 invoices (1 cash + 1 card) in Desktop SQLite WAL store, then close & reopen (simulate reboot!)
+      store1 = new LocalOfflinePosStore(tempOutboxDir);
+      const invCash = {
+        id: 'off-s5-1',
+        orderNumber: 'POS-S5CASH1',
+        clientIdempotencyKey: 'idem-stage5-cash-001',
+        posOrderType: 'counter_takeaway',
+        paymentMethod: 'cod',
+        customerName: 'عميل أوفلاين نقدي',
+        customerPhone: '01000000000',
+        items: [{ productId: prod.id, productName: prod.name, weightLabel: wOpt.label, weightGrams: qtyGrams, roastOption: 'محمص', unitPrice: wOpt.price, quantity: 1 }],
+        subtotal: wOpt.price,
+        total: wOpt.price,
+        createdAt: nowIso,
+      };
+      const invCard = {
+        id: 'off-s5-2',
+        orderNumber: 'POS-S5CARD2',
+        clientIdempotencyKey: 'idem-stage5-card-002',
+        posOrderType: 'counter_takeaway',
+        paymentMethod: 'card',
+        customerName: 'عميل أوفلاين فيزا',
+        customerPhone: '01000000000',
+        items: [{ productId: prod.id, productName: prod.name, weightLabel: wOpt.label, weightGrams: qtyGrams, roastOption: 'محمص', unitPrice: wOpt.price, quantity: 1 }],
+        subtotal: wOpt.price,
+        total: wOpt.price,
+        createdAt: nowIso,
+      };
+      store1.enqueueInvoice(invCash);
+      store1.enqueueInvoice(invCard);
+      store1.close();
+      store1 = null;
+
+      // Reopen after simulated power loss
+      store2 = new LocalOfflinePosStore(tempOutboxDir);
+      const persistedQueue = store2.listInvoices();
+      assert.equal(persistedQueue.length, 2, 'SQLite WAL outbox must survive process restart');
+
+      const syncCall = async () => {
+        const req = new NextRequest('http://localhost:3000/api/pos', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'http://localhost:3000',
+            Host: 'localhost:3000',
+            Authorization: `Bearer ${loginData.token}`,
+            'x-admin-token': loginData.token,
+          },
+          body: JSON.stringify({
+            action: 'sync_offline_invoices',
+            registerId: 'reg-1',
+            invoices: persistedQueue,
+          }),
+        });
+        const res = await posRoute.POST(req);
+        return { status: res.status, data: await res.json() };
+      };
+
+      // First replay into unified executeSale({ channel: 'offline_sync' })
+      const firstSync = await syncCall();
+      assert.equal(firstSync.status, 200);
+      assert.equal(firstSync.data.syncedCount, 2);
+      assert.equal(firstSync.data.duplicateCount, 0);
+
+      const dbAfterFirst = dbStore.getDb();
+      const prodAfterFirst = dbAfterFirst.products.find((p) => p.id === prod.id);
+      const expectedTotalKg = (qtyGrams * 2) / 1000;
+      assert.ok(
+        Math.abs(stockBefore - Number(prodAfterFirst.stockKg) - expectedTotalKg) < 0.001,
+        'Offline sync must deduct exact grams via unified execute-sale'
+      );
+
+      // Every posted journal entry must remain strictly balanced (Debit === Credit)
+      const syncedJournals = (dbAfterFirst.journalEntries || []).filter(
+        (j) => j.referenceId === 'POS-S5CASH1' || j.referenceId === 'POS-S5CARD2'
+      );
+      assert.ok(syncedJournals.length >= 2, 'Offline sync must post double-entry GL journals');
+      for (const j of syncedJournals) {
+        assert.ok(Math.abs(Number(j.totalDebit) - Number(j.totalCredit)) < 0.01, `Unbalanced GL entry ${j.id}`);
+      }
+
+      // Second replay (network retry / duplicate click) MUST be 100% idempotent
+      const secondSync = await syncCall();
+      assert.equal(secondSync.status, 200);
+      assert.equal(secondSync.data.duplicateCount, 2, 'Replayed offline batch must deduplicate 100%');
+      const prodAfterSecond = dbStore.getDb().products.find((p) => p.id === prod.id);
+      assert.equal(Number(prodAfterSecond.stockKg), Number(prodAfterFirst.stockKg), 'Duplicate replay must not double-deduct stock');
+
+      // Clear synced keys from SQLite outbox
+      const keysToRemove = firstSync.data.syncedOrders.flatMap((o) =>
+        [o.orderNumber, o.id, o.clientIdempotencyKey].filter(Boolean)
+      );
+      const remaining = store2.removeInvoices(keysToRemove);
+      assert.equal(remaining.length, 0, 'SQLite outbox must empty cleanly after verified sync');
+      store2.close();
+      store2 = null;
+    } finally {
+      try { store1?.close(); } catch {}
+      try { store2?.close(); } catch {}
+      try { fs.rmSync(tempOutboxDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
+    }
   });
 } finally {
   h.finish();

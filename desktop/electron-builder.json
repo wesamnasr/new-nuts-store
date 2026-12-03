@@ -21,10 +21,6 @@
       {
         "target": "nsis",
         "arch": ["x64"]
-      },
-      {
-        "target": "portable",
-        "arch": ["x64"]
       }
     ],
     "icon": "public/images/brand/hafsa-sticker-gold-512.png"

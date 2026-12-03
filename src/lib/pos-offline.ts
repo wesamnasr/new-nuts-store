@@ -311,9 +311,45 @@ export function clearPosOfflineQueue(): void {
 }
 
 /**
- * Synchronizes all pending offline invoices to /api/pos with strict idempotency key preservation.
+ * Removes one or more invoices from localStorage, IndexedDB, and Desktop SQLite WAL store,
+ * awaiting Desktop IPC persistence so rapid reloads never resurrect already-synced invoices.
  */
-export async function syncPosOfflineQueue(token?: string): Promise<{
+export async function removePosOfflineInvoicesAsync(
+  idsOrNumbers: string[]
+): Promise<PosOfflineQueueItem[]> {
+  if (typeof window === 'undefined') return [];
+  try {
+    const queue = getPosOfflineQueue();
+    const remaining = queue.filter(
+      (item) =>
+        !idsOrNumbers.includes(item.id) &&
+        !idsOrNumbers.includes(item.orderNumber) &&
+        !(item.clientIdempotencyKey && idsOrNumbers.includes(item.clientIdempotencyKey))
+    );
+    localStorage.setItem(POS_OFFLINE_QUEUE_STORAGE_KEY, JSON.stringify(remaining));
+    await Promise.allSettled([
+      deleteOfflineInvoicesFromIdb(idsOrNumbers),
+      (async () => {
+        const desktopBridge = getDesktopOfflineBridge();
+        if (desktopBridge) await desktopBridge.remove(idsOrNumbers);
+      })(),
+    ]);
+    return remaining;
+  } catch (err) {
+    console.error('Failed to remove synced invoices from offline queue:', err);
+    return [];
+  }
+}
+
+/**
+ * Synchronizes all pending offline invoices to POST /api/pos (`action: 'sync_offline_invoices'`)
+ * which routes directly into the unified `executeSale({ channel: 'offline_sync' })` command
+ * with strict `clientIdempotencyKey` deduplication.
+ */
+export async function syncPosOfflineQueue(
+  token?: string,
+  context?: { registerId?: string; shiftId?: string }
+): Promise<{
   success: boolean;
   syncedCount: number;
   remainingCount: number;
@@ -334,6 +370,7 @@ export async function syncPosOfflineQueue(token?: string): Promise<{
     };
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
+      headers['x-admin-token'] = token;
     }
 
     const res = await fetch('/api/pos', {
@@ -341,6 +378,8 @@ export async function syncPosOfflineQueue(token?: string): Promise<{
       headers,
       body: JSON.stringify({
         action: 'sync_offline_invoices',
+        registerId: context?.registerId || undefined,
+        shiftId: context?.shiftId || undefined,
         invoices: queue,
       }),
     });
@@ -363,7 +402,7 @@ export async function syncPosOfflineQueue(token?: string): Promise<{
       if (o.id) syncedIdentifiers.push(o.id);
       if (o.clientIdempotencyKey) syncedIdentifiers.push(o.clientIdempotencyKey);
     }
-    const remaining = removePosOfflineInvoices(syncedIdentifiers);
+    const remaining = await removePosOfflineInvoicesAsync(syncedIdentifiers);
 
     return {
       success: true,

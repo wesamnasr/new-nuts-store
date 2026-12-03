@@ -226,16 +226,21 @@ export function usePosSessionAndSync({
     [fetchPosData]
   );
 
+  const autoSyncedOnBootRef = useRef(false);
+
   const handleSyncOfflineQueue = useCallback(async () => {
     if (isSyncingOffline) return;
-    const currentQueue = getPosOfflineQueue();
+    const currentQueue = await hydratePosOfflineQueueFromDesktop();
     if (currentQueue.length === 0) {
       setOfflineQueueCount(0);
       return;
     }
     setIsSyncingOffline(true);
     try {
-      const res = await syncPosOfflineQueue(posToken);
+      const res = await syncPosOfflineQueue(posToken, {
+        registerId: selectedRegisterId,
+        shiftId: activeShift?.id,
+      });
       if (res.success) {
         setOfflineQueueCount(res.remainingCount);
         await fetchPosData();
@@ -252,7 +257,15 @@ export function usePosSessionAndSync({
     } finally {
       setIsSyncingOffline(false);
     }
-  }, [isSyncingOffline, posToken, fetchPosData, refreshStore, showToast]);
+  }, [isSyncingOffline, posToken, selectedRegisterId, activeShift?.id, fetchPosData, refreshStore, showToast]);
+
+  // Auto-replay pending Desktop SQLite outbox invoices once authenticated & online on boot
+  useEffect(() => {
+    if (!posAuthenticated || !isOnline || offlineQueueCount <= 0 || isSyncingOffline) return;
+    if (autoSyncedOnBootRef.current) return;
+    autoSyncedOnBootRef.current = true;
+    void handleSyncOfflineQueue();
+  }, [posAuthenticated, isOnline, offlineQueueCount, isSyncingOffline, handleSyncOfflineQueue]);
 
   // Network listeners + desktop SQLite outbox hydration
   useEffect(() => {
@@ -441,51 +454,14 @@ export function usePosSessionAndSync({
   };
 
   return {
-    offlineCatalogProducts,
-    offlineCatalogCategories,
-    posAuthChecking,
-    posAuthenticated,
-    posRole,
-    posToken,
-    posStaffDisplayName,
-    posStaffUsername,
-    posLoginUsername,
-    setPosLoginUsername,
-    posLoginPassword,
-    setPosLoginPassword,
-    posLoginError,
-    isOnline,
-    offlineQueueCount,
-    setOfflineQueueCount,
-    isSyncingOffline,
-    posWorkMode,
-    allowOutOfStockSale,
-    selectedRegisterId,
-    posRegisters,
-    activeShift,
-    openShifts,
-    posShifts,
-    posExpenses,
-    posPrepMethods,
-    posProductAddons,
-    posExpenseCategories,
-    posReturns,
-    posCoupons,
-    posVipMembers,
-    blindCloseActive,
-    suggestedOpeningFloat,
-    maxCashierExpenseWithoutPin,
-    requireElectronicPaymentRef,
-    creditConfig,
-    taxConfig,
-    recentPosOrders,
-    onlineQueueOrders,
-    availableRiders,
-    getPosAuthHeaders,
-    fetchPosData,
-    handleSelectRegisterId,
-    handleSyncOfflineQueue,
-    handlePosLogin,
-    handlePosLogout,
+    offlineCatalogProducts, offlineCatalogCategories, posAuthChecking, posAuthenticated, posRole,
+    posToken, posStaffDisplayName, posStaffUsername, posLoginUsername, setPosLoginUsername,
+    posLoginPassword, setPosLoginPassword, posLoginError, isOnline, offlineQueueCount,
+    setOfflineQueueCount, isSyncingOffline, posWorkMode, allowOutOfStockSale, selectedRegisterId,
+    posRegisters, activeShift, openShifts, posShifts, posExpenses, posPrepMethods, posProductAddons,
+    posExpenseCategories, posReturns, posCoupons, posVipMembers, blindCloseActive,
+    suggestedOpeningFloat, maxCashierExpenseWithoutPin, requireElectronicPaymentRef, creditConfig,
+    taxConfig, recentPosOrders, onlineQueueOrders, availableRiders, getPosAuthHeaders,
+    fetchPosData, handleSelectRegisterId, handleSyncOfflineQueue, handlePosLogin, handlePosLogout,
   };
 }

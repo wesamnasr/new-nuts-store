@@ -1,25 +1,92 @@
-const { BrowserWindow } = require('electron');
-const { spawn } = require('child_process');
-const readline = require('readline');
+/**
+ * Silent 80mm / 58mm Thermal Receipt Printer & Cash-Only Drawer Policy (`desktop/printer.js`)
+ *
+ * Hardware Governance (`UX_CONSTITUTION.md` §3 & `AGENTS.md`):
+ * - Silent 80mm thermal printing with offline-safe base64 logo inlining and tight margins.
+ * - Defense-in-depth Cash-Only drawer policy (`shouldAllowCashDrawerKick`):
+ *   Auto-kicks RJ11 cash drawer ONLY for fresh cash / split-with-cash receipts or cash returns.
+ *   NEVER auto-opens for Card/Visa, Vodafone Cash, InstaPay, Credit, VIP Wallet, Reprints,
+ *   Z-Reports, Scale Stickers, or Barista Prep Tickets.
+ */
+
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const https = require('https');
+const {
+  DRAWER_PROFILES,
+  isVirtualPrinterName,
+  translateDrawerWin32Error,
+  warmupDrawerWorker,
+  shutdownDrawerWorker,
+  openCashDrawerRawOnce,
+} = require('./drawer-worker');
 
-const VIRTUAL_PRINTER_PATTERNS = [
-  /microsoft print to pdf/i,
-  /microsoft xps/i,
-  /onenote/i,
-  /^fax$/i,
-  /send to onenote/i,
-  /adobe pdf/i,
-  /foxit.*pdf/i,
-];
+function getElectronBrowserWindow() {
+  // Lazy-require Electron so pure helpers can be unit-tested directly inside Node without Electron runtime
+  const electron = require('electron');
+  return electron.BrowserWindow;
+}
 
-function isVirtualPrinterName(name) {
-  const clean = String(name || '').trim();
-  if (!clean) return false;
-  return VIRTUAL_PRINTER_PATTERNS.some((re) => re.test(clean));
+/**
+ * Safely normalizes `(printerName, profileId)` whether called with positional strings
+ * or a legacy options object `{ printerName, profileId }`. Prevents `String({}) === "[object Object]"`.
+ */
+function normalizeDrawerArgs(printerNameOrOpts = '', profileId = 'strong_100ms') {
+  if (printerNameOrOpts && typeof printerNameOrOpts === 'object') {
+    const pName =
+      typeof printerNameOrOpts.printerName === 'string'
+        ? printerNameOrOpts.printerName.trim()
+        : '';
+    const pProfile =
+      typeof printerNameOrOpts.profileId === 'string' && printerNameOrOpts.profileId.trim()
+        ? printerNameOrOpts.profileId.trim()
+        : typeof profileId === 'string' && profileId.trim()
+          ? profileId.trim()
+          : 'strong_100ms';
+    return { printerName: pName, profileId: pProfile };
+  }
+  return {
+    printerName: typeof printerNameOrOpts === 'string' ? printerNameOrOpts.trim() : '',
+    profileId:
+      typeof profileId === 'string' && profileId.trim() ? profileId.trim() : 'strong_100ms',
+  };
+}
+
+/**
+ * Hardware-level Cash-Only Drawer Policy Guard.
+ * Enforces that automatic cash drawer pulses during thermal printing ONLY fire on genuine cash transactions.
+ */
+function shouldAllowCashDrawerKick(payload) {
+  if (!payload || payload.openDrawer !== true) return false;
+  if (payload.isReprint === true) return false;
+
+  const mode = typeof payload.mode === 'string' ? payload.mode.trim().toLowerCase() : 'receipt';
+  if (mode === 'sticker' || mode === 'zreport' || mode === 'prep_ticket') {
+    return false;
+  }
+
+  if (mode === 'return') {
+    const refundMethod = String(payload.refundMethod || '').trim().toLowerCase();
+    return refundMethod === 'cash' || refundMethod === 'cod';
+  }
+
+  // If paymentMethod metadata is supplied, enforce strict cash / split-with-cash check
+  if (payload.paymentMethod !== undefined && payload.paymentMethod !== null) {
+    const method = String(payload.paymentMethod).trim().toLowerCase();
+    if (method === 'cod' || method === 'cash') return true;
+    if (method === 'split') {
+      const splits = Array.isArray(payload.paymentSplits) ? payload.paymentSplits : [];
+      return splits.some((s) => {
+        const m = String(s?.method || '').trim().toLowerCase();
+        return (m === 'cod' || m === 'cash') && Number(s?.amount) > 0;
+      });
+    }
+    return false;
+  }
+
+  // Legacy printSilent call with openDrawer:true and no metadata (already gated in UI)
+  return mode === 'receipt';
 }
 
 function guessMimeType(filePath) {
@@ -102,7 +169,6 @@ async function inlineReceiptImages(html, publicRootDir = '') {
 
     let resolvedDataUri = null;
     try {
-      // 1. Try local bundled public/ asset first (works 100% offline & instant!)
       let relPath = '';
       if (rawSrc.startsWith('/')) {
         relPath = rawSrc.split('?')[0].replace(/^\/+/, '');
@@ -123,7 +189,6 @@ async function inlineReceiptImages(html, publicRootDir = '') {
         }
       }
 
-      // 2. Fallback: fetch remote URL if not found locally (e.g. uploaded custom logo URL)
       if (!resolvedDataUri) {
         const remoteTarget = /^https?:\/\//i.test(rawSrc)
           ? rawSrc
@@ -145,20 +210,23 @@ async function inlineReceiptImages(html, publicRootDir = '') {
   return output;
 }
 
-/**
- * Prints isolated 80mm / 58mm thermal receipt HTML silently via Electron's Windows print engine
- * without showing any browser print dialog.
- *
- * CRITICAL THERMAL FIXES (V2):
- * - Inlines logo images into base64 data URIs so logos ALWAYS print online & offline.
- * - Tightened height measurement (+3mm instead of +14mm, min 45mm instead of 80mm) to eliminate
- *   excessive top/bottom blank white paper margins on thermal rolls.
- */
+function translatePrintErrorAr(rawError, printerName) {
+  const msg = String(rawError || '').toLowerCase();
+  const label = printerName ? `«${printerName}»` : 'الطابعة الافتراضية';
+  if (msg.includes('invalid_printer') || msg.includes('not found')) {
+    return `الطابعة ${label} غير موجودة في ويندوز — افتح معالج الأجهزة (Ctrl+H) واختر الطابعة الحرارية المتصلة`;
+  }
+  if (msg.includes('cancelled')) {
+    return 'تم إلغاء أمر الطباعة';
+  }
+  return `تعذرت الطباعة على ${label} — تأكد من توصيل كابل USB وتشغيل الطابعة ووجود ورق بكر ثم أعد المحاولة`;
+}
+
 async function printThermalHtml({ html, printerName = '', paperWidthMm = 80, publicRootDir = '' }) {
   const safePaperMm = Number(paperWidthMm) === 58 ? 58 : 80;
   const contentWidthPx = Math.round((safePaperMm / 25.4) * 96);
-
   const preparedHtml = await inlineReceiptImages(html, publicRootDir);
+  const BrowserWindow = getElectronBrowserWindow();
 
   const win = new BrowserWindow({
     show: false,
@@ -175,7 +243,6 @@ async function printThermalHtml({ html, printerName = '', paperWidthMm = 80, pub
   try {
     await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(preparedHtml)}`);
 
-    // Wait for fonts + images + 2 animation frames so Chromium finishes painting before spooling
     const measuredHeightPx = await win.webContents
       .executeJavaScript(
         `(async () => {
@@ -199,7 +266,6 @@ async function printThermalHtml({ html, printerName = '', paperWidthMm = 80, pub
       .catch(() => 340);
 
     const pageWidthMicrons = Math.round(safePaperMm * 1000);
-    // Tightened tail padding (+3mm instead of +14mm) and 45mm minimum for half-height compact receipts
     const heightMm = Math.max(45, Math.ceil((Number(measuredHeightPx || 340) * 25.4) / 96 + 3));
     const pageHeightMicrons = Math.round(heightMm * 1000);
 
@@ -239,412 +305,6 @@ async function printThermalHtml({ html, printerName = '', paperWidthMm = 80, pub
   }
 }
 
-function translatePrintErrorAr(rawError, printerName) {
-  const msg = String(rawError || '').toLowerCase();
-  const label = printerName ? `«${printerName}»` : 'الطابعة الافتراضية';
-  if (msg.includes('invalid_printer') || msg.includes('not found')) {
-    return `الطابعة ${label} غير موجودة في ويندوز — افتح معالج الأجهزة (Ctrl+H) واختر الطابعة الحرارية المتصلة`;
-  }
-  if (msg.includes('cancelled')) {
-    return 'تم إلغاء أمر الطباعة';
-  }
-  return `تعذرت الطباعة على ${label} — تأكد من توصيل كابل USB وتشغيل الطابعة ووجود ورق بكر ثم أعد المحاولة`;
-}
-
-/**
- * True Windows Raw Spooler ESC/POS Cash Drawer Kick (V2 Hardened + Multi-Profile + Full Diagnostics).
- * Fixes V1 silent hang when PowerShell/Add-Type fails:
- * - Captures stderr and enforces a strict 9s worker startup watchdog so calls NEVER hang silently.
- * - Reports exact Win32 GetLastError() codes in clear Arabic diagnostics.
- * - Rejects virtual PDF/OneNote printers immediately with a helpful message.
- * - Supports 4 drawer pulse profiles: standard (50ms), strong_100ms (100ms), max_200ms (200ms+Star), driver_blank_job.
- */
-const DRAWER_PROFILES = {
-  standard: {
-    label: 'قياسي ESC/POS (50ms — Pin 2 + Pin 5)',
-    hexBytes: '1B,70,00,19,FA,1B,70,01,19,FA',
-  },
-  strong_100ms: {
-    label: 'نبضة قوية 100ms (موصى به لدروج XPrinter / Rongta)',
-    hexBytes: '1B,70,00,32,FF,1B,70,01,32,FF',
-  },
-  max_200ms: {
-    label: 'نبضة ممتدة شاملة (200ms + Epson + Star BEL)',
-    hexBytes: '1B,70,00,64,FF,1B,70,01,64,FF,1B,70,30,32,78,07',
-  },
-  driver_blank_job: {
-    label: 'عبر تعريف ويندوز مباشرة (للطابعات غير الداعمة لـ RAW)',
-    hexBytes: '',
-  },
-};
-
-let drawerWorker = null;
-let drawerWorkerRl = null;
-let drawerWorkerReady = false;
-let drawerWorkerStartupTimer = null;
-let drawerWorkerStderr = '';
-let drawerQueue = [];
-let drawerActiveJob = null;
-
-const DRAWER_WORKER_SCRIPT = `
-$ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-
-public class HafsaRawPrinterHelper {
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-  public class DOCINFOA {
-    [MarshalAs(UnmanagedType.LPWStr)] public string pDocName;
-    [MarshalAs(UnmanagedType.LPWStr)] public string pOutputFile;
-    [MarshalAs(UnmanagedType.LPWStr)] public string pDataType;
-  }
-
-  [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
-  public static extern bool OpenPrinter(string szPrinter, out IntPtr hPrinter, IntPtr pd);
-
-  [DllImport("winspool.drv", SetLastError = true)]
-  public static extern bool ClosePrinter(IntPtr hPrinter);
-
-  [DllImport("winspool.drv", EntryPoint = "StartDocPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
-  public static extern bool StartDocPrinter(IntPtr hPrinter, int level, [In] DOCINFOA di);
-
-  [DllImport("winspool.drv", SetLastError = true)]
-  public static extern bool EndDocPrinter(IntPtr hPrinter);
-
-  [DllImport("winspool.drv", SetLastError = true)]
-  public static extern bool StartPagePrinter(IntPtr hPrinter);
-
-  [DllImport("winspool.drv", SetLastError = true)]
-  public static extern bool EndPagePrinter(IntPtr hPrinter);
-
-  [DllImport("winspool.drv", SetLastError = true)]
-  public static extern bool WritePrinter(IntPtr hPrinter, IntPtr pBytes, int dwCount, out int dwWritten);
-
-  public static string SendRawBytesDiagnostic(string printerName, byte[] data) {
-    IntPtr hPrinter;
-    if (!OpenPrinter(printerName, out hPrinter, IntPtr.Zero)) {
-      return "OPEN_FAILED:" + Marshal.GetLastWin32Error();
-    }
-    try {
-      var di = new DOCINFOA { pDocName = "Hafsa Cash Drawer Kick", pDataType = "RAW" };
-      if (!StartDocPrinter(hPrinter, 1, di)) {
-        return "STARTDOC_FAILED:" + Marshal.GetLastWin32Error();
-      }
-      try {
-        if (!StartPagePrinter(hPrinter)) {
-          return "STARTPAGE_FAILED:" + Marshal.GetLastWin32Error();
-        }
-        IntPtr unmanaged = Marshal.AllocCoTaskMem(data.Length);
-        try {
-          Marshal.Copy(data, 0, unmanaged, data.Length);
-          int written;
-          bool ok = WritePrinter(hPrinter, unmanaged, data.Length, out written);
-          int err = ok ? 0 : Marshal.GetLastWin32Error();
-          EndPagePrinter(hPrinter);
-          if (!ok || written != data.Length) {
-            return "WRITE_FAILED:" + err + ":" + written + "/" + data.Length;
-          }
-          return "OK";
-        } finally {
-          Marshal.FreeCoTaskMem(unmanaged);
-        }
-      } finally {
-        EndDocPrinter(hPrinter);
-      }
-    } finally {
-      ClosePrinter(hPrinter);
-    }
-  }
-}
-"@
-
-[Console]::Out.WriteLine("READY")
-[Console]::Out.Flush()
-
-while ($true) {
-  $line = [Console]::In.ReadLine()
-  if ($null -eq $line) { break }
-  if ($line -eq "EXIT") { break }
-  try {
-    $parts = $line.Split("|")
-    $b64 = if ($parts.Length -ge 2) { $parts[1] } else { "" }
-    $hexStr = if ($parts.Length -ge 3) { $parts[2] } else { "1B,70,00,32,FF,1B,70,01,32,FF" }
-    $targetPrinter = ""
-    if (-not [string]::IsNullOrWhiteSpace($b64)) {
-      $targetPrinter = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($b64)).Trim()
-    }
-    if ([string]::IsNullOrWhiteSpace($targetPrinter)) {
-      try {
-        $def = Get-CimInstance Win32_Printer -Filter "Default = True" | Select-Object -First 1
-        if ($def -and $def.Name) { $targetPrinter = $def.Name }
-      } catch {}
-    }
-    if ([string]::IsNullOrWhiteSpace($targetPrinter)) {
-      [Console]::Out.WriteLine("ERR:NO_PRINTER")
-      [Console]::Out.Flush()
-      continue
-    }
-    $byteTokens = $hexStr.Split(",") | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
-    [byte[]]$kickBytes = @()
-    foreach ($tok in $byteTokens) {
-      $kickBytes += [Convert]::ToByte($tok.Trim(), 16)
-    }
-    $diag = [HafsaRawPrinterHelper]::SendRawBytesDiagnostic($targetPrinter, $kickBytes)
-    if ($diag -eq "OK") {
-      [Console]::Out.WriteLine("OK:" + $targetPrinter)
-    } else {
-      [Console]::Out.WriteLine("ERR:" + $diag + ":" + $targetPrinter)
-    }
-    [Console]::Out.Flush()
-  } catch {
-    [Console]::Out.WriteLine("ERR:EXCEPTION:" + $_.Exception.Message)
-    [Console]::Out.Flush()
-  }
-}
-`;
-
-function translateDrawerWin32Error(rawLine, fallbackPrinter) {
-  const txt = String(rawLine || '');
-  if (txt.includes('NO_PRINTER')) {
-    return 'لم يتم العثور على طابعة افتراضية في ويندوز — افتح معالج الأجهزة واختر الطابعة الحرارية أولاً.';
-  }
-  if (txt.includes('OPEN_FAILED:1801')) {
-    return `اسم الطابعة «${fallbackPrinter || 'الافتراضية'}» غير موجود في ويندوز (Win32 #1801) — اختر الطابعة الصحيحة من معالج الأجهزة.`;
-  }
-  if (txt.includes('OPEN_FAILED:5')) {
-    return `رفض ويندوز صلاحية الوصول للطابعة «${fallbackPrinter || 'الافتراضية'}» (Win32 #5) — شغّل البرنامج كمسؤول أو راجع أذونات الطابعة.`;
-  }
-  if (txt.includes('STARTDOC_FAILED') || txt.includes('WRITE_FAILED')) {
-    return `رفض تعريف الطابعة «${fallbackPrinter || 'الافتراضية'}» أوامر RAW المباشرة (${txt.replace(/^ERR:/, '')}) — جرّب تغيير نمط فتح الدرج في معالج الأجهزة إلى «عبر تعريف ويندوز» أو «نبضة قوية 100ms».`;
-  }
-  return `تعذر إرسال نبضة فتح الدرج (${txt.replace(/^ERR:/, '') || 'خطأ غير معروف'})`;
-}
-
-function flushDrawerQueueWithError(message) {
-  if (drawerActiveJob) {
-    const job = drawerActiveJob;
-    drawerActiveJob = null;
-    clearTimeout(job.timer);
-    job.resolve({ ok: false, workerDied: true, error: message });
-  }
-  while (drawerQueue.length > 0) {
-    const pending = drawerQueue.shift();
-    clearTimeout(pending.queueTimer);
-    pending.resolve({ ok: false, workerDied: true, error: message });
-  }
-}
-
-function pumpDrawerQueue() {
-  if (!drawerWorker || !drawerWorkerReady || drawerActiveJob || drawerQueue.length === 0) {
-    return;
-  }
-  const job = drawerQueue.shift();
-  clearTimeout(job.queueTimer);
-  drawerActiveJob = job;
-  job.timer = setTimeout(() => {
-    if (drawerActiveJob === job) {
-      drawerActiveJob = null;
-      job.resolve({
-        ok: false,
-        workerDied: true,
-        error: 'انتهت مهلة إرسال نبضة فتح الدرج (5 ثوانٍ) — تحقق من توصيل الطابعة وتشغيلها.',
-      });
-      shutdownDrawerWorker();
-    }
-  }, 5000);
-
-  try {
-    const encoded = Buffer.from(String(job.printerName || '').trim(), 'utf-8').toString('base64');
-    drawerWorker.stdin.write(`KICK|${encoded}|${job.hexBytes}\n`);
-  } catch (err) {
-    clearTimeout(job.timer);
-    drawerActiveJob = null;
-    job.resolve({
-      ok: false,
-      workerDied: true,
-      error: err?.message || 'تعذر الاتصال بعامل فتح درج النقدية',
-    });
-    shutdownDrawerWorker();
-  }
-}
-
-function ensureDrawerWorker() {
-  if (process.platform !== 'win32') return;
-  if (drawerWorker && !drawerWorker.killed) return;
-
-  drawerWorkerReady = false;
-  drawerWorkerStderr = '';
-  const encodedScript = Buffer.from(DRAWER_WORKER_SCRIPT, 'utf16le').toString('base64');
-  drawerWorker = spawn(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodedScript],
-    {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-    }
-  );
-
-  if (drawerWorker.stderr) {
-    drawerWorker.stderr.on('data', (chunk) => {
-      drawerWorkerStderr = (drawerWorkerStderr + chunk.toString('utf-8')).slice(-600);
-    });
-  }
-
-  // CRITICAL FIX: Startup watchdog so failed PowerShell/Add-Type NEVER hangs silently!
-  if (drawerWorkerStartupTimer) clearTimeout(drawerWorkerStartupTimer);
-  drawerWorkerStartupTimer = setTimeout(() => {
-    if (!drawerWorkerReady) {
-      const detail = drawerWorkerStderr.trim()
-        ? ` — تفاصيل: ${drawerWorkerStderr.trim().slice(0, 180)}`
-        : '';
-      flushDrawerQueueWithError(
-        `تعذر تهيئة عامل فتح الدرج في ويندوز خلال 10 ثوانٍ (قد يكون مضاد الفيروسات يمنع PowerShell)${detail}`
-      );
-      shutdownDrawerWorker();
-    }
-  }, 10000);
-
-  drawerWorkerRl = readline.createInterface({ input: drawerWorker.stdout });
-  drawerWorkerRl.on('line', (rawLine) => {
-    const line = String(rawLine || '').trim();
-    if (!line) return;
-    if (line === 'READY') {
-      drawerWorkerReady = true;
-      if (drawerWorkerStartupTimer) {
-        clearTimeout(drawerWorkerStartupTimer);
-        drawerWorkerStartupTimer = null;
-      }
-      pumpDrawerQueue();
-      return;
-    }
-    if (drawerActiveJob) {
-      const job = drawerActiveJob;
-      drawerActiveJob = null;
-      clearTimeout(job.timer);
-      if (line.startsWith('OK:')) {
-        const usedPrinter = line.slice(3);
-        if (isVirtualPrinterName(usedPrinter)) {
-          job.resolve({
-            ok: false,
-            printerName: usedPrinter,
-            error: `الطابعة الافتراضية الحالية هي طابعة وهمية («${usedPrinter}») وليست طابعة حرارية! افتح معالج الأجهزة (Ctrl+H) واختر الطابعة الحرارية المتصلة بالدرج.`,
-          });
-        } else {
-          job.resolve({
-            ok: true,
-            printerName: usedPrinter,
-            profile: job.profileId,
-            error: null,
-          });
-        }
-      } else {
-        job.resolve({
-          ok: false,
-          error: translateDrawerWin32Error(line, job.printerName),
-        });
-      }
-      pumpDrawerQueue();
-    }
-  });
-
-  drawerWorker.on('error', (err) => {
-    if (drawerWorkerStartupTimer) {
-      clearTimeout(drawerWorkerStartupTimer);
-      drawerWorkerStartupTimer = null;
-    }
-    flushDrawerQueueWithError(`تعذر تشغيل PowerShell لفتح الدرج: ${err.message}`);
-    drawerWorker = null;
-  });
-
-  drawerWorker.on('exit', (code) => {
-    drawerWorkerReady = false;
-    if (drawerWorkerStartupTimer) {
-      clearTimeout(drawerWorkerStartupTimer);
-      drawerWorkerStartupTimer = null;
-    }
-    if (drawerWorkerRl) {
-      try {
-        drawerWorkerRl.close();
-      } catch {}
-      drawerWorkerRl = null;
-    }
-    drawerWorker = null;
-    const detail = drawerWorkerStderr.trim()
-      ? ` (${drawerWorkerStderr.trim().slice(0, 160)})`
-      : code !== null && code !== 0
-        ? ` (كود خروج ${code})`
-        : '';
-    flushDrawerQueueWithError(`توقف عامل فتح الدرج بشكل غير متوقع${detail}`);
-  });
-}
-
-function warmupDrawerWorker() {
-  try {
-    ensureDrawerWorker();
-  } catch {}
-}
-
-function shutdownDrawerWorker() {
-  drawerWorkerReady = false;
-  if (drawerWorkerStartupTimer) {
-    clearTimeout(drawerWorkerStartupTimer);
-    drawerWorkerStartupTimer = null;
-  }
-  if (drawerWorkerRl) {
-    try {
-      drawerWorkerRl.close();
-    } catch {}
-    drawerWorkerRl = null;
-  }
-  if (drawerWorker && !drawerWorker.killed) {
-    try {
-      drawerWorker.stdin.write('EXIT\n');
-    } catch {}
-    try {
-      drawerWorker.kill();
-    } catch {}
-  }
-  drawerWorker = null;
-}
-
-function openCashDrawerRawOnce(printerName = '', profileId = 'strong_100ms') {
-  const chosenProfile = DRAWER_PROFILES[profileId] || DRAWER_PROFILES.strong_100ms;
-  return new Promise((resolve) => {
-    try {
-      ensureDrawerWorker();
-      const job = {
-        printerName: String(printerName || '').trim(),
-        profileId,
-        hexBytes: chosenProfile.hexBytes,
-        resolve,
-        timer: null,
-        queueTimer: null,
-      };
-      // Guard against waiting forever in queue even before READY
-      job.queueTimer = setTimeout(() => {
-        const idx = drawerQueue.indexOf(job);
-        if (idx !== -1) {
-          drawerQueue.splice(idx, 1);
-          resolve({
-            ok: false,
-            workerDied: true,
-            error: 'انتهت مهلة انتظار عامل فتح الدرج — تحقق من عدم حظر PowerShell وإعادة المحاولة.',
-          });
-        }
-      }, 11000);
-      drawerQueue.push(job);
-      pumpDrawerQueue();
-    } catch (err) {
-      resolve({
-        ok: false,
-        workerDied: true,
-        error: err?.message || 'تعذر إرسال نبضة فتح درج النقدية إلى الطابعة',
-      });
-    }
-  });
-}
-
 async function openCashDrawerViaDriverJob(printerName = '') {
   const html = `<!DOCTYPE html><html><head><style>@page{size:80mm 8mm;margin:0}body{margin:0;padding:0;height:2mm;background:#fff;}</style></head><body>&nbsp;</body></html>`;
   const res = await printThermalHtml({ html, printerName, paperWidthMm: 80 });
@@ -663,7 +323,7 @@ async function openCashDrawerViaDriverJob(printerName = '') {
   };
 }
 
-async function openCashDrawer(printerName = '', profileId = 'strong_100ms') {
+async function openCashDrawer(printerNameOrOpts = '', profileId = 'strong_100ms') {
   if (process.platform !== 'win32') {
     return {
       ok: false,
@@ -671,7 +331,10 @@ async function openCashDrawer(printerName = '', profileId = 'strong_100ms') {
     };
   }
 
-  const cleanPrinter = String(printerName || '').trim();
+  const normalized = normalizeDrawerArgs(printerNameOrOpts, profileId);
+  const cleanPrinter = normalized.printerName;
+  const resolvedProfile = normalized.profileId;
+
   if (cleanPrinter && isVirtualPrinterName(cleanPrinter)) {
     return {
       ok: false,
@@ -679,11 +342,11 @@ async function openCashDrawer(printerName = '', profileId = 'strong_100ms') {
     };
   }
 
-  if (profileId === 'driver_blank_job') {
+  if (resolvedProfile === 'driver_blank_job') {
     return openCashDrawerViaDriverJob(cleanPrinter);
   }
 
-  const firstTry = await openCashDrawerRawOnce(cleanPrinter, profileId);
+  const firstTry = await openCashDrawerRawOnce(cleanPrinter, resolvedProfile);
   if (firstTry.ok) return firstTry;
 
   const shouldRetry =
@@ -692,14 +355,11 @@ async function openCashDrawer(printerName = '', profileId = 'strong_100ms') {
     String(firstTry.error || '').includes('مهلة');
   if (shouldRetry) {
     shutdownDrawerWorker();
-    return openCashDrawerRawOnce(cleanPrinter, profileId);
+    return openCashDrawerRawOnce(cleanPrinter, resolvedProfile);
   }
   return firstTry;
 }
 
-/**
- * Prints a crisp 80mm Arabic test receipt silently to verify alignment, logo, Arabic fonts, and tight margins.
- */
 async function printTestReceipt(printerName = '', publicRootDir = '') {
   const nowStr = new Date().toLocaleString('ar-EG');
   const html = `<!DOCTYPE html>
@@ -709,13 +369,7 @@ async function printTestReceipt(printerName = '', publicRootDir = '') {
   <style>
     @page { size: 80mm auto; margin: 0 !important; }
     * { box-sizing: border-box; margin: 0; padding: 0; color: #000 !important; }
-    html {
-      direction: ltr !important;
-      width: 100% !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      background: #fff !important;
-    }
+    html { direction: ltr !important; width: 100% !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
     body {
       direction: rtl !important;
       width: 72mm !important;
@@ -757,6 +411,12 @@ async function printTestReceipt(printerName = '', publicRootDir = '') {
 
 module.exports = {
   DRAWER_PROFILES,
+  isVirtualPrinterName,
+  normalizeDrawerArgs,
+  shouldAllowCashDrawerKick,
+  inlineReceiptImages,
+  translatePrintErrorAr,
+  translateDrawerWin32Error,
   printThermalHtml,
   openCashDrawer,
   printTestReceipt,

@@ -361,17 +361,16 @@ export default function DesktopTopRightMenus({
               </button>
               <button
                 type="button"
-                onClick={async () => {
+                onClick={() => {
                   setOpenMenu(null);
                   const ev = new CustomEvent('mizan:request-manual-drawer-open', {
                     cancelable: true,
                   });
                   window.dispatchEvent(ev);
-                  if (!ev.defaultPrevented && bridge.openCashDrawer) {
-                    const res = await bridge.openCashDrawer(cfg.printerName || '');
+                  if (!ev.defaultPrevented) {
                     notify(
-                      res?.ok ? 'تم إرسال نبضة فتح درج النقدية بنجاح' : 'تعذر فتح درج النقدية',
-                      res?.ok ? res.printerName || '' : res?.error || 'تأكد من توصيل الدرج بالطابعة'
+                      'فتح الدرج اليدوي محمي بكود المدير وسجل الرقابة',
+                      'افتح شاشة الكاشير (/pos) لطلب الفتح اليدوي أو استخدم معالج الأجهزة (Ctrl+H) لاختبار التوصيل'
                     );
                   }
                 }}

@@ -335,12 +335,19 @@ export function usePosOperations({
         typeof window !== 'undefined'
           ? (window as unknown as {
               mizanDesktop?: {
-                openCashDrawer?: (p?: { printerName?: string }) => Promise<{ ok: boolean }>;
+                openCashDrawer?: (
+                  printerName?: string,
+                  profileId?: string
+                ) => Promise<{ ok: boolean; error?: string }>;
               };
             }).mizanDesktop
           : undefined;
       if (desk?.openCashDrawer) {
-        await desk.openCashDrawer({});
+        const drawerRes = await desk.openCashDrawer();
+        if (drawerRes && !drawerRes.ok) {
+          showToast('تم توثيق السبب لكن تعذر إرسال نبضة الدرج', drawerRes.error || 'افحص توصيل الطابعة');
+          return { ok: true };
+        }
       } else {
         await openCashDrawerDirect().catch(() => {});
       }

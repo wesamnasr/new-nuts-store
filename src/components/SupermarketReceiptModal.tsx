@@ -168,8 +168,13 @@ export default function SupermarketReceiptModal({
           html: string;
           paperWidthMm?: number;
           openDrawer?: boolean;
-        }) => Promise<{ ok: boolean; drawerKicked?: boolean; error?: string }>;
-        openCashDrawer?: () => Promise<{ ok: boolean; error?: string }>;
+          mode?: string;
+          isReprint?: boolean;
+          paymentMethod?: string;
+          paymentSplits?: Array<{ method: string; amount: number }>;
+          refundMethod?: string;
+        }) => Promise<{ ok: boolean; drawerKicked?: boolean; drawerError?: string | null; error?: string }>;
+        openCashDrawer?: (printerName?: string, profileId?: string) => Promise<{ ok: boolean; error?: string }>;
       };
     }).mizanDesktop;
 
@@ -180,6 +185,11 @@ export default function SupermarketReceiptModal({
         html: fullHtml,
         paperWidthMm: isNarrow58 ? 58 : 80,
         openDrawer: kickNow,
+        mode: effectiveMode,
+        isReprint,
+        paymentMethod: order?.paymentMethod,
+        paymentSplits: order?.paymentSplits,
+        refundMethod: returnRecord?.refundMethod,
       });
       if (!res?.ok && kickNow) {
         hasAutoKickedDrawerRef.current = false;
