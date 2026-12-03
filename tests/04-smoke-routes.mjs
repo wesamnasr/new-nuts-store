@@ -215,6 +215,12 @@ try {
     assert.ok(acctShellSrc.includes('overflow-x-clip') && acctShellSrc.includes('lg:sticky') && acctShellSrc.includes('lg:self-start'), 'Accountant directory sidebar must stay viewport-locked & sticky without stretching on long tables');
     assert.ok(accessSidebarSrc.includes('lg:sticky') && accessSidebarSrc.includes('lg:self-start') && accessSidebarSrc.includes('lg:max-h-['), 'Access directory sidebar must stay viewport-locked & sticky without stretching on long tables');
 
+    // Guard: global "جداول مضغوطة" header toggle removed & balanced medium-compact table density enforced
+    assert.equal(adminShellSrc.includes('جداول مضغوطة'), false, 'Admin header must not render the removed جداول مضغوطة toggle button');
+    assert.equal(adminShellSrc.includes('onToggleTableDensity'), false, 'AdminShellLayout must not accept removed onToggleTableDensity prop');
+    const globalsCssSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/app/globals.css'), 'utf8');
+    assert.ok(globalsCssSrc.includes('table:not(.sr-table):not(.pos-cart-table)'), 'globals.css must apply balanced medium-compact density across all operational tables');
+
     const scriptsDir = path.join(h.ROOT_DIR, 'scripts');
     assert.equal(fs.existsSync(path.join(scriptsDir, 'launch_hafsa_pos_kiosk.bat')), true, 'Kiosk launcher script must be preserved');
     const leftoverJunk = fs

@@ -610,7 +610,7 @@ export default function PosActiveInvoiceSidebar({
             </p>
           </div>
         ) : (
-          <table className="w-full text-right border-collapse">
+          <table className="pos-cart-table w-full text-right border-collapse">
             <thead className="sticky top-0 z-10 bg-[#1E293B] text-white border-b-2 border-slate-900 text-[11px] font-extrabold">
               <tr>
                 <th className="py-2.5 pr-2.5 pl-1 w-7 text-center">#</th>

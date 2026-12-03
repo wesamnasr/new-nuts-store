@@ -9,7 +9,6 @@ import {
   Menu,
   MoreHorizontal,
   RotateCcw,
-  Rows3,
   Search,
   Volume2,
   VolumeX,
@@ -56,11 +55,9 @@ interface AdminShellLayoutProps {
   currentRole: AdminRole;
   saving: boolean;
   isSoundMuted: boolean;
-  tableDensityPref: 'compact' | 'comfortable';
   onSelectTab: (tab: AdminTab, extraParams?: Record<string, string | null>) => void;
   onLogout: () => void;
   onOpenCommandPalette: () => void;
-  onToggleTableDensity: () => void;
   onToggleSound: () => void;
   children: React.ReactNode;
 }
@@ -76,11 +73,9 @@ export default function AdminShellLayout({
   currentRole,
   saving,
   isSoundMuted,
-  tableDensityPref,
   onSelectTab,
   onLogout,
   onOpenCommandPalette,
-  onToggleTableDensity,
   onToggleSound,
   children,
 }: AdminShellLayoutProps) {
@@ -293,26 +288,6 @@ export default function AdminShellLayout({
                 <span className="hidden md:inline">بحث سريع</span>
                 <span className="hidden lg:inline-flex items-center gap-0.5 text-[10px] font-mono text-slate-500 bg-white border border-slate-200 px-1 py-0.2 rounded">
                   <Command className="w-2.5 h-2.5" />K
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleTableDensity}
-                title={
-                  tableDensityPref === 'compact'
-                    ? 'تبديل كثافة الجداول إلى الوضع المريح'
-                    : 'تبديل كثافة الجداول إلى الوضع المضغوط'
-                }
-                className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition cursor-pointer ${
-                  tableDensityPref === 'comfortable'
-                    ? 'bg-blue-50 text-blue-700 border-blue-200'
-                    : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-                }`}
-              >
-                <Rows3 className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">
-                  {tableDensityPref === 'comfortable' ? 'جداول مريحة' : 'جداول مضغوطة'}
                 </span>
               </button>
 

@@ -70,7 +70,7 @@ export function DataTableShell({
       )}
 
       {(totalItems > 0 || footerSlot) && (
-        <div className="px-4 py-3 border-t border-[var(--theme-border)] bg-[var(--theme-surface)] flex flex-wrap items-center justify-between gap-3">
+        <div className="px-3 py-2 border-t border-[var(--theme-border)] bg-[var(--theme-surface)] flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-3">
             {totalItems > 0 && (
               <span className="text-xs font-medium text-[var(--theme-text-muted)] tabular-nums">

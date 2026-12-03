@@ -53,14 +53,7 @@ export default function ThemeController() {
     if (surface) {
       root.setAttribute('data-ops-density', 'compact');
       root.setAttribute('data-ops-surface', surface);
-      try {
-        const savedTableDensity = window.localStorage.getItem('hafsa_table_density');
-        if (savedTableDensity === 'comfortable' || savedTableDensity === 'compact') {
-          root.setAttribute('data-table-density', savedTableDensity);
-        }
-      } catch {
-        // ignore storage errors
-      }
+      root.removeAttribute('data-table-density');
     } else {
       root.removeAttribute('data-ops-density');
       root.removeAttribute('data-ops-surface');

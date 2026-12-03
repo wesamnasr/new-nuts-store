@@ -60,7 +60,6 @@ export default function AdminDashboardPage() {
   const [quickRestockProduct, setQuickRestockProduct] = useState<Product | null>(null);
   const [quickRestockQty, setQuickRestockQty] = useState('10');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [tableDensityPref, setTableDensityPref] = useState<'compact' | 'comfortable'>('compact');
   const [isSoundMuted, setIsSoundMuted] = useState(false);
 
   const prevAdminOrdersCountRef = useRef(0);
@@ -103,11 +102,8 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     setIsSoundMuted(isAudioMuted());
     try {
-      const saved = window.localStorage.getItem('hafsa_table_density');
-      if (saved === 'comfortable' || saved === 'compact') {
-        setTableDensityPref(saved);
-        document.documentElement.setAttribute('data-table-density', saved);
-      }
+      document.documentElement.removeAttribute('data-table-density');
+      window.localStorage.removeItem('hafsa_table_density');
     } catch {}
     const onGlobalKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -358,16 +354,9 @@ export default function AdminDashboardPage() {
       currentRole={session.currentRole}
       saving={session.saving}
       isSoundMuted={isSoundMuted}
-      tableDensityPref={tableDensityPref}
       onSelectTab={selectTab}
       onLogout={session.handleLogout}
       onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-      onToggleTableDensity={() => {
-        const next = tableDensityPref === 'compact' ? 'comfortable' : 'compact';
-        setTableDensityPref(next);
-        document.documentElement.setAttribute('data-table-density', next);
-        try { window.localStorage.setItem('hafsa_table_density', next); } catch {}
-      }}
       onToggleSound={() => setIsSoundMuted(toggleAudioMuted())}
     >
       <AdminTabContent

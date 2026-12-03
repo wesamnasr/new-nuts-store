@@ -156,14 +156,14 @@
   border-bottom: 1px solid var(--theme-border);
   font-size: 11px;
   font-weight: 800;
-  padding: 0.75rem 0.875rem;
+  padding: 0.45rem 0.55rem;
   text-align: right;
   white-space: nowrap;
 }
 
 .ds-table-wrap tbody td {
   border-bottom: 1px solid var(--theme-border);
-  padding: 0.75rem 0.875rem;
+  padding: 0.42rem 0.55rem;
   vertical-align: middle;
 }
 
@@ -264,33 +264,29 @@ html[data-ops-density="compact"] .text-\[11px\] {
   line-height: 1.4;
 }
 
-html[data-ops-density="compact"] .ds-table-wrap thead th {
+/* Balanced Medium-Compact Operational Tables across all ERP & POS data grids */
+html[data-ops-density="compact"] .ds-table-wrap table,
+html[data-ops-density="compact"] table:not(.sr-table):not(.pos-cart-table) {
   font-size: 11.5px;
-  padding: 0.55rem 0.7rem;
+  line-height: 1.35;
 }
 
-html[data-ops-density="compact"] .ds-table-wrap tbody td {
-  padding: 0.55rem 0.7rem;
-}
-
-/* Override inline Tailwind p-3/px-3 on operational tables so every row is crisp & readable */
+html[data-ops-density="compact"] .ds-table-wrap thead th,
 html[data-ops-density="compact"] .ds-table-wrap table th,
-html[data-ops-density="compact"] .ds-table-wrap table td {
-  padding: 0.55rem 0.7rem;
+html[data-ops-density="compact"] table:not(.sr-table):not(.pos-cart-table) thead th {
+  font-size: 11px;
+  line-height: 1.3;
+  padding: 0.4rem 0.5rem;
 }
 
-/* Accountant / Admin Comfortable Table Density Toggle */
-html[data-ops-density="compact"][data-table-density="comfortable"] .ds-table-wrap table {
-  font-size: 0.875rem;
+html[data-ops-density="compact"] .ds-table-wrap tbody td,
+html[data-ops-density="compact"] .ds-table-wrap table td,
+html[data-ops-density="compact"] table:not(.sr-table):not(.pos-cart-table) tbody td {
+  padding: 0.36rem 0.5rem;
 }
-html[data-ops-density="compact"][data-table-density="comfortable"] .ds-table-wrap thead th,
-html[data-ops-density="compact"][data-table-density="comfortable"] .ds-table-wrap table th {
-  font-size: 12.5px;
-  padding: 0.75rem 0.9rem;
-}
-html[data-ops-density="compact"][data-table-density="comfortable"] .ds-table-wrap tbody td,
-html[data-ops-density="compact"][data-table-density="comfortable"] .ds-table-wrap table td {
-  padding: 0.75rem 0.9rem;
+
+html[data-ops-density="compact"] table:not(.sr-table):not(.pos-cart-table) tfoot td {
+  padding: 0.4rem 0.5rem;
 }
 
 /* Storefront theme definitions below; Executive Staff ERP/POS overrides are enforced
@@ -1219,21 +1215,21 @@ table.sr-table tr:last-child td {
    ========================================================================== */
 .acct-density-compact table th,
 .acct-density-compact table td {
-  padding-top: 0.25rem !important;
-  padding-bottom: 0.25rem !important;
-  line-height: 1.25 !important;
-  font-size: 11px !important;
+  padding: 0.2rem 0.4rem !important;
+  line-height: 1.2 !important;
+  font-size: 10.5px !important;
 }
 .acct-density-normal table th,
 .acct-density-normal table td {
-  padding-top: 0.55rem !important;
-  padding-bottom: 0.55rem !important;
+  padding: 0.34rem 0.48rem !important;
+  line-height: 1.3 !important;
+  font-size: 11.5px !important;
 }
 .acct-density-relaxed table th,
 .acct-density-relaxed table td {
-  padding-top: 0.85rem !important;
-  padding-bottom: 0.85rem !important;
-  font-size: 13px !important;
+  padding: 0.46rem 0.58rem !important;
+  line-height: 1.38 !important;
+  font-size: 12px !important;
 }
 .acct-density-compact table thead th,
 .acct-density-normal table thead th,
