@@ -3,3 +3,7 @@ export * from './catalog.queries';
 export * from './orders.queries';
 export * from './accounting.queries';
 export * from './inventory.queries';
+export * from './pos.queries';
+export * from './supply.queries';
+export * from './orders-read.queries';
+export * from './rider.queries';

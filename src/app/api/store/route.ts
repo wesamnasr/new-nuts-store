@@ -1,73 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
-import { getDbAsync, withDbTransaction } from '@/lib/db';
+import { getDbAsync } from '@/lib/db';
 import { queryStorefrontDirect } from '@/lib/relational-queries';
 import {
   verifyAdminRequest,
   sanitizePublicStoreData,
   sanitizeStoreDataForRole,
-  getResolvedCustomRoles,
-  getResolvedRolePermissions,
-  hasRolePermission,
 } from '@/lib/auth';
+import { getTrustedClientIp } from '@/lib/security';
 import {
-  getResolvedPageContent,
-  getResolvedReceiptConfig,
-  getResolvedThemeConfig,
-} from '@/lib/defaults';
-import { appendAuditLog } from '@/lib/audit-log';
-import { applyStockMovement } from '@/lib/inventory-ledger';
-import { getProductCostForWeight } from '@/lib/pricing';
-import { FlashPromotion, Product } from '@/types/store';
-
-const MIN_SAFE_PROMO_MARGIN_PCT = 18;
-
-function validatePromotionsMarginSafety(
-  incomingPromos: FlashPromotion[],
-  products: Product[]
-): { ok: true } | { ok: false; error: string; suggestedSafePrice?: number } {
-  for (const promo of incomingPromos) {
-    if (!promo || promo.active === false) continue;
-    const promoPrice = Number(promo.promoPrice ?? promo.discountedPrice ?? 0);
-    if (!Number.isFinite(promoPrice) || promoPrice <= 0) {
-      return {
-        ok: false,
-        error: `سعر العرض «${promo.title || 'بدون اسم'}» يجب أن يكون أكبر من صفر`,
-      };
-    }
-
-    let computedCost = 0;
-    if (Array.isArray(promo.items) && promo.items.length > 0) {
-      const itemsCost = promo.items.reduce((sum, it) => {
-        const prod = products.find((p) => p.id === it.productId);
-        const grams = Number(it.weightGrams) || 250;
-        const qty = Math.max(1, Number(it.quantity) || 1);
-        const unitCost = prod
-          ? getProductCostForWeight(prod, grams)
-          : Math.max(0, Number(it.unitCost) || 0);
-        return sum + unitCost * qty;
-      }, 0);
-      computedCost = Math.round((itemsCost + Math.max(0, Number(promo.packagingCost) || 0)) * 100) / 100;
-    } else if (typeof promo.totalRawCost === 'number' && promo.totalRawCost > 0) {
-      computedCost = promo.totalRawCost;
-    } else if (typeof promo.costPrice === 'number' && promo.costPrice > 0) {
-      computedCost = promo.costPrice;
-    }
-
-    if (computedCost > 0) {
-      const marginPct = ((promoPrice - computedCost) / promoPrice) * 100;
-      if (marginPct + 0.05 < MIN_SAFE_PROMO_MARGIN_PCT) {
-        const suggestedSafePrice = Math.ceil(computedCost / (1 - MIN_SAFE_PROMO_MARGIN_PCT / 100));
-        return {
-          ok: false,
-          suggestedSafePrice,
-          error: `قفل حماية الأرباح: العرض «${promo.title}» يحقق هامش ربح (${Math.round(marginPct * 10) / 10}%) أقل من الحد الآمن (${MIN_SAFE_PROMO_MARGIN_PCT}%). السعر الأدنى الآمن للنشر هو ${suggestedSafePrice} ج.م.`,
-        };
-      }
-    }
-  }
-  return { ok: true };
-}
+  buildCommandActor,
+  commandErrorToResponse,
+  executeStockOps,
+} from '@/core/commands';
 
 export const dynamic = 'force-dynamic';
 
@@ -91,8 +36,6 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // Public visitors query ONLY categories, products, active coupons & public config directly from Postgres
-  // (NEVER loading orders, audit logs, shifts, treasury, VIP members, or staff accounts)
   const publicDb = await queryStorefrontDirect();
   return NextResponse.json(sanitizePublicStoreData(publicDb), {
     headers: {
@@ -107,10 +50,7 @@ export async function PUT(request: NextRequest) {
     await getDbAsync();
     const auth = verifyAdminRequest(request);
     if (!auth.isAuthenticated) {
-      return NextResponse.json(
-        { error: 'غير مصرح لك بالوصول (401 Unauthorized)' },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: 'غير مصرح لك بالوصول (401 Unauthorized)' }, { status: 401 });
     }
 
     const role = auth.role || 'super_admin';
@@ -122,493 +62,38 @@ export async function PUT(request: NextRequest) {
     }
     if (role === 'accountant' && !auth.customRoleId) {
       return NextResponse.json(
-        { error: 'عزل الأدوار: المحاسب بصلاحية مراجعة وتدقيق مالي للقراءة فقط وممنوع من تعديل بيانات المتجر (403 Forbidden)' },
+        {
+          error:
+            'عزل الأدوار: المحاسب بصلاحية مراجعة وتدقيق مالي للقراءة فقط وممنوع من تعديل بيانات المتجر (403 Forbidden)',
+        },
         { status: 403 }
       );
     }
     if (role === 'cashier' && !auth.customRoleId) {
       return NextResponse.json(
-        { error: 'عزل الأدوار: الكاشير ينفذ عملياته عبر شاشة الكاشير فقط وممنوع من تعديل قاعدة بيانات المتجر (403 Forbidden)' },
+        {
+          error:
+            'عزل الأدوار: الكاشير ينفذ عملياته عبر شاشة الكاشير فقط وممنوع من تعديل قاعدة بيانات المتجر (403 Forbidden)',
+        },
         { status: 403 }
       );
     }
 
     const body = await request.json();
+    const actor = buildCommandActor(auth, getTrustedClientIp(request));
+    const result = await executeStockOps({ mode: 'store_config_update', actor, body });
 
-    return await withDbTransaction(async (db) => {
-      // Preserve server-side scrypt staffAccounts so client payloads never overwrite passwordHash
-      const preservedStaffAccounts = db.staffAccounts;
+    try {
+      revalidatePath('/', 'layout');
+      revalidatePath('/shop');
+      revalidatePath('/product/[slug]', 'page');
+    } catch {
+      // Ignore revalidate errors outside Next request lifecycle
+    }
 
-      // Non-admin role permission checks for PUT /api/store (respects customRoleId!)
-      const hasSettingsPerm =
-        role === 'super_admin' ||
-        hasRolePermission(role, 'settings', db.settings, auth.customRoleId);
-      const hasStorefrontCmsPerm =
-        role === 'super_admin' ||
-        hasRolePermission(role, 'storefront_cms', db.settings, auth.customRoleId);
-
-      if (role !== 'super_admin' || auth.customRoleId) {
-        if (
-          (role === 'accountant' || role === 'cashier' || role === 'supplier' || role === 'admin') &&
-          body.settings &&
-          !hasSettingsPerm &&
-          !hasStorefrontCmsPerm
-        ) {
-          return NextResponse.json(
-            {
-              error:
-                'عزل الأدوار: هذا الدور غير مصرح له بتعديل إعدادات المتجر (403 Forbidden)',
-            },
-            { status: 403 }
-          );
-        }
-
-        if (body.rolePermissions || body.staffAccounts) {
-          return NextResponse.json(
-            {
-              error:
-                'عزل الأدوار: تعديل صلاحيات وحسابات الموظفين متاح للأدمن فقط (403 Forbidden)',
-            },
-            { status: 403 }
-          );
-        }
-
-        if (body.categories && !hasRolePermission(role, 'categories', db.settings, auth.customRoleId)) {
-          return NextResponse.json(
-            {
-              error:
-                'عزل الأدوار: هذا الدور غير مصرح له بتعديل الأقسام (403 Forbidden)',
-            },
-            { status: 403 }
-          );
-        }
-
-        if (body.shippingRates && !hasRolePermission(role, 'shipping', db.settings, auth.customRoleId)) {
-          return NextResponse.json(
-            {
-              error:
-                'عزل الأدوار: هذا الدور غير مصرح له بتعديل أسعار الشحن (403 Forbidden)',
-            },
-            { status: 403 }
-          );
-        }
-
-        if (body.coupons && !hasRolePermission(role, 'coupons', db.settings, auth.customRoleId)) {
-          return NextResponse.json(
-            {
-              error:
-                'عزل الأدوار: هذا الدور غير مصرح له بتعديل الكوبونات (403 Forbidden)',
-            },
-            { status: 403 }
-          );
-        }
-
-        if (
-          (body.vipMembers || body.promotions || body.flashPromotions) &&
-          !hasRolePermission(role, 'operations', db.settings, auth.customRoleId)
-        ) {
-          return NextResponse.json(
-            {
-              error:
-                'عزل الأدوار: هذا الدور غير مصرح له بتعديل العمليات أو العروض (403 Forbidden)',
-            },
-            { status: 403 }
-          );
-        }
-
-        if (body.orders) {
-          return NextResponse.json(
-            {
-              error:
-                'عزل الأدوار: استبدال سجل الطلبات بالكامل محظور لغير المدير العام — استخدم واجهة الطلبات الرسمية (403 Forbidden)',
-            },
-            { status: 403 }
-          );
-        }
-
-        if (body.products) {
-          const hasFullProductsPerm = hasRolePermission(role, 'products', db.settings, auth.customRoleId);
-          const hasSupplyPerm = hasRolePermission(role, 'supply_portal', db.settings, auth.customRoleId);
-
-          if (!hasFullProductsPerm && !hasSupplyPerm) {
-            return NextResponse.json(
-              {
-                error:
-                  'عزل الأدوار: هذا الدور غير مصرح له بتعديل بيانات المتجر أو الكتالوج (403 Forbidden)',
-              },
-              { status: 403 }
-            );
-          }
-
-          if (!hasFullProductsPerm && hasSupplyPerm) {
-            const incomingProducts: Product[] = Array.isArray(body.products) ? body.products : [];
-            const existingMap = new Map(db.products.map((p) => [p.id, p]));
-            for (const inc of incomingProducts) {
-              const existing = existingMap.get(inc.id);
-              if (!existing || Number(inc.pricePerKg) !== Number(existing.pricePerKg)) {
-                return NextResponse.json(
-                  {
-                    error:
-                      'عزل الأدوار: المورد مصرح له بتحديث تكلفة الجملة والمخزون فقط وليس سعر البيع للجمهور (403 Forbidden)',
-                  },
-                  { status: 403 }
-                );
-              }
-            }
-
-            db.products = db.products.map((existing) => {
-              const updated = incomingProducts.find((p) => p.id === existing.id);
-              if (!updated) return existing;
-              return {
-                ...existing,
-                costPerKg:
-                  typeof updated.costPerKg === 'number' ? updated.costPerKg : existing.costPerKg,
-                packagingCost:
-                  typeof updated.packagingCost === 'number'
-                    ? updated.packagingCost
-                    : existing.packagingCost,
-                origin: typeof updated.origin === 'string' ? updated.origin : existing.origin,
-                inStock: typeof updated.inStock === 'boolean' ? updated.inStock : existing.inStock,
-              };
-            });
-            delete body.products;
-          }
-        }
-      }
-
-      if (body.rolePermissions && role === 'super_admin') {
-        db.settings = {
-          ...db.settings,
-          rolePermissions: getResolvedRolePermissions({
-            ...db.settings,
-            rolePermissions: body.rolePermissions,
-          }),
-        };
-      }
-
-      if (body.settings && !hasSettingsPerm && hasStorefrontCmsPerm) {
-        const STOREFRONT_CMS_KEYS = [
-          'announcementText',
-          'allowOutOfStockSale',
-          'storefrontShowOutOfStock',
-          'storefrontDefaultSort',
-          'storefrontRequireAltPhone',
-          'storefrontRequireAddress',
-          'storefrontMinOnlineOrder',
-          'storefrontCheckoutSuccessNote',
-          'freeShippingThreshold',
-          'governoratesFreeShippingThreshold',
-          'whatsappNumber',
-          'enableInstapay',
-          'instapayAccount',
-          'enableVodafoneCash',
-          'vodafoneCashNumber',
-        ] as const;
-        const safePatch: Record<string, unknown> = {};
-        for (const k of STOREFRONT_CMS_KEYS) {
-          if (Object.prototype.hasOwnProperty.call(body.settings, k)) {
-            safePatch[k] = body.settings[k];
-          }
-        }
-        if (body.settings.pageContent) {
-          safePatch.pageContent = {
-            ...getResolvedPageContent(db.settings),
-            ...body.settings.pageContent,
-          };
-        }
-        db.settings = {
-          ...db.settings,
-          ...safePatch,
-        };
-        appendAuditLog(db, {
-          action: 'settings_update',
-          actorUsername: auth.username || 'staff',
-          actorDisplayName: auth.displayName || auth.username || 'إدارة المتجر',
-          actorRole: role,
-          targetType: 'settings',
-          summary: `تحديث إعدادات المتجر الإلكتروني (${db.settings.storeName})`,
-        });
-      } else if (body.settings && hasSettingsPerm) {
-        const incomingPageContent = body.settings.pageContent
-          ? {
-              ...getResolvedPageContent(db.settings),
-              ...body.settings.pageContent,
-            }
-          : getResolvedPageContent(db.settings);
-
-        const incomingThemeConfig = body.settings.themeConfig
-          ? {
-              ...getResolvedThemeConfig(db.settings),
-              ...body.settings.themeConfig,
-            }
-          : getResolvedThemeConfig(db.settings);
-
-        const incomingReceiptConfig = body.settings.receiptConfig
-          ? getResolvedReceiptConfig({
-              ...db.settings,
-              ...body.settings,
-              receiptConfig: {
-                ...getResolvedReceiptConfig(db.settings),
-                ...body.settings.receiptConfig,
-              },
-            })
-          : getResolvedReceiptConfig({
-              ...db.settings,
-              ...(body.settings.thermalPaperWidthMm === 58 || body.settings.thermalPaperWidthMm === 80
-                ? {
-                    thermalPaperWidthMm: body.settings.thermalPaperWidthMm,
-                    receiptConfig: {
-                      ...getResolvedReceiptConfig(db.settings),
-                      paperWidthMm: body.settings.thermalPaperWidthMm,
-                    },
-                  }
-                : {}),
-            });
-
-        const resolvedPaperWidthMm: 58 | 80 =
-          body.settings.receiptConfig?.paperWidthMm === 58 ||
-          body.settings.receiptConfig?.paperWidthMm === 80
-            ? body.settings.receiptConfig.paperWidthMm
-            : body.settings.thermalPaperWidthMm === 58 ||
-                body.settings.thermalPaperWidthMm === 80
-              ? body.settings.thermalPaperWidthMm
-              : incomingReceiptConfig.paperWidthMm;
-
-        const incomingRolePermissions =
-          role === 'super_admin' && body.settings.rolePermissions
-            ? getResolvedRolePermissions({
-                ...db.settings,
-                rolePermissions: body.settings.rolePermissions,
-              })
-            : getResolvedRolePermissions(db.settings);
-
-        const incomingCustomRoles =
-          role === 'super_admin' && Array.isArray(body.settings.customRoles)
-            ? getResolvedCustomRoles({
-                ...db.settings,
-                customRoles: body.settings.customRoles,
-              })
-            : getResolvedCustomRoles(db.settings);
-
-        if (role === 'super_admin' && Array.isArray(body.settings.customRoles) && Array.isArray(db.staffAccounts)) {
-          const validCustomRoleIds = new Set(incomingCustomRoles.map((r) => r.id));
-          for (const acc of db.staffAccounts) {
-            if (acc.customRoleId && !validCustomRoleIds.has(acc.customRoleId)) {
-              acc.customRoleId = undefined;
-            }
-          }
-        }
-
-        const newAdminUsername =
-          role === 'super_admin' &&
-          typeof body.settings.adminUsername === 'string' &&
-          body.settings.adminUsername.trim()
-            ? body.settings.adminUsername.trim()
-            : db.settings.adminUsername || 'admin';
-
-        const newSupplierUsername =
-          role === 'super_admin' &&
-          typeof body.settings.supplierUsername === 'string' &&
-          body.settings.supplierUsername.trim()
-            ? body.settings.supplierUsername.trim()
-            : db.settings.supplierUsername || 'sup';
-
-        const newCashierUsername =
-          role === 'super_admin' &&
-          typeof body.settings.cashierUsername === 'string' &&
-          body.settings.cashierUsername.trim()
-            ? body.settings.cashierUsername.trim()
-            : db.settings.cashierUsername || 'cash';
-
-        const newAccountantUsername =
-          role === 'super_admin' &&
-          typeof body.settings.accountantUsername === 'string' &&
-          body.settings.accountantUsername.trim()
-            ? body.settings.accountantUsername.trim()
-            : db.settings.accountantUsername || 'acc';
-
-        const newRiderUsername =
-          role === 'super_admin' &&
-          typeof body.settings.riderUsername === 'string' &&
-          body.settings.riderUsername.trim()
-            ? body.settings.riderUsername.trim()
-            : db.settings.riderUsername || 'rider';
-
-        const prevStoreName = db.settings.storeName;
-        const prevEnableTax = db.settings.enableTax;
-        const prevEnableCredit = db.settings.enableCreditSales;
-
-        // Strip any incoming plaintext password keys — passwords are managed strictly via /api/admin/staff (scrypt)
-        const cleanIncomingSettings = { ...body.settings } as Record<string, unknown>;
-        delete cleanIncomingSettings.adminPassword;
-        delete cleanIncomingSettings.supplierPassword;
-        delete cleanIncomingSettings.cashierPassword;
-        delete cleanIncomingSettings.accountantPassword;
-        delete cleanIncomingSettings.riderPassword;
-        delete cleanIncomingSettings.customerPassword;
-        delete cleanIncomingSettings.managerPassword;
-        delete cleanIncomingSettings.promoPartnerPassword;
-        delete cleanIncomingSettings.wesamAdminPassword;
-
-        const nextSettings = {
-          ...db.settings,
-          ...cleanIncomingSettings,
-          adminUsername: newAdminUsername,
-          supplierUsername: newSupplierUsername,
-          cashierUsername: newCashierUsername,
-          accountantUsername: newAccountantUsername,
-          riderUsername: newRiderUsername,
-          pageContent: incomingPageContent,
-          themeConfig: incomingThemeConfig,
-          receiptConfig: {
-            ...incomingReceiptConfig,
-            paperWidthMm: resolvedPaperWidthMm,
-          },
-          thermalPaperWidthMm: resolvedPaperWidthMm,
-          rolePermissions: incomingRolePermissions,
-          customRoles: incomingCustomRoles,
-        } as Record<string, unknown>;
-        delete nextSettings.adminPassword;
-        delete nextSettings.supplierPassword;
-        delete nextSettings.cashierPassword;
-        delete nextSettings.accountantPassword;
-        delete nextSettings.riderPassword;
-        db.settings = nextSettings as unknown as typeof db.settings;
-
-        appendAuditLog(db, {
-          action: 'settings_update',
-          actorUsername: auth.username || 'admin',
-          actorDisplayName: auth.displayName || auth.username || 'الإدارة',
-          actorRole: role,
-          targetType: 'settings',
-          summary: `تحديث إعدادات المتجر (${db.settings.storeName})`,
-          beforeValue: {
-            storeName: prevStoreName,
-            enableTax: prevEnableTax,
-            enableCreditSales: prevEnableCredit,
-          },
-          afterValue: {
-            storeName: db.settings.storeName,
-            enableTax: db.settings.enableTax,
-            enableCreditSales: db.settings.enableCreditSales,
-          },
-        });
-      }
-      if (body.categories) {
-        db.categories = body.categories;
-      }
-      if (body.products) {
-        const oldProductsMap = new Map(
-          (Array.isArray(db.products) ? db.products : []).map((p) => [p.id, p])
-        );
-        const incomingProds: Product[] = Array.isArray(body.products) ? body.products : [];
-        const priceChanges: Array<{ id: string; name: string; from?: number; to?: number }> = [];
-        const stockDeltas: Array<{ product: Product; prevStock: number; targetStock: number }> = [];
-        for (const nextP of incomingProds) {
-          const prevP = oldProductsMap.get(nextP.id);
-          if (
-            prevP &&
-            (Number(prevP.pricePerKg || 0) !== Number(nextP.pricePerKg || 0) ||
-              Number(prevP.unitPrice || 0) !== Number(nextP.unitPrice || 0))
-          ) {
-            priceChanges.push({
-              id: nextP.id,
-              name: nextP.name,
-              from: prevP.unitPrice || prevP.pricePerKg,
-              to: nextP.unitPrice || nextP.pricePerKg,
-            });
-          }
-          if (prevP && typeof nextP.stockKg === 'number' && Number.isFinite(nextP.stockKg)) {
-            const prevStock = typeof prevP.stockKg === 'number' ? prevP.stockKg : 0;
-            const targetStock = Math.round(nextP.stockKg * 1000) / 1000;
-            if (Math.abs(targetStock - prevStock) >= 0.0005) {
-              // Restore prevStock temporarily so applyStockMovement records the exact immutable ledger delta
-              nextP.stockKg = prevStock;
-              stockDeltas.push({ product: nextP, prevStock, targetStock });
-            }
-          }
-        }
-        db.products = incomingProds;
-        for (const sd of stockDeltas) {
-          applyStockMovement(db, {
-            product: sd.product,
-            movementType: 'stock_adjustment',
-            qtyDelta: Math.round((sd.targetStock - sd.prevStock) * 1000) / 1000,
-            referenceType: 'adjustment',
-            referenceId: 'CATALOG-UPDATE',
-            actorUsername: auth.username || 'admin',
-            notes: `تعديل مباشر لرصيد المخزون من لوحة المنتجات (${sd.prevStock} ← ${sd.targetStock})`,
-          });
-        }
-        if (priceChanges.length > 0) {
-          appendAuditLog(db, {
-            action: 'price_change',
-            actorUsername: auth.username || 'admin',
-            actorDisplayName: auth.displayName || auth.username || 'الإدارة',
-            actorRole: role,
-            targetType: 'products',
-            targetId: priceChanges[0].id,
-            summary: `تعديل أسعار البيع لعدد (${priceChanges.length}) صنف — منها «${priceChanges[0].name}» (${priceChanges[0].from} ← ${priceChanges[0].to} ج.م)`,
-            afterValue: priceChanges.slice(0, 10),
-          });
-        } else {
-          appendAuditLog(db, {
-            action: 'product_update',
-            actorUsername: auth.username || 'admin',
-            actorDisplayName: auth.displayName || auth.username || 'الإدارة',
-            actorRole: role,
-            targetType: 'products',
-            summary: `تحديث كتالوج المنتجات (إجمالي ${incomingProds.length} صنف)`,
-          });
-        }
-      }
-      if (body.shippingRates) {
-        db.shippingRates = body.shippingRates;
-      }
-      if (body.coupons) {
-        db.coupons = body.coupons;
-      }
-      if (body.orders) {
-        db.orders = body.orders;
-      }
-      if (body.vipMembers) {
-        db.vipMembers = body.vipMembers;
-      }
-      if (body.promotions || body.flashPromotions) {
-        const incomingPromos: FlashPromotion[] = Array.isArray(body.promotions)
-          ? body.promotions
-          : Array.isArray(body.flashPromotions)
-            ? body.flashPromotions
-            : [];
-        const marginCheck = validatePromotionsMarginSafety(incomingPromos, db.products || []);
-        if (!marginCheck.ok) {
-          return NextResponse.json(
-            {
-              error: marginCheck.error,
-              suggestedSafePrice: marginCheck.suggestedSafePrice,
-            },
-            { status: 400 }
-          );
-        }
-        db.promotions = incomingPromos;
-        db.flashPromotions = incomingPromos;
-      }
-
-      db.staffAccounts = preservedStaffAccounts;
-
-      // Refresh ISR product, catalog, and homepage caches immediately after Admin edits
-      try {
-        revalidatePath('/', 'layout');
-        revalidatePath('/shop');
-        revalidatePath('/product/[slug]', 'page');
-      } catch {
-        // Ignore revalidate errors outside Next request lifecycle
-      }
-
-      return NextResponse.json(sanitizeStoreDataForRole(db, role));
-    });
+    return NextResponse.json(result.payload, { status: result.status });
   } catch (error) {
     console.error('Error updating store:', error);
-    return NextResponse.json({ error: 'فشل تحديث بيانات المتجر' }, { status: 500 });
+    return commandErrorToResponse(error, 'فشل تحديث بيانات المتجر');
   }
 }

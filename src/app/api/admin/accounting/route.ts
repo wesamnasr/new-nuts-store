@@ -1,20 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDbAsync, PostgresUnavailableError, withDbTransaction } from '@/lib/db';
+import { getDbAsync } from '@/lib/db';
 import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import { CHART_OF_ACCOUNTS } from '@/lib/accounting-coa';
-import { postJournalEntry } from '@/lib/journal-engine';
 import { queryAccountingReportDirect } from '@/core/queries';
-import { appendAuditLog } from '@/lib/audit-log';
-import { getAccountingLockError } from '@/lib/accounting-lock';
 import { escapeCsvField } from '@/lib/csv';
+import { getTrustedClientIp } from '@/lib/security';
+import {
+  buildCommandActor,
+  commandErrorToResponse,
+  executeTreasury,
+} from '@/core/commands';
 import type { FinancialDateRangeFilter } from '@/lib/financials';
 
 export const dynamic = 'force-dynamic';
 
-/**
- * GET /api/admin/accounting?view=statements|trial_balance|journal|ledger&accountCode=...&preset=...&format=csv
- * Queries PostgreSQL `journal_lines JOIN journal_entries` directly across unlimited historical rows (zero 2,000-row cap).
- */
 export async function GET(request: NextRequest) {
   try {
     const db = await getDbAsync();
@@ -22,14 +21,12 @@ export async function GET(request: NextRequest) {
     if (!auth.isAuthenticated) {
       return NextResponse.json({ error: 'غير مصرح (401)' }, { status: 401 });
     }
-
     const role = auth.role || 'cashier';
     const canView =
       role === 'super_admin' ||
       role === 'admin' ||
       role === 'accountant' ||
       hasRolePermission(role, 'accounting_portal', db.settings, auth.customRoleId);
-
     if (!canView) {
       return NextResponse.json(
         { error: 'عزل الأدوار: هذا القسم مخصص للمحاسب والمدير العام فقط (403)' },
@@ -43,10 +40,9 @@ export async function GET(request: NextRequest) {
     const endDate = searchParams.get('endDate') || undefined;
     const accountCode = (searchParams.get('accountCode') || '').trim();
     const format = (searchParams.get('format') || 'json').toLowerCase();
-    const dateFilter: FinancialDateRangeFilter = { preset, startDate, endDate };
 
     const report = await queryAccountingReportDirect({
-      dateFilter,
+      dateFilter: { preset, startDate, endDate },
       accountCode: accountCode || undefined,
       entriesLimit: 200,
     });
@@ -105,20 +101,12 @@ export async function GET(request: NextRequest) {
       entries: report.entries,
       ...(report.accountLedger ? { accountLedger: report.accountLedger } : {}),
     });
-  } catch (err: any) {
+  } catch (err) {
     console.error('GET /api/admin/accounting error:', err);
-    const status = err instanceof PostgresUnavailableError ? 503 : 500;
-    return NextResponse.json(
-      { error: 'تعذر تحميل القوائم وميزان المراجعة', details: err?.message },
-      { status }
-    );
+    return commandErrorToResponse(err, 'تعذر تحميل القوائم وميزان المراجعة');
   }
 }
 
-/**
- * POST /api/admin/accounting
- * Super Admin ONLY: supports balanced manual journal vouchers & immutable reversing entries.
- */
 export async function POST(request: NextRequest) {
   try {
     await getDbAsync();
@@ -129,96 +117,12 @@ export async function POST(request: NextRequest) {
         { status: auth.statusCode || 403 }
       );
     }
-
     const body = await request.json().catch(() => ({}));
-    const action = String(body.action || 'manual_entry');
-    const actor = auth.displayName || auth.username || 'super_admin';
-
-    return await withDbTransaction(async (db) => {
-      if (action === 'reverse_entry') {
-        const entryId = String(body.entryId || '').trim();
-        const reason = String(body.reason || 'قيد عكسي تصحيحي').trim();
-        const orig = (db.journalEntries || []).find(
-          (e) => e.id === entryId || e.entryNumber === entryId
-        );
-        if (!orig) {
-          return NextResponse.json({ error: 'القيد المحاسبي غير موجود' }, { status: 404 });
-        }
-        const lockErr = getAccountingLockError(
-          orig.entryDate || orig.createdAt,
-          db.settings,
-          'القيد المحاسبي'
-        );
-        if (lockErr) {
-          return NextResponse.json({ error: lockErr }, { status: 423 });
-        }
-        if (orig.reversed) {
-          return NextResponse.json({ error: 'تم عكس هذا القيد مسبقاً' }, { status: 400 });
-        }
-        const reversal = postJournalEntry(db, {
-          referenceType: 'reversal',
-          referenceId: orig.entryNumber,
-          description: `قيد عكسي للقيد #${orig.entryNumber}: ${reason}`,
-          lines: orig.lines.map((l) => ({
-            accountCode: l.accountCode,
-            debit: l.credit,
-            credit: l.debit,
-            memo: `عكس: ${l.memo || orig.description}`,
-          })),
-          postedBy: actor,
-          reversalOfEntryId: orig.id,
-        });
-        orig.reversed = true;
-        appendAuditLog(db, {
-          actorUsername: auth.username || 'admin',
-          actorDisplayName: actor,
-          actorRole: auth.role || 'super_admin',
-          action: 'treasury_reversal',
-          targetType: 'journal_entry',
-          targetId: orig.entryNumber,
-          summary: `إصدار قيد عكسي #${reversal?.entryNumber} لعكس القيد #${orig.entryNumber} — السبب: ${reason}`,
-        });
-        return NextResponse.json({ success: true, reversalEntry: reversal }, { status: 201 });
-      }
-
-      if (action === 'manual_entry' || action === 'create_manual_entry') {
-        const description = String(body.description || '').trim();
-        const lines = Array.isArray(body.lines) ? body.lines : [];
-        const lockErr = getAccountingLockError(
-          body.entryDate ? String(body.entryDate) : new Date().toISOString(),
-          db.settings,
-          'قيد اليومية اليدوي'
-        );
-        if (lockErr) {
-          return NextResponse.json({ error: lockErr }, { status: 423 });
-        }
-        if (!description || lines.length < 2) {
-          return NextResponse.json(
-            { error: 'يرجى إدخال بيان القيد وسطرين على الأقل (مدين ودائن متوازنان)' },
-            { status: 400 }
-          );
-        }
-        try {
-          const entry = postJournalEntry(db, {
-            referenceType: 'manual',
-            referenceId: String(body.referenceId || 'MANUAL'),
-            description,
-            lines,
-            postedBy: actor,
-          });
-          return NextResponse.json({ success: true, entry }, { status: 201 });
-        } catch (jeErr: any) {
-          return NextResponse.json({ error: jeErr?.message || 'القيد غير متوازن' }, { status: 400 });
-        }
-      }
-
-      return NextResponse.json({ error: 'عملية محاسبية غير مدعومة' }, { status: 400 });
-    });
-  } catch (err: any) {
+    const actor = buildCommandActor(auth, getTrustedClientIp(request));
+    const result = await executeTreasury({ mode: 'accounting_journal', actor, body });
+    return NextResponse.json(result.payload, { status: result.status });
+  } catch (err) {
     console.error('POST /api/admin/accounting error:', err);
-    return NextResponse.json(
-      { error: 'تعذر حفظ القيد المحاسبي', details: err?.message },
-      { status: 500 }
-    );
+    return commandErrorToResponse(err, 'تعذر حفظ القيد المحاسبي');
   }
 }

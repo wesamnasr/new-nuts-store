@@ -255,6 +255,13 @@ function makeBaseDb() {
 }
 
 async function main() {
+  // Isolate any DB reads/writes performed by Stage 1/2 modules strictly inside TMP_BUILD_DIR
+  // so `data/store-db.json` is NEVER mutated during invariant verification.
+  const prevHafsaDbPath = process.env.HAFSA_DB_PATH;
+  const prevDatabaseUrl = process.env.DATABASE_URL;
+  process.env.HAFSA_DB_PATH = path.join(TMP_BUILD_DIR, 'isolated-invariants-db.json');
+  delete process.env.DATABASE_URL;
+
   console.log('\n====================================================================');
   console.log('  Hafsa Roastery ERP — Certified Enterprise Invariants Verification');
   console.log('====================================================================\n');
@@ -964,6 +971,601 @@ async function main() {
     assert.equal(cleanSnap.settings.managerPin, undefined, 'Offline snapshot must strip managerPin');
     outbox.close();
   });
+
+  // ── 8. STAGE 2 UNIFIED COMMAND ENGINE GOVERNANCE & FULL-DAY E2E INVARIANTS ──
+  await runCheck('INV-8.1: Zero direct mutations in src/app/api/**, thin routes (<150 lines) & command modules (<=500 lines)', async () => {
+    const forbiddenMutationRegex =
+      /applyStockMovement\(|recordTreasuryTransaction\(|postJournalEntry\(|postSaleOrderJournal\(|postSaleReturnJournal\(|postSupplyApprovalJournal\(|postSupplierPaymentJournal\(|postSupplyReturnJournal\(|postTreasuryVoucherJournal\(|postTreasuryTransferJournal\(|postShiftOpenFloatJournal\(|postShiftCloseJournal\(|postCashMovementJournal\(|postPaymentReclassJournal\(|postCreditCollectionJournal\(|postRiderCodSettlementJournal\(|postPosExpenseJournal\(|postInventoryAdjustmentJournal\(|postVipManualAdjustmentJournal\(|reverseJournalEntriesForReference\(|reverseOrderEffects\(|\.stockKg\s*=/;
+
+    function walkTsFiles(dirAbs) {
+      const results = [];
+      for (const entry of fs.readdirSync(dirAbs, { withFileTypes: true })) {
+        const full = path.join(dirAbs, entry.name);
+        if (entry.isDirectory()) results.push(...walkTsFiles(full));
+        else if (entry.isFile() && entry.name.endsWith('.ts')) results.push(full);
+      }
+      return results;
+    }
+
+    const apiFiles = walkTsFiles(path.join(ROOT_DIR, 'src/app/api'));
+    assert.ok(apiFiles.length >= 12, 'Expected API route files under src/app/api');
+    for (const absFile of apiFiles) {
+      const content = fs.readFileSync(absFile, 'utf8');
+      const rel = path.relative(ROOT_DIR, absFile).replace(/\\/g, '/');
+      assert.equal(
+        forbiddenMutationRegex.test(content),
+        false,
+        `API route ${rel} contains a forbidden direct financial/inventory mutation outside src/core/commands/`
+      );
+    }
+
+    const thinRoutes = [
+      'src/app/api/pos/route.ts',
+      'src/app/api/orders/route.ts',
+      'src/app/api/orders/upsell/route.ts',
+      'src/app/api/supply-invoices/route.ts',
+      'src/app/api/store/route.ts',
+      'src/app/api/admin/inventory-adjustments/route.ts',
+      'src/app/api/admin/erp-modules/route.ts',
+      'src/app/api/admin/treasury/route.ts',
+      'src/app/api/admin/credit/route.ts',
+      'src/app/api/admin/accounting/route.ts',
+      'src/app/api/rider/orders/route.ts',
+      'src/app/api/vip/route.ts',
+    ];
+    for (const relRoute of thinRoutes) {
+      const lines = fs.readFileSync(path.join(ROOT_DIR, relRoute), 'utf8').split(/\r?\n/).length;
+      assert.ok(lines < 150, `Thin controller violation: ${relRoute} has ${lines} lines (must be < 150)`);
+    }
+
+    const commandFiles = walkTsFiles(path.join(ROOT_DIR, 'src/core/commands'));
+    assert.ok(commandFiles.length >= 6, 'Expected unified command files under src/core/commands');
+    for (const absFile of commandFiles) {
+      const lines = fs.readFileSync(absFile, 'utf8').split(/\r?\n/).length;
+      const rel = path.relative(ROOT_DIR, absFile).replace(/\\/g, '/');
+      assert.ok(lines <= 500, `Command module ceiling violation: ${rel} has ${lines} lines (must be <= 500)`);
+    }
+  });
+
+  await runCheck('INV-8.2: Full-day 6-command multi-channel cycle yields 0.000 kg parity, balanced GL/BS & 423 Period Locks', async () => {
+    compileSrcModulesToTemp([
+      'core/commands/index.ts',
+      'infra/db/store.ts',
+    ]);
+    const dbStore = require(path.join(TMP_BUILD_DIR, 'infra/db/store.js'));
+    const commands = require(path.join(TMP_BUILD_DIR, 'core/commands/index.js'));
+
+    // Build a clean zero-opening-stock DB so EVERY single gram enters/exits via unified commands
+    const baseDb = makeBaseDb();
+    for (const p of baseDb.products) {
+      p.stockKg = 0;
+      p.warehouseStocks = { 'wh-pos': 0 };
+      p.inStock = true;
+    }
+    baseDb.products.push(
+      {
+        id: 'prod-raw-coffee',
+        name: 'بن برازيلي أخضر خام',
+        slug: 'raw-coffee',
+        categoryId: 'cat-raw',
+        description: '',
+        image: '/images/products/royal-mix.jpg',
+        pricePerKg: 500,
+        costPerKg: 300,
+        stockKg: 0,
+        inStock: true,
+        roastOptions: ['خام'],
+        weights: [{ id: 'w-raw-1000', label: '1 كجم', weightGrams: 1000, price: 500 }],
+        warehouseStocks: { 'wh-pos': 0 },
+      },
+      {
+        id: 'prod-roasted-coffee',
+        name: 'بن برازيلي محمص وسط',
+        slug: 'roasted-coffee',
+        categoryId: 'cat-coffee',
+        description: '',
+        image: '/images/products/royal-mix.jpg',
+        pricePerKg: 680,
+        costPerKg: 360,
+        stockKg: 0,
+        inStock: true,
+        roastOptions: ['وسط'],
+        weights: [{ id: 'w-rst-500', label: '500 جم', weightGrams: 500, price: 340 }],
+        warehouseStocks: { 'wh-pos': 0 },
+      }
+    );
+    baseDb.vipMembers.push({
+      phone: '01099887766',
+      customerName: 'عميل آجل معتمد',
+      pointsBalance: 0,
+      walletBalance: 0,
+      walletBalanceEgp: 0,
+      totalSpent: 0,
+      ordersCount: 0,
+      tier: 'gold',
+      allowCredit: true,
+      creditLimit: 2000,
+      creditBalanceDue: 0,
+      creditBalance: 0,
+      joinedAt: new Date().toISOString(),
+      transactions: [],
+      creditTransactions: [],
+    });
+    baseDb.settings.posWorkMode = 'daily';
+    baseDb.settings.enableCreditSales = true;
+    baseDb.settings.posRegisters = [{ id: 'reg-1', name: 'كاشير الفرع ١', active: true }];
+    baseDb.settings.shippingRates = [{ governorate: 'المنيا', fee: 35, active: true }];
+    dbStore.saveDb(baseDb);
+
+    const adminActor = {
+      role: 'super_admin',
+      username: 'admin_hafsa',
+      displayName: 'مدير النظام',
+      staffId: 'staff-admin',
+      clientIp: '127.0.0.1',
+    };
+    const riderActor = {
+      role: 'delivery_rider',
+      username: 'rider_1',
+      displayName: 'مندوب التوصيل',
+      staffId: 'staff-rider-1',
+      clientIp: '127.0.0.1',
+    };
+
+    // 1. Opening Capital Voucher -> Main Safe 20,000 EGP
+    const capRes = await commands.executeTreasury({
+      mode: 'accounting_journal',
+      actor: adminActor,
+      body: {
+        description: 'رأس مال افتتاحي للاختبار اليومي الشامل',
+        lines: [
+          { accountCode: '1120', debit: 20000, credit: 0 },
+          { accountCode: '3110', debit: 0, credit: 20000 },
+        ],
+      },
+    });
+    assert.equal(capRes.status, 201);
+
+    // 2. Open POS Shift (1,000 EGP float from Main Safe)
+    const openRes = await commands.executeShift({
+      mode: 'open_shift',
+      actor: adminActor,
+      body: { registerId: 'reg-1', openingCash: 1000, cupsOpeningCount: 50 },
+    });
+    assert.equal(openRes.status, 200);
+    const shiftId = openRes.payload.activeShift.id;
+
+    // 3. Create + Approve Supply Invoice + Partial Payment (3,000 EGP)
+    const supCreate = await commands.executeSupply({
+      mode: 'create_supply',
+      actor: adminActor,
+      body: {
+        supplierName: 'شركة المكسرات والبن',
+        items: [
+          { productId: 'prod-pistachio', quantityKg: 20, costPerKg: 400 },
+          { productId: 'prod-raw-coffee', quantityKg: 15, costPerKg: 300 },
+          { productId: 'prod-cup-raw', unitsCount: 100, unitCost: 2, sellingMode: 'unit' },
+          { productId: 'prod-iced-bom', unitsCount: 50, unitCost: 20, sellingMode: 'unit' },
+        ],
+      },
+    });
+    assert.equal(supCreate.status, 201);
+    const supId = supCreate.payload.invoice.id;
+
+    const supApprove = await commands.executeSupply({
+      mode: 'patch_supply',
+      actor: adminActor,
+      body: { invoiceId: supId, status: 'approved' },
+    });
+    assert.equal(supApprove.status, 200);
+
+    const supPay = await commands.executeSupply({
+      mode: 'patch_supply',
+      actor: adminActor,
+      body: { invoiceId: supId, action: 'record_payment', amount: 3000, accountId: 'main_safe' },
+    });
+    assert.equal(supPay.status, 200);
+
+    // 4a. POS Checkout (Split Cash 400 + Credit 500 = 900 EGP) + Idempotent Replay
+    const posBody = {
+      clientOrderId: 'stage2-pos-idem-001',
+      registerId: 'reg-1',
+      shiftId,
+      customerName: 'عميل آجل معتمد',
+      customerPhone: '01099887766',
+      paymentMethod: 'split',
+      paymentSplits: [
+        { method: 'cod', amount: 400 },
+        { method: 'credit', amount: 500 },
+      ],
+      cashTendered: 400,
+      items: [
+        {
+          productId: 'prod-pistachio',
+          productName: 'فستق أمريكي جامبو',
+          weightId: 'w-500',
+          weightLabel: '500 جم',
+          customWeightGrams: 500,
+          roastOption: 'محمص مملح',
+          unitPrice: 450,
+          quantity: 2,
+        },
+      ],
+    };
+    const posRes1 = await commands.executeSale({ channel: 'pos_checkout', actor: adminActor, body: posBody });
+    assert.equal(posRes1.status, 201);
+    const posOrder = posRes1.payload.order;
+    const posResReplay = await commands.executeSale({ channel: 'pos_checkout', actor: adminActor, body: posBody });
+    assert.equal(posResReplay.payload.deduplicated, true, 'POS checkout replay must deduplicate cleanly');
+
+    // 4b. Online Storefront Checkout (COD) + Idempotent Replay
+    const onlineBody = {
+      clientOrderId: 'stage2-online-idem-001',
+      customerName: 'عميل أونلاين',
+      customerPhone: '01011223344',
+      governorate: 'المنيا',
+      address: 'شارع الثورة - بني مزار',
+      paymentMethod: 'cod',
+      items: [
+        {
+          productId: 'prod-pistachio',
+          productName: 'فستق أمريكي جامبو',
+          weightId: 'w-500',
+          weightLabel: '500 جم',
+          roastOption: 'محمص مملح',
+          unitPrice: 450,
+          quantity: 1,
+        },
+      ],
+    };
+    const onlineRes = await commands.executeSale({
+      channel: 'online_checkout',
+      body: onlineBody,
+      clientIp: '127.0.0.1',
+    });
+    assert.equal(onlineRes.status, 201);
+    assert.ok(onlineRes.payload.upsellToken, 'Online COD order must issue signed upsellToken');
+    const onlineOrder = onlineRes.payload.order;
+    const onlineReplay = await commands.executeSale({
+      channel: 'online_checkout',
+      body: onlineBody,
+      clientIp: '127.0.0.1',
+    });
+    assert.equal(onlineReplay.payload.deduplicated, true, 'Online checkout replay must deduplicate cleanly');
+
+    // 4c. 1-Click Upsell Addition (Gap #1: BOM raw cup deduction + audit log!)
+    const cupBeforeUpsell = dbStore.getDb().products.find((p) => p.id === 'prod-cup-raw').stockKg;
+    const upsellRes = await commands.executeSale({
+      channel: 'upsell_addition',
+      body: {
+        orderNumber: onlineOrder.orderNumber,
+        productId: 'prod-iced-bom',
+        weightId: 'u-1',
+        upsellToken: onlineRes.payload.upsellToken,
+      },
+      clientIp: '127.0.0.1',
+    });
+    assert.equal(upsellRes.status, 200);
+    const cupAfterUpsell = dbStore.getDb().products.find((p) => p.id === 'prod-cup-raw').stockKg;
+    assert.equal(cupAfterUpsell, cupBeforeUpsell - 1, 'Upsell BOM ingredient (raw cup) must be deducted');
+    const updatedOnlineTotal = upsellRes.payload.order.total;
+
+    // 4d. Offline Sync Batch + Idempotent Replay
+    const offlineInv = {
+      id: 'off-s2-1',
+      orderNumber: 'POS-OFF-S2-1',
+      clientIdempotencyKey: 'stage2-offline-idem-001',
+      customerName: 'عميل أوفلاين',
+      customerPhone: '01022334455',
+      paymentMethod: 'cod',
+      total: 450,
+      discountAmount: 0,
+      items: [
+        {
+          productId: 'prod-pistachio',
+          productName: 'فستق أمريكي جامبو',
+          weightId: 'w-500',
+          weightLabel: '500 جم',
+          customWeightGrams: 500,
+          roastOption: 'محمص مملح',
+          unitPrice: 450,
+          quantity: 1,
+        },
+      ],
+      createdAt: new Date().toISOString(),
+    };
+    const offRes1 = await commands.executeSale({
+      channel: 'offline_sync',
+      actor: adminActor,
+      body: { registerId: 'reg-1', shiftId, invoices: [offlineInv] },
+    });
+    assert.equal(offRes1.payload.syncedCount, 1);
+    const offRes2 = await commands.executeSale({
+      channel: 'offline_sync',
+      actor: adminActor,
+      body: { registerId: 'reg-1', shiftId, invoices: [offlineInv] },
+    });
+    assert.equal(offRes2.payload.duplicateCount, 1);
+
+    // 5a. Rider Delivery Realization + COD Settlement (Gap #3)
+    const riderDeliv = await commands.executeTreasury({
+      mode: 'rider_order_update',
+      actor: riderActor,
+      body: {
+        orderId: onlineOrder.id,
+        status: 'delivered',
+        cashCollected: updatedOnlineTotal,
+        riderPaymentMethod: 'cod',
+      },
+    });
+    assert.equal(riderDeliv.status, 200);
+
+    const riderSettle = await commands.executeTreasury({
+      mode: 'settle_rider_cod',
+      actor: adminActor,
+      body: { orderId: onlineOrder.id, registerId: 'reg-1', shiftId },
+    });
+    assert.equal(riderSettle.status, 200);
+
+    // 5b. POS Petty Expense (45 EGP) + FIFO Credit Collection (500 EGP) + VIP Manual Bonus (50 EGP, Gap #4)
+    const expRes = await commands.executeTreasury({
+      mode: 'pos_expense',
+      actor: adminActor,
+      subAction: 'add_expense',
+      body: { registerId: 'reg-1', shiftId, title: 'أكياس تغليف', category: 'packaging', amount: 45 },
+    });
+    assert.equal(expRes.status, 200);
+
+    const creditRes = await commands.executeTreasury({
+      mode: 'customer_credit_collect',
+      actor: adminActor,
+      sourceChannel: 'pos_counter',
+      body: { registerId: 'reg-1', shiftId, phone: '01099887766', amount: 500, paymentMethod: 'cod' },
+    });
+    assert.equal(creditRes.status, 200);
+
+    const vipRes = await commands.executeTreasury({
+      mode: 'vip_wallet_op',
+      actor: adminActor,
+      clientIp: '127.0.0.1',
+      body: { action: 'cashier_sync', syncMode: 'manual_add', phone: '01099887766', amount: 50 },
+    });
+    assert.equal(vipRes.status, 200);
+
+    // 6. Stock Ops: Roasting Batch with extra cost (Gap #2), Stocktake Adjustment, & Catalog Opening Stock (Gap #5)
+    const roastRes = await commands.executeStockOps({
+      mode: 'roasting_batch',
+      actor: adminActor,
+      body: {
+        rawProductId: 'prod-raw-coffee',
+        roastedProductId: 'prod-roasted-coffee',
+        rawInputKg: 10,
+        roastedOutputKg: 8.2,
+        extraRoastingCostEgp: 120,
+        roastLevel: 'وسط',
+      },
+    });
+    assert.equal(roastRes.status, 201);
+
+    const adjRes = await commands.executeStockOps({
+      mode: 'single_adjustment',
+      actor: adminActor,
+      body: {
+        productId: 'prod-pistachio',
+        newStockKg: Math.round((dbStore.getDb().products.find((p) => p.id === 'prod-pistachio').stockKg - 0.1) * 1000) / 1000,
+        reason: 'damaged_spoilage',
+        notes: 'تالف فرز يومي',
+      },
+    });
+    assert.equal(adjRes.status, 201);
+
+    // Gap #5: Raw body.orders & body.vipMembers MUST be rejected (403) on store_config_update
+    await assert.rejects(
+      () =>
+        commands.executeStockOps({
+          mode: 'store_config_update',
+          actor: adminActor,
+          body: { orders: [] },
+        }),
+      (err) => err?.status === 403
+    );
+    await assert.rejects(
+      () =>
+        commands.executeStockOps({
+          mode: 'store_config_update',
+          actor: adminActor,
+          body: { vipMembers: [] },
+        }),
+      (err) => err?.status === 403
+    );
+
+    // Gap #5: New catalog product with opening stockKg > 0 creates ledger + opening-equity GL
+    const existingProds = dbStore.getDb().products;
+    const catSyncRes = await commands.executeStockOps({
+      mode: 'store_config_update',
+      actor: adminActor,
+      body: {
+        products: [
+          ...existingProds,
+          {
+            id: 'prod-new-almond',
+            name: 'لوز أمريكي محمص',
+            slug: 'new-almond',
+            categoryId: 'cat-nuts',
+            description: '',
+            image: '/images/products/royal-mix.jpg',
+            pricePerKg: 700,
+            costPerKg: 350,
+            stockKg: 5,
+            inStock: true,
+            roastOptions: ['محمص'],
+            weights: [{ id: 'w-alm-500', label: '500 جم', weightGrams: 500, price: 350 }],
+          },
+        ],
+      },
+    });
+    assert.equal(catSyncRes.status, 200);
+
+    // 7. Partial POS Return (restock 1 x 500g pistachio) + Online Order Cancel
+    const retRes = await commands.executeReturn({
+      mode: 'pos_return',
+      actor: adminActor,
+      body: {
+        orderId: posOrder.id,
+        registerId: 'reg-1',
+        shiftId,
+        refundMethod: 'cash_drawer',
+        reason: 'استبدال صنف بالفرع',
+        items: [{ productId: 'prod-pistachio', returnQty: 1, restock: true }],
+      },
+    });
+    assert.equal(retRes.status, 201);
+
+    const onlineCancelCreate = await commands.executeSale({
+      channel: 'online_checkout',
+      body: { ...onlineBody, clientOrderId: 'stage2-online-cancel-001' },
+      clientIp: '127.0.0.1',
+    });
+    assert.equal(onlineCancelCreate.status, 201);
+    const cancelRes = await commands.executeReturn({
+      mode: 'order_status_transition',
+      actor: adminActor,
+      sourceChannel: 'admin_orders',
+      body: { orderId: onlineCancelCreate.payload.order.id, status: 'cancelled' },
+    });
+    assert.equal(cancelRes.status, 200);
+
+    // 8. Close POS Shift (with -5 EGP drawer variance)
+    const dbBeforeClose = dbStore.getDb();
+    const openShiftSnapshot = dbBeforeClose.posShifts.find((s) => s.id === shiftId);
+    const shiftHelpers = require(path.join(TMP_BUILD_DIR, 'services/pos/shift-helpers.service.js'));
+    const expectedCash = shiftHelpers.computeExpectedDrawerCash(openShiftSnapshot);
+    const closeRes = await commands.executeShift({
+      mode: 'close_shift',
+      actor: adminActor,
+      body: {
+        registerId: 'reg-1',
+        shiftId,
+        actualCash: Math.max(0, Math.round((expectedCash - 5) * 100) / 100),
+        floatCarriedForward: 500,
+        cupsActualRemaining: 49,
+      },
+    });
+    assert.equal(closeRes.status, 200);
+
+    // ── SACRED POST-DAY VERIFICATION: 0.000 kg LEDGER PARITY + BALANCED GL & BALANCE SHEET ──
+    const finalDb = dbStore.getDb();
+    const parity = inventoryLedger.verifyInventoryLedgerParity(finalDb);
+    assert.equal(
+      parity.ok,
+      true,
+      `Stage 2 full-day inventory ledger parity drift detected: ${JSON.stringify(parity.mismatches)}`
+    );
+    assert.ok(parity.checkedProducts >= 5, `Expected >=5 products in stock ledger, got ${parity.checkedProducts}`);
+
+    const statements = journalEngine.buildAccountingStatements(finalDb.journalEntries, { preset: 'all' });
+    assert.ok(statements.trialBalance.entriesCount >= 12, `Expected >=12 GL entries, got ${statements.trialBalance.entriesCount}`);
+    assert.equal(
+      statements.trialBalance.isBalanced,
+      true,
+      `Trial Balance out of balance: Dr=${statements.trialBalance.totalDebit} Cr=${statements.trialBalance.totalCredit}`
+    );
+    assert.equal(
+      statements.balanceSheet.isBalanced,
+      true,
+      `Balance Sheet equation failed: Assets=${statements.balanceSheet.totalAssets} vs L+E+NI=${statements.balanceSheet.totalLiabilitiesAndEquity}`
+    );
+
+    // ── ACCOUNTING PERIOD LOCK (423) ENFORCEMENT ACROSS ALL 5 PREVIOUSLY VULNERABLE GAPS ──
+    const lockableOnline = await commands.executeSale({
+      channel: 'online_checkout',
+      body: { ...onlineBody, clientOrderId: 'stage2-online-lockcheck-001' },
+      clientIp: '127.0.0.1',
+    });
+    assert.equal(lockableOnline.status, 201);
+
+    const lockedDb = dbStore.getDb();
+    lockedDb.settings.accountingLockDate = '2099-12-31';
+    dbStore.saveDb(lockedDb);
+
+    // Gap #1 Lock: Upsell blocked with 423
+    await assert.rejects(
+      () =>
+        commands.executeSale({
+          channel: 'upsell_addition',
+          body: {
+            orderNumber: lockableOnline.payload.order.orderNumber,
+            productId: 'prod-iced-bom',
+            weightId: 'u-1',
+            upsellToken: lockableOnline.payload.upsellToken,
+          },
+          clientIp: '127.0.0.1',
+        }),
+      (err) => err?.status === 423
+    );
+
+    // Gap #2 Lock: Roasting batch blocked with 423
+    await assert.rejects(
+      () =>
+        commands.executeStockOps({
+          mode: 'roasting_batch',
+          actor: adminActor,
+          body: {
+            rawProductId: 'prod-raw-coffee',
+            roastedProductId: 'prod-roasted-coffee',
+            rawInputKg: 1,
+            roastedOutputKg: 0.85,
+          },
+        }),
+      (err) => err?.status === 423
+    );
+
+    // Gap #3 Lock: Rider delivery realization blocked with 423
+    await assert.rejects(
+      () =>
+        commands.executeTreasury({
+          mode: 'rider_order_update',
+          actor: riderActor,
+          body: {
+            orderId: lockableOnline.payload.order.id,
+            status: 'delivered',
+            cashCollected: lockableOnline.payload.order.total,
+            riderPaymentMethod: 'cod',
+          },
+        }),
+      (err) => err?.status === 423
+    );
+
+    // Gap #4 Lock: VIP manual credit blocked with 423
+    await assert.rejects(
+      () =>
+        commands.executeTreasury({
+          mode: 'vip_wallet_op',
+          actor: adminActor,
+          clientIp: '127.0.0.1',
+          body: { action: 'cashier_sync', syncMode: 'manual_add', phone: '01099887766', amount: 25 },
+        }),
+      (err) => err?.status === 423
+    );
+
+    // Gap #5 Lock: Store catalog stock edit blocked with 423
+    const lockedProds = dbStore.getDb().products.map((p) =>
+      p.id === 'prod-pistachio' ? { ...p, stockKg: (p.stockKg || 0) + 1 } : p
+    );
+    await assert.rejects(
+      () =>
+        commands.executeStockOps({
+          mode: 'store_config_update',
+          actor: adminActor,
+          body: { products: lockedProds },
+        }),
+      (err) => err?.status === 423
+    );
+  });
+
+  if (prevHafsaDbPath === undefined) delete process.env.HAFSA_DB_PATH;
+  else process.env.HAFSA_DB_PATH = prevHafsaDbPath;
+  if (prevDatabaseUrl !== undefined) process.env.DATABASE_URL = prevDatabaseUrl;
 
   console.log('\n====================================================================');
   console.log(`  RESULTS: ${passed} passed, ${failed} failed (Engine checks complete)`);
