@@ -12,10 +12,26 @@ import type {
 } from '@/types/store';
 import { hasRolePermission } from '@/lib/permissions';
 import { saveOfflineStaffAuthEntry } from '@/lib/pos-offline-ops';
+import { commitCatalogBatchOrQueueOffline } from '@/lib/catalog-offline-outbox';
 import {
-  commitCatalogBatchOrQueueOffline,
-  syncPendingCatalogBatches,
-} from '@/lib/catalog-offline-outbox';
+  isAppOfflineNow,
+  markNetworkConnectivityState,
+  OFFLINE_MIRROR_KEYS,
+  prefetchAdminOfflineMirrorOnce,
+  readOfflineCache,
+  writeOfflineCache,
+} from '@/lib/offline-data-cache';
+import { syncAllOfflineQueuesUnified } from '@/lib/admin-offline-outbox';
+import {
+  clearAllAdminSessionStorage,
+  isLikelyOfflineError,
+  persistAdminSessionStorage,
+  queueOfflineStoreUpdate,
+  queueOfflineSupplyReview,
+  readStoredAdminToken,
+  tryOfflineAdminLogin,
+  tryRestoreOfflineAdminSession,
+} from './admin-offline.helpers';
 import { updateUrlQueryParams } from '@/lib/url-sync';
 import {
   getDefaultTabForRole,
@@ -75,11 +91,20 @@ export function useAdminSession({
           cache: 'no-store',
         });
         if (res.ok) {
+          markNetworkConnectivityState(true);
           const data = await res.json();
-          setSupplyInvoices(Array.isArray(data.invoices) ? data.invoices : []);
+          const list: SupplyInvoice[] = Array.isArray(data.invoices) ? data.invoices : [];
+          setSupplyInvoices(list);
+          void writeOfflineCache(OFFLINE_MIRROR_KEYS.SUPPLY_INVOICES, list);
         }
       } catch (err) {
-        console.error('Failed to load supply invoices', err);
+        if (isLikelyOfflineError(err)) {
+          markNetworkConnectivityState(false);
+          const cached = await readOfflineCache<SupplyInvoice[]>(OFFLINE_MIRROR_KEYS.SUPPLY_INVOICES);
+          if (Array.isArray(cached)) setSupplyInvoices(cached);
+        } else {
+          console.error('Failed to load supply invoices', err);
+        }
       } finally {
         setLoadingSupplyInvoices(false);
       }
@@ -123,24 +148,10 @@ export function useAdminSession({
     let isMounted = true;
     const checkSession = async () => {
       try {
-        let savedToken = sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token');
-        if (!savedToken) {
-          try {
-            const raw = localStorage.getItem('nuts_admin_session');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              if (parsed?.token && (parsed?.expiresAt ? parsed.expiresAt > Date.now() : true)) {
-                savedToken = parsed.token;
-              }
-            }
-          } catch {}
-        }
-
-        const headers: Record<string, string> = {};
-        if (savedToken) {
-          headers['Authorization'] = `Bearer ${savedToken}`;
-          headers['x-admin-token'] = savedToken;
-        }
+        const savedToken = readStoredAdminToken();
+        const headers: Record<string, string> = savedToken
+          ? { Authorization: `Bearer ${savedToken}`, 'x-admin-token': savedToken }
+          : {};
         const res = await fetch('/api/admin/login', { method: 'GET', headers, cache: 'no-store' });
 
         if (res.ok) {
@@ -149,17 +160,11 @@ export function useAdminSession({
             const resolvedRole: AdminRole = data.role || 'super_admin';
             const activeToken = data.token || savedToken || '';
             if (activeToken) {
-              sessionStorage.setItem('admin_token', activeToken);
-              localStorage.setItem('admin_token', activeToken);
-              localStorage.setItem(
-                'nuts_admin_session',
-                JSON.stringify({
-                  token: activeToken,
-                  expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-                  role: resolvedRole,
-                  username: data.username || currentUsername,
-                })
-              );
+              persistAdminSessionStorage({
+                token: activeToken,
+                role: resolvedRole,
+                username: data.username || currentUsername,
+              });
             }
             const resolvedCustomRoleId = typeof data.customRoleId === 'string' ? data.customRoleId : '';
             const resolvedCustomRoleName = typeof data.customRoleName === 'string' ? data.customRoleName : '';
@@ -198,26 +203,33 @@ export function useAdminSession({
             setIsAuthenticated(true);
             if (activeToken) setAdminToken(activeToken);
             setAuthLoading(false);
+            markNetworkConnectivityState(true);
             void refreshStore();
             void fetchSupplyInvoices(activeToken);
+            void prefetchAdminOfflineMirrorOnce(activeToken, resolvedRole);
             return;
           }
         }
 
         if (isMounted) {
-          sessionStorage.removeItem('admin_token');
-          sessionStorage.removeItem('hafsa_pos_token_v1');
-          sessionStorage.removeItem('hafsa_pos_role_v1');
-          localStorage.removeItem('nuts_admin_session');
-          localStorage.removeItem('admin_token');
+          clearAllAdminSessionStorage(false);
           setAdminToken('');
           setIsAuthenticated(false);
         }
       } catch (e) {
-        console.error('Session verification network error (preserving offline token):', e);
-        if (isMounted) {
-          setIsAuthenticated(false);
+        if (isLikelyOfflineError(e)) {
+          const restored = await tryRestoreOfflineAdminSession();
+          if (restored && isMounted) {
+            setAdminToken(restored.token);
+            setCurrentRole(restored.role);
+            setCurrentUsername(restored.username);
+            onInitialTabResolved(resolveLandingTab(restored.role, '', []));
+            setSupplyInvoices(restored.cachedSupplyInvoices);
+            setIsAuthenticated(true);
+            return;
+          }
         }
+        if (isMounted) setIsAuthenticated(false);
       } finally {
         if (isMounted) setAuthLoading(false);
       }
@@ -247,19 +259,12 @@ export function useAdminSession({
       const data = await res.json();
       if (res.ok && data.success && data.token) {
         const resolvedRole: AdminRole = data.role || 'super_admin';
-        sessionStorage.setItem('admin_token', data.token);
-        localStorage.setItem('admin_token', data.token);
-        localStorage.setItem(
-          'nuts_admin_session',
-          JSON.stringify({
-            token: data.token,
-            expiresAt: data.expiresAt || Date.now() + 24 * 60 * 60 * 1000,
-            role: resolvedRole,
-            username: data.username,
-          })
-        );
-        sessionStorage.setItem('hafsa_pos_token_v1', data.token);
-        sessionStorage.setItem('hafsa_pos_role_v1', resolvedRole);
+        persistAdminSessionStorage({
+          token: data.token,
+          role: resolvedRole,
+          username: data.username,
+          expiresAt: data.expiresAt,
+        });
         if (data.offlineStaffVerifier?.salt && data.offlineStaffVerifier?.verifier && data.username) {
           saveOfflineStaffAuthEntry({
             username: data.username,
@@ -291,14 +296,31 @@ export function useAdminSession({
         updateUrlQueryParams({ tab: initialTab }, { replace: true });
         setIsAuthenticated(true);
         setLoginPassword('');
+        markNetworkConnectivityState(true);
         void refreshStore();
         void fetchSupplyInvoices(data.token);
+        void prefetchAdminOfflineMirrorOnce(data.token, resolvedRole);
         showToast(data.message || `تم تسجيل الدخول بنجاح (${data.username || resolvedRole})`);
       } else {
         setLoginError(data.error || 'اسم المستخدم أو كلمة المرور غير صحيحة');
       }
-    } catch {
-      setLoginError('فشل الاتصال بالخادم. يرجى المحاولة لاحقاً');
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        const offLogin = await tryOfflineAdminLogin(loginUsername, loginPassword);
+        if (offLogin.ok) {
+          setAdminToken(offLogin.token);
+          setCurrentRole(offLogin.role);
+          setCurrentUsername(offLogin.username);
+          onInitialTabResolved(resolveLandingTab(offLogin.role, '', []));
+          setSupplyInvoices(offLogin.cachedSupplyInvoices);
+          setIsAuthenticated(true);
+          setLoginPassword('');
+          return;
+        }
+        setLoginError(offLogin.error);
+      } else {
+        setLoginError('فشل الاتصال بالخادم. يرجى المحاولة لاحقاً');
+      }
     } finally {
       setLoginSubmitting(false);
     }
@@ -308,12 +330,7 @@ export function useAdminSession({
     try {
       await fetch('/api/admin/logout', { method: 'POST' });
     } catch {}
-    sessionStorage.removeItem('admin_token');
-    sessionStorage.removeItem('hafsa_pos_token_v1');
-    sessionStorage.removeItem('hafsa_pos_role_v1');
-    localStorage.removeItem('nuts_admin_session');
-    localStorage.removeItem('admin_token');
-    localStorage.removeItem('customer_auth_session');
+    clearAllAdminSessionStorage(true);
     setAdminToken('');
     setUnauthorizedAccess(null);
     setIsAuthenticated(false);
@@ -334,17 +351,16 @@ export function useAdminSession({
         headers['Authorization'] = `Bearer ${adminToken}`;
         headers['x-admin-token'] = adminToken;
       }
+      if (isAppOfflineNow()) {
+        return queueOfflineStoreUpdate({ payload, successMsg, storeData, applyStoreSnapshot, showToast });
+      }
       const res = await fetch('/api/store', { method: 'PUT', headers, body: JSON.stringify(payload) });
       if (res.ok) {
+        markNetworkConnectivityState(true);
         const rotatedToken = res.headers.get('x-new-admin-token');
-        if (rotatedToken) {
-          setAdminToken(rotatedToken);
-          sessionStorage.setItem('admin_token', rotatedToken);
-        }
+        if (rotatedToken) { setAdminToken(rotatedToken); sessionStorage.setItem('admin_token', rotatedToken); }
         const savedSnapshot = await res.json().catch(() => null);
-        if (savedSnapshot && Array.isArray(savedSnapshot.products)) {
-          applyStoreSnapshot(savedSnapshot);
-        }
+        if (savedSnapshot && Array.isArray(savedSnapshot.products)) applyStoreSnapshot(savedSnapshot);
         await refreshStore({ force: true });
         broadcastLiveSync('inventory');
         showToast(successMsg);
@@ -359,7 +375,11 @@ export function useAdminSession({
         showToast(errData.error || 'تعذر حفظ التغييرات، يرجى المحاولة مجدداً', 'error');
         return false;
       }
-    } catch {
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        markNetworkConnectivityState(false);
+        return queueOfflineStoreUpdate({ payload, successMsg, storeData, applyStoreSnapshot, showToast });
+      }
       showToast('حدث خطأ أثناء حفظ التغييرات', 'error');
       return false;
     } finally {
@@ -412,80 +432,62 @@ export function useAdminSession({
   useEffect(() => {
     if (!isAuthenticated) return;
     const tryAutoSync = () => {
-      void syncPendingCatalogBatches(adminToken).then((res) => {
-        if (res.success && res.syncedProductsCount > 0) {
+      if (isAppOfflineNow()) return;
+      void syncAllOfflineQueuesUnified(adminToken).then((res) => {
+        if (res.totalSynced > 0) {
           void refreshStore({ force: true });
-          broadcastLiveSync('inventory');
-          showToast(`تم رفع ومزامنة ${res.syncedProductsCount} منتج محفوظ محلياً إلى السحابة تلقائياً`);
+          void fetchSupplyInvoices(adminToken);
+          broadcastLiveSync('all');
+          showToast(`تم رفع ومزامنة ${res.totalSynced} عملية محفوظة محلياً إلى السحابة تلقائياً`);
         }
       });
     };
     tryAutoSync();
     window.addEventListener('online', tryAutoSync);
     return () => window.removeEventListener('online', tryAutoSync);
-  }, [isAuthenticated, adminToken, refreshStore, showToast]);
+  }, [isAuthenticated, adminToken, refreshStore, fetchSupplyInvoices, showToast]);
 
   const handleReviewSupplyInvoice = async (invoiceId: string, status: 'approved' | 'rejected') => {
+    const adminNotes = (invoiceReviewNotes[invoiceId] || '').trim() || undefined;
     try {
       setActionLoadingInvoiceId(invoiceId);
-      const note = invoiceReviewNotes[invoiceId] || '';
+      if (isAppOfflineNow()) {
+        queueOfflineSupplyReview({ invoiceId, status, adminNotes, supplyInvoices, setSupplyInvoices, showToast });
+        return;
+      }
       const res = await fetch('/api/supply-invoices', {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-          'x-admin-token': adminToken,
-        },
-        body: JSON.stringify({ invoiceId, status, adminNotes: note.trim() || undefined }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}`, 'x-admin-token': adminToken },
+        body: JSON.stringify({ invoiceId, status, adminNotes }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        showToast(
-          status === 'approved'
-            ? 'تم اعتماد فاتورة التوريد وإضافة الكميات للمخزون وتحديث التكلفة بنجاح'
-            : 'تم رفض فاتورة التوريد دون تعديل المخزون'
-        );
+        showToast(data.message || (status === 'approved' ? 'تم اعتماد فاتورة التوريد وإضافة الكميات للمخزون وتحديث التكلفة بنجاح' : 'تم رفض فاتورة التوريد دون تعديل المخزون'));
         await fetchSupplyInvoices();
         await refreshStore({ force: true });
-        broadcastLiveSync('supply');
+        broadcastLiveSync(status === 'approved' ? 'all' : 'supply');
       } else {
         showToast(data.error || 'فشل تحديث حالة الفاتورة', 'error');
       }
-    } catch {
-      showToast('حدث خطأ أثناء معالجة الفاتورة', 'error');
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        markNetworkConnectivityState(false);
+        queueOfflineSupplyReview({ invoiceId, status, adminNotes, supplyInvoices, setSupplyInvoices, showToast });
+      } else {
+        showToast('حدث خطأ أثناء معالجة الفاتورة', 'error');
+      }
     } finally {
       setActionLoadingInvoiceId(null);
     }
   };
 
   return {
-    isAuthenticated,
-    authLoading,
-    adminToken,
-    currentRole,
-    currentCustomRoleId,
-    currentCustomRoleName,
-    currentUsername,
-    loginUsername,
-    setLoginUsername,
-    loginPassword,
-    setLoginPassword,
-    loginError,
-    loginSubmitting,
-    unauthorizedAccess,
-    saving,
-    savingRef,
-    supplyInvoices,
-    setSupplyInvoices,
-    loadingSupplyInvoices,
-    invoiceReviewNotes,
-    setInvoiceReviewNotes,
-    actionLoadingInvoiceId,
-    handleLogin,
-    handleLogout,
-    updateStorePayload,
-    saveCatalogImportBatch,
-    fetchSupplyInvoices,
-    handleReviewSupplyInvoice,
+    isAuthenticated, authLoading, adminToken, currentRole, currentCustomRoleId,
+    currentCustomRoleName, currentUsername, loginUsername, setLoginUsername,
+    loginPassword, setLoginPassword, loginError, loginSubmitting, unauthorizedAccess,
+    saving, savingRef, supplyInvoices, setSupplyInvoices, loadingSupplyInvoices,
+    invoiceReviewNotes, setInvoiceReviewNotes, actionLoadingInvoiceId,
+    handleLogin, handleLogout, updateStorePayload, saveCatalogImportBatch,
+    fetchSupplyInvoices, handleReviewSupplyInvoice,
   };
 }

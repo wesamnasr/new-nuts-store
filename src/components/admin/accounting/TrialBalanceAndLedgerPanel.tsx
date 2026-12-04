@@ -18,6 +18,16 @@ import type { FinancialDateRangeFilter } from '@/lib/financials';
 import { getCairoTodaySlug, shiftDateSlugDays, toCairoDateSlug } from '@/lib/cairo-time';
 import { broadcastLiveSync, subscribeLiveSync } from '@/lib/live-sync';
 import ManualJournalModal from '@/features/accounting/ManualJournalModal';
+import { useStore } from '@/context/StoreContext';
+import {
+  buildOfflineStockCardFallback,
+  isAppOfflineNow,
+  isLikelyOfflineError,
+  markNetworkConnectivityState,
+  OFFLINE_MIRROR_KEYS,
+  readOfflineCache,
+  writeOfflineCache,
+} from '@/lib/offline-data-cache';
 
 interface TrialBalanceRow {
   accountCode: string;
@@ -86,6 +96,7 @@ export default function TrialBalanceAndLedgerPanel({
   currency?: string;
   canMutate?: boolean;
 }) {
+  const { storeData } = useStore();
   const [subView, setSubView] = useState<'trial_balance' | 'journal' | 'stock_card'>('trial_balance');
   const [loading, setLoading] = useState(false);
   const [accounting, setAccounting] = useState<AccountingApiPayload | null>(null);
@@ -108,6 +119,22 @@ export default function TrialBalanceAndLedgerPanel({
   const loadAccounting = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const cacheKey = OFFLINE_MIRROR_KEYS.accounting(
+      dateFilter.preset || 'all',
+      dateFilter.startDate || '',
+      dateFilter.endDate || ''
+    );
+    const applyCachedAccounting = async () => {
+      const cached =
+        (await readOfflineCache<AccountingApiPayload>(cacheKey)) ||
+        (await readOfflineCache<AccountingApiPayload>(OFFLINE_MIRROR_KEYS.accounting('all')));
+      if (cached) setAccounting(cached);
+    };
+    if (isAppOfflineNow()) {
+      await applyCachedAccounting();
+      setLoading(false);
+      return;
+    }
     try {
       const qs = new URLSearchParams();
       if (dateFilter.preset) qs.set('preset', dateFilter.preset);
@@ -120,9 +147,18 @@ export default function TrialBalanceAndLedgerPanel({
       });
       const data = await res.json();
       if (!res.ok || !data.success) setError(data.error || 'تعذر تحميل ميزان المراجعة');
-      else setAccounting(data);
-    } catch {
-      setError('خطأ في الاتصال بالخادم أثناء تحميل دفتر اليومية');
+      else {
+        markNetworkConnectivityState(true);
+        setAccounting(data);
+        void writeOfflineCache(cacheKey, data);
+      }
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        markNetworkConnectivityState(false);
+        await applyCachedAccounting();
+      } else {
+        setError('تعذر تحميل دفتر اليومية');
+      }
     } finally {
       setLoading(false);
     }
@@ -132,6 +168,25 @@ export default function TrialBalanceAndLedgerPanel({
     async (pid: string) => {
       setLoading(true);
       setError(null);
+      const cacheKey = OFFLINE_MIRROR_KEYS.stockCard(pid, dateFilter.preset || 'all');
+      const applyCachedStockCard = async () => {
+        const cached = await readOfflineCache<StockCardPayload>(cacheKey);
+        if (cached) {
+          setStockCard(cached);
+          return;
+        }
+        const fallback = buildOfflineStockCardFallback(
+          products,
+          storeData?.stockMovements || [],
+          pid
+        );
+        setStockCard(fallback as StockCardPayload);
+      };
+      if (isAppOfflineNow()) {
+        await applyCachedStockCard();
+        setLoading(false);
+        return;
+      }
       try {
         const qs = new URLSearchParams();
         if (pid) qs.set('productId', pid);
@@ -158,14 +213,23 @@ export default function TrialBalanceAndLedgerPanel({
         });
         const data = await res.json();
         if (!res.ok || !data.success) setError(data.error || 'تعذر تحميل كارت الصنف');
-        else setStockCard(data);
-      } catch {
-        setError('خطأ في الاتصال بالخادم أثناء تحميل كارت الصنف');
+        else {
+          markNetworkConnectivityState(true);
+          setStockCard(data);
+          void writeOfflineCache(cacheKey, data);
+        }
+      } catch (err) {
+        if (isLikelyOfflineError(err)) {
+          markNetworkConnectivityState(false);
+          await applyCachedStockCard();
+        } else {
+          setError('تعذر تحميل كارت الصنف');
+        }
       } finally {
         setLoading(false);
       }
     },
-    [authHeaders, dateFilter.endDate, dateFilter.preset, dateFilter.startDate]
+    [authHeaders, dateFilter.endDate, dateFilter.preset, dateFilter.startDate, products, storeData?.stockMovements]
   );
 
   useEffect(() => {

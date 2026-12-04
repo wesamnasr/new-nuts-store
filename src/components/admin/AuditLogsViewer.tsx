@@ -15,6 +15,14 @@ import {
 import { AuditActionType, AuditLogEntry } from '@/types/store';
 import CashierExceptionsReport from '@/components/admin/CashierExceptionsReport';
 import { subscribeLiveSync } from '@/lib/live-sync';
+import {
+  isAppOfflineNow,
+  isLikelyOfflineError,
+  markNetworkConnectivityState,
+  OFFLINE_MIRROR_KEYS,
+  readOfflineCache,
+  writeOfflineCache,
+} from '@/lib/offline-data-cache';
 
 interface AuditLogsViewerProps {
   adminToken?: string | null;
@@ -50,6 +58,27 @@ export default function AuditLogsViewer({
   const fetchLogs = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const hydrateOfflineLogs = async () => {
+      const cached = await readOfflineCache<{ logs?: AuditLogEntry[]; actionLabels?: Record<string, string> }>(
+        OFFLINE_MIRROR_KEYS.AUDIT_LOGS
+      );
+      const sourceLogs = Array.isArray(cached?.logs) ? cached.logs : initialLogs;
+      const q = searchQuery.trim().toLowerCase();
+      const filtered = sourceLogs.filter((entry) => {
+        if (selectedAction && selectedAction !== 'all' && entry.action !== selectedAction) return false;
+        if (!q) return true;
+        return `${entry.actorDisplayName || ''} ${entry.actorUsername || ''} ${entry.summary || ''}`
+          .toLowerCase()
+          .includes(q);
+      });
+      setLogs(filtered);
+      if (cached?.actionLabels) setActionLabels(cached.actionLabels);
+    };
+    if (isAppOfflineNow()) {
+      await hydrateOfflineLogs();
+      setLoading(false);
+      return;
+    }
     try {
       const params = new URLSearchParams();
       if (selectedAction && selectedAction !== 'all') {
@@ -74,16 +103,29 @@ export default function AuditLogsViewer({
       if (!res.ok) {
         throw new Error(data.error || 'تعذر تحميل سجل الرقابة الأمني');
       }
-      setLogs(Array.isArray(data.logs) ? data.logs : []);
+      markNetworkConnectivityState(true);
+      const loadedLogs = Array.isArray(data.logs) ? data.logs : [];
+      setLogs(loadedLogs);
       if (data.actionLabels) {
         setActionLabels(data.actionLabels);
       }
+      if (selectedAction === 'all' && !searchQuery.trim()) {
+        void writeOfflineCache(OFFLINE_MIRROR_KEYS.AUDIT_LOGS, {
+          logs: loadedLogs,
+          actionLabels: data.actionLabels || {},
+        });
+      }
     } catch (err: any) {
-      setError(err?.message || 'حدث خطأ أثناء تحميل السجلات');
+      if (isLikelyOfflineError(err)) {
+        markNetworkConnectivityState(false);
+        await hydrateOfflineLogs();
+      } else {
+        setError(err?.message || 'حدث خطأ أثناء تحميل السجلات');
+      }
     } finally {
       setLoading(false);
     }
-  }, [adminToken, selectedAction, searchQuery, compact]);
+  }, [adminToken, selectedAction, searchQuery, compact, initialLogs]);
 
   useEffect(() => {
     void fetchLogs();

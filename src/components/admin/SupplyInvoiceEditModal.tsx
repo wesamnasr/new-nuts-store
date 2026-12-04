@@ -1,13 +1,25 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Plus, Trash2, Save, Truck, Package, AlertTriangle } from 'lucide-react';
-import { Product, SupplierRecord, SupplyInvoice, SupplyInvoiceItem } from '@/types/store';
-import { productMatchesBarcodeQuery } from '@/lib/pricing';
+import { X, Trash2, Save, Truck, AlertTriangle, PackagePlus, Sparkles } from 'lucide-react';
+import {
+  Category,
+  Product,
+  SupplierRecord,
+  SupplyInvoice,
+  SupplyInvoiceItem,
+  SupplyNewProductSpec,
+} from '@/types/store';
+import { useStore } from '@/context/StoreContext';
+import SupplyProductSearchSelect from '@/features/procurement/SupplyProductSearchSelect';
+import QuickNewSupplyProductModal, {
+  type QuickNewSupplyProductResult,
+} from '@/features/procurement/QuickNewSupplyProductModal';
 
 interface SupplyInvoiceEditModalProps {
   invoice: SupplyInvoice | null;
   products: Product[];
+  categories?: Category[];
   suppliers?: SupplierRecord[];
   onClose: () => void;
   onSaved: (updated: SupplyInvoice, message: string) => void;
@@ -21,6 +33,8 @@ interface DraftSupplyItem {
   unitLabel: string;
   qty: number;
   unitCost: number;
+  isNewProduct?: boolean;
+  newProductSpec?: SupplyNewProductSpec;
 }
 
 function toDatetimeLocalValue(iso?: string): string {
@@ -34,10 +48,16 @@ function toDatetimeLocalValue(iso?: string): string {
 export default function SupplyInvoiceEditModal({
   invoice,
   products,
+  categories: categoriesProp,
   suppliers = [],
   onClose,
   onSaved,
 }: SupplyInvoiceEditModalProps) {
+  const { storeData } = useStore();
+  const effectiveCategories = useMemo(
+    () => (categoriesProp && categoriesProp.length > 0 ? categoriesProp : storeData?.categories || []),
+    [categoriesProp, storeData?.categories]
+  );
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [supplierId, setSupplierId] = useState('');
   const [supplierName, setSupplierName] = useState('');
@@ -45,8 +65,10 @@ export default function SupplyInvoiceEditModal({
   const [dueDate, setDueDate] = useState('');
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState<DraftSupplyItem[]>([]);
-  const [selectedProductId, setSelectedProductId] = useState('');
-  const [productSearch, setProductSearch] = useState('');
+  const [quickAddState, setQuickAddState] = useState<{ open: boolean; initialName: string }>({
+    open: false,
+    initialName: '',
+  });
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,21 +99,13 @@ export default function SupplyInvoiceEditModal({
           unitLabel: isUnit ? it.unitLabel || matched?.unitLabel || 'قطعة' : 'كجم',
           qty: Number(isUnit ? it.unitsCount ?? it.quantityUnits ?? it.quantityKg : it.quantityKg) || 1,
           unitCost: Number(isUnit ? it.unitCost ?? it.costPerKg : it.costPerKg) || 0,
+          ...(it.isNewProduct && it.newProductSpec
+            ? { isNewProduct: true, newProductSpec: it.newProductSpec }
+            : {}),
         };
       })
     );
   }, [invoice, products]);
-
-  const filteredProducts = useMemo(() => {
-    const q = productSearch.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        productMatchesBarcodeQuery(p, productSearch) ||
-        String(p.pluCode || '').includes(q)
-    );
-  }, [products, productSearch]);
 
   const grandTotal = useMemo(
     () =>
@@ -108,9 +122,7 @@ export default function SupplyInvoiceEditModal({
   const returnedAmt = Number(invoice.returnedAmount) || 0;
   const nextRemaining = Math.max(0, Math.round((grandTotal - paidAmt - returnedAmt) * 100) / 100);
 
-  const handleAddProduct = () => {
-    const prod = products.find((p) => p.id === selectedProductId) || filteredProducts[0];
-    if (!prod) return;
+  const handleAddProductObj = (prod: Product) => {
     const isUnit = prod.sellingMode === 'unit';
     const defaultCost = isUnit
       ? Number(prod.unitCost ?? prod.costPerKg ?? 0)
@@ -127,7 +139,26 @@ export default function SupplyInvoiceEditModal({
         unitCost: defaultCost,
       },
     ]);
-    setSelectedProductId('');
+  };
+
+  const handleConfirmQuickAdd = (res: QuickNewSupplyProductResult) => {
+    const isUnit = res.spec.sellingMode === 'unit';
+    const tempId = `new-sup-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    setItems((prev) => [
+      ...prev,
+      {
+        key: `${tempId}-${Date.now()}`,
+        productId: tempId,
+        productName: res.spec.name,
+        sellingMode: isUnit ? 'unit' : 'weight',
+        unitLabel: isUnit ? res.spec.unitLabel || 'قطعة' : 'كجم',
+        qty: res.quantity,
+        unitCost: res.unitCost,
+        isNewProduct: true,
+        newProductSpec: res.spec,
+      },
+    ]);
+    setQuickAddState({ open: false, initialName: '' });
   };
 
   const handleAddFreightRow = () => {
@@ -200,6 +231,12 @@ export default function SupplyInvoiceEditModal({
             quantityKg: Number(it.qty) || 1,
             unitCost: it.sellingMode === 'unit' ? Number(it.unitCost) || 0 : undefined,
             costPerKg: Number(it.unitCost) || 0,
+            ...(it.isNewProduct && it.newProductSpec
+              ? {
+                  isNewProduct: true,
+                  newProductSpec: { ...it.newProductSpec, name: it.productName.trim() || it.newProductSpec.name },
+                }
+              : {}),
           })),
         }),
       });
@@ -341,39 +378,30 @@ export default function SupplyInvoiceEditModal({
             </div>
           </div>
 
-          {/* Add Item Bar */}
+          {/* Add Item Bar (Searchable Combobox + Quick-Add New Product) */}
           <div className="bg-white p-3.5 rounded-2xl border border-[#E8E0D5] flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={productSearch}
-              onChange={(e) => setProductSearch(e.target.value)}
-              placeholder="ابحث لإضافة صنف..."
-              className="min-h-[40px] w-44 bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-1.5 text-xs font-medium text-[#231710]"
-            />
-            <select
-              value={selectedProductId}
-              onChange={(e) => setSelectedProductId(e.target.value)}
-              className="min-h-[40px] flex-1 min-w-[200px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-1.5 text-xs font-bold text-[#231710]"
-            >
-              <option value="">اختر صنفاً لإضافته للفاتورة ({filteredProducts.length})...</option>
-              {filteredProducts.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} — {p.sellingMode === 'unit' ? `${p.unitCost ?? p.costPerKg ?? 0} ج/وحدة` : `${p.costPerKg ?? 0} ج/كجم`}
-                </option>
-              ))}
-            </select>
+            <div className="flex-1 min-w-[230px]">
+              <SupplyProductSearchSelect
+                products={products}
+                categories={effectiveCategories}
+                selectedProductId=""
+                placeholder="ابحث لإضافة صنف للفاتورة (الاسم / الباركود / PLU)..."
+                onSelectProduct={handleAddProductObj}
+                onRequestQuickAdd={(initialName) => setQuickAddState({ open: true, initialName })}
+              />
+            </div>
             <button
               type="button"
-              onClick={handleAddProduct}
-              className="min-h-[40px] px-3.5 py-2 bg-[#231710] hover:bg-[#3A271C] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              onClick={() => setQuickAddState({ open: true, initialName: '' })}
+              className="min-h-[38px] px-3.5 py-1.5 bg-[#D4AF37] hover:bg-[#c5a02e] text-[#231710] font-cairo font-black rounded-xl text-xs flex items-center gap-1.5 cursor-pointer shadow-sm"
             >
-              <Package className="w-3.5 h-3.5" />
-              <span>إضافة صنف</span>
+              <PackagePlus className="w-3.5 h-3.5" />
+              <span>+ منتج جديد سريع</span>
             </button>
             <button
               type="button"
               onClick={handleAddFreightRow}
-              className="min-h-[40px] px-3.5 py-2 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[38px] px-3.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <Truck className="w-3.5 h-3.5" />
               <span>+ مصاريف نقل / شحن</span>
@@ -407,9 +435,17 @@ export default function SupplyInvoiceEditModal({
                             onChange={(e) => handleUpdateRow(row.key, { productName: e.target.value })}
                             className="w-full bg-transparent border border-transparent focus:border-[#E8E0D5] focus:bg-white rounded-lg px-2 py-1 font-bold text-[#231710]"
                           />
-                          <span className="text-[10px] text-[#8A735E] px-2">
-                            {row.sellingMode === 'unit' ? `بالوحدة (${row.unitLabel})` : 'بالوزن (كجم)'}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5 px-2">
+                            <span className="text-[10px] text-[#8A735E]">
+                              {row.sellingMode === 'unit' ? `بالوحدة (${row.unitLabel})` : 'بالوزن (كجم)'}
+                            </span>
+                            {row.isNewProduct && row.newProductSpec && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-black">
+                                <Sparkles className="w-2.5 h-2.5" />
+                                <span>صنف جديد (بيع {row.newProductSpec.salePrice} ج.م)</span>
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="p-2 text-center">
                           <input
@@ -490,6 +526,17 @@ export default function SupplyInvoiceEditModal({
           </div>
         </div>
       </div>
+
+      <QuickNewSupplyProductModal
+        open={quickAddState.open}
+        initialName={quickAddState.initialName}
+        products={products}
+        categories={effectiveCategories}
+        existingDraftBarcodes={items.map((it) => it.newProductSpec?.barcode || '').filter(Boolean)}
+        willAutoApprove={invoice.status === 'approved'}
+        onClose={() => setQuickAddState({ open: false, initialName: '' })}
+        onConfirm={handleConfirmQuickAdd}
+      />
     </div>
   );
 }

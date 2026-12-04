@@ -17,6 +17,7 @@ import {
   Wallet,
   Undo2,
   Pencil,
+  Sparkles,
 } from 'lucide-react';
 import { Order, Product, SupplyInvoice, SupplyInvoiceItem, TreasuryAccountId } from '@/types/store';
 import { updateUrlQueryParams } from '@/lib/url-sync';
@@ -348,6 +349,7 @@ export default function SupplyInvoicesApprovalModule({
       {/* Internal Procurement Studio: Direct Receipt + Scale Variance + >5% Hike + Suppliers Table + PDF/Excel PO */}
       <InternalProcurementStudio
         products={products}
+        categories={storeData?.categories || []}
         orders={orders}
         supplyInvoices={effectiveSupplyInvoices}
         suppliers={dynamicSuppliers}
@@ -356,7 +358,7 @@ export default function SupplyInvoicesApprovalModule({
         onCreated={() => {
           fetchSupplyInvoices();
           void refreshStore({ force: true });
-          broadcastLiveSync('supply');
+          broadcastLiveSync('all');
         }}
         onSuppliersUpdated={() => {
           void refreshStore({ force: true });
@@ -578,12 +580,33 @@ export default function SupplyInvoicesApprovalModule({
                             return (
                               <tr key={idx} className="hover:bg-[#FAF6F0]/60">
                                 <td className="p-2.5">
-                                  <div className="font-bold text-[#231710]">{item.productName}</div>
-                                  {prod && (
+                                  <div className="font-bold text-[#231710] flex flex-wrap items-center gap-1.5">
+                                    <span>{item.productName}</span>
+                                    {item.isNewProduct && !prod && (
+                                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-black">
+                                        <Sparkles className="w-2.5 h-2.5" />
+                                        <span>صنف جديد (يُضاف للكتالوج عند الاعتماد)</span>
+                                      </span>
+                                    )}
+                                    {item.isNewProduct && prod && (
+                                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-pistachio-100 border border-pistachio-300 text-pistachio-900 text-[10px] font-black">
+                                        <CheckCircle2 className="w-2.5 h-2.5" />
+                                        <span>أُضيف للكتالوج ✓</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                  {prod ? (
                                     <div className="text-[11px] text-[#8A735E] font-mono">
                                       كود: {prod.slug}
                                     </div>
-                                  )}
+                                  ) : item.newProductSpec ? (
+                                    <div className="text-[11px] text-emerald-800 font-bold">
+                                      سعر البيع المحدد: {item.newProductSpec.salePrice} ج.م / {unitLbl}
+                                      {item.newProductSpec.barcode
+                                        ? ` • باركود: ${item.newProductSpec.barcode}`
+                                        : ''}
+                                    </div>
+                                  ) : null}
                                 </td>
                                 <td className="p-2.5 text-center font-bold text-[#231710]">
                                   +{item.quantityKg} {unitLbl}
@@ -915,6 +938,7 @@ export default function SupplyInvoicesApprovalModule({
       <SupplyInvoiceEditModal
         invoice={editingInvoice}
         products={products}
+        categories={storeData?.categories || []}
         suppliers={dynamicSuppliers}
         onClose={() => setEditingInvoice(null)}
         onSaved={(updated, message) => {
@@ -926,7 +950,7 @@ export default function SupplyInvoicesApprovalModule({
           });
           fetchSupplyInvoices();
           void refreshStore({ force: true });
-          broadcastLiveSync('supply');
+          broadcastLiveSync('all');
         }}
       />
     </div>

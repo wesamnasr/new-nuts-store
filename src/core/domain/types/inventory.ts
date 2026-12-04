@@ -44,6 +44,18 @@ export interface SupplyReturnRecord {
   createdAt: string;
 }
 
+export interface SupplyNewProductSpec {
+  name: string;
+  categoryId?: string;
+  sellingMode: ProductSellingMode;
+  unitLabel?: string;
+  salePrice: number;
+  barcode?: string;
+  origin?: string;
+  showInPos?: boolean;
+  showOnline?: boolean;
+}
+
 export interface SupplyInvoiceItem {
   productId: string;
   productName: string;
@@ -59,6 +71,9 @@ export interface SupplyInvoiceItem {
   previousUnitCost?: number;     // Prior purchase cost for >5% price hike alert
   priceChangePercent?: number;   // % change vs previous purchase cost
   totalCost: number;
+  isNewProduct?: boolean;        // True when product was quick-added inside the supply invoice
+  createdProductId?: string;     // Bound real Product.id once materialized upon invoice confirmation
+  newProductSpec?: SupplyNewProductSpec;
 }
 
 export interface SupplyInvoice {

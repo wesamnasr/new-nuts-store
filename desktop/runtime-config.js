@@ -127,11 +127,11 @@ function createDesktopRuntimeHelpers({ app, bundledSeedDbPath }) {
   };
 }
 
-function checkUrlReachable(targetUrl, timeoutMs = 4500) {
+function checkUrlReachable(targetUrl, timeoutMs = 4500, method = 'GET') {
   return new Promise((resolve) => {
     try {
       const client = targetUrl.startsWith('https://') ? https : http;
-      const req = client.get(targetUrl, (res) => {
+      const req = client.request(targetUrl, { method }, (res) => {
         res.resume();
         resolve(res.statusCode >= 200 && res.statusCode < 500);
       });
@@ -140,6 +140,7 @@ function checkUrlReachable(targetUrl, timeoutMs = 4500) {
         req.destroy();
         resolve(false);
       });
+      req.end();
     } catch {
       resolve(false);
     }

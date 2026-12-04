@@ -5,6 +5,15 @@ import type {
   TreasuryTransaction,
 } from '@/types/store';
 import { getTokenHeader, SupplierStatementRow } from './treasury.constants';
+import {
+  isAppOfflineNow,
+  isLikelyOfflineError,
+  markNetworkConnectivityState,
+  OFFLINE_MIRROR_KEYS,
+  readOfflineCache,
+  writeOfflineCache,
+} from '@/lib/offline-data-cache';
+import { enqueueAdminOfflineMutation } from '@/lib/admin-offline-outbox';
 
 export function buildSuppliersStatement(
   supplyInvoices: SupplyInvoice[],
@@ -79,25 +88,70 @@ export async function postTreasuryJson(
   method: 'POST' | 'PATCH',
   payload: Record<string, unknown>
 ): Promise<{ ok: boolean; data: any }> {
-  const res = await fetch(url, {
-    method,
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...getTokenHeader() },
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json();
-  return { ok: res.ok, data };
+  const queueOffline = () => {
+    enqueueAdminOfflineMutation({
+      endpoint: url,
+      method,
+      body: payload,
+      label: url.includes('credit') ? 'تحديث بيع آجل / تحصيل' : 'حركة خزينة / محاسبة',
+    });
+    return {
+      ok: true,
+      data: {
+        success: true,
+        queuedOffline: true,
+        message: 'تم تسجيل الحركة محلياً (أوفلاين) — سيتم رفعها وترحيلها تلقائياً فور عودة الاتصال',
+      },
+    };
+  };
+  if (isAppOfflineNow()) return queueOffline();
+  try {
+    const res = await fetch(url, {
+      method,
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...getTokenHeader() },
+      body: JSON.stringify(payload),
+    });
+    markNetworkConnectivityState(true);
+    const data = await res.json();
+    return { ok: res.ok, data };
+  } catch (err) {
+    if (isLikelyOfflineError(err)) {
+      markNetworkConnectivityState(false);
+      return queueOffline();
+    }
+    throw err;
+  }
 }
 
 export async function fetchTreasuryAndCreditSnapshot() {
-  const headers = getTokenHeader();
-  const [trsRes, crdRes] = await Promise.all([
-    fetch('/api/admin/treasury', { headers, credentials: 'include', cache: 'no-store' }),
-    fetch('/api/admin/credit', { headers, credentials: 'include', cache: 'no-store' }),
-  ]);
-  const trsData = trsRes.ok ? await trsRes.json() : null;
-  const crdData = crdRes.ok ? await crdRes.json() : null;
-  return { trsData, crdData };
+  const loadCached = async () => {
+    const cached = await readOfflineCache<{ trsData: any; crdData: any }>(
+      OFFLINE_MIRROR_KEYS.TREASURY_CREDIT
+    );
+    return cached || { trsData: null, crdData: null };
+  };
+  if (isAppOfflineNow()) return loadCached();
+  try {
+    const headers = getTokenHeader();
+    const [trsRes, crdRes] = await Promise.all([
+      fetch('/api/admin/treasury', { headers, credentials: 'include', cache: 'no-store' }),
+      fetch('/api/admin/credit', { headers, credentials: 'include', cache: 'no-store' }),
+    ]);
+    markNetworkConnectivityState(true);
+    const trsData = trsRes.ok ? await trsRes.json() : null;
+    const crdData = crdRes.ok ? await crdRes.json() : null;
+    if (trsData || crdData) {
+      void writeOfflineCache(OFFLINE_MIRROR_KEYS.TREASURY_CREDIT, { trsData, crdData });
+    }
+    return { trsData, crdData };
+  } catch (err) {
+    if (isLikelyOfflineError(err)) {
+      markNetworkConnectivityState(false);
+      return loadCached();
+    }
+    return loadCached();
+  }
 }
 
 export function buildEditTxPayload(params: {

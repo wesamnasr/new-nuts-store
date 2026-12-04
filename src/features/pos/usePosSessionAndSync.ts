@@ -26,6 +26,7 @@ import {
 } from '@/lib/pos-offline-ops';
 import type { OfflineManagerPinVerifier } from '@/lib/pos-offline-returns';
 import { usePosRealtimeSse } from '@/lib/use-pos-realtime-sse';
+import { HYBRID_SYNC_CONFIG } from '@/lib/admin-offline-outbox';
 import {
   DEFAULT_POS_REGISTERS,
   POS_REGISTER_STORAGE_KEY,
@@ -267,13 +268,13 @@ export function usePosSessionAndSync({
     },
   });
 
-  // 20s background polling fallback for incoming online orders & live shift updates
+  // Hybrid Smart Sync: 3-minute calm background fallback (SSE handles real-time events online)
   useEffect(() => {
     if (!posAuthenticated || !offlineSync.isOnline || offlineSync.isLocalFailover) return;
     const pollInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       void fetchPosData();
-    }, 20000);
+    }, HYBRID_SYNC_CONFIG.ONLINE_FALLBACK_POLL_MS);
     return () => clearInterval(pollInterval);
   }, [posAuthenticated, offlineSync.isOnline, offlineSync.isLocalFailover, fetchPosData]);
 

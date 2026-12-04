@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { getDbAsync } from '@/lib/db';
 import { verifyAdminRequest } from '@/lib/auth';
 import { getTrustedClientIp } from '@/lib/security';
@@ -48,6 +49,11 @@ export async function POST(request: Request) {
     const body = await request.json();
     const actor = buildCommandActor(auth, getTrustedClientIp(request));
     const result = await executeSupply({ mode: 'create_supply', actor, body });
+    if (result.status < 400 && (result.payload?.createdProducts?.length > 0 || body?.autoApprove)) {
+      try {
+        revalidatePath('/', 'layout');
+      } catch {}
+    }
     return NextResponse.json(result.payload, { status: result.status });
   } catch (err) {
     console.error('Error in POST /api/supply-invoices:', err);
@@ -96,6 +102,11 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const actor = buildCommandActor(auth, getTrustedClientIp(request));
     const result = await executeSupply({ mode: 'patch_supply', actor, body });
+    if (result.status < 400 && (body?.status === 'approved' || body?.action === 'edit_invoice')) {
+      try {
+        revalidatePath('/', 'layout');
+      } catch {}
+    }
     return NextResponse.json(result.payload, { status: result.status });
   } catch (err) {
     console.error('Error in PATCH /api/supply-invoices:', err);

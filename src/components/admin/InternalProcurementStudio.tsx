@@ -10,12 +10,28 @@ import {
   CheckCircle2,
   Clock,
   Package,
+  PackagePlus,
+  Sparkles,
   X,
 } from 'lucide-react';
-import { Order, Product, SupplierRecord, SupplyInvoice } from '@/types/store';
+import {
+  Category,
+  Order,
+  Product,
+  SupplierRecord,
+  SupplyInvoice,
+  SupplyNewProductSpec,
+} from '@/types/store';
+import { useStore } from '@/context/StoreContext';
+import { isAppOfflineNow, isLikelyOfflineError, markNetworkConnectivityState } from '@/lib/offline-data-cache';
+import { enqueueAdminOfflineMutation } from '@/lib/admin-offline-outbox';
 import { getProductStockUnitLabel, isUnitProduct } from '@/lib/pricing';
 import ShortagePurchaseOrderPanel from '@/features/procurement/ShortagePurchaseOrderPanel';
 import SuppliersDirectoryPanel from '@/features/procurement/SuppliersDirectoryPanel';
+import SupplyProductSearchSelect from '@/features/procurement/SupplyProductSearchSelect';
+import QuickNewSupplyProductModal, {
+  type QuickNewSupplyProductResult,
+} from '@/features/procurement/QuickNewSupplyProductModal';
 import type { TrafficProductRow } from '@/features/procurement/shortage-po-export';
 
 interface DraftLine {
@@ -23,10 +39,13 @@ interface DraftLine {
   quantity: number;
   actualScaleQty: string;
   unitCost: number;
+  isNewProduct?: boolean;
+  newProductSpec?: SupplyNewProductSpec;
 }
 
 interface InternalProcurementStudioProps {
   products: Product[];
+  categories?: Category[];
   orders?: Order[];
   supplyInvoices: SupplyInvoice[];
   suppliers?: SupplierRecord[];
@@ -39,6 +58,7 @@ interface InternalProcurementStudioProps {
 
 export default function InternalProcurementStudio({
   products,
+  categories: categoriesProp,
   orders = [],
   supplyInvoices,
   suppliers: suppliersProp = [],
@@ -48,9 +68,19 @@ export default function InternalProcurementStudio({
   onCreated,
   onSuppliersUpdated,
 }: InternalProcurementStudioProps) {
+  const { storeData } = useStore();
+  const effectiveCategories = useMemo(
+    () => (categoriesProp && categoriesProp.length > 0 ? categoriesProp : storeData?.categories || []),
+    [categoriesProp, storeData?.categories]
+  );
   const [showReceiptForm, setShowReceiptForm] = useState(false);
   const [showTrafficMonitor, setShowTrafficMonitor] = useState(false);
   const [showSuppliersPanel, setShowSuppliersPanel] = useState(false);
+  const [quickAddModal, setQuickAddModal] = useState<{
+    open: boolean;
+    targetIdx: number | null;
+    initialName: string;
+  }>({ open: false, targetIdx: null, initialName: '' });
 
   // Live dynamic Suppliers table (100% from DB, zero hardcoded company names)
   const [localSuppliers, setLocalSuppliers] = useState<SupplierRecord[]>(suppliersProp);
@@ -206,13 +236,20 @@ export default function InternalProcurementStudio({
   // Live variance & >5% price hike analysis for draft invoice lines
   const analyzedLines = useMemo(() => {
     return lines.map((ln) => {
-      const prod = products.find((p) => p.id === ln.productId);
-      const unit = isUnitProduct(prod);
-      const unitLabel = getProductStockUnitLabel(prod);
-      const prevCost =
-        prod?.lastPurchaseCostPerKg ??
-        (unit ? prod?.unitCost ?? prod?.costPerKg : prod?.costPerKg) ??
-        0;
+      const prod = ln.isNewProduct ? undefined : products.find((p) => p.id === ln.productId);
+      const unit = ln.isNewProduct
+        ? ln.newProductSpec?.sellingMode === 'unit'
+        : isUnitProduct(prod);
+      const unitLabel = ln.isNewProduct
+        ? unit
+          ? ln.newProductSpec?.unitLabel || 'قطعة'
+          : 'كجم'
+        : getProductStockUnitLabel(prod);
+      const prevCost = ln.isNewProduct
+        ? 0
+        : (prod?.lastPurchaseCostPerKg ??
+            (unit ? prod?.unitCost ?? prod?.costPerKg : prod?.costPerKg) ??
+            0);
       const priceChangePct =
         prevCost > 0 && ln.unitCost > 0
           ? Math.round(((ln.unitCost - prevCost) / prevCost) * 1000) / 10
@@ -238,6 +275,28 @@ export default function InternalProcurementStudio({
     });
   }, [lines, products]);
 
+  const handleConfirmQuickNewProduct = (res: QuickNewSupplyProductResult) => {
+    const existingLine =
+      quickAddModal.targetIdx !== null ? lines[quickAddModal.targetIdx] : null;
+    const nextLine: DraftLine = {
+      productId:
+        existingLine?.isNewProduct && existingLine.productId
+          ? existingLine.productId
+          : `new-sup-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      quantity: res.quantity,
+      actualScaleQty: res.actualScaleQty,
+      unitCost: res.unitCost,
+      isNewProduct: true,
+      newProductSpec: res.spec,
+    };
+    setLines((prev) =>
+      quickAddModal.targetIdx !== null
+        ? prev.map((row, i) => (i === quickAddModal.targetIdx ? nextLine : row))
+        : [...prev, nextLine]
+    );
+    setQuickAddModal({ open: false, targetIdx: null, initialName: '' });
+  };
+
   const draftGrandTotal = analyzedLines.reduce((s, r) => s + r.lineTotal, 0);
   const priceHikeLines = analyzedLines.filter((r) => r.isPriceHikeOver5);
 
@@ -258,29 +317,51 @@ export default function InternalProcurementStudio({
       const resolvedSupplierId = newSupplierMode
         ? undefined
         : selectedSupplierRecord?.id || undefined;
+      const requestBody = {
+        supplierName: resolvedSupplierName,
+        ...(resolvedSupplierId ? { supplierId: resolvedSupplierId } : {}),
+        autoApprove,
+        notes: notes.trim(),
+        items: analyzedLines.map((ln) => ({
+          productId: ln.productId,
+          productName: ln.newProductSpec?.name || ln.prod?.name,
+          sellingMode: ln.unit ? 'unit' : 'weight',
+          unitLabel: ln.unitLabel,
+          quantityKg: ln.quantity,
+          unitsCount: ln.unit ? ln.quantity : undefined,
+          actualScaleQty: ln.actualScaleQty.trim() !== '' ? Number(ln.actualScaleQty) : undefined,
+          costPerKg: ln.unitCost,
+          unitCost: ln.unit ? ln.unitCost : undefined,
+          ...(ln.isNewProduct && ln.newProductSpec
+            ? { isNewProduct: true, newProductSpec: ln.newProductSpec }
+            : {}),
+        })),
+      };
+      const queueSupplyOffline = () => {
+        enqueueAdminOfflineMutation({
+          endpoint: '/api/supply-invoices',
+          method: 'POST',
+          body: requestBody,
+          label: `فاتورة توريد (${resolvedSupplierName})`,
+        });
+        setFeedback({
+          type: 'success',
+          text: 'تم حفظ فاتورة التوريد محلياً (أوفلاين) — سيتم رفعها واعتمادها تلقائياً فور عودة الاتصال',
+        });
+        setNotes('');
+        setShowReceiptForm(false);
+      };
+      if (isAppOfflineNow()) {
+        queueSupplyOffline();
+        return;
+      }
       const res = await fetch('/api/supply-invoices', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({
-          supplierName: resolvedSupplierName,
-          ...(resolvedSupplierId ? { supplierId: resolvedSupplierId } : {}),
-          autoApprove,
-          notes: notes.trim(),
-          items: analyzedLines.map((ln) => ({
-            productId: ln.productId,
-            productName: ln.prod?.name,
-            sellingMode: ln.unit ? 'unit' : 'weight',
-            unitLabel: ln.unitLabel,
-            quantityKg: ln.quantity,
-            unitsCount: ln.unit ? ln.quantity : undefined,
-            actualScaleQty: ln.actualScaleQty.trim() !== '' ? Number(ln.actualScaleQty) : undefined,
-            costPerKg: ln.unitCost,
-            unitCost: ln.unit ? ln.unitCost : undefined,
-          })),
-        }),
+        body: JSON.stringify(requestBody),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -296,11 +377,61 @@ export default function InternalProcurementStudio({
         text: `${data.message || 'تم تسجيل فاتورة التوريد بنجاح'}${hikeWarn}`,
       });
       setNotes('');
+      const first = products[0];
+      setLines(
+        first
+          ? [
+              {
+                productId: first.id,
+                quantity: isUnitProduct(first) ? 10 : 5,
+                actualScaleQty: '',
+                unitCost:
+                  (isUnitProduct(first) ? first.unitCost : first.costPerKg) ??
+                  Math.round((first.pricePerKg || 300) * 0.65),
+              },
+            ]
+          : []
+      );
       setShowReceiptForm(false);
       onCreated();
       onSuppliersUpdated?.();
-    } catch {
-      setFeedback({ type: 'error', text: 'تعذر الاتصال بالخادم أثناء تسجيل فاتورة التوريد' });
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        markNetworkConnectivityState(false);
+        const resolvedSupplierName = newSupplierMode
+          ? supplierName.trim()
+          : (selectedSupplierRecord?.name || supplierName).trim();
+        enqueueAdminOfflineMutation({
+          endpoint: '/api/supply-invoices',
+          method: 'POST',
+          body: {
+            supplierName: resolvedSupplierName,
+            autoApprove,
+            notes: notes.trim(),
+            items: analyzedLines.map((ln) => ({
+              productId: ln.productId,
+              productName: ln.newProductSpec?.name || ln.prod?.name,
+              sellingMode: ln.unit ? 'unit' : 'weight',
+              unitLabel: ln.unitLabel,
+              quantityKg: ln.quantity,
+              unitsCount: ln.unit ? ln.quantity : undefined,
+              actualScaleQty: ln.actualScaleQty.trim() !== '' ? Number(ln.actualScaleQty) : undefined,
+              costPerKg: ln.unitCost,
+              unitCost: ln.unit ? ln.unitCost : undefined,
+              ...(ln.isNewProduct && ln.newProductSpec ? { isNewProduct: true, newProductSpec: ln.newProductSpec } : {}),
+            })),
+          },
+          label: `فاتورة توريد (${resolvedSupplierName})`,
+        });
+        setFeedback({
+          type: 'success',
+          text: 'تم حفظ فاتورة التوريد محلياً (أوفلاين) — سيتم رفعها واعتمادها تلقائياً فور عودة الاتصال',
+        });
+        setNotes('');
+        setShowReceiptForm(false);
+      } else {
+        setFeedback({ type: 'error', text: 'تعذر الاتصال بالخادم أثناء تسجيل فاتورة التوريد' });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -543,32 +674,43 @@ export default function InternalProcurementStudio({
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
                   <div className="sm:col-span-4">
                     <label className="block text-[11px] font-bold text-[#6B5B4E] mb-1">الصنف:</label>
-                    <select
-                      value={ln.productId}
-                      onChange={(e) => {
-                        const p = products.find((x) => x.id === e.target.value);
+                    <SupplyProductSearchSelect
+                      products={products}
+                      categories={effectiveCategories}
+                      selectedProductId={ln.productId}
+                      draftNewProduct={ln.isNewProduct ? ln.newProductSpec || null : null}
+                      currency={currency}
+                      onSelectProduct={(p) => {
                         setLines((prev) =>
                           prev.map((row, i) =>
                             i === idx
                               ? {
                                   ...row,
-                                  productId: e.target.value,
+                                  productId: p.id,
+                                  isNewProduct: false,
+                                  newProductSpec: undefined,
                                   unitCost:
-                                    (isUnitProduct(p) ? p?.unitCost : p?.costPerKg) ??
-                                    Math.round((p?.pricePerKg || 300) * 0.65),
+                                    (isUnitProduct(p) ? p.unitCost : p.costPerKg) ??
+                                    Math.round((p.pricePerKg || 300) * 0.65),
                                 }
                               : row
                           )
                         );
                       }}
-                      className="w-full min-h-[38px] bg-white border border-[#E8E0D5] rounded-lg px-2.5 py-1.5 text-xs font-bold outline-none"
-                    >
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({getProductStockUnitLabel(p)})
-                        </option>
-                      ))}
-                    </select>
+                      onRequestQuickAdd={(initialName) =>
+                        setQuickAddModal({ open: true, targetIdx: idx, initialName })
+                      }
+                      onEditDraftNewProduct={
+                        ln.isNewProduct
+                          ? () =>
+                              setQuickAddModal({
+                                open: true,
+                                targetIdx: idx,
+                                initialName: ln.newProductSpec?.name || '',
+                              })
+                          : undefined
+                      }
+                    />
                   </div>
 
                   <div className="sm:col-span-2">
@@ -648,9 +790,19 @@ export default function InternalProcurementStudio({
                   </div>
                 </div>
 
-                {/* Live Weight Variance + >5% Price Hike Warning Badges */}
-                {(ln.variance !== null || ln.isPriceHikeOver5) && (
+                {/* Live New Product + Weight Variance + >5% Price Hike Badges */}
+                {(ln.isNewProduct || ln.variance !== null || ln.isPriceHikeOver5) && (
                   <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                    {ln.isNewProduct && ln.newProductSpec && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-950">
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>
+                          منتج جديد (سعر البيع: {ln.newProductSpec.salePrice} {currency}/{ln.unitLabel}
+                          {ln.newProductSpec.barcode ? ` • باركود: ${ln.newProductSpec.barcode}` : ''}) — يُضاف للكتالوج والمخزون{' '}
+                          {autoApprove ? 'فور التأكيد' : 'عند الاعتماد'}
+                        </span>
+                      </span>
+                    )}
                     {ln.variance !== null && (
                       <span
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg ${
@@ -701,28 +853,39 @@ export default function InternalProcurementStudio({
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E8E0D5]">
-            <button
-              type="button"
-              onClick={() => {
-                const nextProd = products[lines.length % products.length] || products[0];
-                if (!nextProd) return;
-                setLines((prev) => [
-                  ...prev,
-                  {
-                    productId: nextProd.id,
-                    quantity: isUnitProduct(nextProd) ? 10 : 5,
-                    actualScaleQty: '',
-                    unitCost:
-                      (isUnitProduct(nextProd) ? nextProd.unitCost : nextProd.costPerKg) ??
-                      Math.round((nextProd.pricePerKg || 300) * 0.65),
-                  },
-                ]);
-              }}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#FAF6F0] hover:bg-[#F3ECE1] border border-[#E8E0D5] text-xs font-bold text-[#231710] flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>إضافة صنف آخر للفاتورة</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const nextProd = products[lines.length % products.length] || products[0];
+                  if (!nextProd) return;
+                  setLines((prev) => [
+                    ...prev,
+                    {
+                      productId: nextProd.id,
+                      quantity: isUnitProduct(nextProd) ? 10 : 5,
+                      actualScaleQty: '',
+                      unitCost:
+                        (isUnitProduct(nextProd) ? nextProd.unitCost : nextProd.costPerKg) ??
+                        Math.round((nextProd.pricePerKg || 300) * 0.65),
+                    },
+                  ]);
+                }}
+                className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#FAF6F0] hover:bg-[#F3ECE1] border border-[#E8E0D5] text-xs font-bold text-[#231710] flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>إضافة صنف آخر للفاتورة</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setQuickAddModal({ open: true, targetIdx: null, initialName: '' })}
+                className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#D4AF37] hover:bg-[#c5a02e] text-[#231710] font-cairo font-black text-xs flex items-center gap-1.5 cursor-pointer transition shadow-sm"
+              >
+                <PackagePlus className="w-3.5 h-3.5" />
+                <span>+ منتج جديد سريع</span>
+              </button>
+            </div>
 
             <div className="flex items-center gap-3">
               <div className="text-left tabular-nums">
@@ -754,6 +917,32 @@ export default function InternalProcurementStudio({
           defaultSupplierId={selectedSupplierId}
         />
       )}
+
+      {/* Quick-Add New Product Inside Supply Invoice Modal */}
+      <QuickNewSupplyProductModal
+        open={quickAddModal.open}
+        initialName={quickAddModal.initialName}
+        initialValue={
+          quickAddModal.targetIdx !== null && lines[quickAddModal.targetIdx]?.isNewProduct
+            ? {
+                spec: lines[quickAddModal.targetIdx].newProductSpec,
+                quantity: lines[quickAddModal.targetIdx].quantity,
+                actualScaleQty: lines[quickAddModal.targetIdx].actualScaleQty,
+                unitCost: lines[quickAddModal.targetIdx].unitCost,
+              }
+            : null
+        }
+        products={products}
+        categories={effectiveCategories}
+        existingDraftBarcodes={lines
+          .filter((_, i) => i !== quickAddModal.targetIdx)
+          .map((l) => l.newProductSpec?.barcode || '')
+          .filter(Boolean)}
+        currency={currency}
+        willAutoApprove={autoApprove}
+        onClose={() => setQuickAddModal({ open: false, targetIdx: null, initialName: '' })}
+        onConfirm={handleConfirmQuickNewProduct}
+      />
     </div>
   );
 }

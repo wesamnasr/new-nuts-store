@@ -22,6 +22,8 @@ import {
   POS_OFFLINE_RETURNS_STORAGE_KEY,
 } from '@/lib/pos-offline-returns';
 import { projectOfflineOperationsState } from '@/lib/pos-offline-state';
+import { HYBRID_SYNC_CONFIG } from '@/lib/admin-offline-outbox';
+import { markNetworkConnectivityState } from '@/lib/offline-data-cache';
 
 interface UsePosOfflineOutboxSyncParams {
   posAuthenticated: boolean;
@@ -246,34 +248,59 @@ export function usePosOfflineOutboxSync({
     }
   }, [posAuthenticated, isOnline]);
 
-  // Quiet background connectivity probe when offline on Cloud origin so sync resumes immediately
+  // Hybrid Smart Sync: adaptive lightweight HEAD connectivity probe (15s -> 30s -> 60s -> 120s -> 180s)
   useEffect(() => {
     if (!posAuthenticated || isOnline || isLocalFailover) return;
-    const probeTimer = setInterval(async () => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 3000);
-      try {
-        const res = await fetch('/api/desktop-update', { cache: 'no-store', signal: ctrl.signal });
-        clearTimeout(t);
-        if (res.ok) {
-          setIsOnline(true);
-          const hasPending =
-            getPosOfflineQueue().length > 0 ||
-            getPosOfflineReturnsQueue().length > 0 ||
-            getPosOfflineOpsQueue().length > 0;
-          if (hasPending) {
-            void handleSyncOfflineQueue({ silent: true });
-          } else {
-            void fetchPosData();
-            void refreshStore({ force: true });
-          }
+    let cancelled = false;
+    let stepIdx = 0;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleProbe = () => {
+      const steps = HYBRID_SYNC_CONFIG.OFFLINE_PROBE_BACKOFF_STEPS_MS;
+      const delay = steps[Math.min(stepIdx, steps.length - 1)];
+      timerId = setTimeout(async () => {
+        if (cancelled) return;
+        if (typeof document !== 'undefined' && document.hidden) {
+          scheduleProbe();
+          return;
         }
-      } catch {
-        clearTimeout(t);
-      }
-    }, 15000);
-    return () => clearInterval(probeTimer);
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 3000);
+        try {
+          const res = await fetch('/api/desktop-update', {
+            method: 'HEAD',
+            cache: 'no-store',
+            signal: ctrl.signal,
+          });
+          clearTimeout(t);
+          if (res.ok) {
+            markNetworkConnectivityState(true);
+            setIsOnline(true);
+            const hasPending =
+              getPosOfflineQueue().length > 0 ||
+              getPosOfflineReturnsQueue().length > 0 ||
+              getPosOfflineOpsQueue().length > 0;
+            if (hasPending) {
+              void handleSyncOfflineQueue({ silent: true });
+            } else {
+              void fetchPosData();
+              void refreshStore({ force: true });
+            }
+            return;
+          }
+        } catch {
+          clearTimeout(t);
+        }
+        stepIdx = Math.min(stepIdx + 1, steps.length - 1);
+        scheduleProbe();
+      }, delay);
+    };
+
+    scheduleProbe();
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
   }, [posAuthenticated, isOnline, isLocalFailover, handleSyncOfflineQueue, fetchPosData, refreshStore]);
 
   // Full chronological projection — shifts, expenses, cash movements, invoices & returns stay live offline

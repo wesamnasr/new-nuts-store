@@ -18,14 +18,19 @@ import {
   FileText,
   Clock,
   Trash2,
+  PackagePlus,
   X,
 } from 'lucide-react';
-import { Category, Product, SupplyInvoice } from '@/types/store';
+import { Category, Product, SupplyInvoice, SupplyNewProductSpec } from '@/types/store';
 import { formatCategoryName } from '@/lib/defaults';
 import {
   updateUrlQueryParams,
   useBrowserUrlSync,
 } from '@/lib/url-sync';
+import SupplyProductSearchSelect from '@/features/procurement/SupplyProductSearchSelect';
+import QuickNewSupplyProductModal, {
+  type QuickNewSupplyProductResult,
+} from '@/features/procurement/QuickNewSupplyProductModal';
 
 interface SupplierIsolationPortalProps {
   products: Product[];
@@ -42,6 +47,8 @@ interface DraftInvoiceItem {
   productId: string;
   quantityKg: number;
   costPerKg: number;
+  isNewProduct?: boolean;
+  newProductSpec?: SupplyNewProductSpec;
 }
 
 export function SupplierIsolationPortal({
@@ -72,6 +79,11 @@ export function SupplierIsolationPortal({
 
   // Supply Invoice Creation Modal State
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+  const [quickAddModal, setQuickAddModal] = useState<{
+    open: boolean;
+    targetIdx: number | null;
+    initialName: string;
+  }>({ open: false, targetIdx: null, initialName: '' });
 
   useBrowserUrlSync((params) => {
     const sf = params.get('subtab');
@@ -240,6 +252,8 @@ export function SupplierIsolationPortal({
           return {
             ...item,
             productId: String(val),
+            isNewProduct: false,
+            newProductSpec: undefined,
             quantityKg: matched?.sellingMode === 'unit' ? 12 : 10,
             costPerKg: matched ? getProdWholesaleCost(matched) : item.costPerKg,
           };
@@ -247,6 +261,27 @@ export function SupplierIsolationPortal({
         return { ...item, [field]: Number(val) };
       })
     );
+  };
+
+  const handleConfirmPortalQuickNewProduct = (res: QuickNewSupplyProductResult) => {
+    const existing =
+      quickAddModal.targetIdx !== null ? draftItems[quickAddModal.targetIdx] : null;
+    const nextRow: DraftInvoiceItem = {
+      productId:
+        existing?.isNewProduct && existing.productId
+          ? existing.productId
+          : `new-sup-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      quantityKg: res.quantity,
+      costPerKg: res.unitCost,
+      isNewProduct: true,
+      newProductSpec: res.spec,
+    };
+    setDraftItems((prev) =>
+      quickAddModal.targetIdx !== null
+        ? prev.map((r, i) => (i === quickAddModal.targetIdx ? nextRow : r))
+        : [...prev, nextRow]
+    );
+    setQuickAddModal({ open: false, targetIdx: null, initialName: '' });
   };
 
   const draftTotalAmount = useMemo(() => {
@@ -273,17 +308,26 @@ export function SupplierIsolationPortal({
         },
         body: JSON.stringify({
           items: draftItems.map((it) => {
-            const prod = localProducts.find((p) => p.id === it.productId);
-            const isUnit = prod?.sellingMode === 'unit';
+            const prod = it.isNewProduct ? undefined : localProducts.find((p) => p.id === it.productId);
+            const isUnit = it.isNewProduct
+              ? it.newProductSpec?.sellingMode === 'unit'
+              : prod?.sellingMode === 'unit';
             return {
               productId: it.productId,
-              productName: prod?.name || 'صنف توريد',
+              productName: it.newProductSpec?.name || prod?.name || 'صنف توريد',
               sellingMode: isUnit ? 'unit' : 'weight',
-              unitLabel: getProdUnitLabel(prod),
+              unitLabel: it.isNewProduct
+                ? isUnit
+                  ? it.newProductSpec?.unitLabel || 'قطعة'
+                  : 'كجم'
+                : getProdUnitLabel(prod),
               quantityKg: Number(it.quantityKg),
               unitsCount: isUnit ? Math.round(Number(it.quantityKg)) : undefined,
               costPerKg: Number(it.costPerKg),
               unitCost: isUnit ? Number(it.costPerKg) : undefined,
+              ...(it.isNewProduct && it.newProductSpec
+                ? { isNewProduct: true, newProductSpec: it.newProductSpec }
+                : {}),
             };
           }),
           notes: invoiceNotes,
@@ -752,9 +796,17 @@ export function SupplierIsolationPortal({
             <form onSubmit={handleSubmitSupplyInvoice} className="space-y-4">
               <div className="space-y-3">
                 {draftItems.map((row, idx) => {
-                  const selectedProd = localProducts.find((p) => p.id === row.productId);
-                  const isUnit = selectedProd?.sellingMode === 'unit';
-                  const unitLbl = getProdUnitLabel(selectedProd);
+                  const selectedProd = row.isNewProduct
+                    ? undefined
+                    : localProducts.find((p) => p.id === row.productId);
+                  const isUnit = row.isNewProduct
+                    ? row.newProductSpec?.sellingMode === 'unit'
+                    : selectedProd?.sellingMode === 'unit';
+                  const unitLbl = row.isNewProduct
+                    ? isUnit
+                      ? row.newProductSpec?.unitLabel || 'قطعة'
+                      : 'كجم'
+                    : getProdUnitLabel(selectedProd);
                   return (
                     <div
                       key={idx}
@@ -764,19 +816,26 @@ export function SupplierIsolationPortal({
                         <label className="block text-[11px] font-black text-brand-600 mb-1">
                           الصنف المورد
                         </label>
-                        <select
-                          value={row.productId}
-                          onChange={(e) =>
-                            handleDraftItemChange(idx, 'productId', e.target.value)
+                        <SupplyProductSearchSelect
+                          products={localProducts}
+                          categories={categories}
+                          selectedProductId={row.productId}
+                          draftNewProduct={row.isNewProduct ? row.newProductSpec || null : null}
+                          onSelectProduct={(p) => handleDraftItemChange(idx, 'productId', p.id)}
+                          onRequestQuickAdd={(initialName) =>
+                            setQuickAddModal({ open: true, targetIdx: idx, initialName })
                           }
-                          className="w-full px-3 py-2 rounded-xl border border-brand-200 bg-white text-xs font-bold"
-                        >
-                          {localProducts.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name} (المخزون: {p.stockKg ?? 0} {getProdUnitLabel(p)})
-                            </option>
-                          ))}
-                        </select>
+                          onEditDraftNewProduct={
+                            row.isNewProduct
+                              ? () =>
+                                  setQuickAddModal({
+                                    open: true,
+                                    targetIdx: idx,
+                                    initialName: row.newProductSpec?.name || '',
+                                  })
+                              : undefined
+                          }
+                        />
                       </div>
                       <div className="sm:col-span-3">
                         <label className="block text-[11px] font-black text-brand-600 mb-1">
@@ -826,14 +885,24 @@ export function SupplierIsolationPortal({
                 })}
               </div>
 
-              <button
-                type="button"
-                onClick={handleAddDraftRow}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-800 font-black text-xs cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>إضافة صنف آخر للفاتورة</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleAddDraftRow}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-800 font-black text-xs cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>إضافة صنف آخر للفاتورة</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuickAddModal({ open: true, targetIdx: null, initialName: '' })}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#c5a02e] text-[#231710] font-black text-xs cursor-pointer shadow-sm"
+                >
+                  <PackagePlus className="w-4 h-4" />
+                  <span>+ منتج جديد سريع</span>
+                </button>
+              </div>
 
               <div>
                 <label className="block text-xs font-black text-brand-700 mb-1">
@@ -892,6 +961,29 @@ export function SupplierIsolationPortal({
           </div>
         </div>
       )}
+
+      <QuickNewSupplyProductModal
+        open={quickAddModal.open}
+        initialName={quickAddModal.initialName}
+        initialValue={
+          quickAddModal.targetIdx !== null && draftItems[quickAddModal.targetIdx]?.isNewProduct
+            ? {
+                spec: draftItems[quickAddModal.targetIdx].newProductSpec,
+                quantity: draftItems[quickAddModal.targetIdx].quantityKg,
+                unitCost: draftItems[quickAddModal.targetIdx].costPerKg,
+              }
+            : null
+        }
+        products={localProducts}
+        categories={categories}
+        existingDraftBarcodes={draftItems
+          .filter((_, i) => i !== quickAddModal.targetIdx)
+          .map((d) => d.newProductSpec?.barcode || '')
+          .filter(Boolean)}
+        willAutoApprove={false}
+        onClose={() => setQuickAddModal({ open: false, targetIdx: null, initialName: '' })}
+        onConfirm={handleConfirmPortalQuickNewProduct}
+      />
     </div>
   );
 }

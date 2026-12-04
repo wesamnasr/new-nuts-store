@@ -17,6 +17,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AdminRole, StaffAccountPublic } from '@/types/store';
+import {
+  isAppOfflineNow,
+  isLikelyOfflineError,
+  markNetworkConnectivityState,
+  OFFLINE_MIRROR_KEYS,
+  readOfflineCache,
+  writeOfflineCache,
+} from '@/lib/offline-data-cache';
 
 interface DbHealthInfo {
   engine: 'neon_postgres' | 'local_json';
@@ -148,6 +156,20 @@ export default function StaffAccountsManager({
 
   const loadStaffAndHealth = useCallback(async () => {
     setLoading(true);
+    const loadCached = async () => {
+      const cached = await readOfflineCache<{ staffAccounts?: StaffAccountPublic[]; dbHealth?: DbHealthInfo | null }>(
+        OFFLINE_MIRROR_KEYS.STAFF_ACCOUNTS
+      );
+      if (cached) {
+        if (Array.isArray(cached.staffAccounts)) setStaffList(cached.staffAccounts);
+        if (cached.dbHealth !== undefined) setDbHealth(cached.dbHealth);
+      }
+    };
+    if (isAppOfflineNow()) {
+      await loadCached();
+      setLoading(false);
+      return;
+    }
     try {
       const res = await fetch('/api/admin/staff', {
         headers: getAdminAuthHeaders(adminToken),
@@ -155,17 +177,26 @@ export default function StaffAccountsManager({
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        setStaffList(Array.isArray(data.staffAccounts) ? data.staffAccounts : []);
-        setDbHealth(data.dbHealth || null);
+        markNetworkConnectivityState(true);
+        const list = Array.isArray(data.staffAccounts) ? data.staffAccounts : [];
+        const health = data.dbHealth || null;
+        setStaffList(list);
+        setDbHealth(health);
+        void writeOfflineCache(OFFLINE_MIRROR_KEYS.STAFF_ACCOUNTS, { staffAccounts: list, dbHealth: health });
       } else {
         notify(data.error || 'تعذر تحميل حسابات الموظفين', 'error');
       }
-    } catch {
-      notify('خطأ في الاتصال بالخادم أثناء جلب حسابات الموظفين', 'error');
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        markNetworkConnectivityState(false);
+        await loadCached();
+      } else {
+        notify('خطأ في الاتصال بالخادم أثناء جلب حسابات الموظفين', 'error');
+      }
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, [adminToken, notify]);
 
   useEffect(() => {
     loadStaffAndHealth();

@@ -28,6 +28,14 @@ import {
 } from '@/lib/pricing';
 import { useStore } from '@/context/StoreContext';
 import { broadcastLiveSync } from '@/lib/live-sync';
+import {
+  isAppOfflineNow,
+  isLikelyOfflineError,
+  markNetworkConnectivityState,
+  OFFLINE_MIRROR_KEYS,
+  readOfflineCache,
+  writeOfflineCache,
+} from '@/lib/offline-data-cache';
 import { getAdminAuthHeaders } from '@/features/accounting/accounting.constants';
 
 interface InventoryAdjustmentModalProps {
@@ -147,8 +155,17 @@ export default function InventoryAdjustmentModal({
   const costImpact = Math.round(differenceKg * unitCost * 100) / 100;
 
   const fetchHistory = async () => {
+    const loadCached = async () => {
+      const cached = await readOfflineCache<Record<string, unknown>>(OFFLINE_MIRROR_KEYS.INVENTORY_ADJUSTMENTS);
+      if (cached) {
+        if (Array.isArray(cached.adjustments)) setAdjustments(cached.adjustments as InventoryAdjustment[]);
+        if (Array.isArray(cached.roastingBatches)) setRoastingBatches(cached.roastingBatches as RoastingBatch[]);
+        if (cached.velocities && typeof cached.velocities === 'object') setVelocities(cached.velocities as Record<string, ProductInventoryVelocity>);
+      }
+    };
     try {
       setLoadingHistory(true);
+      if (isAppOfflineNow()) { await loadCached(); return; }
       const res = await fetch('/api/admin/inventory-adjustments', {
         credentials: 'include',
         headers: getAdminAuthHeaders(),
@@ -156,12 +173,14 @@ export default function InventoryAdjustmentModal({
       });
       const data = await res.json();
       if (res.ok) {
+        markNetworkConnectivityState(true);
         if (Array.isArray(data.adjustments)) setAdjustments(data.adjustments);
         if (Array.isArray(data.roastingBatches)) setRoastingBatches(data.roastingBatches);
         if (data.velocities && typeof data.velocities === 'object') setVelocities(data.velocities);
+        void writeOfflineCache(OFFLINE_MIRROR_KEYS.INVENTORY_ADJUSTMENTS, data);
       }
     } catch (e) {
-      console.error('Failed to load adjustments history:', e);
+      if (isLikelyOfflineError(e)) { markNetworkConnectivityState(false); await loadCached(); }
     } finally {
       setLoadingHistory(false);
     }

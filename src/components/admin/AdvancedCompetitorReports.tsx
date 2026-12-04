@@ -28,6 +28,12 @@ import {
   getSupplyReturnActor,
 } from '@/lib/actor-label';
 import { downloadExcelWorkbook, type ExcelCellInput } from '@/lib/excel-export';
+import {
+  isAppOfflineNow,
+  OFFLINE_MIRROR_KEYS,
+  readOfflineCache,
+  writeOfflineCache,
+} from '@/lib/offline-data-cache';
 
 interface AdvancedCompetitorReportsProps {
   products: Product[];
@@ -81,6 +87,24 @@ export default function AdvancedCompetitorReports({
       ? { Authorization: `Bearer ${token}`, 'x-admin-token': token }
       : {};
 
+    const hydrateCached = async () => {
+      const [cachedAdj, cachedErp] = await Promise.all([
+        readOfflineCache<Record<string, unknown>>(OFFLINE_MIRROR_KEYS.INVENTORY_ADJUSTMENTS),
+        readOfflineCache<Record<string, unknown>>(OFFLINE_MIRROR_KEYS.ERP_MODULES),
+      ]);
+      if (Array.isArray(cachedAdj?.adjustments)) setAdjustments(cachedAdj.adjustments as InventoryAdjustment[]);
+      if (Array.isArray(cachedErp?.warehouseTransfers)) setTransfers(cachedErp.warehouseTransfers as WarehouseTransfer[]);
+      if (Array.isArray(cachedErp?.expenseCategories)) {
+        const map: Record<string, string> = {};
+        for (const ec of cachedErp.expenseCategories as Array<{ key: string; label: string }>) map[ec.key] = ec.label;
+        setExpenseLabelMap((prev) => ({ ...prev, ...map }));
+      }
+    };
+    if (isAppOfflineNow()) {
+      void hydrateCached();
+      return;
+    }
+
     Promise.all([
       fetch('/api/admin/inventory-adjustments', { headers }).then((r) =>
         r.ok ? r.json() : ({} as Record<string, unknown>)
@@ -92,6 +116,7 @@ export default function AdvancedCompetitorReports({
       .then(([adjRes, erpRes]: [Record<string, unknown>, Record<string, unknown>]) => {
         if (Array.isArray(adjRes?.adjustments)) {
           setAdjustments(adjRes.adjustments as InventoryAdjustment[]);
+          void writeOfflineCache(OFFLINE_MIRROR_KEYS.INVENTORY_ADJUSTMENTS, adjRes);
         }
         if (Array.isArray(erpRes?.warehouseTransfers)) {
           setTransfers(erpRes.warehouseTransfers as WarehouseTransfer[]);
@@ -104,7 +129,7 @@ export default function AdvancedCompetitorReports({
           setExpenseLabelMap((prev) => ({ ...prev, ...map }));
         }
       })
-      .catch(() => {});
+      .catch(() => { void hydrateCached(); });
   }, []);
 
   const validOrders = useMemo(() => orders.filter((o) => o.status !== 'cancelled'), [orders]);

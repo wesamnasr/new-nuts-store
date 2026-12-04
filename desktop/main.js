@@ -203,7 +203,6 @@ function ensureCloudRecoveryMonitor() {
         scheduleFailoverServerShutdown();
         runDesktopUpdateCheck(true).catch(() => {});
       },
-      intervalMs: 15000,
     });
   }
   return cloudRecoveryMonitor;
@@ -220,7 +219,7 @@ async function resolveTargetBaseUrl(cfg) {
   // If internet is unavailable at boot, enter temporary `local_failover` UI shell automatically
   // (storing all operations in the shared SQLite outbox) and auto-return to Cloud when online.
   const cloudUrl = (cfg.remoteUrl || DEFAULT_CLOUD_URL).trim().replace(/\/+$/, '');
-  const cloudOnline = await checkUrlReachable(`${cloudUrl}/api/store`, 4500);
+  const cloudOnline = await checkUrlReachable(`${cloudUrl}/api/desktop-update`, 4500, 'HEAD');
   if (cloudOnline) {
     activeConnectionKind = 'remote';
     cloudRecoveryMonitor?.stop();

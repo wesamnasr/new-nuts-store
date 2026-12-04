@@ -97,17 +97,22 @@ function drainLegacyLocalDbToOutbox({ persistentDbPath, offlineStore, readConfig
 }
 
 /**
- * Monitors Cloud reachability while running in `local_failover` and automatically
- * transitions the Electron window back to Cloud as soon as internet returns.
+ * Monitors Cloud reachability while running in `local_failover` using Hybrid Smart Sync
+ * adaptive backoff (15s -> 30s -> 60s -> 120s -> 180s) with an ultra-lightweight HEAD probe
+ * (`HEAD /api/desktop-update`, ~200 bytes, zero DB query) and automatically transitions back to Cloud.
  */
+const DEFAULT_BACKOFF_STEPS_MS = [15000, 30000, 60000, 120000, 180000];
+
 function createCloudRecoveryMonitor({
   getConnectionKind,
   getCloudUrl,
   onCloudRestored,
-  intervalMs = 15000,
+  backoffStepsMs = DEFAULT_BACKOFF_STEPS_MS,
 }) {
   let timer = null;
   let probing = false;
+  let running = false;
+  let stepIdx = 0;
 
   async function probeOnce() {
     if (probing) return false;
@@ -118,7 +123,7 @@ function createCloudRecoveryMonitor({
     probing = true;
     try {
       const cloudUrl = getCloudUrl();
-      const reachable = await checkUrlReachable(`${cloudUrl}/api/store`, 4500);
+      const reachable = await checkUrlReachable(`${cloudUrl}/api/desktop-update`, 4500, 'HEAD');
       if (reachable && getConnectionKind() === 'local_failover') {
         stop();
         await onCloudRestored(cloudUrl);
@@ -132,16 +137,33 @@ function createCloudRecoveryMonitor({
     }
   }
 
+  function scheduleNext() {
+    if (!running || timer) return;
+    const steps = Array.isArray(backoffStepsMs) && backoffStepsMs.length > 0 ? backoffStepsMs : DEFAULT_BACKOFF_STEPS_MS;
+    const delay = steps[Math.min(stepIdx, steps.length - 1)];
+    timer = setTimeout(async () => {
+      timer = null;
+      if (!running) return;
+      const restored = await probeOnce();
+      if (!restored && running) {
+        stepIdx = Math.min(stepIdx + 1, steps.length - 1);
+        scheduleNext();
+      }
+    }, delay);
+  }
+
   function start() {
-    if (timer) return;
-    timer = setInterval(() => {
-      void probeOnce();
-    }, intervalMs);
+    if (running) return;
+    running = true;
+    stepIdx = 0;
+    scheduleNext();
   }
 
   function stop() {
+    running = false;
+    stepIdx = 0;
     if (timer) {
-      clearInterval(timer);
+      clearTimeout(timer);
       timer = null;
     }
   }

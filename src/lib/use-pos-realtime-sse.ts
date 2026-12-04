@@ -18,29 +18,47 @@ export function usePosRealtimeSse({ enabled, onOrderEvent }: UsePosRealtimeSsePa
 
   useEffect(() => {
     if (!enabled || typeof window === 'undefined' || typeof EventSource === 'undefined') return;
-    if (!navigator.onLine) return;
 
     let es: EventSource | null = null;
-    try {
-      es = new EventSource('/api/pos/events', { withCredentials: true });
-      const handleIncoming = (type: 'new_online_order' | 'orders_updated') => (ev: MessageEvent) => {
-        try {
-          const parsed = ev.data ? JSON.parse(ev.data) : {};
-          callbackRef.current(type, parsed);
-        } catch {
-          callbackRef.current(type, {});
-        }
-      };
-      es.addEventListener('new_online_order', handleIncoming('new_online_order') as EventListener);
-      es.addEventListener('orders_updated', handleIncoming('orders_updated') as EventListener);
-    } catch {
-      es = null;
-    }
 
-    return () => {
+    const closeStream = () => {
       try {
         es?.close();
       } catch {}
+      es = null;
+    };
+
+    const openStream = () => {
+      if (es || !navigator.onLine) return;
+      try {
+        es = new EventSource('/api/pos/events', { withCredentials: true });
+        const handleIncoming =
+          (type: 'new_online_order' | 'orders_updated') => (ev: MessageEvent) => {
+            try {
+              const parsed = ev.data ? JSON.parse(ev.data) : {};
+              callbackRef.current(type, parsed);
+            } catch {
+              callbackRef.current(type, {});
+            }
+          };
+        es.addEventListener('new_online_order', handleIncoming('new_online_order') as EventListener);
+        es.addEventListener('orders_updated', handleIncoming('orders_updated') as EventListener);
+      } catch {
+        es = null;
+      }
+    };
+
+    if (navigator.onLine) openStream();
+
+    const onOffline = () => closeStream();
+    const onOnline = () => openStream();
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+      closeStream();
     };
   }, [enabled]);
 }

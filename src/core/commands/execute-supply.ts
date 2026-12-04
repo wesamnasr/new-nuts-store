@@ -7,12 +7,11 @@
  *  - `delete_supply`: Delete unpaid supply invoice with full stock & GL reversal
  */
 
-import type { SupplierPaymentRecord, TreasuryAccountId } from '@/types/store';
+import type { Product, SupplierPaymentRecord, TreasuryAccountId } from '@/types/store';
 import { sendStoreTelegramAlert } from '@/lib/telegram';
 import { recordTreasuryTransaction, TREASURY_ACCOUNT_META } from '@/lib/treasury';
 import { appendAuditLog } from '@/lib/audit-log';
 import { applyStockMovement } from '@/lib/inventory-ledger';
-import { createInventoryBatch } from '@/lib/batch-fefo';
 import {
   postSupplierPaymentJournal,
   postSupplyApprovalJournal,
@@ -25,6 +24,7 @@ import {
   executeAtomicCommand,
 } from './pipeline';
 import { runCreateSupplyInTx } from './supply-create.helper';
+import { applySupplyInboundItemInTx } from './supply-new-product.helper';
 import {
   runSupplierPaymentInTx,
   runSupplyEditInTx,
@@ -57,14 +57,18 @@ export async function executeSupply(command: SupplyCommand): Promise<any> {
     sendStoreTelegramAlert(txOut.settingsSnapshot, 'supply_invoice', txOut.newInvoice).catch((e) =>
       console.error('Telegram supply notification error:', e)
     );
+    const createdCount = txOut.createdProducts?.length || 0;
     return {
       status: 201,
       payload: {
         success: true,
         invoice: txOut.newInvoice,
         priceHikeAlerts: txOut.priceHikeAlerts,
+        createdProducts: txOut.createdProducts,
         message: txOut.canAutoApprove
-          ? 'تم تسجيل واعتماد فاتورة التوريد وتحديث المخزون وتاريخ الطزاجة فوراً'
+          ? createdCount > 0
+            ? `تم تسجيل واعتماد فاتورة التوريد وإضافة ${createdCount} منتج جديد للكتالوج وتحديث المخزون فوراً`
+            : 'تم تسجيل واعتماد فاتورة التوريد وتحديث المخزون وتاريخ الطزاجة فوراً'
           : 'تم إنشاء وإرسال فاتورة التوريد بنجاح وهي قيد مراجعة واعتماد الإدارة',
       },
     };
@@ -126,47 +130,22 @@ export async function executeSupply(command: SupplyCommand): Promise<any> {
           `اعتماد فاتورة التوريد #${invoice.invoiceNumber}`
         );
         const targetWh = body.warehouseId || 'wh-pos';
+        const materializedByTempId = new Map<string, Product>();
+        const createdProducts: Array<{ id: string; name: string }> = [];
 
         for (const item of invoice.items) {
-          const product = db.products.find((p) => p.id === item.productId);
-          if (!product) continue;
-          const isUnitProd = product.sellingMode === 'unit' || item.sellingMode === 'unit';
-          const incomingQty = Math.max(
-            0,
-            Number(
-              item.actualScaleQty ??
-                (isUnitProd
-                  ? item.unitsCount ?? item.quantityUnits ?? item.quantityKg
-                  : item.quantityKg)
-            ) || 0
-          );
-          const incomingCost = Math.max(
-            0,
-            Number(isUnitProd ? item.unitCost ?? item.costPerKg : item.costPerKg) || 0
-          );
-          const createdBatch = createInventoryBatch(db, {
-            product,
-            warehouseId: targetWh,
-            sourceType: 'supply',
-            sourceReferenceId: invoice.invoiceNumber,
-            qty: incomingQty,
-            unitCost: incomingCost,
-            receivedAt: approvedNowIso,
-            notes: `اعتماد توريد فاتورة #${invoice.invoiceNumber} (${invoice.supplierName})`,
+          const { createdProduct } = applySupplyInboundItemInTx(db, item, {
+            nowIso: approvedNowIso,
+            actor,
+            invoiceNumber: invoice.invoiceNumber,
+            supplierName: invoice.supplierName,
+            targetWh,
+            notesPrefix: 'اعتماد توريد فاتورة',
+            materializedByTempId,
           });
-          applyStockMovement(db, {
-            product,
-            warehouseId: targetWh,
-            movementType: 'supply_in',
-            qtyDelta: incomingQty,
-            inboundUnitCost: incomingCost > 0 ? incomingCost : undefined,
-            referenceType: 'supply_invoice',
-            referenceId: invoice.invoiceNumber,
-            batchId: createdBatch?.id,
-            actorUsername: actor.username || reviewerLabel,
-            notes: `اعتماد توريد فاتورة #${invoice.invoiceNumber} (${invoice.supplierName})`,
-            createdAt: approvedNowIso,
-          });
+          if (createdProduct) {
+            createdProducts.push({ id: createdProduct.id, name: createdProduct.name });
+          }
         }
 
         invoice.status = 'approved';
@@ -237,7 +216,11 @@ export async function executeSupply(command: SupplyCommand): Promise<any> {
             payload: {
               success: true,
               invoice,
-              message: 'تم اعتماد فاتورة التوريد وتحديث المخزون وتكلفة الأصناف بنجاح',
+              createdProducts,
+              message:
+                createdProducts.length > 0
+                  ? `تم اعتماد فاتورة التوريد وإضافة ${createdProducts.length} منتج جديد للكتالوج وتحديث المخزون والتكلفة بنجاح`
+                  : 'تم اعتماد فاتورة التوريد وتحديث المخزون وتكلفة الأصناف بنجاح',
             },
           },
           notifyApproved: true as const,

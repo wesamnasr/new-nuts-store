@@ -118,11 +118,20 @@ const VIP_PHONE_STORAGE_KEY = 'hafsa_vip_phone_v1';
 const PIXEL_LOG_STORAGE_KEY = 'hafsa_pixel_events_v1';
 const THEME_OVERRIDE_KEY = 'new_nuts_theme_override_v1';
 const PUBLIC_STORE_CACHE_KEY = 'new_nuts_public_cache_v1';
-const FOCUS_FETCH_COOLDOWN_MS = 3000;
+const FOCUS_FETCH_COOLDOWN_MS = 45000;
 import {
   STORE_SYNC_STORAGE_KEY,
   subscribeLiveSync,
 } from '@/lib/live-sync';
+import {
+  isAppOfflineNow,
+  isLikelyOfflineError,
+  markNetworkConnectivityState,
+  OFFLINE_MIRROR_KEYS,
+  readOfflineCache,
+  sanitizeStoreSnapshotForOfflineCache,
+  writeOfflineCache,
+} from '@/lib/offline-data-cache';
 export { STORE_SYNC_STORAGE_KEY };
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -310,6 +319,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         localStorage.setItem(STORE_SYNC_STORAGE_KEY, String(Date.now()));
       } catch {}
+      const hasStaffSession = Boolean(
+        sessionStorage.getItem('admin_token') ||
+          sessionStorage.getItem('hafsa_pos_token_v1') ||
+          localStorage.getItem('admin_token') ||
+          localStorage.getItem('nuts_admin_session')
+      );
+      if (hasStaffSession) {
+        void writeOfflineCache(
+          OFFLINE_MIRROR_KEYS.STAFF_STORE,
+          sanitizeStoreSnapshotForOfflineCache(data)
+        );
+      }
     }
   }, []);
 
@@ -356,6 +377,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           headers,
         });
         if (res.ok) {
+          markNetworkConnectivityState(true);
           const data: DatabaseSchema = await res.json();
           setStoreData(data);
     // Auto-prune stale/deleted catalog items from localStorage cart so checkout never hits 400
@@ -382,16 +404,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
     }
           setThemeOverrideState(null);
-          if (!hasStaffToken && typeof window !== 'undefined') {
-            try {
-              const serialized = JSON.stringify(data);
-              sessionStorage.setItem(PUBLIC_STORE_CACHE_KEY, serialized);
-              localStorage.setItem(PUBLIC_STORE_CACHE_KEY, serialized);
-            } catch {}
+          if (typeof window !== 'undefined') {
+            if (hasStaffToken) {
+              void writeOfflineCache(
+                OFFLINE_MIRROR_KEYS.STAFF_STORE,
+                sanitizeStoreSnapshotForOfflineCache(data)
+              );
+            } else {
+              try {
+                const serialized = JSON.stringify(data);
+                sessionStorage.setItem(PUBLIC_STORE_CACHE_KEY, serialized);
+                localStorage.setItem(PUBLIC_STORE_CACHE_KEY, serialized);
+              } catch {}
+            }
           }
         }
       } catch (error) {
-        console.error('Error loading store data:', error);
+        if (isLikelyOfflineError(error)) {
+          markNetworkConnectivityState(false);
+          const mirrored = await readOfflineCache<DatabaseSchema>(
+            OFFLINE_MIRROR_KEYS.STAFF_STORE
+          );
+          if (mirrored?.products?.length) {
+            setStoreData((prev) => prev || mirrored);
+          }
+        } else {
+          console.error('Error loading store data:', error);
+        }
       } finally {
         setLoading(false);
         if (inFlightRefreshRef.current?.key === reqKey) {
@@ -405,7 +444,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    let hydratedStaffMirror = false;
     try {
+      const hasStaffSession = Boolean(
+        sessionStorage.getItem('admin_token') ||
+          sessionStorage.getItem('hafsa_pos_token_v1') ||
+          localStorage.getItem('admin_token') ||
+          localStorage.getItem('nuts_admin_session')
+      );
+      if (hasStaffSession) {
+        hydratedStaffMirror = true;
+        void readOfflineCache<DatabaseSchema>(OFFLINE_MIRROR_KEYS.STAFF_STORE).then((mirrored) => {
+          if (mirrored?.products?.length) {
+            setStoreData((prev) => {
+              if (!prev) return mirrored;
+              // Prefer full staff mirror over stripped public cache if orders/shifts are missing
+              if (!prev.orders?.length && mirrored.orders?.length) return mirrored;
+              return prev;
+            });
+            setLoading(false);
+          }
+        });
+      }
       const cachedPublic =
         sessionStorage.getItem(PUBLIC_STORE_CACHE_KEY) ||
         localStorage.getItem(PUBLIC_STORE_CACHE_KEY);
@@ -413,7 +473,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const parsedCache = JSON.parse(cachedPublic) as DatabaseSchema;
         if (parsedCache?.products?.length) {
           setStoreData((prev) => prev || parsedCache);
-          setLoading(false);
+          if (!hydratedStaffMirror) setLoading(false);
         }
       }
     } catch {}
@@ -443,14 +503,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
 
     const unsubscribeLiveSync = subscribeLiveSync(() => {
-      void refreshStore({ force: true });
+      if (!isAppOfflineNow()) void refreshStore({ force: true });
     });
     const handleWindowFocus = () => {
+      if (isAppOfflineNow()) return;
       if (Date.now() - lastFetchTimeRef.current > FOCUS_FETCH_COOLDOWN_MS) {
         void refreshStore({ force: true });
       }
     };
     const handleVisibilityChange = () => {
+      if (isAppOfflineNow()) return;
       if (
         document.visibilityState === 'visible' &&
         Date.now() - lastFetchTimeRef.current > FOCUS_FETCH_COOLDOWN_MS

@@ -39,11 +39,40 @@ export function getErpAuthHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}`, 'x-admin-token': token } : {};
 }
 
+import {
+  isAppOfflineNow,
+  isLikelyOfflineError,
+  markNetworkConnectivityState,
+  OFFLINE_MIRROR_KEYS,
+  readOfflineCache,
+  writeOfflineCache,
+} from '@/lib/offline-data-cache';
+import { enqueueAdminOfflineMutation } from '@/lib/admin-offline-outbox';
+
+const EMPTY_ERP_SNAPSHOT: ErpModulesSnapshot = {
+  warehouses: [],
+  warehouseTransfers: [],
+  bomRecipes: [],
+  prepMethods: [],
+  productAddons: [],
+  deliveryCompanies: [],
+  suppliers: [],
+  employees: [],
+  diningHalls: [],
+  expenseCategories: [],
+};
+
 export async function fetchErpModulesSnapshot(): Promise<{
   ok: boolean;
   data?: ErpModulesSnapshot;
+  fromCache?: boolean;
   error?: string;
 }> {
+  const loadFromCache = async () => {
+    const cached = await readOfflineCache<ErpModulesSnapshot>(OFFLINE_MIRROR_KEYS.ERP_MODULES);
+    return { ok: true, data: cached || EMPTY_ERP_SNAPSHOT, fromCache: true };
+  };
+  if (isAppOfflineNow()) return loadFromCache();
   try {
     const res = await fetch('/api/admin/erp-modules', {
       headers: getErpAuthHeaders(),
@@ -53,22 +82,26 @@ export async function fetchErpModulesSnapshot(): Promise<{
     if (!res.ok) {
       return { ok: false, error: json.error || 'تعذر تحميل البيانات' };
     }
-    return {
-      ok: true,
-      data: {
-        warehouses: json.warehouses || [],
-        warehouseTransfers: json.warehouseTransfers || [],
-        bomRecipes: json.bomRecipes || [],
-        prepMethods: json.prepMethods || [],
-        productAddons: json.productAddons || [],
-        deliveryCompanies: json.deliveryCompanies || [],
-        suppliers: json.suppliers || [],
-        employees: json.employees || [],
-        diningHalls: json.diningHalls || [],
-        expenseCategories: json.expenseCategories || [],
-      },
+    markNetworkConnectivityState(true);
+    const snapshot: ErpModulesSnapshot = {
+      warehouses: json.warehouses || [],
+      warehouseTransfers: json.warehouseTransfers || [],
+      bomRecipes: json.bomRecipes || [],
+      prepMethods: json.prepMethods || [],
+      productAddons: json.productAddons || [],
+      deliveryCompanies: json.deliveryCompanies || [],
+      suppliers: json.suppliers || [],
+      employees: json.employees || [],
+      diningHalls: json.diningHalls || [],
+      expenseCategories: json.expenseCategories || [],
     };
+    void writeOfflineCache(OFFLINE_MIRROR_KEYS.ERP_MODULES, snapshot);
+    return { ok: true, data: snapshot };
   } catch (e: unknown) {
+    if (isLikelyOfflineError(e)) {
+      markNetworkConnectivityState(false);
+      return loadFromCache();
+    }
     return { ok: false, error: e instanceof Error ? e.message : 'خطأ في الاتصال بالخادم' };
   }
 }
@@ -76,7 +109,19 @@ export async function fetchErpModulesSnapshot(): Promise<{
 export async function saveErpCollection<T>(
   collection: keyof ErpModulesSnapshot,
   items: T[]
-): Promise<{ ok: boolean; items?: T[]; error?: string }> {
+): Promise<{ ok: boolean; items?: T[]; queuedOffline?: boolean; error?: string }> {
+  const queueOfflineSave = async () => {
+    enqueueAdminOfflineMutation({
+      endpoint: '/api/admin/erp-modules',
+      method: 'POST',
+      body: { action: 'save_collection', collection, items },
+      label: `تحديث ${collection}`,
+    });
+    const cached = (await readOfflineCache<ErpModulesSnapshot>(OFFLINE_MIRROR_KEYS.ERP_MODULES)) || EMPTY_ERP_SNAPSHOT;
+    await writeOfflineCache(OFFLINE_MIRROR_KEYS.ERP_MODULES, { ...cached, [collection]: items });
+    return { ok: true, items, queuedOffline: true };
+  };
+  if (isAppOfflineNow()) return queueOfflineSave();
   try {
     const res = await fetch('/api/admin/erp-modules', {
       method: 'POST',
@@ -87,8 +132,16 @@ export async function saveErpCollection<T>(
     if (!res.ok) {
       return { ok: false, error: json.error || 'تعذر حفظ البيانات' };
     }
-    return { ok: true, items: (json.items as T[]) ?? items };
+    markNetworkConnectivityState(true);
+    const savedItems = (json.items as T[]) ?? items;
+    const cached = (await readOfflineCache<ErpModulesSnapshot>(OFFLINE_MIRROR_KEYS.ERP_MODULES)) || EMPTY_ERP_SNAPSHOT;
+    void writeOfflineCache(OFFLINE_MIRROR_KEYS.ERP_MODULES, { ...cached, [collection]: savedItems });
+    return { ok: true, items: savedItems };
   } catch (e: unknown) {
+    if (isLikelyOfflineError(e)) {
+      markNetworkConnectivityState(false);
+      return queueOfflineSave();
+    }
     return { ok: false, error: e instanceof Error ? e.message : 'خطأ في الاتصال بالخادم' };
   }
 }

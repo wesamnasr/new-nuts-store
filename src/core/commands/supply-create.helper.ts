@@ -3,10 +3,9 @@
  * Extracted from `execute-supply.ts` so every command module stays strictly <= 500 lines.
  */
 
-import type { DatabaseSchema, SupplyInvoice, SupplyInvoiceItem } from '@/types/store';
+import type { DatabaseSchema, Product, SupplyInvoice, SupplyInvoiceItem } from '@/types/store';
 import { hasRolePermission } from '@/lib/auth';
-import { applyStockMovement, nextDocumentSequence } from '@/lib/inventory-ledger';
-import { createInventoryBatch } from '@/lib/batch-fefo';
+import { nextDocumentSequence } from '@/lib/inventory-ledger';
 import { postSupplyApprovalJournal } from '@/lib/journal-engine';
 import { appendAuditLog } from '@/lib/audit-log';
 import {
@@ -14,6 +13,10 @@ import {
   CommandError,
   assertAccountingPeriodOpen,
 } from './pipeline';
+import {
+  applySupplyInboundItemInTx,
+  parseAndValidateNewProductSpec,
+} from './supply-new-product.helper';
 
 export function runCreateSupplyInTx(
   db: DatabaseSchema,
@@ -56,9 +59,18 @@ export function runCreateSupplyInTx(
   }
 
   const validatedItems: SupplyInvoiceItem[] = [];
-  for (const item of rawItems) {
+  const seenNewBarcodes = new Set<string>();
+  for (let idx = 0; idx < rawItems.length; idx++) {
+    const item = rawItems[idx];
     const matchedProduct = db.products.find((p) => p.id === item.productId);
-    const isUnitMode = item.sellingMode === 'unit' || matchedProduct?.sellingMode === 'unit';
+    const isNewProduct = !matchedProduct && Boolean(item.isNewProduct || item.newProductSpec);
+    const newProductSpec = isNewProduct
+      ? parseAndValidateNewProductSpec(item, db, seenNewBarcodes)
+      : undefined;
+    const isUnitMode =
+      newProductSpec?.sellingMode === 'unit' ||
+      item.sellingMode === 'unit' ||
+      matchedProduct?.sellingMode === 'unit';
     const qty = Number(
       isUnitMode ? item.unitsCount ?? item.quantityKg : item.quantityKg ?? item.unitsCount
     );
@@ -67,14 +79,17 @@ export function runCreateSupplyInTx(
         ? item.unitCost ?? item.costPerKg ?? item.costPricePerKg
         : item.costPerKg ?? item.unitCost ?? item.costPricePerKg
     );
-    if (!item.productId || isNaN(qty) || qty <= 0 || isNaN(cost) || cost <= 0) {
+    const resolvedProductId =
+      String(item.productId || '').trim() ||
+      (isNewProduct ? `new-sup-${Date.now()}-${idx}` : '');
+    if (!resolvedProductId || isNaN(qty) || qty <= 0 || isNaN(cost) || cost <= 0) {
       throw new CommandError(
         'بيانات الأصناف غير صالحة: يجب تحديد المنتج والكمية وتكلفة الوحدة/الكيلو بشكل صحيح',
         400
       );
     }
 
-    const productName = item.productName || matchedProduct?.name || 'صنف توريد';
+    const productName = newProductSpec?.name || item.productName || matchedProduct?.name || 'صنف توريد';
     const cleanQty = isUnitMode ? Math.round(qty) : Math.round(qty * 1000) / 1000;
     const rawScaleQty =
       item.actualScaleQty !== undefined &&
@@ -103,10 +118,12 @@ export function runCreateSupplyInTx(
     const totalCost = Math.round(effectiveBillingQty * cleanCost * 100) / 100;
 
     validatedItems.push({
-      productId: item.productId,
+      productId: resolvedProductId,
       productName,
       sellingMode: isUnitMode ? 'unit' : 'weight',
-      unitLabel: isUnitMode ? item.unitLabel || matchedProduct?.unitLabel || 'قطعة' : 'كجم',
+      unitLabel: isUnitMode
+        ? newProductSpec?.unitLabel || item.unitLabel || matchedProduct?.unitLabel || 'قطعة'
+        : 'كجم',
       quantityKg: cleanQty,
       actualScaleQty: cleanScaleQty,
       weightVarianceKg,
@@ -116,6 +133,7 @@ export function runCreateSupplyInTx(
       priceChangePercent,
       unitCost: isUnitMode ? cleanCost : undefined,
       totalCost,
+      ...(isNewProduct && newProductSpec ? { isNewProduct: true, newProductSpec } : {}),
     });
   }
 
@@ -183,46 +201,23 @@ export function runCreateSupplyInTx(
     notes: typeof body.notes === 'string' ? body.notes.trim() : undefined,
   };
 
+  const createdProducts: Array<{ id: string; name: string }> = [];
   if (canAutoApprove) {
     const targetWh = body.warehouseId || 'wh-pos';
+    const materializedByTempId = new Map<string, Product>();
     for (const item of validatedItems) {
-      const product = db.products.find((p) => p.id === item.productId);
-      if (!product) continue;
-      const isUnitProd = product.sellingMode === 'unit' || item.sellingMode === 'unit';
-      const incomingQty = Math.max(
-        0,
-        Number(
-          item.actualScaleQty ??
-            (isUnitProd ? item.unitsCount ?? item.quantityKg : item.quantityKg)
-        ) || 0
-      );
-      const incomingCost = Math.max(
-        0,
-        Number(isUnitProd ? item.unitCost ?? item.costPerKg : item.costPerKg) || 0
-      );
-      const createdBatch = createInventoryBatch(db, {
-        product,
-        warehouseId: targetWh,
-        sourceType: 'supply',
-        sourceReferenceId: invoiceNumber,
-        qty: incomingQty,
-        unitCost: incomingCost,
-        receivedAt: nowIso,
-        notes: `توريد مباشر فاتورة #${invoiceNumber} (${supplierName})`,
+      const { createdProduct } = applySupplyInboundItemInTx(db, item, {
+        nowIso,
+        actor,
+        invoiceNumber,
+        supplierName,
+        targetWh,
+        notesPrefix: 'توريد مباشر فاتورة',
+        materializedByTempId,
       });
-      applyStockMovement(db, {
-        product,
-        warehouseId: targetWh,
-        movementType: 'supply_in',
-        qtyDelta: incomingQty,
-        inboundUnitCost: incomingCost > 0 ? incomingCost : undefined,
-        referenceType: 'supply_invoice',
-        referenceId: invoiceNumber,
-        batchId: createdBatch?.id,
-        actorUsername: actor.username || 'admin',
-        notes: `توريد مباشر فاتورة #${invoiceNumber} (${supplierName})`,
-        createdAt: nowIso,
-      });
+      if (createdProduct) {
+        createdProducts.push({ id: createdProduct.id, name: createdProduct.name });
+      }
     }
     postSupplyApprovalJournal(db, newInvoice, actor.displayName || actor.username || 'admin');
   }
@@ -250,5 +245,11 @@ export function runCreateSupplyInTx(
     ipAddress: actor.clientIp,
   });
 
-  return { newInvoice, priceHikeAlerts, canAutoApprove, settingsSnapshot: db.settings };
+  return {
+    newInvoice,
+    priceHikeAlerts,
+    createdProducts,
+    canAutoApprove,
+    settingsSnapshot: db.settings,
+  };
 }

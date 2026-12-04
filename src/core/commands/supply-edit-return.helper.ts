@@ -14,13 +14,14 @@ import type {
 import { applyStockMovement } from '@/lib/inventory-ledger';
 import { recordTreasuryTransaction, TREASURY_ACCOUNT_META } from '@/lib/treasury';
 import {
-  postSupplierPaymentJournal,
-  postSupplyApprovalJournal,
-  postSupplyReturnJournal,
+  postSupplierPaymentJournal, postSupplyApprovalJournal, postSupplyReturnJournal,
   reverseJournalEntriesForReference,
 } from '@/lib/journal-engine';
 import { appendAuditLog } from '@/lib/audit-log';
 import { CommandActor, CommandError, assertAccountingPeriodOpen } from './pipeline';
+import {
+  materializeApprovedEditNewProductsInTx, parseAndValidateNewProductSpec,
+} from './supply-new-product.helper';
 
 export function syncInvoicePayableFields(inv: SupplyInvoice): void {
   const total = Math.max(0, Math.round((Number(inv.totalAmount) || 0) * 100) / 100);
@@ -55,24 +56,21 @@ export function runSupplyEditInTx(
   const oldTotal = Number(invoice.totalAmount) || 0;
   const oldItems = structuredClone(invoice.items || []);
   const nextItems: SupplyInvoiceItem[] = [];
+  const seenBarcodes = new Set<string>();
 
-  for (const raw of rawItems) {
+  for (let i = 0; i < rawItems.length; i++) {
+    const raw = rawItems[i];
     const matchedProduct = db.products.find((p) => p.id === raw.productId);
-    const isUnitMode = raw.sellingMode === 'unit' || matchedProduct?.sellingMode === 'unit';
-    const qty = Number(
-      isUnitMode
-        ? raw.unitsCount ?? raw.quantityUnits ?? raw.quantityKg
-        : raw.quantityKg ?? raw.unitsCount
-    );
+    const isNewProd = !matchedProduct && Boolean(raw.isNewProduct || raw.newProductSpec);
+    const newSpec = isNewProd ? parseAndValidateNewProductSpec(raw, db, seenBarcodes) : undefined;
+    const isUnitMode = newSpec?.sellingMode === 'unit' || raw.sellingMode === 'unit' || matchedProduct?.sellingMode === 'unit';
+    const qty = Number(isUnitMode ? raw.unitsCount ?? raw.quantityUnits ?? raw.quantityKg : raw.quantityKg ?? raw.unitsCount);
     const cost = Number(isUnitMode ? raw.unitCost ?? raw.costPerKg : raw.costPerKg ?? raw.unitCost);
-    const prodName = String(raw.productName || matchedProduct?.name || '').trim();
-    const prodId = String(raw.productId || `custom-${Date.now()}`).trim();
+    const prodName = String(newSpec?.name || raw.productName || matchedProduct?.name || '').trim();
+    const prodId = String(raw.productId || (isNewProd ? `new-sup-${Date.now()}-${i}` : `custom-${Date.now()}`)).trim();
 
     if (!prodName || isNaN(qty) || qty <= 0 || isNaN(cost) || cost < 0) {
-      throw new CommandError(
-        'بيانات أحد بنود الفاتورة غير صالحة (تأكد من الاسم والكمية والتكلفة)',
-        400
-      );
+      throw new CommandError('بيانات أحد بنود الفاتورة غير صالحة (تأكد من الاسم والكمية والتكلفة)', 400);
     }
 
     const cleanQty = isUnitMode ? Math.max(1, Math.round(qty)) : Math.round(qty * 1000) / 1000;
@@ -83,7 +81,7 @@ export function runSupplyEditInTx(
       productId: prodId,
       productName: prodName,
       sellingMode: isUnitMode ? 'unit' : 'weight',
-      unitLabel: isUnitMode ? raw.unitLabel || matchedProduct?.unitLabel || 'قطعة' : undefined,
+      unitLabel: isUnitMode ? newSpec?.unitLabel || raw.unitLabel || matchedProduct?.unitLabel || 'قطعة' : undefined,
       quantityUnits: isUnitMode ? cleanQty : undefined,
       unitsCount: isUnitMode ? cleanQty : undefined,
       unitCost: isUnitMode ? cleanCost : undefined,
@@ -92,10 +90,14 @@ export function runSupplyEditInTx(
       weightVarianceKg: isUnitMode ? undefined : 0,
       costPerKg: cleanCost,
       totalCost: lineTotal,
+      ...(isNewProd && newSpec ? { isNewProduct: true, newProductSpec: newSpec } : {}),
     });
   }
 
   if (invoice.status === 'approved') {
+    materializeApprovedEditNewProductsInTx(db, nextItems, {
+      nowIso: new Date().toISOString(), actor, invoiceNumber: invoice.invoiceNumber, supplierName: invoice.supplierName,
+    });
     const oldQtyByProd: Record<string, number> = {};
     for (const it of oldItems) {
       const p = db.products.find((x) => x.id === it.productId);

@@ -4,6 +4,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '@/context/StoreContext';
 import { isAudioMuted, playOrderAlertChime, toggleAudioMuted } from '@/lib/audio-chime';
 import { usePosRealtimeSse } from '@/lib/use-pos-realtime-sse';
+import { isAppOfflineNow } from '@/lib/offline-data-cache';
+import { HYBRID_SYNC_CONFIG } from '@/lib/admin-offline-outbox';
+import { updateOrderStatusOnlineOrOffline } from '@/features/admin/admin-offline.helpers';
 import { broadcastLiveSync } from '@/lib/live-sync';
 import { getCurrencySymbol } from '@/lib/defaults';
 import { getProductStockUnitLabel } from '@/lib/pricing';
@@ -144,13 +147,14 @@ export default function AdminDashboardPage() {
     },
   });
 
-  // 20s background polling fallback (paused when hidden or barcode modal open)
+  // Hybrid Smart Sync: 3-minute calm background fallback (SSE handles real-time events online; paused offline/hidden)
   useEffect(() => {
     if (!session.isAuthenticated || isRapidBarcodeModalOpen) return;
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      if (isAppOfflineNow()) return;
       void refreshStore();
-    }, 20000);
+    }, HYBRID_SYNC_CONFIG.ONLINE_FALLBACK_POLL_MS);
     return () => clearInterval(interval);
   }, [session.isAuthenticated, isRapidBarcodeModalOpen, refreshStore]);
 
@@ -247,19 +251,11 @@ export default function AdminDashboardPage() {
     [effectiveSupplyInvoices, supplyInvoiceFilter]
   );
 
-  const handleOrderStatusChange = async (orderId: string, status: OrderStatus) => {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (session.adminToken) {
-      headers['Authorization'] = `Bearer ${session.adminToken}`;
-      headers['x-admin-token'] = session.adminToken;
-    }
-    const res = await fetch('/api/orders', { method: 'PATCH', headers, body: JSON.stringify({ orderId, status }) });
-    if (res.ok) {
-      await refreshStore({ force: true });
-      broadcastLiveSync('sale');
-      showToast('تم تحديث حالة الطلب بنجاح');
-    }
-  };
+  const handleOrderStatusChange = (orderId: string, status: OrderStatus) =>
+    updateOrderStatusOnlineOrOffline({
+      orderId, status, adminToken: session.adminToken,
+      storeData, orders, applyStoreSnapshot, refreshStore, showToast,
+    });
 
   const handleToggleProductStock = async (prodId: string) => {
     const target = products.find((p) => p.id === prodId);

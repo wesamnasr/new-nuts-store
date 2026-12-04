@@ -6,6 +6,8 @@ import DataTableShell from '@/components/ui/DataTableShell';
 import type { CustomExpenseCategory, PosExpense } from '@/types/store';
 import { DateRangePreset, generateExpensesLedgerCsv } from '@/lib/financials';
 import { broadcastLiveSync } from '@/lib/live-sync';
+import { isAppOfflineNow, isLikelyOfflineError, markNetworkConnectivityState } from '@/lib/offline-data-cache';
+import { enqueueAdminOfflineMutation } from '@/lib/admin-offline-outbox';
 import {
   downloadBlobCsv,
   EXPENSE_CATEGORY_LABELS,
@@ -101,6 +103,13 @@ export default function ExpensesLedgerTab({
               category: expCategoryInput,
               notes: expNotesInput.trim(),
             };
+      const queueOffline = () => {
+        enqueueAdminOfflineMutation({ endpoint: '/api/pos', method: 'POST', body: payload as Record<string, unknown>, label: expenseModalMode === 'edit' ? 'تعديل مصروف' : 'تسجيل مصروف' });
+        setExpenseModalMode(null);
+        setEditingExpenseTarget(null);
+        setExpFeedback({ type: 'success', text: 'تم حفظ المصروف محلياً (أوفلاين) — سيُرفع تلقائياً فور عودة الاتصال' });
+      };
+      if (isAppOfflineNow()) { queueOffline(); return; }
       const res = await fetch('/api/pos', {
         method: 'POST',
         credentials: 'include',
@@ -120,8 +129,16 @@ export default function ExpensesLedgerTab({
         onRefreshStore?.({ force: true });
         broadcastLiveSync('expense');
       }
-    } catch {
-      setExpFeedback({ type: 'error', text: 'خطأ في الاتصال بالخادم' });
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        markNetworkConnectivityState(false);
+        enqueueAdminOfflineMutation({ endpoint: '/api/pos', method: 'POST', body: { action: 'add_expense', title: expTitleInput.trim(), amount: Number(expAmountInput) || 0, category: expCategoryInput, notes: expNotesInput.trim() }, label: 'تسجيل مصروف' });
+        setExpenseModalMode(null);
+        setEditingExpenseTarget(null);
+        setExpFeedback({ type: 'success', text: 'تم حفظ المصروف محلياً (أوفلاين) — سيُرفع تلقائياً فور عودة الاتصال' });
+      } else {
+        setExpFeedback({ type: 'error', text: 'تعذر حفظ المصروف حالياً' });
+      }
     } finally {
       setExpSaving(false);
     }
@@ -135,6 +152,11 @@ export default function ExpensesLedgerTab({
       return;
     }
     setExpFeedback(null);
+    const queueDelOffline = () => {
+      enqueueAdminOfflineMutation({ endpoint: '/api/pos', method: 'POST', body: { action: 'delete_expense', expenseId: exp.id }, label: 'حذف مصروف' });
+      setExpFeedback({ type: 'success', text: 'تم تسجيل حذف المصروف محلياً — سيُرفع تلقائياً فور عودة الاتصال' });
+    };
+    if (isAppOfflineNow()) { queueDelOffline(); return; }
     try {
       const res = await fetch('/api/pos', {
         method: 'POST',
@@ -150,8 +172,9 @@ export default function ExpensesLedgerTab({
         onRefreshStore?.({ force: true });
         broadcastLiveSync('expense');
       }
-    } catch {
-      setExpFeedback({ type: 'error', text: 'خطأ في الاتصال بالخادم' });
+    } catch (err) {
+      if (isLikelyOfflineError(err)) { markNetworkConnectivityState(false); queueDelOffline(); }
+      else setExpFeedback({ type: 'error', text: 'تعذر حذف المصروف حالياً' });
     }
   };
 

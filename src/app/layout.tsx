@@ -10,6 +10,7 @@ import StickyCartBar from '@/components/StickyCartBar';
 import MobileBottomNav from '@/components/MobileBottomNav';
 import MarketingPixels from '@/components/MarketingPixels';
 import DesktopStatusBar from '@/components/desktop/DesktopStatusBar';
+import OfflineStatusBanner from '@/components/OfflineStatusBanner';
 import RouteScrollManager from '@/components/RouteScrollManager';
 import Footer from '@/components/Footer';
 import {
@@ -233,6 +234,7 @@ export default function RootLayout({
           <MarketingPixels />
           <ThemeController />
           <DesktopStatusBar />
+          <OfflineStatusBanner />
           <Navbar />
           <main className="flex-1 min-w-0 w-full">{children}</main>
           <CartDrawer />

@@ -3001,6 +3001,354 @@ try {
     assert.ok(hubViewSrc.includes('bg-[#0F1E3A]') && !hubViewSrc.includes('item.description') && !hubViewSrc.includes('group.subtitle'), 'ReportsHubView must render compact dark-navy closed cards with title only');
     assert.equal(shellSrc.includes('currentTabInfo.description'), false, 'AccountantShellChrome must strip subtitle descriptions under report headings');
   });
+
+  await h.runCheck('SMK-23: Procurement Searchable Product Dropdown & Inline Quick-Add New Product Full Reflection Upon Confirmation', async () => {
+    const supplyRoute = h.loadSrc('app/api/supply-invoices/route.ts');
+    const ledgerMod = h.loadSrc('lib/inventory-ledger.ts');
+
+    const supDb = structuredClone(seedDb);
+    const nowIso = new Date().toISOString();
+    supDb.staffAccounts = [
+      {
+        id: 'st-sup-quick-admin',
+        username: 'sup_quick_admin',
+        displayName: 'مدير التوريدات',
+        role: 'super_admin',
+        passwordHash: passwordHash.hashPasswordScrypt('Hafsa#Supply2026!'),
+        active: true,
+        isPrimary: true,
+        createdAt: nowIso,
+      },
+    ];
+    supDb.supplyInvoices = [];
+    supDb.stockMovements = [];
+    supDb.inventoryBatches = [];
+    supDb.journalEntries = [];
+    dbStore.saveDb(supDb);
+
+    const loginRes = await loginRoute.POST(
+      new NextRequest('http://localhost:3000/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000', Host: 'localhost:3000' },
+        body: JSON.stringify({ username: 'sup_quick_admin', password: 'Hafsa#Supply2026!' }),
+      })
+    );
+    const loginJson = await loginRes.json();
+    assert.equal(loginRes.status, 200);
+    const adminHeaders = {
+      'Content-Type': 'application/json',
+      Origin: 'http://localhost:3000',
+      Host: 'localhost:3000',
+      Authorization: `Bearer ${loginJson.token}`,
+      'x-admin-token': loginJson.token,
+    };
+
+    const initialProductCount = dbStore.getDb().products.length;
+    const firstCatId = dbStore.getDb().categories?.[0]?.id || 'nuts';
+
+    // 1. Create PENDING supply invoice with a brand-new weight product (autoApprove: false)
+    const pendingRes = await supplyRoute.POST(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          supplierName: 'مورد المكسرات التجريبي',
+          autoApprove: false,
+          items: [
+            {
+              productId: 'new-sup-draft-1',
+              productName: 'فستق إيراني ملكي اختباري',
+              sellingMode: 'weight',
+              quantityKg: 12,
+              actualScaleQty: 11.5,
+              costPerKg: 500,
+              isNewProduct: true,
+              newProductSpec: {
+                name: 'فستق إيراني ملكي اختباري',
+                categoryId: firstCatId,
+                sellingMode: 'weight',
+                salePrice: 720,
+                barcode: '6229988770011',
+                showInPos: true,
+                showOnline: true,
+              },
+            },
+          ],
+        }),
+      })
+    );
+    assert.equal(pendingRes.status, 201, 'Pending supply invoice with new product must succeed');
+    const pendingJson = await pendingRes.json();
+    assert.equal(pendingJson.invoice.status, 'pending');
+    assert.equal(pendingJson.invoice.items[0].isNewProduct, true);
+    assert.equal(pendingJson.invoice.totalAmount, 5750, 'Total must bill by actualScaleQty (11.5 * 500)');
+
+    // Must NOT pollute live catalog, stock movements, or GL before confirmation!
+    const whilePendingDb = dbStore.getDb();
+    assert.equal(whilePendingDb.products.length, initialProductCount, 'Pending invoice must NOT add new product to catalog before confirmation');
+    assert.equal(whilePendingDb.stockMovements.length, 0, 'Pending invoice must NOT post stock movements');
+    assert.equal(whilePendingDb.journalEntries.length, 0, 'Pending invoice must NOT post GL entries');
+
+    // 2. Confirm / Approve the pending invoice -> Full reflection into catalog, stock, batches, WAC, PLU, GL, audit!
+    const approveRes = await supplyRoute.PATCH(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ invoiceId: pendingJson.invoice.id, status: 'approved' }),
+      })
+    );
+    assert.equal(approveRes.status, 200, 'Approving pending invoice with new product must succeed');
+    const approveJson = await approveRes.json();
+    assert.equal(approveJson.createdProducts?.length, 1, 'Approval must report 1 newly created product');
+
+    const afterApproveDb = dbStore.getDb();
+    assert.equal(afterApproveDb.products.length, initialProductCount + 1, 'New product must materialize into db.products on approval');
+    const createdWeightProd = afterApproveDb.products.find((p) => p.barcode === '6229988770011');
+    assert.ok(createdWeightProd, 'Created weight product must be persisted with its barcode');
+    assert.equal(createdWeightProd.name, 'فستق إيراني ملكي اختباري');
+    assert.equal(createdWeightProd.sellingMode, 'weight');
+    assert.equal(createdWeightProd.pricePerKg, 720);
+    assert.equal(createdWeightProd.costPerKg, 500);
+    assert.equal(createdWeightProd.lastPurchaseCostPerKg, 500);
+    assert.equal(createdWeightProd.stockKg, 11.5, 'Stock must equal actualScaleQty (11.5 kg) without double-counting');
+    assert.equal(createdWeightProd.inStock, true);
+    assert.equal(createdWeightProd.weights.length, 4, 'Weight product must auto-generate 4 canonical retail weight tiers');
+    assert.ok(typeof createdWeightProd.pluCode === 'number' && createdWeightProd.pluCode > 0, 'Weight product must receive a valid Scale PLU code');
+    assert.equal(approveJson.invoice.items[0].productId, createdWeightProd.id, 'Invoice item must bind to the real materialized Product.id');
+    assert.equal(approveJson.invoice.items[0].createdProductId, createdWeightProd.id);
+
+    const createdBatch = afterApproveDb.inventoryBatches.find((b) => b.productId === createdWeightProd.id);
+    assert.ok(createdBatch && createdBatch.remainingQty === 11.5 && createdBatch.unitCost === 500, 'FEFO inventory batch must be created for materialized product');
+    const createdMove = afterApproveDb.stockMovements.find((m) => m.productId === createdWeightProd.id && m.movementType === 'supply_in');
+    assert.ok(createdMove && createdMove.balanceBefore === 0 && createdMove.balanceAfter === 11.5, 'Immutable supply_in stock movement must transition cleanly 0 -> 11.5');
+    assert.equal(afterApproveDb.journalEntries.length, 1, 'Balanced GL journal must post on approval');
+    assert.ok(Math.abs(afterApproveDb.journalEntries[0].totalDebit - 5750) <= 0.01 && Math.abs(afterApproveDb.journalEntries[0].totalCredit - 5750) <= 0.01);
+
+    // 3. Duplicate barcode guard (409 Conflict)
+    const dupRes = await supplyRoute.POST(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          supplierName: 'مورد المكسرات التجريبي',
+          autoApprove: true,
+          items: [
+            {
+              productId: 'new-sup-dup',
+              sellingMode: 'unit',
+              unitsCount: 5,
+              unitCost: 80,
+              isNewProduct: true,
+              newProductSpec: {
+                name: 'صنف مكرر الباركود',
+                sellingMode: 'unit',
+                unitLabel: 'علبة',
+                salePrice: 120,
+                barcode: '6229988770011',
+              },
+            },
+          ],
+        }),
+      })
+    );
+    assert.equal(dupRes.status, 409, 'Duplicate barcode on quick-added supply product must return 409 Conflict');
+
+    // 4. Auto-approved supply invoice with a brand-new UNIT product -> Immediate full reflection
+    const autoRes = await supplyRoute.POST(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          supplierName: 'مورد البرطمانات',
+          autoApprove: true,
+          items: [
+            {
+              productId: 'new-sup-unit-1',
+              sellingMode: 'unit',
+              unitLabel: 'برطمان',
+              unitsCount: 20,
+              unitCost: 110,
+              isNewProduct: true,
+              newProductSpec: {
+                name: 'عسل سدر برطمان اختباري',
+                categoryId: firstCatId,
+                sellingMode: 'unit',
+                unitLabel: 'برطمان',
+                salePrice: 180,
+                barcode: '6229988770022',
+                showInPos: true,
+                showOnline: false,
+              },
+            },
+          ],
+        }),
+      })
+    );
+    assert.equal(autoRes.status, 201, 'Auto-approved supply invoice with new unit product must succeed');
+    const autoJson = await autoRes.json();
+    assert.equal(autoJson.createdProducts?.length, 1);
+
+    const afterAutoDb = dbStore.getDb();
+    const createdUnitProd = afterAutoDb.products.find((p) => p.barcode === '6229988770022');
+    assert.ok(createdUnitProd, 'Auto-approved new unit product must materialize immediately');
+    assert.equal(createdUnitProd.sellingMode, 'unit');
+    assert.equal(createdUnitProd.unitLabel, 'برطمان');
+    assert.equal(createdUnitProd.unitPrice, 180);
+    assert.equal(createdUnitProd.unitCost, 110);
+    assert.equal(createdUnitProd.stockKg, 20);
+    assert.equal(createdUnitProd.showOnline, false);
+
+    // 5. Edit a pending invoice to add a quick new product -> stays unmaterialized until approved
+    const existingProd = afterAutoDb.products.find((p) => p.id !== createdWeightProd.id && p.id !== createdUnitProd.id);
+    const p2Res = await supplyRoute.POST(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          supplierName: 'مورد التعديل',
+          autoApprove: false,
+          items: [{ productId: existingProd.id, quantityKg: 2, costPerKg: 200 }],
+        }),
+      })
+    );
+    assert.equal(p2Res.status, 201);
+    const p2Json = await p2Res.json();
+
+    const editRes = await supplyRoute.PATCH(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          invoiceId: p2Json.invoice.id,
+          action: 'edit_invoice',
+          items: [
+            { productId: existingProd.id, productName: existingProd.name, quantityKg: 2, costPerKg: 200 },
+            {
+              productId: 'new-sup-edited-1',
+              productName: 'كاجو محمص مضاف بالتعديل',
+              sellingMode: 'weight',
+              quantityKg: 4,
+              costPerKg: 450,
+              isNewProduct: true,
+              newProductSpec: {
+                name: 'كاجو محمص مضاف بالتعديل',
+                categoryId: firstCatId,
+                sellingMode: 'weight',
+                salePrice: 650,
+              },
+            },
+          ],
+        }),
+      })
+    );
+    assert.equal(editRes.status, 200, 'Editing pending invoice to add a new product must succeed');
+    assert.equal(
+      dbStore.getDb().products.some((p) => p.name === 'كاجو محمص مضاف بالتعديل'),
+      false,
+      'Edited pending invoice must not materialize new product before approval'
+    );
+
+    const approveP2Res = await supplyRoute.PATCH(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ invoiceId: p2Json.invoice.id, status: 'approved' }),
+      })
+    );
+    assert.equal(approveP2Res.status, 200);
+    const finalDb = dbStore.getDb();
+    const editedNewProd = finalDb.products.find((p) => p.name === 'كاجو محمص مضاف بالتعديل');
+    assert.ok(editedNewProd && editedNewProd.stockKg === 4 && editedNewProd.pricePerKg === 650);
+
+    const parity = ledgerMod.verifyInventoryLedgerParity(finalDb);
+    assert.equal(parity.ok, true, `Inventory ledger parity must hold 100% after new-product supplies: ${JSON.stringify(parity.mismatches)}`);
+
+    // 6. UI Wiring & Governance Checks across all procurement screens
+    const studioSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/InternalProcurementStudio.tsx'), 'utf8');
+    const editModalSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/SupplyInvoiceEditModal.tsx'), 'utf8');
+    const portalSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/SupplierIsolationPortal.tsx'), 'utf8');
+    const approvalSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/SupplyInvoicesApprovalModule.tsx'), 'utf8');
+    const routeSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/app/api/supply-invoices/route.ts'), 'utf8');
+
+    assert.ok(studioSrc.includes('SupplyProductSearchSelect') && studioSrc.includes('QuickNewSupplyProductModal'), 'InternalProcurementStudio must wire searchable dropdown and quick-add modal');
+    assert.ok(editModalSrc.includes('SupplyProductSearchSelect') && editModalSrc.includes('QuickNewSupplyProductModal'), 'SupplyInvoiceEditModal must wire searchable dropdown and quick-add modal');
+    assert.ok(portalSrc.includes('SupplyProductSearchSelect') && portalSrc.includes('QuickNewSupplyProductModal'), 'SupplierIsolationPortal must wire searchable dropdown and quick-add modal');
+    assert.ok(approvalSrc.includes('يُضاف للكتالوج عند الاعتماد') && approvalSrc.includes("broadcastLiveSync('all')"), 'SupplyInvoicesApprovalModule must show new-product pending badge and broadcast full live sync');
+    assert.ok(routeSrc.includes("revalidatePath('/', 'layout')"), 'Supply API route must revalidate storefront layout when creating/approving products');
+  });
+
+  await h.runCheck('SMK-24: Silent Sticky Offline Bar, Full Admin Offline Mirror & Outbox, and Hybrid Smart Sync (85-90% Bandwidth Savings)', async () => {
+    const desktopUpdateRoute = h.loadSrc('app/api/desktop-update/route.ts');
+    const cacheMod = h.loadSrc('lib/offline-data-cache.ts');
+    const outboxMod = h.loadSrc('lib/admin-offline-outbox.ts');
+
+    // 1. Ultra-lightweight HEAD /api/desktop-update probe returns 200 with zero body
+    const headRes = await desktopUpdateRoute.HEAD();
+    assert.equal(headRes.status, 200, 'HEAD /api/desktop-update must return 200 OK');
+    assert.equal(await headRes.text(), '', 'HEAD /api/desktop-update must return zero-byte body');
+
+    // 2. Sanitized offline mirror preserves ALL operational data while stripping every secret
+    const dirtyDb = structuredClone(seedDb);
+    dirtyDb.settings = {
+      ...(dirtyDb.settings || {}),
+      adminPassword: 'SecretPassword123!',
+      managerPin: '9999',
+      telegramBotToken: '123:ABC',
+      desktopBackupSecret: 'backup-secret',
+    };
+    dirtyDb.vipMembers = [{ id: 'v1', phone: '01012345678', name: 'عميل', pointsBalance: 50, pinHash: 'hash123', totalSpent: 500, ordersCount: 2, createdAt: new Date().toISOString() }];
+    dirtyDb.staffAccounts = [{ id: 's1', username: 'admin', role: 'super_admin', passwordHash: 'scrypt$secret', active: true, displayName: 'أدمن', createdAt: new Date().toISOString() }];
+    const cleanMirror = cacheMod.sanitizeStoreSnapshotForOfflineCache(dirtyDb);
+    assert.equal(cleanMirror.settings.adminPassword, undefined, 'Offline mirror must strip adminPassword');
+    assert.equal(cleanMirror.settings.managerPin, undefined, 'Offline mirror must strip managerPin');
+    assert.equal(cleanMirror.settings.telegramBotToken, undefined, 'Offline mirror must strip telegramBotToken');
+    assert.equal(cleanMirror.settings.desktopBackupSecret, undefined, 'Offline mirror must strip desktopBackupSecret');
+    assert.equal(cleanMirror.vipMembers[0].pinHash, undefined, 'Offline mirror must strip VIP pinHash');
+    assert.equal(cleanMirror.staffAccounts.length, 0, 'Offline mirror must strip staffAccounts hashes');
+    assert.ok(cleanMirror.products.length > 0 && cleanMirror.categories.length > 0, 'Offline mirror must preserve full catalog');
+
+    // 3. Offline Stock Card fallback computes accurate totals from cached stockMovements
+    const prod0 = seedDb.products[0];
+    const card = cacheMod.buildOfflineStockCardFallback(
+      seedDb.products,
+      [
+        { id: 'm1', productId: prod0.id, productName: prod0.name, warehouseId: 'wh-pos', movementType: 'supply_in', qtyDelta: 5, balanceAfter: 10, unitCostWac: 100, referenceType: 'supply', referenceId: 's1', actorUsername: 'admin', createdAt: new Date().toISOString() },
+        { id: 'm2', productId: prod0.id, productName: prod0.name, warehouseId: 'wh-pos', movementType: 'pos_sale_out', qtyDelta: -1.5, balanceAfter: 8.5, unitCostWac: 100, referenceType: 'order', referenceId: 'o1', actorUsername: 'cash', createdAt: new Date().toISOString() },
+      ],
+      prod0.id
+    );
+    assert.equal(card.summary.movementsCount, 2);
+    assert.equal(card.summary.totalIn, 5);
+    assert.equal(card.summary.totalOut, 1.5);
+    assert.equal(card.summary.netDelta, 3.5);
+
+    // 4. Hybrid Smart Sync timing invariants & optimistic local store patch
+    assert.equal(outboxMod.HYBRID_SYNC_CONFIG.ONLINE_FALLBACK_POLL_MS, 180000);
+    assert.equal(outboxMod.HYBRID_SYNC_CONFIG.OFFLINE_UPLOAD_SAFETY_MS, 180000);
+    assert.deepEqual([...outboxMod.HYBRID_SYNC_CONFIG.OFFLINE_PROBE_BACKOFF_STEPS_MS], [15000, 30000, 60000, 120000, 180000]);
+    const patched = outboxMod.applyOptimisticStorePayloadPatch(cleanMirror, {
+      settings: { storeName: 'محمصة حفصة أوفلاين' },
+    });
+    assert.equal(patched.settings.storeName, 'محمصة حفصة أوفلاين', 'Optimistic patch must reflect offline Admin edits immediately');
+
+    // 5. Structural & Governance guards across UI + Desktop failover
+    const layoutSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/app/layout.tsx'), 'utf8');
+    const desktopBarSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/desktop/DesktopStatusBar.tsx'), 'utf8');
+    const failoverSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'desktop/cloud-failover.js'), 'utf8');
+    const adminPageSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/app/admin/page.tsx'), 'utf8');
+    const posSessionSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/pos/usePosSessionAndSync.ts'), 'utf8');
+    const ledgerSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/accounting/TrialBalanceAndLedgerPanel.tsx'), 'utf8');
+    const auditSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/AuditLogsViewer.tsx'), 'utf8');
+    const erpApiSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/hr-delivery/erp-collections.api.ts'), 'utf8');
+    const treasuryApiSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/accounting/treasury/treasury.api.ts'), 'utf8');
+    const staffHookSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/settings/access/useStaffAccountsState.ts'), 'utf8');
+
+    assert.ok(layoutSrc.includes('<OfflineStatusBanner />'), 'RootLayout must mount single persistent OfflineStatusBanner');
+    assert.ok(desktopBarSrc.includes('sticky top-0') && desktopBarSrc.includes('OFFLINE_UPLOAD_SAFETY_MS'), 'DesktopStatusBar must be sticky top-0 and use Hybrid Smart Sync');
+    assert.ok(failoverSrc.includes('/api/desktop-update') && failoverSrc.includes('DEFAULT_BACKOFF_STEPS_MS') && !failoverSrc.includes('/api/store'), 'Desktop failover monitor must use lightweight HEAD /api/desktop-update backoff instead of polling /api/store');
+    assert.ok(adminPageSrc.includes('ONLINE_FALLBACK_POLL_MS') && posSessionSrc.includes('ONLINE_FALLBACK_POLL_MS'), 'Admin and POS must use 3-minute Hybrid Smart Sync fallback poll alongside SSE');
+    assert.ok(ledgerSrc.includes('OFFLINE_MIRROR_KEYS') && auditSrc.includes('OFFLINE_MIRROR_KEYS') && erpApiSrc.includes('OFFLINE_MIRROR_KEYS') && treasuryApiSrc.includes('OFFLINE_MIRROR_KEYS') && staffHookSrc.includes('OFFLINE_MIRROR_KEYS'), 'All secondary Admin/Accounting/HR/Audit/Staff views must fall back silently to IndexedDB offline mirror');
+  });
 } finally {
   h.finish();
 }
