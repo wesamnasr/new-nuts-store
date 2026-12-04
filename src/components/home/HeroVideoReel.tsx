@@ -116,6 +116,21 @@ export default function HeroVideoReel({
     return () => window.clearInterval(intervalId);
   }, [activeIdx, activeClip.durationSec, isPaused, isCurrentVideoFailed, advanceToNext]);
 
+  // Client-only prefetch for next clip (avoids React 19 SSR <link> hoisting hydration mismatch #418)
+  useEffect(() => {
+    if (safeClips.length <= 1) return;
+    const nextHref = safeClips[(activeIdx + 1) % safeClips.length]?.videoSrc;
+    if (!nextHref) return;
+    const linkEl = document.createElement('link');
+    linkEl.rel = 'prefetch';
+    linkEl.as = 'video';
+    linkEl.href = nextHref;
+    document.head.appendChild(linkEl);
+    return () => {
+      linkEl.remove();
+    };
+  }, [activeIdx, safeClips]);
+
   const handleSelectClip = (idx: number) => {
     setActiveIdx(idx);
     setProgress(0);
@@ -151,15 +166,6 @@ export default function HeroVideoReel({
             setFailedVideos((prev) => ({ ...prev, [activeClip.id]: true }))
           }
           className="absolute inset-0 w-full h-full object-cover object-center"
-        />
-      )}
-
-      {/* Preload next clip silently for gapless sequential transitions */}
-      {safeClips.length > 1 && (
-        <link
-          rel="prefetch"
-          as="video"
-          href={safeClips[(activeIdx + 1) % safeClips.length].videoSrc}
         />
       )}
 

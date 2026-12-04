@@ -111,7 +111,7 @@ export default function Footer() {
               تصفح المتجر
             </Link>
           </div>
-          <div className="text-xs text-[#5C493C] pt-2 border-t border-[#E6DDD0]">
+          <div suppressHydrationWarning className="text-xs text-[#5C493C] pt-2 border-t border-[#E6DDD0]">
             © {new Date().getFullYear()} {storeName}
           </div>
         </div>
@@ -309,7 +309,7 @@ export default function Footer() {
 
       <div className="border-t border-[#E6DDD0] py-2.5 sm:py-4 px-3 sm:px-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 text-xs sm:text-sm text-[#5C493C]">
-          <span className="truncate">
+          <span suppressHydrationWarning className="truncate">
             © {new Date().getFullYear()} {storeName} — {cityName}
           </span>
           <button
