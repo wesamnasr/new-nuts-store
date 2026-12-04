@@ -49,7 +49,10 @@ export default function HafsaPosCashierPage() {
     onRequestDesktopDrawerOpen: modals.requestManualDrawerModal,
   });
 
-  const canSeeProfits = session.posRole === 'super_admin' || session.posRole === 'accountant';
+  const canSeeProfits =
+    session.posRole === 'super_admin' ||
+    session.posRole === 'admin' ||
+    session.posRole === 'accountant';
   const rawProductsSource =
     storeData?.products && storeData.products.length > 0 ? storeData.products : session.offlineCatalogProducts;
   const products = useMemo(() => rawProductsSource.filter((p) => p.showInPos !== false), [rawProductsSource]);
@@ -67,6 +70,7 @@ export default function HafsaPosCashierPage() {
     currency,
     canSeeProfits,
     posStaffDisplayName: session.posStaffDisplayName,
+    posStaffUsername: session.posStaffUsername,
     offlinePinVerifier: session.offlinePinVerifier,
     recentPosOrders: session.recentPosOrders,
     onlineQueueOrders: session.onlineQueueOrders,
@@ -98,6 +102,8 @@ export default function HafsaPosCashierPage() {
     activeShift: session.activeShift,
     posStaffDisplayName: session.posStaffDisplayName,
     posStaffUsername: session.posStaffUsername,
+    requireElectronicPaymentRef: session.requireElectronicPaymentRef,
+    creditConfig: session.creditConfig,
     isOnline: session.isOnline,
     onMarkOffline: session.markNetworkOffline,
     getPosAuthHeaders: session.getPosAuthHeaders,
@@ -155,6 +161,7 @@ export default function HafsaPosCashierPage() {
         username={session.posLoginUsername}
         password={session.posLoginPassword}
         error={session.posLoginError}
+        pendingOfflineCount={session.offlineQueueCount}
         onUsernameChange={session.setPosLoginUsername}
         onPasswordChange={session.setPosLoginPassword}
         onSubmit={session.handlePosLogin}
@@ -184,7 +191,8 @@ export default function HafsaPosCashierPage() {
           cashierName: session.activeShift.cashierName,
         }
       : null;
-  const isShiftGateLocked = !session.activeShift || (Boolean(activeShiftOwnerConflict) && isSellingPage);
+  const isShiftGateLocked =
+    isSellingPage && (!session.activeShift || Boolean(activeShiftOwnerConflict));
   const selectedRegisterName =
     session.posRegisters.find((r) => r.id === session.selectedRegisterId)?.name ||
     'ماكينة كاشير 1 (الرئيسية)';
@@ -313,6 +321,7 @@ export default function HafsaPosCashierPage() {
               isOnline={session.isOnline}
               offlineQueueCount={session.offlineQueueCount}
               isSyncingOffline={session.isSyncingOffline}
+              syncProgressText={session.syncProgressText}
               onSyncNow={() => void session.handleSyncOfflineQueue({ silent: false })}
               onDismiss={() => modals.setOfflineBannerDismissed(true)}
             />
@@ -395,7 +404,7 @@ export default function HafsaPosCashierPage() {
               onCorrectPaymentMethod={ops.handleCorrectPaymentMethod}
               onOpenNewShift={ops.handleOpenNewShift}
               onCloseShift={ops.handleCloseShift}
-              onAddExpense={async (title, amount, category) => { await ops.handleAddExpense(title, amount, category); }}
+              onAddExpense={ops.handleAddExpense}
               onCashMovement={ops.handleCashMovement}
               onUpdateOrderStatus={ops.handleUpdateOnlineOrderStatus}
               onAssignRider={ops.handleAssignOnlineOrderRider}
@@ -422,8 +431,11 @@ export default function HafsaPosCashierPage() {
         posSubtotal={checkout.posSubtotal}
         posItemsCount={checkout.posItems.length}
         posRole={session.posRole}
+        posStaffDisplayName={session.posStaffDisplayName}
         posStaffUsername={session.posStaffUsername}
         posLoginUsername={session.posLoginUsername}
+        isOnline={session.isOnline}
+        offlinePinVerifier={session.offlinePinVerifier}
         getPosAuthHeaders={session.getPosAuthHeaders}
         showToast={showToast}
         showManualDiscountModal={modals.showManualDiscountModal}

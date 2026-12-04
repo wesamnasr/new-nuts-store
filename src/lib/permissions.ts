@@ -22,15 +22,14 @@ export const ALL_DASHBOARD_PERMISSIONS: AdminPermissionId[] = [
   'orders',
   'products',
   'categories',
+  'offers',
   'storefront_cms',
   'supply_portal',
   'supply_invoices',
   'accounting_portal',
   'cashier_portal',
   'operations',
-  'shipping',
-  'coupons',
-  'reviews',
+  'hr_delivery',
   'settings',
 ];
 
@@ -43,10 +42,18 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsConfig = {
     'supply_invoices',
     'products',
     'operations',
-    'coupons',
   ],
   cashier: ['cashier_portal', 'orders'],
 };
+
+const LEGACY_OFFERS_PERMISSIONS: ReadonlyArray<AdminPermissionId> = [
+  'coupons',
+  'reviews',
+];
+
+const LEGACY_STOREFRONT_PERMISSIONS: ReadonlyArray<AdminPermissionId> = [
+  'shipping',
+];
 
 export interface DashboardPermissionMeta {
   id: AdminPermissionId;
@@ -71,7 +78,7 @@ export const DASHBOARD_PERMISSION_META: DashboardPermissionMeta[] = [
   {
     id: 'products',
     label: 'المنتجات والمخزون',
-    description: 'إضافة وتعديل المنتجات وأسعار البيع للجمهور والعروض وتوافر الأصناف',
+    description: 'إضافة وتعديل المنتجات وأسعار البيع للجمهور وتوافر الأصناف والباركود',
     badgeCategory: 'المنتجات والمخزون',
   },
   {
@@ -81,9 +88,15 @@ export const DASHBOARD_PERMISSION_META: DashboardPermissionMeta[] = [
     badgeCategory: 'المنتجات والمخزون',
   },
   {
+    id: 'offers',
+    label: 'العروض والتسويق والولاء والتقييمات',
+    description: 'المركز الموحّد لباقات التوفير وحاسبة الأرباح (١٨٪)، تخفيضات المنتجات، الكوبونات، الإعلانات الممولة والبيكسل والـ QR، نادي VIP، وتقييمات العملاء',
+    badgeCategory: 'العروض والتسويق',
+  },
+  {
     id: 'storefront_cms',
-    label: 'إدارة المتجر الإلكتروني',
-    description: 'التحكم في صفحة الهبوط، صفحة المنتجات، وصفحة إتمام الطلب للمتجر الأونلاين',
+    label: 'المتجر الإلكتروني والشحن',
+    description: 'إدارة صفحة الهبوط، الهوية والسمات، ظهور المنتجات والأقسام أونلاين، التوصيل المحلي والقرى والدورات، الدفع الأونلاين، وأسعار الشحن للـ ٢٧ محافظة',
     badgeCategory: 'المتجر الإلكتروني',
   },
   {
@@ -112,32 +125,20 @@ export const DASHBOARD_PERMISSION_META: DashboardPermissionMeta[] = [
   },
   {
     id: 'operations',
-    label: 'العمليات والـ VIP والعروض',
-    description: 'إدارة عملاء محفظة VIP الكاش باك، العروض الخاطفة، وسجل الورديات والمصروفات',
-    badgeCategory: 'الإدارة والتسويق',
+    label: 'أدوات التشغيل وأسعار الكيلو والمخازن',
+    description: 'تحديث أسعار الكيلو والأوزان، المخازن والمكونات والتجهيز، وتصفير العمليات قبل الافتتاح',
+    badgeCategory: 'الإدارة والتشغيل',
   },
   {
-    id: 'shipping',
-    label: 'الشحن والتوصيل والمناطق',
-    description: 'إدارة مناطق الشحن وأسعار التوصيل للمدينة والضواحي والمحافظات والحد الأدنى للطلبات',
-    badgeCategory: 'الإعدادات والتشغيل',
-  },
-  {
-    id: 'coupons',
-    label: 'كوبونات الخصم',
-    description: 'إنشاء وتفعيل وإيقاف أكواد وكوبونات الخصم التسويقية',
-    badgeCategory: 'الإدارة والتسويق',
-  },
-  {
-    id: 'reviews',
-    label: 'تقييمات العملاء',
-    description: 'مراجعة وإدارة تعليقات وتقييمات المشترين على المنتجات',
-    badgeCategory: 'الإدارة والتسويق',
+    id: 'hr_delivery',
+    label: 'شركاء التوصيل والموظفين',
+    description: 'إدارة شركات ومكاتب التوصيل ونسب العمولات وتكويد الموظفين والرواتب الشهرية',
+    badgeCategory: 'الإدارة والتشغيل',
   },
   {
     id: 'settings',
     label: 'إعدادات المتجر والمظهر',
-    description: 'تعديل بيانات المتجر، الهوية الرسمية، محتوى الصفحات، وأرقام الدفع والتواصل',
+    description: 'تعديل بيانات المتجر، الهوية الرسمية، تصميم الفاتورة، وأرقام الدفع والتواصل',
     badgeCategory: 'الإعدادات والتشغيل',
   },
 ];
@@ -241,10 +242,23 @@ export function hasRolePermission(
   if (normalized === 'super_admin' && !customRoleId) {
     return true;
   }
+  const isLegacyOfferPerm = LEGACY_OFFERS_PERMISSIONS.includes(permission);
+  const isLegacyStorefrontPerm = LEGACY_STOREFRONT_PERMISSIONS.includes(permission);
   if (customRoleId) {
     const custom = getResolvedCustomRoles(settings).find((r) => r.id === customRoleId);
     if (custom) {
-      return custom.permissions.includes(permission);
+      if (custom.permissions.includes(permission)) return true;
+      if (isLegacyOfferPerm && custom.permissions.includes('offers')) return true;
+      if (isLegacyStorefrontPerm && custom.permissions.includes('storefront_cms')) return true;
+      const rawCustom = settings?.customRoles?.find((r) => r.id === customRoleId);
+      if (
+        (isLegacyOfferPerm || isLegacyStorefrontPerm) &&
+        Array.isArray(rawCustom?.permissions) &&
+        rawCustom.permissions.includes(permission)
+      ) {
+        return true;
+      }
+      return false;
     }
   }
   const resolved = getResolvedRolePermissions(settings);
@@ -253,7 +267,18 @@ export function hasRolePermission(
     normalized === 'accountant' ||
     normalized === 'cashier'
   ) {
-    return resolved[normalized].includes(permission);
+    if (resolved[normalized].includes(permission)) return true;
+    if (isLegacyOfferPerm && resolved[normalized].includes('offers')) return true;
+    if (isLegacyStorefrontPerm && resolved[normalized].includes('storefront_cms')) return true;
+    const rawRolePerms = settings?.rolePermissions?.[normalized];
+    if (
+      (isLegacyOfferPerm || isLegacyStorefrontPerm) &&
+      Array.isArray(rawRolePerms) &&
+      rawRolePerms.includes(permission)
+    ) {
+      return true;
+    }
+    return false;
   }
   return false;
 }

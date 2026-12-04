@@ -238,8 +238,7 @@
       <div>
         <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">وضع الاتصال:</label>
         <select id="modeSelect" style="width:100%;min-width:0;">
-          <option value="remote">السحابي المباشر (hafsahnuts.com + احتياطي محلي تلقائي)</option>
-          <option value="local">الوضع المحلي المدمج فقط (127.0.0.1)</option>
+          <option value="remote">السحابي المباشر (hafsahnuts.com + عمل أوفلاين تلقائي حتى ٣٠ يوماً ومزامنة فورية)</option>
         </select>
       </div>
       <div>
@@ -388,7 +387,7 @@
         if (cfg.printerName === p.name) opt.selected = true;
         printerSelect.appendChild(opt);
       });
-      modeSelect.value = cfg.mode === 'local' ? 'local' : 'remote';
+      modeSelect.value = 'remote';
       startRouteSelect.value = cfg.startRoute === '/pos' ? '/pos' : '/admin?tab=overview';
       remoteUrlInput.value = cfg.remoteUrl || 'https://hafsahnuts.com';
       const printEngineSelect = document.getElementById('printEngineSelect');
@@ -407,8 +406,8 @@
       renderBackupSummary(cfg);
       connBadge.textContent =
         cfg.activeConnectionKind === 'remote'
-          ? 'متصل باللايف: ' + (cfg.activeBaseUrl || 'hafsahnuts.com')
-          : 'الوضع المحلي: ' + (cfg.activeBaseUrl || '127.0.0.1');
+          ? 'متصل بالسحابة: ' + (cfg.activeBaseUrl || 'hafsahnuts.com')
+          : 'أوفلاين طارئ (سيعود للسحابة تلقائياً)';
     }
 
     document.getElementById('btnChooseBackupDir').addEventListener('click', async () => {

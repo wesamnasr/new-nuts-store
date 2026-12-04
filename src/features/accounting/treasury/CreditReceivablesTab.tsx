@@ -83,17 +83,11 @@ export default function CreditReceivablesTab({
           >
             {enableCreditSales ? <Unlock className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
           </div>
-          <div>
-            <div className="text-sm font-black text-[#231710]">
-              مفتاح التحكم الرئيسي في البيع الآجل بالكاشير:{' '}
-              <span className={enableCreditSales ? 'text-emerald-800' : 'text-amber-900'}>
-                {enableCreditSales ? 'مفعل ومسموح حالياً' : 'مقفل وموقوف تماماً'}
-              </span>
-            </div>
-            <p className="text-xs text-[#6B5A4E] mt-0.5">
-              عند إيقاف هذا المفتاح يختفي ويرفض خيار البيع الآجل من جميع شاشات الكاشير فوراً، وعند
-              تفعيله يلتزم بالسقف الائتماني المحدد لكل عميل.
-            </p>
+          <div className="text-xs sm:text-sm font-black text-[#231710]">
+            البيع الآجل بالكاشير:{' '}
+            <span className={enableCreditSales ? 'text-emerald-800' : 'text-amber-900'}>
+              {enableCreditSales ? 'مفعل' : 'مقفل'}
+            </span>
           </div>
         </div>
 

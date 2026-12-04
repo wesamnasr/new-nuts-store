@@ -1,19 +1,23 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Barcode, Package, Plus, Scale, ShoppingBag, TrendingUp } from 'lucide-react';
+import { Barcode, Download, FileSpreadsheet, Package, Plus, Scale, ShoppingBag, TrendingUp, Upload } from 'lucide-react';
 import StatCard from '@/components/ui/StatCard';
 import ExportMenu from '@/components/ui/ExportMenu';
 import FilterToolbar from '@/components/ui/FilterToolbar';
-import type { AdminRole, Category, Product, RoastOption, WeightVariant } from '@/types/store';
+import type { AdminRole, Category, Product, RoastOption } from '@/types/store';
 import { formatCategoryName } from '@/lib/defaults';
-import { productMatchesBarcodeQuery, sanitizeProductBarcodes } from '@/lib/pricing';
+import { productMatchesBarcodeQuery } from '@/lib/pricing';
 import { downloadScalePluCsv } from '@/lib/scale-plu';
+import { downloadCatalogExportWorkbook, downloadCatalogImportTemplate } from '@/modules/catalog/catalog-template';
 import { updateUrlQueryParams } from '@/lib/url-sync';
 import { ALL_ROAST_OPTIONS } from '@/features/admin/admin.constants';
+import { computeInventoryValuation } from '@/features/accounting/accounting.metrics';
 import AdminProductEditorModal from './AdminProductEditorModal';
 import AdminProductsTable from './AdminProductsTable';
 import AdminProductDetailDrawer from './AdminProductDetailDrawer';
+import CatalogPendingSyncBanner from './CatalogPendingSyncBanner';
+import { createBlankProductDraft, finalizeProductFromEditor } from './product-editor.helpers';
 
 interface AdminProductsTabProps {
   products: Product[];
@@ -32,10 +36,19 @@ interface AdminProductsTabProps {
   setEditingProduct: React.Dispatch<React.SetStateAction<Product | null>>;
   isCreatingProduct: boolean;
   setIsCreatingProduct: React.Dispatch<React.SetStateAction<boolean>>;
-  onOpenRapidBarcode: () => void;
+  onOpenRapidBarcode: (mode?: 'bind_existing' | 'new_and_csv') => void;
   onOpenInventoryAdjustment: () => void;
   onToggleProductStock: (prodId: string) => void;
   updateStorePayload: (payload: Record<string, unknown>, successMsg: string) => Promise<boolean>;
+  saveCatalogImportBatch?: (
+    allMergedProducts: Product[],
+    touchedProducts: Product[],
+    categories: Category[],
+    successMsg: string,
+    source?: 'excel_import' | 'rapid_barcode' | 'product_edit'
+  ) => Promise<boolean>;
+  adminToken?: string;
+  refreshStore?: (opts?: { force?: boolean }) => Promise<void>;
   showToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
@@ -60,10 +73,12 @@ export default function AdminProductsTab({
   onOpenInventoryAdjustment,
   onToggleProductStock,
   updateStorePayload,
+  saveCatalogImportBatch,
+  adminToken,
+  refreshStore,
   showToast,
 }: AdminProductsTabProps) {
-  const [productChannelFilter, setProductChannelFilter] = useState<'all' | 'online' | 'pos' | 'hidden'>('all');
-  const [productFeaturedFilter, setProductFeaturedFilter] = useState<'all' | 'featured' | 'regular'>('all');
+  const [productChannelFilter, setProductChannelFilter] = useState<'all' | 'pos' | 'pos_hidden'>('all');
   const [productRoastFilter, setProductRoastFilter] = useState<string>('all');
   const [productSort, setProductSort] = useState<'default' | 'price_asc' | 'price_desc' | 'rating_desc'>('default');
   const [productsPage, setProductsPage] = useState<number>(1);
@@ -71,37 +86,13 @@ export default function AdminProductsTab({
   const [detailProductId, setDetailProductId] = useState<string | null>(null);
 
   const productsInventoryValuation = useMemo(() => {
-    let totalStockKg = 0;
-    let totalCostValuation = 0;
-    let totalRetailValuation = 0;
-    let marginSum = 0;
-    let marginCount = 0;
-    for (const p of products) {
-      const stockKg = typeof p.stockKg === 'number' ? Math.max(0, p.stockKg) : 0;
-      const w1000 = p.weights?.find((w) => w.weightGrams === 1000 || w.grams === 1000);
-      const retailPerKg =
-        typeof p.pricePerKg === 'number' && p.pricePerKg > 0
-          ? p.pricePerKg
-          : w1000?.price || (p.weights?.[0]?.price ? p.weights[0].price * 4 : 400);
-      const costPerKg =
-        typeof p.costPerKg === 'number' && p.costPerKg > 0
-          ? p.costPerKg
-          : Math.round(retailPerKg * 0.68);
-      const fullCostPerKg = costPerKg + (typeof p.packagingCost === 'number' ? p.packagingCost : 0);
-      totalStockKg += stockKg;
-      totalCostValuation += stockKg * fullCostPerKg;
-      totalRetailValuation += stockKg * retailPerKg;
-      if (retailPerKg > 0) {
-        marginSum += ((retailPerKg - fullCostPerKg) / retailPerKg) * 100;
-        marginCount += 1;
-      }
-    }
+    const val = computeInventoryValuation(products);
     return {
-      totalStockKg: Math.round(totalStockKg * 100) / 100,
-      totalCostValuation: Math.round(totalCostValuation * 100) / 100,
-      totalRetailValuation: Math.round(totalRetailValuation * 100) / 100,
-      potentialInventoryProfit: Math.round((totalRetailValuation - totalCostValuation) * 100) / 100,
-      avgMarginPercent: marginCount > 0 ? Math.round((marginSum / marginCount) * 10) / 10 : 0,
+      totalStockKg: val.totalStockKg,
+      totalCostValuation: val.totalWholesaleValue,
+      totalRetailValuation: val.totalRetailValue,
+      potentialInventoryProfit: val.expectedInventoryProfit,
+      avgMarginPercent: val.avgMarginPercent,
     };
   }, [products]);
 
@@ -111,11 +102,8 @@ export default function AdminProductsTab({
       if (productStockFilter === 'in' && !p.inStock) return false;
       if (productStockFilter === 'out' && p.inStock && (p.stockKg ?? 50) > 0) return false;
       if (productStockFilter === 'low' && (!p.inStock || (p.stockKg ?? 50) <= 0 || (p.stockKg ?? 50) > 5)) return false;
-      if (productFeaturedFilter === 'featured' && !p.featured) return false;
-      if (productFeaturedFilter === 'regular' && p.featured) return false;
-      if (productChannelFilter === 'online' && p.showOnline === false) return false;
       if (productChannelFilter === 'pos' && p.showInPos === false) return false;
-      if (productChannelFilter === 'hidden' && p.showOnline !== false && p.showInPos !== false) return false;
+      if (productChannelFilter === 'pos_hidden' && p.showInPos !== false) return false;
       if (productRoastFilter !== 'all' && !p.roastOptions.includes(productRoastFilter as RoastOption)) return false;
       if (productSearch.trim()) {
         const q = productSearch.trim().toLowerCase();
@@ -143,7 +131,6 @@ export default function AdminProductsTab({
     productCategoryFilter,
     productStockFilter,
     productChannelFilter,
-    productFeaturedFilter,
     productRoastFilter,
     productSearch,
     productSort,
@@ -156,7 +143,6 @@ export default function AdminProductsTab({
     productCategoryFilter,
     productStockFilter,
     productChannelFilter,
-    productFeaturedFilter,
     productRoastFilter,
     productSort,
   ]);
@@ -167,103 +153,26 @@ export default function AdminProductsTab({
   }, [filteredProducts, productsPage]);
 
   const openCreateProductModal = () => {
-    const blankProduct: Product = {
-      id: `prod-${Date.now()}`,
-      slug: `nut-${Date.now()}`,
-      name: '',
-      subtitle: 'مكسرات طازجة نخب أول محمصة يومياً',
-      categoryId: categories[0]?.id || 'cat-luxury-nuts',
-      description: 'مكسرات طازجة نخب أول محمصة يومياً بعناية فائقة للحفاظ على القرمشة والزيوت الطبيعية.',
-      image: '/images/products/royal-mix.jpg',
-      gallery: [],
-      badge: 'تحميص اليوم',
-      origin: 'مستورد نخب أول',
-      nutritionalHighlight: 'غني بالبروتين والفيتامينات الطبيعية ومضادات الأكسدة',
-      caloriesPer100g: 580,
-      proteinPer100g: '18 جم',
-      roastOptions: ['محمص مملح', 'محمص بدون ملح', 'نيء طبيعي'],
-      weights: [
-        { id: 'w-250', label: '250 جم (ربع كيلو)', weightGrams: 250, price: 180, originalPrice: 205 },
-        { id: 'w-500', label: '500 جم (نصف كيلو)', weightGrams: 500, price: 350, originalPrice: 395 },
-        { id: 'w-1000', label: '1 كجم (كيلو كامل)', weightGrams: 1000, price: 680, originalPrice: 760 },
-      ],
-      inStock: true,
-      featured: true,
-      stockKg: 50,
-      packagingCost: 5,
-      showOnline: true,
-      showInPos: true,
-      rating: 5.0,
-      reviewsCount: 1,
-      reviews: [],
-    };
     setIsCreatingProduct(true);
-    setEditingProduct(blankProduct);
+    setEditingProduct(createBlankProductDraft(categories));
   };
 
   const handleSaveProductModal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct || !editingProduct.name.trim()) return;
-    const isUnit = editingProduct.sellingMode === 'unit';
-    const cleanedWeights = editingProduct.weights.filter((w) => w.label.trim() && w.price > 0);
-    const resolvedUnitLabel = (editingProduct.unitLabel || 'قطعة').trim() || 'قطعة';
-    const resolvedUnitPrice =
-      typeof editingProduct.unitPrice === 'number' && editingProduct.unitPrice > 0
-        ? editingProduct.unitPrice
-        : cleanedWeights[0]?.price || 120;
-    const resolvedUnitCost =
-      typeof editingProduct.unitCost === 'number' && editingProduct.unitCost > 0
-        ? editingProduct.unitCost
-        : typeof editingProduct.costPerKg === 'number' && editingProduct.costPerKg > 0
-          ? editingProduct.costPerKg
-          : Math.round(resolvedUnitPrice * 0.68);
-    const normalizedUnitWeights: WeightVariant[] =
-      cleanedWeights.length > 0
-        ? cleanedWeights.map((w, idx) => {
-            const units = typeof w.unitsCount === 'number' && w.unitsCount > 0 ? w.unitsCount : 1;
-            const syncedPrice = cleanedWeights.length === 1 && units === 1 ? resolvedUnitPrice : w.price;
-            return { ...w, id: w.id || `u-${idx + 1}`, unitsCount: units, weightGrams: units * 1000, grams: units * 1000, price: syncedPrice };
-          })
-        : [{ id: 'u-1', label: resolvedUnitLabel, unitsCount: 1, weightGrams: 1000, grams: 1000, price: resolvedUnitPrice }];
-    const kiloVariant = cleanedWeights.find((w) => (w.weightGrams || w.grams) === 1000);
-    const derivedWeightPricePerKg =
-      kiloVariant?.price ||
-      (cleanedWeights[0] && (cleanedWeights[0].weightGrams || cleanedWeights[0].grams || 0) > 0
-        ? Math.round(((cleanedWeights[0].price * 1000) / (cleanedWeights[0].weightGrams || cleanedWeights[0].grams || 250)) * 100) / 100
-        : editingProduct.pricePerKg || 680);
-    const derivedWeightCostPerKg =
-      typeof editingProduct.costPerKg === 'number' && editingProduct.costPerKg > 0
-        ? Math.round(editingProduct.costPerKg * 100) / 100
-        : Math.round(derivedWeightPricePerKg * 0.65 * 100) / 100;
-    const cleanPrimaryImg = (editingProduct.image || '').trim();
-    const cleanedGallery = Array.from(new Set((editingProduct.gallery || []).map((u) => (typeof u === 'string' ? u.trim() : '')).filter((u) => Boolean(u) && u !== cleanPrimaryImg)));
-    const cleanedHighlights = (editingProduct.adHighlights || []).map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean).slice(0, 3);
-    const cleanedProofImages = Array.from(new Set((editingProduct.proofImages || []).map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean)));
-    const finalProd: Product = sanitizeProductBarcodes({
-      ...editingProduct,
-      image: cleanPrimaryImg || '/images/products/royal-mix.jpg',
-      gallery: cleanedGallery,
-      videoUrl: editingProduct.videoUrl?.trim() || undefined,
-      adHeadline: editingProduct.adHeadline?.trim() || undefined,
-      adHighlights: cleanedHighlights.length > 0 ? cleanedHighlights : undefined,
-      proofImages: cleanedProofImages.length > 0 ? cleanedProofImages : undefined,
-      sellingMode: isUnit ? 'unit' : 'weight',
-      ...(isUnit
-        ? { unitLabel: resolvedUnitLabel, unitPrice: resolvedUnitPrice, unitCost: resolvedUnitCost, pricePerKg: resolvedUnitPrice, costPerKg: resolvedUnitCost }
-        : { pricePerKg: derivedWeightPricePerKg, costPerKg: derivedWeightCostPerKg }),
-      slug: editingProduct.slug.trim() || `${editingProduct.name.trim().toLowerCase().replace(/\s+/g, '-')}-${Date.now().toString().slice(-4)}`,
-      roastOptions: isUnit ? editingProduct.roastOptions : editingProduct.roastOptions.length > 0 ? editingProduct.roastOptions : ['محمص مملح'],
-      weights: isUnit ? normalizedUnitWeights : cleanedWeights.length > 0 ? cleanedWeights : [{ id: 'w-250', label: '250 جم', weightGrams: 250, price: 180 }],
-      stockKg: typeof editingProduct.stockKg === 'number' && !isNaN(editingProduct.stockKg) ? editingProduct.stockKg : 50,
-      showOnline: editingProduct.showOnline !== false,
-      showInPos: editingProduct.showInPos !== false,
-    });
+    const finalProd = finalizeProductFromEditor(editingProduct);
+    const nextList = isCreatingProduct
+      ? [finalProd, ...products]
+      : products.map((p) => (p.id === finalProd.id ? finalProd : p));
+    const msg = isCreatingProduct
+      ? `تمت إضافة "${finalProd.name}" إلى الكتالوج بنجاح`
+      : `تم حفظ تعديلات "${finalProd.name}" بنجاح`;
 
-    if (isCreatingProduct) {
-      await updateStorePayload({ products: [finalProd, ...products] }, `تمت إضافة "${finalProd.name}" إلى المتجر بنجاح`);
-    } else {
-      await updateStorePayload({ products: products.map((p) => (p.id === finalProd.id ? finalProd : p)) }, `تم حفظ تعديلات "${finalProd.name}" بنجاح`);
-    }
+    const saved = saveCatalogImportBatch
+      ? await saveCatalogImportBatch(nextList, [finalProd], categories, msg, 'product_edit')
+      : await updateStorePayload({ products: nextList }, msg);
+    if (!saved) return;
+
     setEditingProduct(null);
     setIsCreatingProduct(false);
     updateUrlQueryParams({ tab: 'products', productModal: null }, { replace: true });
@@ -274,23 +183,17 @@ export default function AdminProductsTab({
     await updateStorePayload({ products: [copy, ...products] }, `تم نسخ "${prod.name}"`);
   };
 
-  const handleToggleProductFeatured = async (prodId: string) => {
-    await updateStorePayload({ products: products.map((p) => (p.id === prodId ? { ...p, featured: !p.featured } : p)) }, 'تم تحديث حالة تمييز المنتج');
-  };
-  const handleToggleProductShowOnline = async (prodId: string) => {
-    await updateStorePayload({ products: products.map((p) => (p.id === prodId ? { ...p, showOnline: p.showOnline === false } : p)) }, 'تم تحديث قناة المتجر الإلكتروني للمنتج');
-  };
   const handleToggleProductShowInPos = async (prodId: string) => {
     await updateStorePayload({ products: products.map((p) => (p.id === prodId ? { ...p, showInPos: p.showInPos === false } : p)) }, 'تم تحديث قناة الكاشير (POS) للمنتج');
   };
-  const handleBulkUpdateProducts = async (patch: Partial<Pick<Product, 'showOnline' | 'showInPos' | 'inStock'>>, msg: string) => {
+  const handleBulkUpdateProducts = async (patch: Partial<Pick<Product, 'showInPos' | 'inStock'>>, msg: string) => {
     if (selectedProductIds.length === 0) return;
     const idSet = new Set(selectedProductIds);
     await updateStorePayload({ products: products.map((p) => (idSet.has(p.id) ? { ...p, ...patch } : p)) }, msg);
     setSelectedProductIds([]);
   };
   const handleDeleteProduct = async (prodId: string) => {
-    await updateStorePayload({ products: products.filter((p) => p.id !== prodId) }, 'تم حذف المنتج من المتجر');
+    await updateStorePayload({ products: products.filter((p) => p.id !== prodId) }, 'تم حذف المنتج من الكتالوج');
   };
 
   const resetAllFilters = () => {
@@ -298,7 +201,6 @@ export default function AdminProductsTab({
     onProductCategoryFilterChange('all');
     onProductStockFilterChange('all');
     setProductChannelFilter('all');
-    setProductFeaturedFilter('all');
     setProductRoastFilter('all');
     setProductSort('default');
     updateUrlQueryParams({ cat: null });
@@ -308,15 +210,22 @@ export default function AdminProductsTab({
 
   return (
     <div className="space-y-4">
+      {isFullAdmin && refreshStore && (
+        <CatalogPendingSyncBanner
+          adminToken={adminToken}
+          refreshStore={refreshStore}
+          showToast={showToast}
+        />
+      )}
+
       <FilterToolbar
         searchValue={productSearch}
         onSearchChange={onProductSearchChange}
-        searchPlaceholder="ابحث بالاسم، المنشأ، الشارة، أو الرابط..."
+        searchPlaceholder="ابحث بالاسم، المنشأ، الشارة، أو الباركود..."
         activeFiltersCount={
           (productCategoryFilter !== 'all' ? 1 : 0) +
           (productStockFilter !== 'all' ? 1 : 0) +
           (productChannelFilter !== 'all' ? 1 : 0) +
-          (productFeaturedFilter !== 'all' ? 1 : 0) +
           (productRoastFilter !== 'all' ? 1 : 0) +
           (productSort !== 'default' ? 1 : 0)
         }
@@ -352,25 +261,49 @@ export default function AdminProductsTab({
         actionsSlot={
           <div className="flex flex-wrap items-center gap-2">
             <ExportMenu
-              label="تصدير ▾"
+              label="تصدير / تمبلت ▾"
               items={[
                 {
+                  id: 'new-products-template',
+                  label: 'تحميل تمبلت منتجات جديدة (Excel)',
+                  description: 'ملف Excel جاهز بجميع الأعمدة والأقسام لملء المنتجات الجديدة واستيرادها',
+                  icon: <FileSpreadsheet className="w-4 h-4 text-emerald-700" />,
+                  onClick: () => {
+                    downloadCatalogImportTemplate(categories);
+                    showToast('تم تحميل تمبلت استيراد المنتجات الجديدة (Excel .xlsx) بنجاح');
+                  },
+                },
+                {
+                  id: 'catalog-export-xlsx',
+                  label: 'تصدير الكتالوج الحالي (Excel)',
+                  description: 'تصدير جميع أصناف المحل والباركودات والأسعار والكميات بأعمدة منفصلة',
+                  icon: <Download className="w-4 h-4 text-blue-700" />,
+                  onClick: () => {
+                    downloadCatalogExportWorkbook(products, categories);
+                    showToast('تم تصدير كتالوج المنتجات بالكامل إلى ملف Excel (.xlsx) بنجاح');
+                  },
+                },
+                {
                   id: 'scale-plu',
-                  label: 'تصدير شيت الميزان (PLU CSV)',
+                  label: 'تصدير شيت الميزان (PLU Excel)',
                   description: 'تصدير أصناف وأكواد وأسعار الميزان الإلكتروني',
                   icon: <Scale className="w-4 h-4 text-[#9A6836]" />,
                   onClick: () => {
                     downloadScalePluCsv(products);
-                    showToast('تم تصدير ملف أصناف وأسعار الميزان الإلكتروني (PLU CSV) بنجاح');
+                    showToast('تم تصدير ملف أصناف وأسعار الميزان الإلكتروني (Excel .xlsx) بنجاح');
                   },
                 },
               ]}
             />
             {isFullAdmin && (
               <>
-                <button type="button" onClick={onOpenRapidBarcode} className="min-h-[40px] bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition cursor-pointer" title="تكويد سريع بقارئ الباركود 20 شعاع أو استيراد شيت CSV للماركت">
+                <button type="button" onClick={() => onOpenRapidBarcode('new_and_csv')} className="min-h-[40px] bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition cursor-pointer" title="تحميل تمبلت Excel أو استيراد منتجات جديدة بالباركود والكمية">
+                  <Upload className="w-4 h-4" />
+                  <span>استيراد Excel</span>
+                </button>
+                <button type="button" onClick={() => onOpenRapidBarcode('bind_existing')} className="min-h-[40px] bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition cursor-pointer" title="تكويد سريع بقارئ الباركود">
                   <Barcode className="w-4 h-4 text-blue-700" />
-                  <span>تكويد سريع بالباركود / CSV</span>
+                  <span>تكويد سريع بالباركود</span>
                 </button>
                 <button type="button" onClick={onOpenInventoryAdjustment} className="min-h-[40px] bg-[#FAF6F0] hover:bg-[#F2EAE0] border border-[#E8E0D5] text-[#231710] text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition cursor-pointer">
                   <Scale className="w-4 h-4 text-[#9A6836]" />
@@ -386,17 +319,11 @@ export default function AdminProductsTab({
         }
         advancedChildren={
           <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <select value={productChannelFilter} onChange={(e) => setProductChannelFilter(e.target.value as 'all' | 'online' | 'pos' | 'hidden')} className="min-h-[40px] bg-white border border-[#E8E0D5] rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#231710] outline-none focus:border-[#231710]">
-                <option value="all">قنوات البيع: الكل</option>
-                <option value="online">متاح بالمتجر الإلكتروني</option>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <select value={productChannelFilter} onChange={(e) => setProductChannelFilter(e.target.value as 'all' | 'pos' | 'pos_hidden')} className="min-h-[40px] bg-white border border-[#E8E0D5] rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#231710] outline-none focus:border-[#231710]">
+                <option value="all">ظهور الكاشير (POS): الكل</option>
                 <option value="pos">متاح بالكاشير (POS)</option>
-                <option value="hidden">مخفي من قناة واحدة على الأقل</option>
-              </select>
-              <select value={productFeaturedFilter} onChange={(e) => setProductFeaturedFilter(e.target.value as 'all' | 'featured' | 'regular')} className="min-h-[40px] bg-white border border-[#E8E0D5] rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#231710] outline-none focus:border-[#231710]">
-                <option value="all">التمييز: الكل</option>
-                <option value="featured">مميز في الرئيسية</option>
-                <option value="regular">غير مميز</option>
+                <option value="pos_hidden">مخفي عن الكاشير (POS)</option>
               </select>
               <select value={productSort} onChange={(e) => setProductSort(e.target.value as 'default' | 'price_asc' | 'price_desc' | 'rating_desc')} className="min-h-[40px] bg-white border border-[#E8E0D5] rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#231710] outline-none focus:border-[#231710]">
                 <option value="default">الترتيب: الافتراضي</option>
@@ -479,9 +406,7 @@ export default function AdminProductsTab({
         }}
         onDuplicate={handleDuplicateProduct}
         onToggleStock={onToggleProductStock}
-        onToggleShowOnline={handleToggleProductShowOnline}
         onToggleShowInPos={handleToggleProductShowInPos}
-        onToggleFeatured={handleToggleProductFeatured}
       />
     </div>
   );

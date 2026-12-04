@@ -4,11 +4,13 @@
  */
 
 import type { DatabaseSchema, InventoryAdjustment, Product } from '@/types/store';
-import { applyStockMovement, nextDocumentSequence } from '@/lib/inventory-ledger';
+import { applyStockMovement, getProductEffectiveWac, nextDocumentSequence } from '@/lib/inventory-ledger';
+import { isUnitProduct } from '@/lib/pricing';
 import { COA_CODES } from '@/lib/accounting-coa';
 import { postInventoryAdjustmentJournal, postJournalEntry } from '@/lib/journal-engine';
 import { appendAuditLog } from '@/lib/audit-log';
-import { sanitizeProductBarcodes } from '@/lib/product-barcodes';
+import { productHasBarcode, sanitizeProductBarcodes } from '@/lib/product-barcodes';
+import { lookupIdempotencyKey, registerIdempotencyKey } from '@/lib/pg-targeted-tx';
 import { CommandActor, asAdminRole, assertAccountingPeriodOpen } from './pipeline';
 
 export function syncCatalogProductsStockInTx(
@@ -40,12 +42,12 @@ export function syncCatalogProductsStockInTx(
     const prevP = prevStockMap.get(nextP.id);
     const nextStock =
       typeof nextP.stockKg === 'number' && Number.isFinite(nextP.stockKg) ? nextP.stockKg : 0;
+    const wac = getProductEffectiveWac(nextP);
+    const fallbackRetail = isUnitProduct(nextP)
+      ? Number(nextP.unitPrice || nextP.pricePerKg || 0)
+      : Number(nextP.pricePerKg || nextP.unitPrice || 0);
     const unitCost =
-      typeof nextP.costPerKg === 'number' && nextP.costPerKg > 0
-        ? nextP.costPerKg
-        : typeof nextP.unitCost === 'number' && nextP.unitCost > 0
-          ? nextP.unitCost
-          : Math.max(1, Math.round((Number(nextP.pricePerKg || nextP.unitPrice) || 200) * 0.65));
+      wac > 0 ? wac : Math.max(1, Math.round((fallbackRetail || 200) * 0.65));
 
     if (!prevP) {
       if (nextStock > 0.0005) {
@@ -130,6 +132,17 @@ export function syncCatalogProductsStockInTx(
       };
       db.inventoryAdjustments.unshift(adj);
       postInventoryAdjustmentJournal(db, adj, adjustedBy);
+      appendAuditLog(db, {
+        action: 'inventory_adjustment',
+        actorUsername: actor.username || 'admin',
+        actorDisplayName: adjustedBy,
+        actorRole: actor.role,
+        targetType: 'product',
+        targetId: nextP.id,
+        summary: `${diff > 0 ? 'زيادة مخزون يدوياً' : 'خصم مخزون يدوياً'} لصنف «${nextP.name}» (${prevStock} ← ${adj.newStockKg} | الفرق: ${diff > 0 ? `+${diff}` : diff} | الأثر: ${costImpact} ج.م)`,
+        beforeValue: { stockKg: prevStock },
+        afterValue: { stockKg: adj.newStockKg, differenceKg: diff, totalCostImpact: costImpact },
+      });
     }
   }
 
@@ -155,4 +168,77 @@ export function syncCatalogProductsStockInTx(
       summary: `تحديث كتالوج المنتجات (إجمالي ${incomingProds.length} صنف)`,
     });
   }
+}
+
+export interface CatalogImportBatchPayload {
+  clientIdempotencyKey?: string;
+  source?: string;
+  products: Product[];
+}
+
+/**
+ * Atomic, idempotent incremental catalog import (`PUT /api/store` -> `catalogImportBatch`).
+ * Merges ONLY the imported/touched products into live `db.products` so concurrent online
+ * sales on untouched products are NEVER overwritten, then delegates stock & opening balance
+ * ledger/GL posting to `syncCatalogProductsStockInTx`.
+ */
+export function syncCatalogImportBatchInTx(
+  db: DatabaseSchema,
+  actor: CommandActor,
+  batch: CatalogImportBatchPayload
+): { deduplicated: boolean; createdCount: number; updatedCount: number } {
+  const idemKey = String(batch.clientIdempotencyKey || '').trim().slice(0, 120);
+  if (idemKey && lookupIdempotencyKey(db, idemKey)) {
+    return { deduplicated: true, createdCount: 0, updatedCount: 0 };
+  }
+
+  const incomingItems = Array.isArray(batch.products)
+    ? batch.products.map((p) => sanitizeProductBarcodes(p))
+    : [];
+  if (incomingItems.length === 0) {
+    return { deduplicated: false, createdCount: 0, updatedCount: 0 };
+  }
+
+  const working: Product[] = [...(db.products || [])];
+  let createdCount = 0;
+  let updatedCount = 0;
+
+  for (const inc of incomingItems) {
+    const cleanPrimary = String(inc.barcode || '').trim();
+    const extraCodes = Array.isArray(inc.additionalBarcodes) ? inc.additionalBarcodes : [];
+    const cleanName = String(inc.name || '').trim();
+
+    const matchIdx = working.findIndex((existing) => {
+      if (inc.id && existing.id === inc.id) return true;
+      if (cleanPrimary && productHasBarcode(existing, cleanPrimary)) return true;
+      if (extraCodes.some((c) => productHasBarcode(existing, c))) return true;
+      if (!cleanPrimary && cleanName && existing.name.trim() === cleanName) return true;
+      return false;
+    });
+
+    if (matchIdx !== -1) {
+      const prev = working[matchIdx];
+      working[matchIdx] = sanitizeProductBarcodes({
+        ...prev,
+        ...inc,
+        id: prev.id,
+      });
+      updatedCount += 1;
+    } else {
+      working.unshift(inc);
+      createdCount += 1;
+    }
+  }
+
+  syncCatalogProductsStockInTx(db, actor, working);
+
+  if (idemKey) {
+    registerIdempotencyKey(db, idemKey, {
+      referenceId: idemKey,
+      referenceNumber: `CAT-IMP-${createdCount + updatedCount}`,
+      scope: 'catalog_import_batch',
+    });
+  }
+
+  return { deduplicated: false, createdCount, updatedCount };
 }

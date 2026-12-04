@@ -11,10 +11,11 @@ import {
 } from '@/lib/pricing';
 import {
   exportCatalogCsvFile,
+  exportCatalogTemplateFile,
   filterProductsForBind,
   isRealPrintedBarcode,
   processBindBarcodeUpdate,
-  processCsvImportBuffer,
+  processSpreadsheetImportBuffer,
   RapidBindMode,
   sanitizeDecimalInput,
   SessionTab2LogEntry,
@@ -26,7 +27,12 @@ interface UseRapidBarcodeStateParams {
   onClose: () => void;
   products: Product[];
   categories: Category[];
-  onSaveCatalog: (nextProducts: Product[], toastMsg: string) => Promise<boolean | void>;
+  initialMode?: 'bind_existing' | 'new_and_csv';
+  onSaveCatalog: (
+    nextProducts: Product[],
+    toastMsg: string,
+    touchedProducts?: Product[]
+  ) => Promise<boolean | void>;
 }
 
 export function useRapidBarcodeState({
@@ -34,6 +40,7 @@ export function useRapidBarcodeState({
   onClose,
   products,
   categories,
+  initialMode = 'bind_existing',
   onSaveCatalog,
 }: UseRapidBarcodeStateParams) {
   const barcodeInputRef = useRef<HTMLInputElement>(null);
@@ -75,6 +82,7 @@ export function useRapidBarcodeState({
   const [stockOperation, setStockOperation] = useState<'set' | 'increment'>('set');
   const [matchedExisting, setMatchedExisting] = useState<Product | null>(null);
   const [sessionTab2Log, setSessionTab2Log] = useState<SessionTab2LogEntry[]>([]);
+  const touchedIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     hasUnsavedChangesRef.current = hasUnsavedChanges;
@@ -96,31 +104,24 @@ export function useRapidBarcodeState({
       setSessionTab2Log([]);
       setFeedback('');
       setFeedbackTone('ok');
-      setBindFilter('uncoded');
-      setBindSearch('');
-      setPinnedBindProductId('');
-      setBindScanValue('');
-      setBindMode('replace');
-      setBarcode('');
-      lastLookedUpBarcodeRef.current = '';
-      userPickedSellingModeRef.current = false;
-      setName('');
-      setRetailPrice('');
-      setCostPrice('');
-      setStockQty('24');
-      setStockOperation('set');
-      setMatchedExisting(null);
+      setBindFilter('uncoded'); setBindSearch(''); setPinnedBindProductId(''); setBindScanValue(''); setBindMode('replace');
+      setBarcode(''); lastLookedUpBarcodeRef.current = ''; userPickedSellingModeRef.current = false;
+      setName(''); setRetailPrice(''); setCostPrice(''); setStockQty('24'); setStockOperation('set'); setMatchedExisting(null);
+      touchedIdsRef.current = new Set();
       const firstUncoded =
         products.find((p) => !isRealPrintedBarcode(p.barcode, p.id, emptyBound, p.additionalBarcodes)) || products[0];
       setSelectedBindProductId(firstUncoded?.id || '');
       setBindPluValue(firstUncoded?.pluCode ? String(firstUncoded.pluCode) : '');
-      setActiveMode('bind_existing');
-      setTimeout(() => bindScanInputRef.current?.focus(), 80);
+      setActiveMode(initialMode);
+      setTimeout(
+        () => (initialMode === 'new_and_csv' ? barcodeInputRef.current : bindScanInputRef.current)?.focus(),
+        80
+      );
     } else if (!isOpen && wasOpenRef.current) {
       wasOpenRef.current = false;
       setConfirmCloseOpen(false);
     }
-  }, [isOpen, products, categories]);
+  }, [isOpen, products, categories, initialMode]);
 
   useEffect(() => {
     if (isOpen && wasOpenRef.current && !hasUnsavedChangesRef.current) {
@@ -209,6 +210,7 @@ export function useRapidBarcodeState({
     setSelectedBindProductId(clearedId);
     setSessionBoundIds(nextBound);
     setStagedProducts((prev) => prev.map((p) => (p.id === clearedId ? { ...p, barcode: undefined } : p)));
+    touchedIdsRef.current.add(clearedId);
     setSessionCount((c) => c + 1);
     setHasUnsavedChanges(true);
     setFeedbackTone('ok');
@@ -223,6 +225,7 @@ export function useRapidBarcodeState({
       prev.map((p) => (p.id === activeBindProduct.id ? { ...p, pluCode: undefined } : p))
     );
     setBindPluValue('');
+    touchedIdsRef.current.add(activeBindProduct.id);
     setSessionCount((c) => c + 1);
     setHasUnsavedChanges(true);
     setFeedbackTone('ok');
@@ -245,6 +248,7 @@ export function useRapidBarcodeState({
           : p
       )
     );
+    touchedIdsRef.current.add(targetId);
     setSessionCount((c) => c + 1);
     setHasUnsavedChanges(true);
     setFeedbackTone('ok');
@@ -276,6 +280,7 @@ export function useRapidBarcodeState({
     setPinnedBindProductId(res.stayPinned && res.nextCandidate ? res.nextCandidate.id : '');
     setSessionBoundIds(res.nextBound);
     setStagedProducts(res.nextProducts);
+    touchedIdsRef.current.add(activeBindProduct.id);
     setSessionCount((c) => c + 1);
     setHasUnsavedChanges(true);
     setFeedbackTone('ok');
@@ -371,21 +376,15 @@ export function useRapidBarcodeState({
 
     setSessionBoundIds(res.nextBound);
     setStagedProducts(res.nextProducts);
+    if (res.nextLog[0]?.productId) touchedIdsRef.current.add(res.nextLog[0].productId);
     setSessionCount((c) => c + 1);
     setHasUnsavedChanges(true);
     setSessionTab2Log(res.nextLog);
     setFeedbackTone('ok');
     setFeedback(res.message);
 
-    setBarcode('');
-    lastLookedUpBarcodeRef.current = '';
-    userPickedSellingModeRef.current = false;
-    setName('');
-    setRetailPrice('');
-    setCostPrice('');
-    setStockQty('24');
-    setStockOperation('set');
-    setMatchedExisting(null);
+    setBarcode(''); lastLookedUpBarcodeRef.current = ''; userPickedSellingModeRef.current = false;
+    setName(''); setRetailPrice(''); setCostPrice(''); setStockQty('24'); setStockOperation('set'); setMatchedExisting(null);
     setTimeout(() => barcodeInputRef.current?.focus(), 20);
   };
 
@@ -420,13 +419,14 @@ export function useRapidBarcodeState({
   };
 
   const handleExportTemplateCsv = () => exportCatalogCsvFile(stagedProducts, categories);
+  const handleDownloadImportTemplate = () => exportCatalogTemplateFile(categories);
 
   const handleImportCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (ev) => {
-      const res = processCsvImportBuffer({
+    reader.onload = async (ev) => {
+      const res = await processSpreadsheetImportBuffer({
         buf: ev.target?.result,
         stagedProducts,
         categories,
@@ -438,6 +438,7 @@ export function useRapidBarcodeState({
         setFeedback(res.warning);
         return;
       }
+      res.touchedProductIds.forEach((id) => touchedIdsRef.current.add(id));
       setSessionBoundIds(res.nextBound);
       setStagedProducts(res.mergedProducts);
       setSessionCount((c) => c + res.changedTotal);
@@ -452,15 +453,15 @@ export function useRapidBarcodeState({
 
   const handleCommitAll = async () => {
     setConfirmCloseOpen(false);
+    const touchedProducts = stagedProducts.filter((p) => touchedIdsRef.current.has(p.id));
     const result = await onSaveCatalog(
       stagedProducts,
-      `تم حفظ ونشر باركودات الكتالوج ومزامنة الكاشير فوراً (${stagedProducts.length} صنف)`
+      `تم حفظ ونشر المنتجات والباركودات ومزامنة الكاشير فوراً (${touchedProducts.length || stagedProducts.length} صنف)`,
+      touchedProducts.length > 0 ? touchedProducts : undefined
     );
     if (result === false) {
       setFeedbackTone('warn');
-      setFeedback(
-        'تعذر حفظ التعديلات على الخادم (تحقق من الاتصال أو الصلاحية) — جميع الباركودات ما زالت محفوظة مؤقتاً هنا، حاول الضغط على الحفظ مجدداً'
-      );
+      setFeedback('تعذر حفظ التعديلات حالياً — جميع المنتجات ما زالت محفوظة مؤقتاً هنا، حاول مجدداً');
       return;
     }
     setHasUnsavedChanges(false);
@@ -484,6 +485,6 @@ export function useRapidBarcodeState({
     handleRequestClose, handleDiscardAndClose, handleSelectBindProduct,
     handleClearActiveBarcode, handleClearActivePlu, handleRemoveActiveAdditionalBarcode, handleApplyBindBarcode,
     handleLookupBarcode, handleStageItem, handleUndoTab2Entry,
-    handleExportTemplateCsv, handleImportCsvFile, handleCommitAll,
+    handleExportTemplateCsv, handleDownloadImportTemplate, handleImportCsvFile, handleCommitAll,
   };
 }

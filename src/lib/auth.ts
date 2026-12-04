@@ -570,6 +570,7 @@ export function sanitizePublicStoreData(db: DatabaseSchema): DatabaseSchema {
     posReturns: [],
     vipMembers: [], // Full VIP directory hidden from public (looked up via /api/vip by phone)
     supplyInvoices: [], // Supply invoices hidden from public
+    suppliers: [], // Internal supplier directory hidden from public
     supplierPayments: [],
     supplyReturns: [],
     treasuryTransactions: [],
@@ -636,8 +637,10 @@ export function sanitizeStoreDataForRole(
       hasRolePermission('supplier', 'accounting_portal', db.settings) ||
       hasRolePermission('supplier', 'cashier_portal', db.settings) ||
       hasRolePermission('supplier', 'operations', db.settings) ||
+      hasRolePermission('supplier', 'offers', db.settings) ||
       hasRolePermission('supplier', 'overview', db.settings);
     const canSeeCoupons =
+      hasRolePermission('supplier', 'offers', db.settings) ||
       hasRolePermission('supplier', 'coupons', db.settings) ||
       hasRolePermission('supplier', 'accounting_portal', db.settings) ||
       hasRolePermission('supplier', 'cashier_portal', db.settings) ||

@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('mizanDesktop', {
   updateConfig: (partial) => ipcRenderer.invoke('mizan:update-config', partial),
   openHardwareWizard: () => ipcRenderer.invoke('mizan:open-hardware-wizard'),
   saveLocalBackup: (jsonContent) => ipcRenderer.invoke('mizan:save-local-backup', jsonContent),
+  saveHtmlAsPdf: (payload) => ipcRenderer.invoke('mizan:save-html-pdf', payload),
+  saveTextFile: (payload) => ipcRenderer.invoke('mizan:save-text-file', payload),
   getBackupStatus: () => ipcRenderer.invoke('mizan:get-backup-status'),
   runBackupNow: () => ipcRenderer.invoke('mizan:run-backup-now'),
   chooseBackupDir: () => ipcRenderer.invoke('mizan:choose-backup-dir'),
@@ -27,12 +29,20 @@ contextBridge.exposeInMainWorld('mizanDesktop', {
     ipcRenderer.on('mizan:update-event', handler);
     return () => ipcRenderer.removeListener('mizan:update-event', handler);
   },
+  onConnectionEvent: (callback) => {
+    const handler = (_event, payload) => {
+      if (typeof callback === 'function') callback(payload);
+    };
+    ipcRenderer.on('mizan:connection-changed', handler);
+    return () => ipcRenderer.removeListener('mizan:connection-changed', handler);
+  },
   // Integrated RTL Top-Right Desktop Menu Controls
   navigate: (routePath) => ipcRenderer.invoke('mizan:navigate', routePath),
   reloadWindow: () => ipcRenderer.invoke('mizan:reload-window'),
   toggleFullScreen: () => ipcRenderer.invoke('mizan:toggle-fullscreen'),
   quitApp: () => ipcRenderer.invoke('mizan:quit-app'),
   switchConnectionMode: (mode) => ipcRenderer.invoke('mizan:switch-mode', mode),
+  reconnectCloud: () => ipcRenderer.invoke('mizan:reconnect-cloud'),
   // Crash-Safe Local Offline POS WAL / SQLite Store
   offlineQueue: {
     getInfo: () => ipcRenderer.invoke('mizan:offline-info'),
@@ -44,6 +54,13 @@ contextBridge.exposeInMainWorld('mizanDesktop', {
     enqueueReturn: (retRecord) => ipcRenderer.invoke('mizan:offline-enqueue-return', retRecord),
     removeReturns: (keysOrNumbers) => ipcRenderer.invoke('mizan:offline-remove-returns', keysOrNumbers),
     clearReturns: () => ipcRenderer.invoke('mizan:offline-clear-returns'),
+    listOps: () => ipcRenderer.invoke('mizan:offline-list-ops'),
+    enqueueOp: (opRecord) => ipcRenderer.invoke('mizan:offline-enqueue-op', opRecord),
+    removeOps: (keysOrIds) => ipcRenderer.invoke('mizan:offline-remove-ops', keysOrIds),
+    clearOps: () => ipcRenderer.invoke('mizan:offline-clear-ops'),
+    saveOfflineAuth: (entry) => ipcRenderer.invoke('mizan:offline-save-auth', entry),
+    listOfflineAuth: () => ipcRenderer.invoke('mizan:offline-list-auth'),
+    getLastOfflineAuth: () => ipcRenderer.invoke('mizan:offline-last-auth'),
     saveSnapshot: (snapshot) => ipcRenderer.invoke('mizan:offline-save-snapshot', snapshot),
     loadSnapshot: () => ipcRenderer.invoke('mizan:offline-load-snapshot'),
   },

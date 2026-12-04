@@ -18,7 +18,14 @@ import type {
 } from '@/types/store';
 import { playOrderAlertChime } from '@/lib/audio-chime';
 import { loadPosOfflineSnapshot, savePosOfflineSnapshot } from '@/lib/pos-offline';
+import {
+  detectDesktopLocalFailover,
+  getLastOfflineStaffSession,
+  saveOfflineStaffAuthEntry,
+  verifyOfflineStaffCredentialsLocally,
+} from '@/lib/pos-offline-ops';
 import type { OfflineManagerPinVerifier } from '@/lib/pos-offline-returns';
+import { usePosRealtimeSse } from '@/lib/use-pos-realtime-sse';
 import {
   DEFAULT_POS_REGISTERS,
   POS_REGISTER_STORAGE_KEY,
@@ -113,6 +120,8 @@ export function usePosSessionAndSync({
     if (snap.coupons?.length) setPosCoupons(snap.coupons);
     if (snap.vipMembers?.length) setPosVipMembers(snap.vipMembers);
     if (snap.activeShift) setActiveShift(snap.activeShift);
+    if (snap.posShifts?.length) setPosShifts(snap.posShifts);
+    if (snap.posExpenses?.length) setPosExpenses(snap.posExpenses);
     if (snap.posRegisters?.length) setPosRegisters(snap.posRegisters);
     if (snap.recentPosOrders?.length) setRecentPosOrders(snap.recentPosOrders);
     if (snap.posReturns?.length) setPosReturns(snap.posReturns);
@@ -193,36 +202,6 @@ export function usePosSessionAndSync({
     [posToken, selectedRegisterId, showToast, hydrateOfflineSnapshot]
   );
 
-  // Persist live catalog, recent POS orders, returns & PIN verifier into Desktop SQLite + IndexedDB
-  useEffect(() => {
-    if (!storeData?.products || storeData.products.length === 0) return;
-    void savePosOfflineSnapshot({
-      products: storeData.products,
-      categories: storeData.categories || [],
-      coupons: posCoupons.length > 0 ? posCoupons : storeData.coupons || [],
-      vipMembers: posVipMembers.length > 0 ? posVipMembers : storeData.vipMembers || [],
-      activeShift,
-      posRegisters,
-      recentPosOrders: recentPosOrders.slice(0, 120),
-      posReturns: posReturns.slice(0, 80),
-      offlinePinVerifier,
-      settings: storeData.settings,
-    });
-  }, [
-    storeData?.products,
-    storeData?.categories,
-    storeData?.coupons,
-    storeData?.vipMembers,
-    storeData?.settings,
-    posCoupons,
-    posVipMembers,
-    activeShift,
-    posRegisters,
-    recentPosOrders,
-    posReturns,
-    offlinePinVerifier,
-  ]);
-
   const handleSelectRegisterId = useCallback(
     async (nextRegId: string) => {
       setSelectedRegisterId(nextRegId);
@@ -234,38 +213,108 @@ export function usePosSessionAndSync({
     [fetchPosData]
   );
 
+  const handleRequiresRelogin = useCallback(() => {
+    clearStoredPosSession();
+    setPosToken('');
+    setPosAuthenticated(false);
+  }, []);
+
   const offlineSync = usePosOfflineOutboxSync({
     posAuthenticated,
     posToken,
     selectedRegisterId,
     activeShift,
+    posShifts,
+    posExpenses,
     recentPosOrders,
     posReturns,
+    suggestedOpeningFloat,
     fetchPosData,
     refreshStore,
     showToast,
+    onRequiresRelogin: handleRequiresRelogin,
   });
 
-  // 20s background polling for incoming online orders & live shift updates
+  // Persist live catalog, shifts, expenses, recent POS orders, returns & PIN verifier ONLY when connected to Cloud
   useEffect(() => {
-    if (!posAuthenticated || !offlineSync.isOnline) return;
+    if (offlineSync.isLocalFailover || !offlineSync.isOnline || !storeData?.products?.length) return;
+    void savePosOfflineSnapshot({
+      products: storeData.products,
+      categories: storeData.categories || [],
+      coupons: posCoupons.length > 0 ? posCoupons : storeData.coupons || [],
+      vipMembers: posVipMembers.length > 0 ? posVipMembers : storeData.vipMembers || [],
+      activeShift,
+      posShifts: posShifts.slice(0, 60),
+      posExpenses: posExpenses.slice(0, 120),
+      posRegisters,
+      recentPosOrders: recentPosOrders.slice(0, 120),
+      posReturns: posReturns.slice(0, 80),
+      offlinePinVerifier,
+      settings: storeData.settings,
+    });
+  }, [
+    offlineSync.isLocalFailover, offlineSync.isOnline, storeData?.products, storeData?.categories,
+    storeData?.coupons, storeData?.vipMembers, storeData?.settings, posCoupons, posVipMembers,
+    activeShift, posShifts, posExpenses, posRegisters, recentPosOrders, posReturns, offlinePinVerifier,
+  ]);
+
+  // Real-time SSE stream for instant mobile/web order alerts on Desktop POS (with 20s polling fallback)
+  usePosRealtimeSse({
+    enabled: posAuthenticated && offlineSync.isOnline && !offlineSync.isLocalFailover,
+    onOrderEvent: () => {
+      void fetchPosData();
+      void refreshStore({ force: true });
+    },
+  });
+
+  // 20s background polling fallback for incoming online orders & live shift updates
+  useEffect(() => {
+    if (!posAuthenticated || !offlineSync.isOnline || offlineSync.isLocalFailover) return;
     const pollInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       void fetchPosData();
     }, 20000);
     return () => clearInterval(pollInterval);
-  }, [posAuthenticated, offlineSync.isOnline, fetchPosData]);
+  }, [posAuthenticated, offlineSync.isOnline, offlineSync.isLocalFailover, fetchPosData]);
 
-  // Verify Cashier Session on Mount (with Offline Reload Resilience)
+  // Verify Cashier Session on Mount (with 30-Day Offline & Desktop Local Failover Resilience)
   useEffect(() => {
+    const restoreOfflineSession = async () => {
+      const storedExpiredOk = readStoredPosSession({ allowExpired: true });
+      const cachedStaff = await getLastOfflineStaffSession();
+      const role = storedExpiredOk.role || cachedStaff?.role;
+      const username = storedExpiredOk.username || cachedStaff?.username || '';
+      const displayName = storedExpiredOk.displayName || cachedStaff?.displayName || username;
+      const hasOfflineIdentity = Boolean(
+        (storedExpiredOk.token || cachedStaff?.username) &&
+          (!role || role === 'cashier' || role === 'super_admin' || role === 'admin' || role === 'accountant')
+      );
+      await hydrateOfflineSnapshot();
+      if (hasOfflineIdentity) {
+        setPosToken(storedExpiredOk.token || '');
+        setPosRole(role || 'cashier');
+        if (displayName) setPosStaffDisplayName(displayName);
+        if (username) setPosStaffUsername(username);
+        setPosAuthenticated(true);
+      } else {
+        setPosAuthenticated(false);
+      }
+    };
+
     const verifyPosSession = async () => {
+      const savedReg = localStorage.getItem(POS_REGISTER_STORAGE_KEY);
+      if (savedReg && savedReg.trim()) setSelectedRegisterId(savedReg.trim());
+      const inLocalFailover = await detectDesktopLocalFailover();
+      if (inLocalFailover) {
+        await restoreOfflineSession();
+        setPosAuthChecking(false);
+        return;
+      }
+
       const stored = readStoredPosSession();
       const savedToken = stored.token;
       const savedRole = stored.role;
-      const savedUsername = stored.username;
       try {
-        const savedReg = localStorage.getItem(POS_REGISTER_STORAGE_KEY);
-        if (savedReg && savedReg.trim()) setSelectedRegisterId(savedReg.trim());
         const headers: Record<string, string> = {};
         if (savedToken) {
           headers['Authorization'] = `Bearer ${savedToken}`;
@@ -277,21 +326,18 @@ export function usePosSessionAndSync({
           const verifiedRole: AdminRole = data.role || savedRole || 'cashier';
           const activeToken = data.token || savedToken;
           if (activeToken) {
-            persistPosSession({ token: activeToken, role: verifiedRole, username: data.username });
+            persistPosSession({
+              token: activeToken,
+              role: verifiedRole,
+              username: data.username,
+              displayName: data.displayName || data.username,
+            });
           }
-          if (
-            verifiedRole === 'supplier' &&
-            !data.permissions?.includes('cashier_portal') &&
-            !window.location.pathname.startsWith('/admin')
-          ) {
-            window.location.replace('/supplier');
+          if (verifiedRole === 'supplier' && !data.permissions?.includes('cashier_portal') && !window.location.pathname.startsWith('/admin')) {
+            window.location.replace('/admin?tab=supply_invoices');
             return;
           }
-          if (
-            verifiedRole === 'accountant' &&
-            !data.permissions?.includes('cashier_portal') &&
-            !window.location.pathname.startsWith('/admin')
-          ) {
+          if (verifiedRole === 'accountant' && !data.permissions?.includes('cashier_portal') && !window.location.pathname.startsWith('/admin')) {
             window.location.replace('/admin');
             return;
           }
@@ -302,9 +348,7 @@ export function usePosSessionAndSync({
           } else {
             setPosToken(activeToken);
             setPosRole(verifiedRole);
-            if (data.displayName || data.username) {
-              setPosStaffDisplayName(data.displayName || data.username);
-            }
+            if (data.displayName || data.username) setPosStaffDisplayName(data.displayName || data.username);
             if (data.username) setPosStaffUsername(String(data.username).trim());
             setPosAuthenticated(true);
             setPosAuthChecking(false);
@@ -312,22 +356,12 @@ export function usePosSessionAndSync({
             void fetchPosData(activeToken);
           }
         } else {
+          // Expired token after multi-day outage: clear token ONLY (SQLite outbox remains untouched!)
           clearStoredPosSession();
           setPosAuthenticated(false);
         }
       } catch {
-        if (savedToken && (!savedRole || savedRole === 'cashier' || savedRole === 'super_admin')) {
-          setPosToken(savedToken);
-          setPosRole(savedRole || 'cashier');
-          if (savedUsername) {
-            setPosStaffDisplayName(savedUsername);
-            setPosStaffUsername(savedUsername);
-          }
-          setPosAuthenticated(true);
-          await hydrateOfflineSnapshot();
-        } else {
-          setPosAuthenticated(false);
-        }
+        await restoreOfflineSession();
       } finally {
         setPosAuthChecking(false);
       }
@@ -341,6 +375,29 @@ export function usePosSessionAndSync({
     setPosLoginError('');
     if (!posLoginUsername.trim() || !posLoginPassword.trim()) {
       setPosLoginError('يرجى إدخال اسم المستخدم وكلمة المرور');
+      return;
+    }
+    const tryOfflineUnlock = async () => {
+      const check = await verifyOfflineStaffCredentialsLocally(posLoginUsername.trim(), posLoginPassword);
+      if (!check.ok || !check.entry) {
+        setPosLoginError(check.error || 'تعذر التحقق من الحساب أوفلاين');
+        return;
+      }
+      if (check.entry.role === 'delivery_rider') {
+        setPosLoginError('عزل الأدوار: هذا الحساب غير مصرح له بفتح شاشة الكاشير');
+        return;
+      }
+      setPosRole(check.entry.role);
+      setPosStaffDisplayName(check.entry.displayName);
+      setPosStaffUsername(check.entry.username);
+      setPosAuthenticated(true);
+      setPosLoginPassword('');
+      await hydrateOfflineSnapshot();
+      showToast(`تم فتح نقطة البيع أوفلاين (${check.entry.displayName})`, 'ستُزامن كل العمليات تلقائياً فور عودة الإنترنت');
+    };
+
+    if (offlineSync.isLocalFailover || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      await tryOfflineUnlock();
       return;
     }
     try {
@@ -359,21 +416,23 @@ export function usePosSessionAndSync({
         token: data.token,
         role,
         username: data.username,
+        displayName: data.displayName || data.username,
         expiresAt: data.expiresAt,
         includePosSessionKeys: true,
       });
-      if (role === 'supplier') {
-        window.location.href = '/admin?tab=supply_invoices';
-        return;
+      if (data.offlineStaffVerifier?.salt && data.offlineStaffVerifier?.verifier && data.username) {
+        saveOfflineStaffAuthEntry({
+          username: data.username,
+          displayName: data.displayName || data.username,
+          role,
+          staffId: data.staffId,
+          salt: data.offlineStaffVerifier.salt,
+          verifier: data.offlineStaffVerifier.verifier,
+        });
       }
-      if (role === 'accountant' && !data.permissions?.includes('cashier_portal')) {
-        window.location.href = '/admin';
-        return;
-      }
-      if ((role === 'super_admin' || role === 'admin') && !isEmbeddedInAdmin) {
-        window.location.href = '/admin?tab=overview';
-        return;
-      }
+      if (role === 'supplier') { window.location.href = '/admin?tab=supply_invoices'; return; }
+      if (role === 'accountant' && !data.permissions?.includes('cashier_portal')) { window.location.href = '/admin'; return; }
+      if ((role === 'super_admin' || role === 'admin') && !isEmbeddedInAdmin) { window.location.href = '/admin?tab=overview'; return; }
       if (role === 'delivery_rider') {
         setPosLoginError('عزل الأدوار: هذا الحساب غير مصرح له بفتح شاشة الكاشير');
         return;
@@ -381,15 +440,13 @@ export function usePosSessionAndSync({
       setPosToken(data.token);
       setPosRole(role);
       if (data.displayName || data.username) setPosStaffDisplayName(data.displayName || data.username);
-      if (data.username || posLoginUsername.trim()) {
-        setPosStaffUsername(String(data.username || posLoginUsername).trim());
-      }
+      if (data.username || posLoginUsername.trim()) setPosStaffUsername(String(data.username || posLoginUsername).trim());
       setPosAuthenticated(true);
       setPosLoginPassword('');
       void fetchPosData(data.token);
       showToast(`تم فتح نقطة بيع الكاشير بنجاح (${data.username || role})`);
     } catch {
-      setPosLoginError('تعذر الاتصال بالخادم');
+      await tryOfflineUnlock();
     }
   };
 
@@ -412,13 +469,18 @@ export function usePosSessionAndSync({
     offlineQueueCount: offlineSync.offlineQueueCount,
     setOfflineQueueCount: offlineSync.setOfflineQueueCount,
     isSyncingOffline: offlineSync.isSyncingOffline,
+    syncProgressText: offlineSync.syncProgressText,
     markNetworkOffline: offlineSync.markNetworkOffline,
     offlinePinVerifier,
     posWorkMode, allowOutOfStockSale, selectedRegisterId, posRegisters,
     activeShift: offlineSync.effectiveActiveShift,
-    openShifts, posShifts, posExpenses, posPrepMethods, posProductAddons, posExpenseCategories,
+    openShifts,
+    posShifts: offlineSync.effectivePosShifts,
+    posExpenses: offlineSync.effectivePosExpenses,
+    posPrepMethods, posProductAddons, posExpenseCategories,
     posReturns: offlineSync.effectivePosReturns,
-    posCoupons, posVipMembers, blindCloseActive, suggestedOpeningFloat,
+    posCoupons, posVipMembers, blindCloseActive,
+    suggestedOpeningFloat: offlineSync.effectiveSuggestedOpeningFloat,
     maxCashierExpenseWithoutPin, requireElectronicPaymentRef, creditConfig, taxConfig,
     recentPosOrders: offlineSync.effectiveRecentPosOrders,
     onlineQueueOrders, availableRiders, getPosAuthHeaders, fetchPosData, handleSelectRegisterId,

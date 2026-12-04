@@ -80,7 +80,7 @@ export default function ScaleProductSearchSelect({
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white border-2 border-[#DEC9AF] rounded-2xl shadow-2xl overflow-hidden">
+        <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white border-2 border-[#DEC9AF] rounded-2xl shadow-2xl ring-1 ring-black/10 overflow-hidden">
           <div className="p-2 bg-[#FAF6F0] border-b border-[#E8E0D5] flex items-center gap-1.5">
             <div className="relative flex-1">
               <Search className="w-3.5 h-3.5 text-[#6B5B4E] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />

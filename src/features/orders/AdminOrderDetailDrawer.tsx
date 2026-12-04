@@ -5,6 +5,11 @@ import { Edit3, MessageCircle, Printer, Trash2 } from 'lucide-react';
 import SlideOverDrawer from '@/components/ui/SlideOverDrawer';
 import type { AdminRole, Order, StoreSettings } from '@/types/store';
 import { stripUiEmojis } from '@/lib/defaults';
+import {
+  getOrderCreatorActor,
+  getOrderReturnOrCancelActor,
+  getReturnRecordActor,
+} from '@/lib/actor-label';
 import { formatWhatsAppPhone } from '@/lib/validation';
 
 interface AdminOrderDetailDrawerProps {
@@ -100,6 +105,26 @@ export default function AdminOrderDetailDrawer({
       {order && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#FAF6F0] p-3.5 rounded-xl border border-[#E8E0D5] text-xs">
+            <div className="sm:col-span-2 pb-2.5 border-b border-[#E8E0D5] flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="text-[#6B5A4E] block text-[11px]">المستخدم القائم بإصدار الفاتورة</span>
+                <strong className="text-[#231710] block mt-0.5">
+                  {getOrderCreatorActor(order).formatted}
+                </strong>
+              </div>
+              {(() => {
+                const retOrCancel = getOrderReturnOrCancelActor(order);
+                if (!retOrCancel) return null;
+                return (
+                  <div className="bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg text-rose-900">
+                    <span className="text-[10px] font-bold block">
+                      {retOrCancel.kind === 'cancel' ? 'المستخدم القائم بالإلغاء' : 'آخر مستخدم قام بالاسترجاع'}
+                    </span>
+                    <strong className="text-xs block">{retOrCancel.formatted}</strong>
+                  </div>
+                );
+              })()}
+            </div>
             <div>
               <span className="text-[#6B5A4E] block text-[11px]">العنوان والمحافظة</span>
               <strong className="text-[#231710] block mt-0.5">
@@ -216,6 +241,43 @@ export default function AdminOrderDetailDrawer({
               <p className="text-xs text-[#6B5A4E]">{order.notes || 'بدون ملاحظات'}</p>
             )}
           </div>
+
+          {/* Returns History Section */}
+          {Array.isArray(order.returnRecords) && order.returnRecords.length > 0 && (
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold text-rose-800">
+                سجل المرتجعات والاسترداد ({order.returnRecords.length})
+              </h4>
+              {order.returnRecords.map((ret) => {
+                const retActor = getReturnRecordActor(ret);
+                return (
+                  <div
+                    key={ret.id}
+                    className="bg-rose-50/70 p-3 rounded-xl border border-rose-200 text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-bold text-rose-900">{ret.returnNumber}</span>
+                      <span className="font-black text-rose-800 tabular-nums">
+                        -{ret.totalRefundAmount} ج.م
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-bold text-rose-900">
+                      القائم بالاسترجاع: {retActor.formatted}
+                    </div>
+                    {ret.reason && (
+                      <div className="text-[11px] text-rose-800">السبب: {ret.reason}</div>
+                    )}
+                    <div className="text-[10px] text-rose-700">
+                      {new Date(ret.createdAt).toLocaleString('ar-EG')} •{' '}
+                      {(ret.items || [])
+                        .map((ri) => `${ri.returnQty}× ${stripUiEmojis(ri.productName)}`)
+                        .join('، ')}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* Ordered Items List */}
           <div className="space-y-2">

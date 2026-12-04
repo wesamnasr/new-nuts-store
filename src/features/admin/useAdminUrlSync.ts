@@ -1,6 +1,7 @@
 'use client';
 
 import { generateOrdersCsv } from '@/lib/csv';
+import { downloadCsvAsExcelXlsx } from '@/lib/excel-export';
 import { useBrowserUrlSync } from '@/lib/url-sync';
 import type { Order, OrderStatus, Product } from '@/types/store';
 import {
@@ -8,14 +9,17 @@ import {
   CANONICAL_ORDER_STATUSES,
   type AdminTab,
 } from '@/features/admin/admin.constants';
-import type { SettingsSubTab } from '@/features/settings/AdminSettingsTab';
+import {
+  normalizeSettingsSubTab,
+  type SettingsSubTab,
+} from '@/features/settings/AdminSettingsTab';
 
 export const VALID_SETTINGS_SUBTABS: SettingsSubTab[] = [
   'branch',
   'receipt',
-  'blueprint',
-  'payment',
-  'security',
+  'modules',
+  'pos_tax',
+  'desktop_updates',
   'telegram',
   'backup',
 ];
@@ -61,13 +65,13 @@ export function useAdminUrlSync({
             : null;
     const resolvedTab = qTab && ALL_ADMIN_TABS.includes(qTab) ? qTab : pathTab;
     if (resolvedTab && canAccessTab(resolvedTab)) {
-      setActiveTab(resolvedTab);
-      if (resolvedTab === 'settings') {
-        setSettingsSubTab(
-          subParam && VALID_SETTINGS_SUBTABS.includes(subParam as SettingsSubTab)
-            ? (subParam as SettingsSubTab)
-            : 'branch'
-        );
+      if (resolvedTab === 'settings' && subParam === 'security' && canAccessTab('permissions')) {
+        setActiveTab('permissions');
+      } else {
+        setActiveTab(resolvedTab);
+        if (resolvedTab === 'settings') {
+          setSettingsSubTab(normalizeSettingsSubTab(subParam));
+        }
       }
     }
     const stParam = params.get('status');
@@ -111,14 +115,11 @@ export function downloadOrdersCsvFile(orders: Order[], showToast: (msg: string) 
     showToast('لا توجد طلبات للتصدير حالياً');
     return;
   }
-  const blob = new Blob([generateOrdersCsv(orders)], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.setAttribute('href', url);
-  link.setAttribute('download', `hafsa-roastery-orders-${new Date().toISOString().split('T')[0]}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-  showToast(`تم تصدير ${orders.length} طلب بنجاح إلى ملف CSV`);
+  downloadCsvAsExcelXlsx(
+    generateOrdersCsv(orders),
+    `hafsa-roastery-orders-${new Date().toISOString().split('T')[0]}.xlsx`,
+    'الطلبات',
+    [0, 3, 4]
+  );
+  showToast(`تم تصدير ${orders.length} طلب بنجاح إلى ملف Excel متعدد الأعمدة`);
 }

@@ -51,9 +51,6 @@ export default function CheckoutOrderSuccessView({
           <h1 className="font-cairo text-xl sm:text-2xl font-bold text-[#231710] pt-1">
             شكراً لك يا {completedOrder.customerName}
           </h1>
-          <p className="text-xs text-[#6E5D4F]">
-            وصل طلبك لشاشة التجهيز في {storeName} ({storeAddress})
-          </p>
           {settings?.storefrontCheckoutSuccessNote && (
             <div className="mt-2 bg-amber-50 border border-amber-200 text-amber-950 rounded-xl px-3.5 py-2 text-xs font-bold">
               {settings.storefrontCheckoutSuccessNote}

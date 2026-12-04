@@ -1,8 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Lock, X } from 'lucide-react';
+import { Lock, UserCheck, X } from 'lucide-react';
 import ManagerPinModal from '@/components/pos/ManagerPinModal';
+import { verifyOfflineStaffCredentialsLocally } from '@/lib/pos-offline-ops';
+import {
+  verifyOfflineManagerPinLocally,
+  type OfflineManagerPinVerifier,
+} from '@/lib/pos-offline-returns';
 import type { AdminRole } from '@/types/store';
 import type { PosPinChallenge } from './pos.types';
 
@@ -12,8 +17,11 @@ interface PosSecurityModalsProps {
   posSubtotal: number;
   posItemsCount: number;
   posRole: AdminRole;
+  posStaffDisplayName?: string;
   posStaffUsername: string;
   posLoginUsername: string;
+  isOnline?: boolean;
+  offlinePinVerifier?: OfflineManagerPinVerifier | null;
   getPosAuthHeaders: () => Record<string, string>;
   showToast: (title: string, sub?: string) => void;
   // Manual Discount Modal
@@ -48,8 +56,11 @@ export default function PosSecurityModals({
   posSubtotal,
   posItemsCount,
   posRole,
+  posStaffDisplayName,
   posStaffUsername,
   posLoginUsername,
+  isOnline = true,
+  offlinePinVerifier = null,
   getPosAuthHeaders,
   showToast,
   showManualDiscountModal,
@@ -73,10 +84,13 @@ export default function PosSecurityModals({
   setPosPinError,
   setPosPinLoading,
 }: PosSecurityModalsProps) {
-  const [unlockUsername, setUnlockUsername] = useState('');
+  void posRole;
   const [unlockPassword, setUnlockPassword] = useState('');
   const [unlockError, setUnlockError] = useState('');
   const [unlockLoading, setUnlockLoading] = useState(false);
+
+  const lockedStaffUsername = (posStaffUsername || posLoginUsername || '').trim();
+  const lockedStaffName = (posStaffDisplayName || lockedStaffUsername || 'الموظف الحالي').trim();
 
   return (
     <>
@@ -105,6 +119,18 @@ export default function PosSecurityModals({
                 subtitle: `السبب: ${reason} — أدخل كود المدير السري لاعتماد الخصم على هذه الفاتورة.`,
                 actionLabel: 'اعتماد الخصم',
                 onVerify: async (pin) => {
+                  const currentlyOffline =
+                    !isOnline || (typeof navigator !== 'undefined' && !navigator.onLine);
+                  const verifyOffline = async () => {
+                    const offCheck = await verifyOfflineManagerPinLocally(pin, offlinePinVerifier);
+                    if (!offCheck.ok) {
+                      return { ok: false, error: offCheck.error || 'كود المدير غير صحيح' };
+                    }
+                    onApplyManualDiscount(val, reason, pin);
+                    showToast(`تم اعتماد خصم ${val} ${currency} بكود المدير (أوفلاين)`);
+                    return { ok: true };
+                  };
+                  if (currentlyOffline) return await verifyOffline();
                   try {
                     const res = await fetch('/api/pos', {
                       method: 'POST',
@@ -119,7 +145,7 @@ export default function PosSecurityModals({
                     showToast(`تم اعتماد خصم ${val} ${currency} بكود المدير`);
                     return { ok: true };
                   } catch {
-                    return { ok: false, error: 'تعذر التحقق من كود المدير' };
+                    return await verifyOffline();
                   }
                 },
               });
@@ -262,18 +288,34 @@ export default function PosSecurityModals({
                 setUnlockError('يرجى إدخال كلمة المرور لفتح شاشة الكاشير');
                 return;
               }
+              if (!lockedStaffUsername) {
+                setUnlockError('تعذر تحديد الحساب النشط — يرجى إعادة تسجيل الدخول');
+                return;
+              }
               setUnlockLoading(true);
               setUnlockError('');
+              const tryOfflineUnlock = async () => {
+                const offRes = await verifyOfflineStaffCredentialsLocally(lockedStaffUsername, pwd);
+                if (offRes.ok) {
+                  setUnlockPassword('');
+                  setUnlockError('');
+                  onUnlockScreen();
+                  return true;
+                }
+                setUnlockError(offRes.error || 'كلمة المرور غير صحيحة');
+                return false;
+              };
+              const currentlyOffline =
+                !isOnline || (typeof navigator !== 'undefined' && !navigator.onLine);
               try {
-                const resolvedUnlockUser =
-                  unlockUsername.trim() ||
-                  posStaffUsername.trim() ||
-                  posLoginUsername.trim() ||
-                  (posRole === 'super_admin' || posRole === 'admin' ? 'admin' : 'cash');
+                if (currentlyOffline) {
+                  await tryOfflineUnlock();
+                  return;
+                }
                 const res = await fetch('/api/admin/login', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ username: resolvedUnlockUser, password: pwd }),
+                  body: JSON.stringify({ username: lockedStaffUsername, password: pwd }),
                 });
                 const data = await res.json().catch(() => ({}));
                 if (res.ok && (data.success || data.authenticated)) {
@@ -281,10 +323,10 @@ export default function PosSecurityModals({
                   setUnlockError('');
                   onUnlockScreen();
                 } else {
-                  setUnlockError(data.error || 'بيانات الدخول غير صحيحة');
+                  setUnlockError(data.error || 'كلمة المرور غير صحيحة');
                 }
               } catch {
-                setUnlockError('تعذر التحقق من كلمة المرور حالياً');
+                await tryOfflineUnlock();
               } finally {
                 setUnlockLoading(false);
               }
@@ -292,7 +334,7 @@ export default function PosSecurityModals({
             className="w-full max-w-sm bg-white rounded-3xl border border-[#E8E0D5] shadow-2xl p-6 space-y-4 text-right"
           >
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-[#231710] text-amber-400 flex items-center justify-center">
+              <div className="w-11 h-11 rounded-2xl bg-[#231710] text-amber-400 flex items-center justify-center shrink-0">
                 <Lock className="w-5 h-5" />
               </div>
               <div>
@@ -305,38 +347,38 @@ export default function PosSecurityModals({
               </div>
             </div>
 
+            <div className="bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2 flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[#231710] text-[#D4AF37] flex items-center justify-center shrink-0">
+                <UserCheck className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold text-[#6B5B4F]">الحساب المقفل حالياً:</div>
+                <div className="text-xs font-extrabold text-[#231710] truncate">
+                  {lockedStaffName}
+                </div>
+              </div>
+            </div>
+
             {unlockError && (
               <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
                 {unlockError}
               </div>
             )}
 
-            <div className="space-y-2.5">
-              <div>
-                <label className="block text-[11px] font-bold text-[#6B5B4F] mb-1">
-                  اسم المستخدم (اختياري)
-                </label>
-                <input
-                  type="text"
-                  value={unlockUsername}
-                  onChange={(e) => setUnlockUsername(e.target.value)}
-                  placeholder={posStaffUsername || posLoginUsername || 'cash'}
-                  className="w-full min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold outline-none focus:border-[#231710]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-[#6B5B4F] mb-1">
-                  كلمة المرور لفتح الشاشة
-                </label>
-                <input
-                  type="password"
-                  autoFocus
-                  value={unlockPassword}
-                  onChange={(e) => setUnlockPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full min-h-[42px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2 text-sm font-bold outline-none focus:border-[#231710]"
-                />
-              </div>
+            <div>
+              <label className="block text-[11px] font-bold text-[#6B5B4F] mb-1">
+                كلمة مرور حسابك لفتح الشاشة
+              </label>
+              <input
+                type="password"
+                dir="ltr"
+                autoFocus
+                autoComplete="current-password"
+                value={unlockPassword}
+                onChange={(e) => setUnlockPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full min-h-[42px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2 text-sm font-bold outline-none focus:border-[#231710]"
+              />
             </div>
 
             <button

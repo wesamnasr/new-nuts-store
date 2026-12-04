@@ -194,6 +194,49 @@ export default function PosDirectSalesPage({
     [activeWeightMode]
   );
 
+  const isScaleProductCoffee = useMemo(() => {
+    if (!scaleModalProduct) return false;
+    const cat = (scaleModalProduct.categoryId || '').toLowerCase();
+    const text = `${scaleModalProduct.name || ''} ${scaleModalProduct.subCategoryName || ''}`.toLowerCase();
+    return (
+      cat.includes('coffee') ||
+      cat.includes('espresso') ||
+      cat.includes('bar') ||
+      /بن|قهوة|إسبريسو|اسبريسو|لاتيه|كابتشينو|نسكافيه|coffee|espresso/.test(text)
+    );
+  }, [scaleModalProduct]);
+
+  const contextualPrepMethods = useMemo(() => {
+    if (!scaleModalProduct) return [];
+    const existingRoasts = new Set(
+      (scaleModalProduct.roastOptions || []).map((r) => r.trim().toLowerCase())
+    );
+    return prepMethods.filter((pm) => {
+      if (pm.active === false) return false;
+      const nameNorm = (pm.name || '').trim().toLowerCase();
+      if (existingRoasts.has(nameNorm)) return false;
+      const grp = (pm.groupName || '').trim();
+      const isCoffeeOnlyGroup =
+        /التحميص|التحويج|الطحن/.test(grp) ||
+        /طحن|تحويج|محوج|سادة صافي|تركي|إسبريسو|اسبريسو/.test(pm.name || '');
+      const isNutsOnlyGroup = /المكسرات|اللب|التمليح/.test(grp) || /مملح|بدون ملح/.test(pm.name || '');
+      if (isScaleProductCoffee) return !isNutsOnlyGroup;
+      return !isCoffeeOnlyGroup;
+    });
+  }, [scaleModalProduct, prepMethods, isScaleProductCoffee]);
+
+  const contextualProductAddons = useMemo(() => {
+    if (!scaleModalProduct) return [];
+    return productAddons.filter((ad) => {
+      if (ad.active === false) return false;
+      if (isScaleProductCoffee) return true;
+      const isCoffeeOnlyAddon = /حبهان|مستكة|قرنفل|إسبريسو|اسبريسو|شوت|بن|قهوة|لاتيه|كراميل/.test(
+        ad.name || ''
+      );
+      return !isCoffeeOnlyAddon;
+    });
+  }, [scaleModalProduct, productAddons, isScaleProductCoffee]);
+
   // Live Digital Scale Calculation (only when modal is open)
   const scaleCalculation = useMemo(() => {
     if (!scaleModalProduct) return null;
@@ -306,6 +349,10 @@ export default function PosDirectSalesPage({
       setCardRoasts((prev) => ({ ...prev, [scaleModalProduct.id]: scaleRoast }));
     }
     const addonsExtra = scaleSelectedAddons.reduce((s, a) => s + Number(a.extraPrice || 0), 0);
+    const prepExtra = Math.max(
+      0,
+      Number(prepMethods.find((m) => m.name === scaleRoast)?.extraPrice || 0)
+    );
     const addonsLabel = scaleSelectedAddons.map((a) => a.name).join(' + ');
     const combinedNotes = [
       scaleMode === 'by_amount_egp' ? `بيع بالمبلغ (${fmtNum(scaleTargetEgp)} ${currencySymbol})` : '',
@@ -314,7 +361,7 @@ export default function PosDirectSalesPage({
     ]
       .filter(Boolean)
       .join(' • ');
-    const finalUnitPrice = Number((scaleCalculation.unitPrice + addonsExtra).toFixed(2));
+    const finalUnitPrice = Number((scaleCalculation.unitPrice + addonsExtra + prepExtra).toFixed(2));
     onAddPosItem({
       cartItemId: `pos-scale-${scaleModalProduct.id}-${scaleCalculation.weightGrams}-${finalUnitPrice}-${scaleRoast}-${combinedNotes}`,
       productId: scaleModalProduct.id,
@@ -805,7 +852,7 @@ export default function PosDirectSalesPage({
             </div>
 
             {/* Searchable Weight Product Switcher */}
-            <div>
+            <div className="relative z-30">
               <ScaleProductSearchSelect
                 products={weightProducts}
                 selectedProduct={scaleModalProduct}
@@ -813,6 +860,7 @@ export default function PosDirectSalesPage({
                 onSelect={(found) => {
                   setScaleModalProduct(found);
                   setScaleRoast(cardRoasts[found.id] || found.roastOptions?.[0] || '');
+                  setScaleSelectedAddons([]);
                 }}
               />
             </div>
@@ -975,16 +1023,16 @@ export default function PosDirectSalesPage({
               </div>
             )}
 
-            {/* Dynamic Prep Methods & Paid Add-ons */}
-            {(prepMethods.length > 0 || productAddons.length > 0) && (
+            {/* Dynamic Prep Methods & Paid Add-ons (Contextually filtered by product type) */}
+            {(contextualPrepMethods.length > 0 || contextualProductAddons.length > 0) && (
               <div className="space-y-2 pt-1">
-                {prepMethods.length > 0 && (
+                {contextualPrepMethods.length > 0 && (
                   <div>
                     <span className="text-[11px] font-bold text-[#6B5B4E] block mb-1">
-                      طريقة التجهيز / التحويج:
+                      {isScaleProductCoffee ? 'طريقة التجهيز / التحويج:' : 'خيارات التجهيز:'}
                     </span>
                     <div className="flex flex-wrap gap-1">
-                      {prepMethods.slice(0, 8).map((pm) => (
+                      {contextualPrepMethods.map((pm) => (
                         <button
                           key={pm.id}
                           type="button"
@@ -996,18 +1044,21 @@ export default function PosDirectSalesPage({
                           }`}
                         >
                           {pm.name}
+                          {Number(pm.extraPrice || 0) > 0
+                            ? ` (+${fmtNum(Number(pm.extraPrice))} ${currencySymbol})`
+                            : ''}
                         </button>
                       ))}
                     </div>
                   </div>
                 )}
-                {productAddons.length > 0 && (
+                {contextualProductAddons.length > 0 && (
                   <div>
                     <span className="text-[11px] font-bold text-[#6B5B4E] block mb-1">
                       إضافات مدفوعة:
                     </span>
                     <div className="flex flex-wrap gap-1">
-                      {productAddons.map((ad) => {
+                      {contextualProductAddons.map((ad) => {
                         const active = scaleSelectedAddons.some((x) => x.id === ad.id);
                         return (
                           <button
@@ -1059,7 +1110,11 @@ export default function PosDirectSalesPage({
                   {isScaleInputValid
                     ? fmtNum(
                         scaleCalculation.unitPrice +
-                          scaleSelectedAddons.reduce((s, a) => s + Number(a.extraPrice || 0), 0)
+                          scaleSelectedAddons.reduce((s, a) => s + Number(a.extraPrice || 0), 0) +
+                          Math.max(
+                            0,
+                            Number(prepMethods.find((m) => m.name === scaleRoast)?.extraPrice || 0)
+                          )
                       )
                     : 0}{' '}
                   {currencySymbol}
@@ -1081,7 +1136,11 @@ export default function PosDirectSalesPage({
                   {isScaleInputValid
                     ? fmtNum(
                         scaleCalculation.unitPrice +
-                          scaleSelectedAddons.reduce((s, a) => s + Number(a.extraPrice || 0), 0)
+                          scaleSelectedAddons.reduce((s, a) => s + Number(a.extraPrice || 0), 0) +
+                          Math.max(
+                            0,
+                            Number(prepMethods.find((m) => m.name === scaleRoast)?.extraPrice || 0)
+                          )
                       )
                     : 0}{' '}
                   {currencySymbol})
@@ -1092,11 +1151,19 @@ export default function PosDirectSalesPage({
                 disabled={!isScaleInputValid}
                 onClick={() => {
                   if (!isScaleInputValid) return;
+                  const prepExtra = Math.max(
+                    0,
+                    Number(prepMethods.find((m) => m.name === scaleRoast)?.extraPrice || 0)
+                  );
+                  const addonsExtra = scaleSelectedAddons.reduce(
+                    (s, a) => s + Number(a.extraPrice || 0),
+                    0
+                  );
                   onPrintSticker({
                     title: scaleModalProduct.name,
                     weightLabel: scaleCalculation.weightLabel,
                     roastOrSpec: scaleRoast,
-                    price: scaleCalculation.unitPrice,
+                    price: Number((scaleCalculation.unitPrice + addonsExtra + prepExtra).toFixed(2)),
                     barcode:
                       scaleCalculation.barcodeLabel || getProductBarcode(scaleModalProduct, 0),
                     date: new Date().toLocaleDateString('ar-EG'),

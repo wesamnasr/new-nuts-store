@@ -81,6 +81,7 @@ export interface PosShift {
     type: 'cash_drop' | 'cash_topup';
     amount: number;
     reason?: string;
+    recordedBy?: string;
     approvedBy: string;
     createdAt: string;
   }>;

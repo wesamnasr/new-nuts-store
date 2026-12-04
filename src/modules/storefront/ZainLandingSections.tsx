@@ -3,8 +3,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
-  HelpCircle,
-  MessageCircle,
   Minus,
   Plus,
   Star,
@@ -90,27 +88,23 @@ export default function ZainLandingSections({
   );
 
   return (
-    <div className="space-y-8 sm:space-y-12">
+    <div className="space-y-5 sm:space-y-12">
       {/* 1. Concise Single-Column FAQ Accordion */}
-      <section className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-7">
-        <div className="text-center space-y-2">
-          <div className="inline-flex items-center gap-1.5 text-xs font-cairo font-extrabold text-[#9A6836] bg-[#F3ECE1] border border-[#E6DDD0] px-3.5 py-1 rounded-full">
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span>إجابات سريعة وواضحة</span>
-          </div>
-          <h2 className="font-cairo text-[22px] sm:text-[28px] lg:text-[32px] font-black text-[#231710]">
+      <section className="max-w-4xl mx-auto px-2.5 sm:px-6 lg:px-8 space-y-3 sm:space-y-7">
+        <div className="text-center space-y-1.5 sm:space-y-2">
+          <h2 className="font-cairo text-lg sm:text-[28px] lg:text-[32px] font-black text-[#231710]">
             الأسئلة الشائعة
           </h2>
-          <div className="w-14 h-1 bg-gradient-to-l from-[#C88A4B] to-[#D4AF37] rounded-full mx-auto" />
+          <div className="w-10 sm:w-14 h-0.5 sm:h-1 bg-gradient-to-l from-[#C88A4B] to-[#D4AF37] rounded-full mx-auto" />
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-2 sm:space-y-3">
           {faqItems.map((item, idx) => {
             const isOpen = openFaqIndex === idx;
             return (
               <div
                 key={idx}
-                className={`rounded-card border bg-[#FFFDF9] overflow-hidden transition-all duration-200 ${
+                className={`rounded-xl sm:rounded-card border bg-[#FFFDF9] overflow-hidden transition-all duration-200 ${
                   isOpen
                     ? 'border-[#C88A4B] shadow-card'
                     : 'border-[#E6DDD0]'
@@ -120,22 +114,22 @@ export default function ZainLandingSections({
                   type="button"
                   onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
                   aria-expanded={isOpen}
-                  className="w-full min-h-[52px] sm:min-h-[58px] px-4 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between gap-3 text-right hover:bg-[#FAF6F0]/80 transition-colors cursor-pointer"
+                  className="w-full min-h-[40px] sm:min-h-[58px] px-3 sm:px-5 py-2.5 sm:py-4 flex items-center justify-between gap-2.5 sm:gap-3 text-right hover:bg-[#FAF6F0]/80 transition-colors cursor-pointer"
                 >
-                  <span className="font-cairo text-sm sm:text-base font-extrabold text-[#231710]">
+                  <span className="font-cairo text-xs sm:text-base font-extrabold text-[#231710]">
                     {item.question}
                   </span>
                   <span
-                    className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all duration-200 ${
+                    className={`w-6 h-6 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0 transition-all duration-200 ${
                       isOpen
                         ? 'bg-[#231710] text-[#FAF6F0]'
                         : 'bg-[#F3ECE1] text-[#5C493C] border border-[#E6DDD0]'
                     }`}
                   >
                     {isOpen ? (
-                      <Minus className="w-4 h-4" />
+                      <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     ) : (
-                      <Plus className="w-4 h-4" />
+                      <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     )}
                   </span>
                 </button>
@@ -145,7 +139,7 @@ export default function ZainLandingSections({
                   }`}
                 >
                   <div className="overflow-hidden">
-                    <div className="px-4 sm:px-5 pb-4 pt-2 text-xs sm:text-sm text-[#5C493C] leading-relaxed border-t border-[#EFE7DB]">
+                    <div className="px-3 sm:px-5 pb-3 sm:pb-4 pt-2 text-xs sm:text-sm text-[#5C493C] leading-relaxed border-t border-[#EFE7DB]">
                       {item.answer}
                     </div>
                   </div>
@@ -158,16 +152,12 @@ export default function ZainLandingSections({
 
       {/* 2. Genuine Customer Reviews (rendered only when real reviews exist) */}
       {realCustomerReviews.length > 0 && (
-        <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-7">
-          <div className="text-center space-y-2">
-            <div className="inline-flex items-center gap-1.5 text-xs font-cairo font-extrabold text-[#2F5D46] bg-[#EEF5F0] border border-[#D4E8DA] px-3.5 py-1 rounded-full">
-              <MessageCircle className="w-3.5 h-3.5" />
-              <span>تجارب موثقة من عملائنا</span>
-            </div>
-            <h2 className="font-cairo text-[22px] sm:text-[28px] lg:text-[32px] font-black text-[#231710]">
+        <section className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 space-y-3 sm:space-y-7">
+          <div className="text-center space-y-1.5 sm:space-y-2">
+            <h2 className="font-cairo text-lg sm:text-[28px] lg:text-[32px] font-black text-[#231710]">
               آراء عملائنا
             </h2>
-            <div className="w-14 h-1 bg-gradient-to-l from-[#C88A4B] to-[#D4AF37] rounded-full mx-auto" />
+            <div className="w-10 sm:w-14 h-0.5 sm:h-1 bg-gradient-to-l from-[#C88A4B] to-[#D4AF37] rounded-full mx-auto" />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">

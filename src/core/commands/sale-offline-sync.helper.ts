@@ -201,8 +201,18 @@ export function processOfflineInvoiceSyncBatch(ctx: OfflineSyncContext): Offline
         inv.registerId || targetShiftForSync?.registerId || activeShift?.registerId || 'reg-1',
       registerName:
         inv.registerName || targetShiftForSync?.registerName || activeShift?.registerName,
-      cashierId: ctx.actorUsername || targetShiftForSync?.cashierId || 'cash',
+      cashierId:
+        inv.createdByUsername || inv.cashierId || ctx.actorUsername || targetShiftForSync?.cashierId || 'cash',
       cashierName:
+        inv.createdByDisplayName ||
+        inv.cashierName ||
+        ctx.actorDisplayName ||
+        targetShiftForSync?.cashierName ||
+        'كاشير نقطة البيع',
+      createdByUsername:
+        inv.createdByUsername || inv.cashierId || ctx.actorUsername || targetShiftForSync?.cashierId || 'cash',
+      createdByDisplayName:
+        inv.createdByDisplayName ||
         inv.cashierName ||
         ctx.actorDisplayName ||
         targetShiftForSync?.cashierName ||

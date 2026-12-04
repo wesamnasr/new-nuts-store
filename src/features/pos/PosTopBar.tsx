@@ -90,7 +90,7 @@ export default function PosTopBar({
   posNetTotal,
   onLogout,
 }: PosTopBarProps) {
-  const [openNavMenu, setOpenNavMenu] = useState<null | 'boxes_coffee' | 'invoices_online'>(null);
+  const [openNavMenu, setOpenNavMenu] = useState<null | 'boxes_coffee'>(null);
   const topBarRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -118,7 +118,7 @@ export default function PosTopBar({
           : 'sticky top-0 z-30 bg-white text-slate-900 border-b border-slate-200 px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
       }
     >
-      <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-1.5">
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5">
         <PosTopBarNavMenus
           isEmbeddedInAdmin={isEmbeddedInAdmin}
           storeName={storeName}
@@ -139,22 +139,23 @@ export default function PosTopBar({
           onShowOfflineBanner={onShowOfflineBanner}
         />
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1 shrink-0">
           {isSellingPage && (
             <div
-              title="تحكم سريع في عرض منطقة المنتجات والفاتورة"
-              className="hidden lg:flex items-center bg-slate-100 border border-slate-200 rounded-lg p-0.5 gap-0.5"
+              title="توزيع عرض شاشة المنتجات مقابل الفاتورة"
+              className="hidden xl:flex items-center bg-slate-100 border border-slate-200 rounded-lg p-0.5 gap-0.5 shrink-0"
             >
               {[
-                { pct: 38, label: 'فاتورة عريضة' },
-                { pct: 50, label: '50 / 50' },
-                { pct: 62, label: 'منتجات عريضة' },
+                { pct: 38, label: '38/62', title: 'فاتورة عريضة (38% منتجات / 62% فاتورة)' },
+                { pct: 50, label: '50/50', title: 'متوازن (50% / 50%)' },
+                { pct: 62, label: '62/38', title: 'منتجات عريضة (62% منتجات / 38% فاتورة)' },
               ].map((opt) => (
                 <button
                   key={opt.pct}
                   type="button"
+                  title={opt.title}
                   onClick={() => onUpdateCatalogSplitPct(opt.pct)}
-                  className={`px-2 py-1 rounded-md text-[10px] font-bold transition cursor-pointer ${
+                  className={`px-1.5 py-1 rounded-md text-[10px] font-bold tabular-nums transition cursor-pointer whitespace-nowrap ${
                     Math.abs(catalogWidthPct - opt.pct) <= 4
                       ? 'bg-white text-blue-700 shadow-xs border border-slate-200'
                       : 'text-slate-600 hover:text-slate-900'
@@ -171,7 +172,7 @@ export default function PosTopBar({
               type="button"
               onClick={onOpenQuickAddProduct}
               title="إضافة منتج جديد مباشرة من شاشة الكاشير"
-              className="min-h-[36px] py-1.5 px-2.5 rounded-lg text-xs font-cairo font-bold bg-blue-700 hover:bg-blue-800 text-white flex items-center gap-1 cursor-pointer transition"
+              className="min-h-[36px] py-1.5 px-2.5 rounded-lg text-xs font-cairo font-bold bg-blue-700 hover:bg-blue-800 text-white flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>إضافة منتج</span>
@@ -183,7 +184,8 @@ export default function PosTopBar({
               type="button"
               onClick={() => setIsPosAudioMuted(toggleAudioMuted())}
               title={isPosAudioMuted ? 'تفعيل جرس تنبيهات الطلبات' : 'كتم جرس تنبيهات الطلبات'}
-              className={`min-h-[36px] py-1.5 px-2.5 rounded-lg text-xs font-cairo font-semibold transition flex items-center gap-1.5 cursor-pointer border ${
+              aria-label={isPosAudioMuted ? 'الصوت مكتوم' : 'الجرس نشط'}
+              className={`min-h-[36px] py-1.5 px-2 rounded-lg text-xs font-cairo font-semibold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer border ${
                 isPosAudioMuted
                   ? 'bg-rose-50 text-rose-700 border-rose-200'
                   : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
@@ -194,7 +196,7 @@ export default function PosTopBar({
               ) : (
                 <Volume2 className="w-4 h-4 text-slate-600 shrink-0" />
               )}
-              <span className="hidden md:inline">
+              <span className="hidden 2xl:inline">
                 {isPosAudioMuted ? 'الصوت مكتوم' : 'الجرس نشط'}
               </span>
             </button>
@@ -214,14 +216,15 @@ export default function PosTopBar({
                 ? 'الطباعة التلقائية فور البيع مفعّلة — اضغط للتحويل إلى المعاينة والطباعة اليدوية'
                 : 'تفعيل الطباعة التلقائية فور إتمام الفاتورة'
             }
-            className={`min-h-[38px] py-1.5 px-2.5 rounded-lg text-xs font-cairo font-bold transition flex items-center gap-1.5 cursor-pointer border ${
+            aria-label={isPosAutoPrint ? 'طباعة تلقائية' : 'طباعة يدوية'}
+            className={`min-h-[36px] py-1.5 px-2 rounded-lg text-xs font-cairo font-bold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer border ${
               isPosAutoPrint
                 ? 'bg-blue-50 text-blue-800 border-blue-200'
                 : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
             }`}
           >
             <Printer className={`w-4 h-4 shrink-0 ${isPosAutoPrint ? 'text-blue-700' : 'text-slate-500'}`} />
-            <span className="hidden md:inline">
+            <span className="hidden 2xl:inline">
               {isPosAutoPrint ? 'طباعة تلقائية' : 'طباعة يدوية'}
             </span>
           </button>
@@ -239,14 +242,14 @@ export default function PosTopBar({
                   ? `وردية مفتوحة نشطة (${activeShift.shiftNumber})`
                   : `درج الوردية: ${activeShift.expectedCashInDrawer} ${currency}`
               }
-              className="min-h-[38px] bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 rounded-lg py-1.5 px-3 text-xs font-cairo font-extrabold flex items-center gap-1.5 cursor-pointer transition tabular-nums"
+              className="min-h-[36px] bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 rounded-lg py-1.5 px-2.5 text-xs font-cairo font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition tabular-nums"
             >
               <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" />
               {blindCloseActive && !canSeeProfits ? (
-                <span>وردية نشطة • {activeShift.shiftNumber}</span>
+                <span>وردية • {activeShift.shiftNumber}</span>
               ) : (
                 <>
-                  <span className="hidden sm:inline text-emerald-800">درج الوردية:</span>
+                  <span className="hidden 2xl:inline text-emerald-800">درج الوردية:</span>
                   <span>
                     {activeShift.expectedCashInDrawer} {currency}
                   </span>
@@ -261,7 +264,7 @@ export default function PosTopBar({
                 setActivePage('shift_summary');
                 syncPosUrl({ posPage: 'shift_summary', posSub: null });
               }}
-              className="min-h-[38px] bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-cairo font-extrabold py-1.5 px-3 rounded-lg flex items-center gap-1.5 cursor-pointer transition"
+              className="min-h-[36px] bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-cairo font-extrabold py-1.5 px-2.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
             >
               <Wallet className="w-3.5 h-3.5 text-amber-700 shrink-0" />
               <span>افتح وردية</span>
@@ -276,7 +279,7 @@ export default function PosTopBar({
                 setActivePage('direct_sales');
                 syncPosUrl({ posPage: null, posSub: null });
               }}
-              className="min-h-[38px] bg-blue-700 hover:bg-blue-800 text-white py-1.5 px-3 rounded-lg text-xs font-cairo font-bold flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[36px] bg-blue-700 hover:bg-blue-800 text-white py-1.5 px-2.5 rounded-lg text-xs font-cairo font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
               <span>
@@ -294,7 +297,7 @@ export default function PosTopBar({
                   ? 'إظهار القائمة الجانبية للوحة الإدارة'
                   : 'وضع ملء الشاشة (إخفاء قائمة الإدارة)'
               }
-              className={`min-h-[36px] py-1.5 px-2.5 rounded-lg text-xs font-cairo font-semibold flex items-center gap-1.5 cursor-pointer transition border ${
+              className={`min-h-[36px] py-1.5 px-2 rounded-lg text-xs font-cairo font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition border ${
                 isAdminFocusMode
                   ? 'bg-blue-50 text-blue-700 border-blue-200'
                   : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
@@ -305,7 +308,7 @@ export default function PosTopBar({
               ) : (
                 <Maximize2 className="w-3.5 h-3.5 text-slate-600 shrink-0" />
               )}
-              <span className="hidden md:inline">
+              <span className="hidden 2xl:inline">
                 {isAdminFocusMode ? 'إظهار القائمة' : 'ملء الشاشة'}
               </span>
             </button>
@@ -315,7 +318,7 @@ export default function PosTopBar({
             <Link
               href="/admin"
               title="لوحة الإدارة"
-              className="min-h-[38px] py-1.5 px-3 rounded-lg text-xs font-cairo font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 flex items-center gap-1.5 transition"
+              className="min-h-[36px] py-1.5 px-2.5 rounded-lg text-xs font-cairo font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 flex items-center gap-1 whitespace-nowrap shrink-0 transition"
             >
               <span>الإدارة</span>
               <ArrowRight className="w-3.5 h-3.5 rotate-180 shrink-0 text-slate-500" />
@@ -327,7 +330,7 @@ export default function PosTopBar({
               type="button"
               onClick={onLogout}
               title="خروج الكاشير"
-              className="min-h-[38px] py-1.5 px-3 rounded-lg text-xs font-cairo font-bold bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 hover:border-rose-200 flex items-center gap-1.5 cursor-pointer transition"
+              className="min-h-[36px] py-1.5 px-2.5 rounded-lg text-xs font-cairo font-bold bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 hover:border-rose-200 flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition"
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">خروج</span>

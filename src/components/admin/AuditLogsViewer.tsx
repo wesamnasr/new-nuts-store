@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AuditActionType, AuditLogEntry } from '@/types/store';
 import CashierExceptionsReport from '@/components/admin/CashierExceptionsReport';
+import { subscribeLiveSync } from '@/lib/live-sync';
 
 interface AuditLogsViewerProps {
   adminToken?: string | null;
@@ -65,6 +66,7 @@ export default function AuditLogsViewer({
       }
 
       const res = await fetch(`/api/admin/audit-logs?${params.toString()}`, {
+        credentials: 'include',
         headers,
         cache: 'no-store',
       });
@@ -84,7 +86,19 @@ export default function AuditLogsViewer({
   }, [adminToken, selectedAction, searchQuery, compact]);
 
   useEffect(() => {
-    fetchLogs();
+    void fetchLogs();
+  }, [fetchLogs]);
+
+  useEffect(() => {
+    if (Array.isArray(initialLogs) && initialLogs.length > 0 && selectedAction === 'all' && !searchQuery.trim()) {
+      setLogs(initialLogs);
+    }
+  }, [initialLogs, selectedAction, searchQuery]);
+
+  useEffect(() => {
+    return subscribeLiveSync(() => {
+      void fetchLogs();
+    });
   }, [fetchLogs]);
 
   const handleExportCsv = () => {
@@ -95,39 +109,30 @@ export default function AuditLogsViewer({
     if (searchQuery.trim()) {
       params.set('q', searchQuery.trim());
     }
-    params.set('format', 'csv');
+    params.set('format', 'xlsx');
     window.open(`/api/admin/audit-logs?${params.toString()}`, '_blank');
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E8E0D5] p-5 space-y-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-[#9A6836]">
-            <ShieldAlert className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="font-cairo font-bold text-base text-[#231710]">
-                سجل الرقابة والأمان غير القابل للتلاعب (Immutable Audit Log)
-              </h3>
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <Lock className="w-3 h-3" />
-                قراءة وتدقيق فقط
-              </span>
-            </div>
-            <p className="text-xs text-[#6B5644]">
-              توثيق فوري لكافة عمليات الدخول، تعديل الأسعار، تسويات المخزون، المرتجعات، وحركات الخزينة
-            </p>
-          </div>
+    <div className="bg-white rounded-2xl border border-[#E8E0D5] p-4 space-y-3 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <ShieldAlert className="w-4 h-4 text-[#0F1E3A]" />
+          <h3 className="font-cairo font-black text-sm text-[#0F1E3A]">
+            سجل الرقابة والأمان ({logs.length})
+          </h3>
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <Lock className="w-3 h-3" />
+            قراءة فقط
+          </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={fetchLogs}
             disabled={loading}
-            className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E8E0D5] bg-[#FAF6F0] hover:bg-[#F3ECE2] text-xs font-bold text-[#231710] transition cursor-pointer"
+            className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E8E0D5] bg-[#FAF6F0] hover:bg-[#F3ECE2] text-xs font-bold text-[#0F1E3A] transition cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>تحديث</span>
@@ -135,10 +140,10 @@ export default function AuditLogsViewer({
           <button
             type="button"
             onClick={handleExportCsv}
-            className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#231710] hover:bg-[#3A271C] text-white text-xs font-bold transition cursor-pointer"
+            className="min-h-[34px] inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#0F1E3A] hover:bg-[#172E54] text-white text-xs font-bold transition cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>تصدير CSV</span>
+            <span>Excel</span>
           </button>
         </div>
       </div>

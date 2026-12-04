@@ -10,6 +10,7 @@ import StickyCartBar from '@/components/StickyCartBar';
 import MobileBottomNav from '@/components/MobileBottomNav';
 import MarketingPixels from '@/components/MarketingPixels';
 import DesktopStatusBar from '@/components/desktop/DesktopStatusBar';
+import RouteScrollManager from '@/components/RouteScrollManager';
 import Footer from '@/components/Footer';
 import {
   BRAND_NAME_AR,
@@ -228,6 +229,7 @@ export default function RootLayout({
         className="font-tajawal min-h-screen flex flex-col antialiased"
       >
         <StoreProvider>
+          <RouteScrollManager />
           <MarketingPixels />
           <ThemeController />
           <DesktopStatusBar />

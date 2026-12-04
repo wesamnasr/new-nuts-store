@@ -26,6 +26,9 @@ import {
   isUnitProduct,
   productMatchesBarcodeQuery,
 } from '@/lib/pricing';
+import { useStore } from '@/context/StoreContext';
+import { broadcastLiveSync } from '@/lib/live-sync';
+import { getAdminAuthHeaders } from '@/features/accounting/accounting.constants';
 
 interface InventoryAdjustmentModalProps {
   isOpen: boolean;
@@ -81,6 +84,7 @@ export default function InventoryAdjustmentModal({
   currentRole = 'super_admin',
   onStockUpdated,
 }: InventoryAdjustmentModalProps) {
+  const { refreshStore } = useStore();
   const isReadOnly =
     currentRole === 'accountant' || currentRole === 'cashier' || currentRole === 'delivery_rider';
 
@@ -116,16 +120,25 @@ export default function InventoryAdjustmentModal({
   const [roastNotes, setRoastNotes] = useState<string>('');
   const [submittingRoast, setSubmittingRoast] = useState<boolean>(false);
 
+  const resolveProductUnitCost = (p?: Product): number => {
+    if (!p) return 300;
+    if (isUnitProduct(p)) {
+      if (typeof p.unitCost === 'number' && p.unitCost > 0) return p.unitCost;
+      if (typeof p.costPerKg === 'number' && p.costPerKg > 0) return p.costPerKg;
+      const r = Number(p.unitPrice || p.pricePerKg || 0);
+      return r > 0 ? Math.round(r * 0.65) : 300;
+    }
+    if (typeof p.costPerKg === 'number' && p.costPerKg > 0) return p.costPerKg;
+    if (typeof p.unitCost === 'number' && p.unitCost > 0) return p.unitCost;
+    const r = Number(p.pricePerKg || 0);
+    return r > 0 ? Math.round(r * 0.65) : 300;
+  };
+
   const selectedProduct = products.find((p) => p.id === selectedProductId) || products[0];
   const selectedIsUnit = isUnitProduct(selectedProduct);
   const stockUnitLabel = getProductStockUnitLabel(selectedProduct);
   const currentStockKg = typeof selectedProduct?.stockKg === 'number' ? selectedProduct.stockKg : 0;
-  const unitCost =
-    typeof selectedProduct?.costPerKg === 'number' && selectedProduct.costPerKg > 0
-      ? selectedProduct.costPerKg
-      : selectedProduct?.pricePerKg
-        ? Math.round(selectedProduct.pricePerKg * 0.65)
-        : 300;
+  const unitCost = resolveProductUnitCost(selectedProduct);
   const selectedVelocity = selectedProduct ? velocities[selectedProduct.id] : undefined;
 
   const parsedPhysicalStock = parseFloat(physicalStockInput);
@@ -136,7 +149,11 @@ export default function InventoryAdjustmentModal({
   const fetchHistory = async () => {
     try {
       setLoadingHistory(true);
-      const res = await fetch('/api/admin/inventory-adjustments');
+      const res = await fetch('/api/admin/inventory-adjustments', {
+        credentials: 'include',
+        headers: getAdminAuthHeaders(),
+        cache: 'no-store',
+      });
       const data = await res.json();
       if (res.ok) {
         if (Array.isArray(data.adjustments)) setAdjustments(data.adjustments);
@@ -202,12 +219,7 @@ export default function InventoryAdjustmentModal({
       const prev = typeof p.stockKg === 'number' ? p.stockKg : 0;
       const diff = Math.round((num - prev) * 1000) / 1000;
       if (Math.abs(diff) < 0.0005) continue;
-      const c =
-        typeof p.costPerKg === 'number' && p.costPerKg > 0
-          ? p.costPerKg
-          : p.pricePerKg
-            ? Math.round(p.pricePerKg * 0.65)
-            : 300;
+      const c = resolveProductUnitCost(p);
       changedRows += 1;
       totalImpactEgp = Math.round((totalImpactEgp + diff * c) * 100) / 100;
       entries.push({ productId: p.id, newStockKg: Math.round(num * 1000) / 1000 });
@@ -225,12 +237,7 @@ export default function InventoryAdjustmentModal({
   const rawNum = parseFloat(rawInputKg);
   const roastedNum = parseFloat(roastedOutputKg);
   const extraCostNum = Math.max(0, parseFloat(extraRoastingCostEgp) || 0);
-  const rawCostPerKg =
-    typeof rawProdObj?.costPerKg === 'number' && rawProdObj.costPerKg > 0
-      ? rawProdObj.costPerKg
-      : rawProdObj?.pricePerKg
-        ? Math.round(rawProdObj.pricePerKg * 0.65)
-        : 300;
+  const rawCostPerKg = resolveProductUnitCost(rawProdObj);
   const isRoastPreviewValid =
     !isNaN(rawNum) && !isNaN(roastedNum) && rawNum > 0 && roastedNum > 0 && roastedNum <= rawNum;
   const previewShrinkageKg = isRoastPreviewValid
@@ -267,7 +274,8 @@ export default function InventoryAdjustmentModal({
 
       const res = await fetch('/api/admin/inventory-adjustments', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
         body: JSON.stringify({
           productId: selectedProduct.id,
           newStockKg: parsedPhysicalStock,
@@ -285,11 +293,16 @@ export default function InventoryAdjustmentModal({
       if (data.adjustment) {
         setAdjustments((prev) => [data.adjustment, ...prev]);
       }
+      if (data.product && typeof data.product.stockKg === 'number') {
+        setPhysicalStockInput(String(data.product.stockKg));
+      }
       if (data.product && onStockUpdated) {
         onStockUpdated(data.product);
       }
+      await refreshStore({ force: true });
+      broadcastLiveSync('inventory');
       setNotes('');
-      fetchHistory();
+      await fetchHistory();
     } catch (err: any) {
       setError(err?.message || 'حدث خطأ أثناء تنفيذ تسوية الجرد');
     } finally {
@@ -308,7 +321,8 @@ export default function InventoryAdjustmentModal({
       setSuccessMsg(null);
       const res = await fetch('/api/admin/inventory-adjustments', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
         body: JSON.stringify({
           action: 'batch_count',
           entries: batchSummary.entries,
@@ -323,6 +337,8 @@ export default function InventoryAdjustmentModal({
       setBatchInputs({});
       setBatchNotes('');
       if (onStockUpdated) onStockUpdated({});
+      await refreshStore({ force: true });
+      broadcastLiveSync('inventory');
       await fetchHistory();
     } catch (err: any) {
       setError(err?.message || 'حدث خطأ أثناء حفظ الجرد الجماعي');
@@ -343,7 +359,8 @@ export default function InventoryAdjustmentModal({
       setSuccessMsg(null);
       const res = await fetch('/api/admin/inventory-adjustments', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
         body: JSON.stringify({
           action: 'roasting_batch',
           rawProductId: rawProdObj.id,
@@ -365,6 +382,8 @@ export default function InventoryAdjustmentModal({
       setExtraRoastingCostEgp('0');
       setRoastNotes('');
       if (onStockUpdated) onStockUpdated({});
+      await refreshStore({ force: true });
+      broadcastLiveSync('inventory');
       await fetchHistory();
     } catch (err: any) {
       setError(err?.message || 'حدث خطأ أثناء تنفيذ أمر التحميص');
@@ -377,19 +396,14 @@ export default function InventoryAdjustmentModal({
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
       <div className="bg-white w-full max-w-4xl rounded-2xl shadow-xl border border-[#E8E0D5] flex flex-col overflow-hidden max-h-[92vh]">
         {/* Header */}
-        <div className="bg-white text-[#231710] px-5 py-4 flex items-center justify-between border-b border-[#E8E0D5]">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] flex items-center justify-center text-[#9A6836]">
+        <div className="bg-white text-[#231710] px-5 py-3.5 flex items-center justify-between border-b border-[#E8E0D5]">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-[#0F1E3A] text-white flex items-center justify-center">
               <Scale className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="font-cairo font-bold text-base text-[#231710]">
-                تسوية ومطابقة الجرد الفعلي للمخزون
-              </h3>
-              <p className="text-[11px] text-[#6B5644]">
-                الجرد الفردي والجماعي، أوامر التحميص وحساب الفاقد، ومؤشر أيام النفاد الذكي
-              </p>
-            </div>
+            <h3 className="font-cairo font-bold text-base text-[#231710]">
+              تسوية ومطابقة الجرد الفعلي للمخزون
+            </h3>
           </div>
           <button
             type="button"
@@ -720,12 +734,7 @@ export default function InventoryAdjustmentModal({
                         !isNaN(parsedVal) && parsedVal >= 0
                           ? Math.round((parsedVal - bookStock) * 1000) / 1000
                           : 0;
-                      const pCost =
-                        typeof p.costPerKg === 'number' && p.costPerKg > 0
-                          ? p.costPerKg
-                          : p.pricePerKg
-                            ? Math.round(p.pricePerKg * 0.65)
-                            : 300;
+                      const pCost = resolveProductUnitCost(p);
                       const rowImpact = Math.round(diff * pCost * 100) / 100;
                       const badge = v ? VELOCITY_BADGE[v.status] : VELOCITY_BADGE.slow_moving;
 

@@ -30,6 +30,7 @@ export interface StorePageContent {
   heroDescription: string;
   heroImage: string;
   heroPrimaryCtaText: string;
+  heroPrimaryCtaUrl?: string;
   heroSecondaryCtaText: string;
   heroBoxesCtaText: string;
   heroFeaturedProductId: string;

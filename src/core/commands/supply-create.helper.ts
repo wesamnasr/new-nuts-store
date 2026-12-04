@@ -127,15 +127,37 @@ export function runCreateSupplyInTx(
       ? body.invoiceNumber.trim()
       : nextDocumentSequence(db, 'supply_invoice', 'SUP');
 
-  const supplierId =
-    body.supplierId ||
-    (actor.role === 'supplier' ? actor.username : undefined) ||
-    db.settings?.supplierUsername ||
-    'sup';
-  const supplierName =
-    body.supplierName ||
-    (actor.role === 'supplier' ? actor.displayName : undefined) ||
-    'مورد الفرع المعتمد';
+  if (!Array.isArray(db.suppliers)) db.suppliers = [];
+  const rawSupplierId = typeof body.supplierId === 'string' ? body.supplierId.trim() : '';
+  const rawSupplierName = typeof body.supplierName === 'string' ? body.supplierName.trim() : '';
+
+  let matchedSupplier =
+    (rawSupplierId && db.suppliers.find((s) => s.id === rawSupplierId)) ||
+    (rawSupplierName &&
+      db.suppliers.find((s) => s.name.trim().toLowerCase() === rawSupplierName.toLowerCase())) ||
+    undefined;
+
+  const fallbackActorName = actor.role === 'supplier' ? (actor.displayName || '').trim() : '';
+  const resolvedName = matchedSupplier?.name || rawSupplierName || fallbackActorName;
+  if (!resolvedName) {
+    throw new CommandError('يرجى اختيار مورد من جدول الموردين أو إدخال اسم المورد', 400);
+  }
+
+  if (!matchedSupplier) {
+    const nextCodeNum = db.suppliers.length + 1;
+    matchedSupplier = {
+      id: rawSupplierId || `sup-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      code: `SUP-${String(nextCodeNum).padStart(3, '0')}`,
+      name: resolvedName,
+      phone: typeof body.supplierPhone === 'string' ? body.supplierPhone.trim() || undefined : undefined,
+      active: true,
+      createdAt: nowIso,
+    };
+    db.suppliers.push(matchedSupplier);
+  }
+
+  const supplierId = matchedSupplier.id;
+  const supplierName = matchedSupplier.name;
 
   const newInvoice: SupplyInvoice = {
     id: invoiceId,
@@ -151,10 +173,13 @@ export function runCreateSupplyInTx(
     dueDate: typeof body.dueDate === 'string' && body.dueDate ? body.dueDate : undefined,
     status: canAutoApprove ? 'approved' : 'pending',
     createdAt: nowIso,
+    createdByUsername: actor.username || 'staff',
+    createdByDisplayName: actor.displayName || actor.username || 'مسؤول التوريدات',
     reviewedAt: canAutoApprove ? nowIso : undefined,
     reviewedBy: canAutoApprove
       ? actor.displayName || actor.username || 'مسؤول التوريدات'
       : undefined,
+    reviewedByUsername: canAutoApprove ? actor.username || undefined : undefined,
     notes: typeof body.notes === 'string' ? body.notes.trim() : undefined,
   };
 

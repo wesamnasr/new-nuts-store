@@ -173,7 +173,7 @@ export const CUSTOM_ROLE_TEMPLATES: Array<{
     description: 'إدارة الطلبات والكاشير والورديات والمنتجات بدون الإعدادات الحساسة',
     baseRole: 'accountant',
     color: 'purple',
-    permissions: ['overview', 'orders', 'cashier_portal', 'products', 'operations', 'coupons'],
+    permissions: ['overview', 'orders', 'cashier_portal', 'products', 'operations'],
   },
   {
     id: 'warehouse_keeper',
@@ -185,11 +185,11 @@ export const CUSTOM_ROLE_TEMPLATES: Array<{
   },
   {
     id: 'marketing_orders',
-    name: 'مسؤول مبيعات وتسويق',
-    description: 'متابعة طلبات الأونلاين والكوبونات والعروض وتقييمات العملاء',
+    name: 'مسؤول العروض والتسويق والمتجر',
+    description: 'إدارة العروض والباقات والكوبونات والإعلانات وإدارة المتجر الإلكتروني والشحن وتقييمات العملاء',
     baseRole: 'accountant',
     color: 'emerald',
-    permissions: ['overview', 'orders', 'coupons', 'reviews', 'shipping'],
+    permissions: ['overview', 'orders', 'offers', 'storefront_cms'],
   },
 ];
 

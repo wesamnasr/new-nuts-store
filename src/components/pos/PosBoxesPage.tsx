@@ -150,7 +150,9 @@ export default function PosBoxesPage({
     onAddPosItem({
       cartItemId: `pos-touchbox-${activeTier.id}-${Date.now()}`,
       productId: `box-${activeTier.id}`,
-      productName: `${activeTier.name} (${activeTier.slotsCount} خانات)`,
+      productName: activeTier.name.includes('خانات')
+        ? activeTier.name
+        : `${activeTier.name} (${activeTier.slotsCount} خانات)`,
       productImage: getSafeImageUrl(slotProducts[0]?.image),
       weightId: activeTier.id,
       weightLabel: `${activeTier.totalGrams} جم (${activeTier.slotsCount} خانات)`,
@@ -160,6 +162,7 @@ export default function PosBoxesPage({
       rawCostEgp: touchBoxValuation.totalRawCostEgp,
       customWeightGrams: activeTier.totalGrams,
       isPartitionedBox: true,
+      partitionedBoxSize: activeTier.id,
       partitionedBoxTierId: activeTier.id,
       partitionedSlots: touchBoxValuation.slots,
     });
@@ -174,33 +177,35 @@ export default function PosBoxesPage({
   // Ready 1-Click Boxes Catalog
   const readyBoxes: ReadyPresetBox[] = useMemo(() => {
     const p = (idx: number) => products[idx]?.id || products[0]?.id || '';
+    const tierGrams = (tierId: PartitionedBoxTierId) =>
+      PARTITIONED_BOX_TIERS.find((t) => t.id === tierId)?.totalGrams || 440;
     return [
       {
         id: 'ready-roqan-4',
         name: 'بوكس الروقان الجاهز (4 خانات)',
         tierId: 'roqan_4',
-        badge: '600 جم',
+        badge: `${tierGrams('roqan_4')} جم`,
         slotIds: [p(2), p(5), p(6), p(10)],
       },
       {
         id: 'ready-sahra-4',
         name: 'بوكس السهرة والتسالي (4 خانات)',
         tierId: 'roqan_4',
-        badge: '600 جم',
+        badge: `${tierGrams('roqan_4')} جم`,
         slotIds: [p(5), p(6), p(7), p(8)],
       },
       {
         id: 'ready-family-6',
         name: 'بوكس لمة العيلة (6 خانات)',
         tierId: 'family_6',
-        badge: '900 جم',
+        badge: `${tierGrams('family_6')} جم`,
         slotIds: [p(0), p(1), p(2), p(3), p(5), p(12)],
       },
       {
         id: 'ready-vip-6',
         name: 'بوكس الملوك VIP الفاخر (6 خانات)',
         tierId: 'vip_6',
-        badge: '1200 جم',
+        badge: `${tierGrams('vip_6')} جم`,
         slotIds: [p(0), p(1), p(2), p(3), p(4), p(12)],
       },
     ];
@@ -233,6 +238,7 @@ export default function PosBoxesPage({
       rawCostEgp: val.totalRawCostEgp,
       customWeightGrams: tier.totalGrams,
       isPartitionedBox: true,
+      partitionedBoxSize: tier.id,
       partitionedBoxTierId: tier.id,
       partitionedSlots: val.slots,
     });
@@ -242,7 +248,9 @@ export default function PosBoxesPage({
     const effectivePrice = promo.discountedPrice ?? promo.promoPrice ?? 0;
     onAddPosItem({
       cartItemId: `pos-promo-${promo.id}`,
-      productId: promo.id,
+      productId: `flash-promo-${promo.id}`,
+      isFlashPromo: true,
+      flashPromoId: promo.id,
       productName: stripUiEmojis(promo.title),
       productImage: getSafeImageUrl(promo.image),
       weightId: 'promo-box',
@@ -250,7 +258,7 @@ export default function PosBoxesPage({
       roastOption: stripUiEmojis(promo.subtitle),
       unitPrice: effectivePrice,
       quantity: 1,
-      rawCostEgp: Math.round(effectivePrice * 0.72),
+      rawCostEgp: promo.totalRawCost ?? Math.round(effectivePrice * 0.72),
     });
   };
 
@@ -411,8 +419,8 @@ export default function PosBoxesPage({
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="font-cairo font-bold text-xs truncate">{tier.name}</div>
-                    <div className="text-[10px] opacity-80 truncate">
+                    <div className="font-cairo font-bold text-xs leading-snug">{tier.name}</div>
+                    <div className="text-[10px] opacity-80">
                       {tier.slotsCount} خانات × {tier.gramsPerSlot} جم = {tier.totalGrams} جم
                     </div>
                   </div>

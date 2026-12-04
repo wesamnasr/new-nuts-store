@@ -3,6 +3,7 @@ import { getDbAsync, PostgresUnavailableError } from '@/lib/db';
 import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import { queryStockCardDirect } from '@/core/queries';
 import { escapeCsvField } from '@/lib/csv';
+import { createXlsxHttpResponse, csvTextToXlsxUint8Array } from '@/lib/excel-export';
 import type { StockMovementType } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
@@ -56,17 +57,17 @@ export async function GET(request: NextRequest) {
     const fromDate = (searchParams.get('fromDate') || '').trim();
     const toDate = (searchParams.get('toDate') || '').trim();
     const format = (searchParams.get('format') || 'json').trim().toLowerCase();
-    const isCsv = format === 'csv';
+    const isSpreadsheet = format === 'csv' || format === 'xlsx';
 
     const card = await queryStockCardDirect({
       productId: productId || undefined,
       fromDate: fromDate || undefined,
       toDate: toDate || undefined,
       limit: 500,
-      includeAllForCsv: isCsv,
+      includeAllForCsv: isSpreadsheet,
     });
 
-    if (isCsv) {
+    if (isSpreadsheet) {
       const headers = [
         'رقم الحركة',
         'التاريخ (القاهرة)',
@@ -100,6 +101,12 @@ export async function GET(request: NextRequest) {
         ].join(',')
       );
       const csv = '\uFEFF' + [headers.map(escapeCsvField).join(','), ...rows].join('\r\n');
+      if (format === 'xlsx') {
+        return createXlsxHttpResponse(
+          csvTextToXlsxUint8Array(csv, 'كارت الصنف', [0, 5]),
+          `stock-card-${productId || 'all'}.xlsx`
+        );
+      }
       return new Response(csv, {
         status: 200,
         headers: {

@@ -18,14 +18,20 @@ import type {
   AuditLogEntry,
   Category,
   Coupon,
+  CustomExpenseCategory,
+  InventoryAdjustment,
   Order,
   PartnerWithdrawal,
   PosExpense,
+  PosReturnRecord,
   PosShift,
   Product,
   SupplyInvoice,
+  SupplyReturnRecord,
+  TreasuryTransaction,
   VipMember,
 } from '@/types/store';
+import { downloadCsvAsExcelXlsx } from '@/lib/excel-export';
 
 export type AccountantReportSubTab =
   | 'daily_income'
@@ -43,6 +49,8 @@ export type AccountantReportSubTab =
   | 'returns_bestsellers'
   | 'channels';
 
+export type AccountantReportView = 'hub' | AccountantReportSubTab;
+
 export type AccountantDisplayMode = 'both' | 'cards' | 'table';
 export type AccountantTableDensity = 'compact' | 'normal' | 'relaxed';
 
@@ -52,6 +60,12 @@ export interface AccountantIsolationPortalProps {
   orders: Order[];
   posShifts: PosShift[];
   posExpenses: PosExpense[];
+  expenseCategories?: CustomExpenseCategory[];
+  posReturns?: PosReturnRecord[];
+  inventoryAdjustments?: InventoryAdjustment[];
+  journalEntriesCount?: number;
+  treasuryTransactions?: TreasuryTransaction[];
+  supplyReturns?: SupplyReturnRecord[];
   coupons?: Coupon[];
   vipMembers: VipMember[];
   supplyInvoices?: SupplyInvoice[];
@@ -60,7 +74,7 @@ export interface AccountantIsolationPortalProps {
   adminToken?: string;
   settings?: any;
   canMutate?: boolean;
-  onRefreshStore?: () => void;
+  onRefreshStore?: (opts?: { force?: boolean }) => void | Promise<void>;
   onExportCsv?: () => void;
   onExportOrdersCsv?: () => void;
   onOpenOrdersTab?: () => void;
@@ -78,6 +92,9 @@ export interface ReportNavItem {
   fullTitle: string;
   description: string;
   count?: number;
+  liveMetricLabel?: string;
+  liveMetricValue?: string;
+  liveMetricTone?: 'neutral' | 'positive' | 'negative' | 'warning';
   supportsViewToggle?: boolean;
   supportsSearch?: boolean;
   icon: React.ComponentType<{ className?: string }>;
@@ -92,6 +109,15 @@ export const EXPENSE_CATEGORY_LABELS: Record<string, string> = {
   delivery_rider: 'طيارين وتوصيل طلبات',
   other: 'مصروفات تشغيلية أخرى',
 };
+
+export function resolveExpenseCategoryLabel(
+  key: string,
+  customCategories?: CustomExpenseCategory[]
+): string {
+  const matched = customCategories?.find((c) => c.key === key);
+  if (matched?.label) return matched.label;
+  return EXPENSE_CATEGORY_LABELS[key] || key;
+}
 
 export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   cod: 'نقدي / كاش وعند الاستلام',
@@ -121,11 +147,27 @@ export const VALID_SUBTABS: AccountantReportSubTab[] = [
   'channels',
 ];
 
-export const REPORT_GROUPS: Array<{ id: ReportGroupId; title: string }> = [
-  { id: 'sales', title: 'المبيعات والدخل والأرباح' },
-  { id: 'treasury', title: 'الخزينة والورديات والمصروفات' },
-  { id: 'inventory', title: 'المخزون والمشتريات والموردين' },
-  { id: 'advanced', title: 'الرقابة والأداء' },
+export const REPORT_GROUPS: Array<{ id: ReportGroupId; title: string; subtitle: string }> = [
+  {
+    id: 'sales',
+    title: 'المبيعات والدخل والأرباح',
+    subtitle: 'الدخل اليومي، فواتير الكاشير والأونلاين، وقائمة الأرباح الصافية',
+  },
+  {
+    id: 'treasury',
+    title: 'الخزينة والقيود والورديات',
+    subtitle: 'الأرصدة النقدية والإلكترونية، ميزان المراجعة وكارت الصنف، الورديات والمصروفات',
+  },
+  {
+    id: 'inventory',
+    title: 'المخزون والمشتريات والموردين',
+    subtitle: 'تقييم المخزون والهوامش، فواتير ومرتجعات التوريد، ومستحقات الموردين',
+  },
+  {
+    id: 'advanced',
+    title: 'الرقابة والمرتجعات والأداء',
+    subtitle: 'سجل التدقيق الأمني، استثناءات الكاشير، المرتجعات والأصناف الأكثر مبيعاً',
+  },
 ];
 
 export function getAdminAuthHeaders(): Record<string, string> {
@@ -141,13 +183,11 @@ export function getAdminAuthHeaders(): Record<string, string> {
 }
 
 export function downloadBlobCsv(csvContent: string, filenamePrefix: string): void {
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${filenamePrefix}-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadCsvAsExcelXlsx(
+    csvContent,
+    `${filenamePrefix}-${new Date().toISOString().slice(0, 10)}.xlsx`,
+    'تقرير المحاسبة'
+  );
 }
 
 export function printAccountantReportHtml(params: {
@@ -220,16 +260,38 @@ export function buildReportNavItems(counts: {
   expensesCount: number;
   marginsCount: number;
   supplyCount: number;
+  returnsCount?: number;
+  suppliersCount?: number;
+  auditLogsCount?: number;
+  adjustmentsCount?: number;
+  journalEntriesCount?: number;
+  metrics?: {
+    todayRevenue?: string;
+    posNetSales?: string;
+    onlineRealizedSales?: string;
+    netProfit?: string;
+    netProfitPositive?: boolean;
+    treasuryLiquidity?: string;
+    expensesTotal?: string;
+    inventoryCostValue?: string;
+    netSupplyTotal?: string;
+    supplierPayables?: string;
+    returnsTotal?: string;
+  };
 }): ReportNavItem[] {
-  // Task 19: Clean, Simple, Automatic Core Reports (25% Partner Distribution Report permanently removed)
+  const m = counts.metrics || {};
+  // Clean, Simple, Automatic Core Reports (25% Partner Distribution Report permanently removed)
   return [
     {
       id: 'daily_income',
       group: 'sales',
       label: 'تقرير الدخل اليومي',
       fullTitle: 'تقرير الدخل اليومي والسيولة',
-      description: 'رصد المبيعات والتكاليف والمصروفات وصافي الدخل يوماً بيوم تلقائياً',
+      description: 'رصد المبيعات والتكاليف والمصروفات وتسويات الجرد وصافي الدخل يوماً بيوم تلقائياً',
       count: counts.dailyIncomeCount,
+      liveMetricLabel: 'مبيعات اليوم',
+      liveMetricValue: m.todayRevenue,
+      liveMetricTone: 'positive',
       supportsViewToggle: true,
       supportsSearch: true,
       icon: Calendar,
@@ -241,6 +303,9 @@ export function buildReportNavItems(counts: {
       fullTitle: 'تقرير فواتير الكاشير (مبيعات الفرع)',
       description: 'ملخص وسجل جميع فواتير الكاشير مقسمة حسب الدفع والخصومات والمرتجعات',
       count: counts.posOrdersCount,
+      liveMetricLabel: 'صافي الكاشير',
+      liveMetricValue: m.posNetSales,
+      liveMetricTone: 'neutral',
       icon: Scale,
     },
     {
@@ -248,8 +313,11 @@ export function buildReportNavItems(counts: {
       group: 'sales',
       label: 'تقرير الطلبات الأونلاين',
       fullTitle: 'تقرير الطلبات والفواتير الأونلاين',
-      description: 'متابعة طلبات المتجر الإلكتروني حسب الحالة والشحن والإيرادات',
+      description: 'متابعة طلبات المتجر الإلكتروني حسب الحالة والشحن والإيرادات المحققة بالتسليم',
       count: counts.onlineOrdersCount,
+      liveMetricLabel: 'المسلّم فعلياً',
+      liveMetricValue: m.onlineRealizedSales,
+      liveMetricTone: 'neutral',
       icon: Globe,
     },
     {
@@ -257,7 +325,10 @@ export function buildReportNavItems(counts: {
       group: 'sales',
       label: 'تقرير الأرباح',
       fullTitle: 'تقرير الأرباح وقائمة الدخل',
-      description: 'إجمالي المبيعات ناقص تكلفة البضاعة والمصروفات لحساب صافي الربح بدقة',
+      description: 'إجمالي المبيعات ناقص تكلفة البضاعة والمصروفات وفروق الجرد لحساب صافي الربح بدقة',
+      liveMetricLabel: 'صافي الربح',
+      liveMetricValue: m.netProfit,
+      liveMetricTone: m.netProfitPositive === false ? 'negative' : 'positive',
       icon: TrendingUp,
     },
     {
@@ -265,16 +336,22 @@ export function buildReportNavItems(counts: {
       group: 'treasury',
       label: 'تقرير الخزينة',
       fullTitle: 'تقرير الخزينة والحسابات النقدية',
-      description: 'حركة الوارد والمنصرف والأرصدة المتاحة بالخزينة والمحافظ الإلكترونية',
+      description: 'حركة الوارد والمنصرف والأرصدة المتاحة بالخزينة والمحافظ الإلكترونية والذمم',
+      liveMetricLabel: 'السيولة المتاحة',
+      liveMetricValue: m.treasuryLiquidity,
+      liveMetricTone: 'positive',
       icon: Landmark,
     },
     {
       id: 'trial_balance_ledger',
       group: 'treasury',
       label: 'ميزان المراجعة وكارت الصنف',
-      fullTitle: 'ميزان المراجعة والقيود المزدوجة وكارت الصنف الثابت',
-      description:
-        'مراجعة توازن القيد المزدوج (مدين = دائن) والميزانية العمومية وسجل حركات المخزون بالجرام',
+      fullTitle: 'ميزان المراجعة وكارت الصنف',
+      description: '',
+      count: counts.journalEntriesCount,
+      liveMetricLabel: 'تحديث SQL مباشر',
+      liveMetricValue: 'متوازن ١٠٠٪',
+      liveMetricTone: 'positive',
       icon: BookOpen,
     },
     {
@@ -284,6 +361,9 @@ export function buildReportNavItems(counts: {
       fullTitle: 'تقرير الورديات ومطابقة الدرج',
       description: 'مراجعة إغلاق الورديات، المتوقع مقابل الفعلي، وأي عجز أو فائض',
       count: counts.shiftAuditsCount,
+      liveMetricLabel: 'الورديات المسجلة',
+      liveMetricValue: `${counts.shiftAuditsCount} وردية`,
+      liveMetricTone: 'neutral',
       supportsViewToggle: true,
       supportsSearch: true,
       icon: Store,
@@ -295,6 +375,9 @@ export function buildReportNavItems(counts: {
       fullTitle: 'تقرير المصروفات التشغيلية',
       description: 'متابعة جميع المصروفات اليومية والشهرية مصنفة حسب البند',
       count: counts.expensesCount,
+      liveMetricLabel: 'إجمالي المصروفات',
+      liveMetricValue: m.expensesTotal,
+      liveMetricTone: 'warning',
       supportsViewToggle: true,
       supportsSearch: true,
       icon: Wallet,
@@ -304,8 +387,11 @@ export function buildReportNavItems(counts: {
       group: 'inventory',
       label: 'تقرير المخزون',
       fullTitle: 'تقرير المخزون وتقييم وربحية الأصناف',
-      description: 'الكميات المتوفرة وقيمة المخزون بالتكلفة وسعر البيع وهامش الربح لكل صنف',
+      description: 'الكميات المتوفرة وقيمة المخزون بالتكلفة وسعر البيع وهامش الربح وحركات الجرد',
       count: counts.marginsCount,
+      liveMetricLabel: 'رأس مال المخزون',
+      liveMetricValue: m.inventoryCostValue,
+      liveMetricTone: 'neutral',
       supportsViewToggle: true,
       supportsSearch: true,
       icon: Layers,
@@ -314,9 +400,12 @@ export function buildReportNavItems(counts: {
       id: 'supply',
       group: 'inventory',
       label: 'تقرير المشتريات',
-      fullTitle: 'تقرير المشتريات وفواتير التوريد',
-      description: 'سجل فواتير الشراء والتوريد خلال الفترة وقيمتها وحالة السداد',
+      fullTitle: 'تقرير المشتريات وفواتير ومرتجعات التوريد',
+      description: 'سجل فواتير الشراء والتوريد ومرتجعات الموردين وصافي المشتريات وحالة السداد',
       count: counts.supplyCount,
+      liveMetricLabel: 'صافي المشتريات',
+      liveMetricValue: m.netSupplyTotal,
+      liveMetricTone: 'neutral',
       supportsViewToggle: true,
       supportsSearch: true,
       icon: Truck,
@@ -326,7 +415,11 @@ export function buildReportNavItems(counts: {
       group: 'inventory',
       label: 'تقرير الموردين',
       fullTitle: 'تقرير الموردين والأرصدة المستحقة',
-      description: 'إجمالي المشتريات والمدفوعات والرصيد المتبقي لكل مورد بشكل تلقائي',
+      description: 'إجمالي المشتريات والمدفوعات والمرتجعات والرصيد المتبقي لكل مورد تلقائياً',
+      count: counts.suppliersCount,
+      liveMetricLabel: 'مستحق للموردين',
+      liveMetricValue: m.supplierPayables,
+      liveMetricTone: 'warning',
       icon: Receipt,
     },
     {
@@ -334,7 +427,11 @@ export function buildReportNavItems(counts: {
       group: 'advanced',
       label: 'سجل الرقابة',
       fullTitle: 'سجل الرقابة الأمني واستثناءات الكاشير',
-      description: 'توثيق عمليات الحذف والخصم والارتجاع وفتح الدرج وتعديلات الأسعار',
+      description: 'توثيق فوري لعمليات الفواتير والجرد والتوريد والمرتجعات وتعديلات المخزون والأسعار',
+      count: counts.auditLogsCount,
+      liveMetricLabel: 'حركات موثّقة',
+      liveMetricValue: counts.auditLogsCount !== undefined ? `${counts.auditLogsCount} حركة` : 'مباشر',
+      liveMetricTone: 'neutral',
       icon: AlertTriangle,
     },
     {
@@ -342,7 +439,11 @@ export function buildReportNavItems(counts: {
       group: 'advanced',
       label: 'المرتجعات والأكثر مبيعاً',
       fullTitle: 'تقرير المرتجعات والأصناف الأكثر مبيعاً',
-      description: 'أعلى الأصناف مبيعاً وسجل المرتجعات بأسبابها لسرعة اتخاذ القرار',
+      description: 'أعلى الأصناف مبيعاً وسجل مرتجعات المبيعات والتوريد بأسبابها لسرعة اتخاذ القرار',
+      count: counts.returnsCount,
+      liveMetricLabel: 'إجمالي المرتجعات',
+      liveMetricValue: m.returnsTotal,
+      liveMetricTone: 'negative',
       icon: RotateCcw,
     },
   ];

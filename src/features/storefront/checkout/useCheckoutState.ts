@@ -10,6 +10,7 @@ import {
   getResolvedBandarZones,
   getResolvedDeliveryBatches,
   getResolvedFeatureFlags,
+  getResolvedPageContent,
   getResolvedVillageZones,
 } from '@/lib/defaults';
 import { calculateVipCashback } from '@/lib/pricing';
@@ -42,6 +43,33 @@ export function useCheckoutState() {
 
   const settings = storeData?.settings;
   const featureFlags = getResolvedFeatureFlags(settings);
+  const pageContent = getResolvedPageContent(settings);
+  const isVipWalletEnabled =
+    featureFlags.enableVipWallet && pageContent.enableVipWallet !== false;
+  const enabledPaymentOptions = useMemo(() => {
+    const list: Array<{ id: PaymentMethod; label: string }> = [];
+    if (pageContent.enableCod !== false) {
+      list.push({ id: 'cod', label: 'الدفع نقداً عند الاستلام' });
+    }
+    if (pageContent.enableVodafoneCash !== false) {
+      list.push({ id: 'vodafone_cash', label: 'فودافون كاش' });
+    }
+    if (pageContent.enableInstapay !== false) {
+      list.push({ id: 'instapay', label: 'إنستا باي (InstaPay)' });
+    }
+    if (isVipWalletEnabled) {
+      list.push({ id: 'vip_wallet', label: 'خصم من محفظة VIP' });
+    }
+    if (list.length === 0) {
+      list.push({ id: 'cod', label: 'الدفع نقداً عند الاستلام' });
+    }
+    return list;
+  }, [
+    pageContent.enableCod,
+    pageContent.enableVodafoneCash,
+    pageContent.enableInstapay,
+    isVipWalletEnabled,
+  ]);
   const currency = getCurrencySymbol(settings);
   const cityName = getCityName(settings);
   const storeName = settings?.storeName || 'محمصة حفصة للبن والمكسرات';
@@ -108,7 +136,14 @@ export function useCheckoutState() {
     }
   }, [featureFlags.enableVillageBatches, deliveryMethod]);
 
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
+    () => enabledPaymentOptions[0]?.id || 'cod'
+  );
+  useEffect(() => {
+    if (!enabledPaymentOptions.some((opt) => opt.id === paymentMethod)) {
+      setPaymentMethod(enabledPaymentOptions[0]?.id || 'cod');
+    }
+  }, [enabledPaymentOptions, paymentMethod]);
   const [paymentReference, setPaymentReference] = useState('');
   const [copiedTransferTarget, setCopiedTransferTarget] = useState(false);
   const [paymentReceiptImage, setPaymentReceiptImage] = useState<string | null>(null);
@@ -130,10 +165,10 @@ export function useCheckoutState() {
 
   useEffect(() => {
     const clean = customerPhone.replace(/\D/g, '');
-    if (clean.length === 11 && featureFlags.enableVipWallet) {
+    if (clean.length === 11 && isVipWalletEnabled) {
       setActiveVipPhone(clean);
     }
-  }, [customerPhone, setActiveVipPhone, featureFlags.enableVipWallet]);
+  }, [customerPhone, setActiveVipPhone, isVipWalletEnabled]);
 
   const selectedGovRate = useMemo(
     () =>
@@ -182,7 +217,7 @@ export function useCheckoutState() {
 
   const vipWalletDiscount = useMemo(() => {
     if (
-      featureFlags.enableVipWallet &&
+      isVipWalletEnabled &&
       (useVipWallet || paymentMethod === 'vip_wallet') &&
       activeVipMember &&
       activeVipMember.pointsBalance > 0
@@ -190,7 +225,7 @@ export function useCheckoutState() {
       return Math.min(activeVipMember.pointsBalance, totalBeforeWallet);
     }
     return 0;
-  }, [featureFlags.enableVipWallet, useVipWallet, paymentMethod, activeVipMember, totalBeforeWallet]);
+  }, [isVipWalletEnabled, useVipWallet, paymentMethod, activeVipMember, totalBeforeWallet]);
 
   const finalTotal = Math.max(
     0,
@@ -199,14 +234,14 @@ export function useCheckoutState() {
 
   const expectedCashback = useMemo(
     () =>
-      featureFlags.enableVipWallet
+      isVipWalletEnabled
         ? calculateVipCashback(
             Math.max(0, cartSubtotal - discountAmount),
             settings?.vipMinOrderForCashback || 150,
             settings?.vipCashbackPercentage || settings?.vipCashbackPercent || 5
           )
         : 0,
-    [featureFlags.enableVipWallet, cartSubtotal, discountAmount, settings]
+    [isVipWalletEnabled, cartSubtotal, discountAmount, settings]
   );
 
   const isVillageBelowMinimum =
@@ -265,7 +300,7 @@ export function useCheckoutState() {
     }
 
     if (
-      featureFlags.enableVipWallet &&
+      isVipWalletEnabled &&
       (useVipWallet || paymentMethod === 'vip_wallet') &&
       activeVipMember &&
       activeVipMember.pointsBalance > 0 &&
@@ -308,9 +343,9 @@ export function useCheckoutState() {
           shippingCost,
           discountAmount,
           useVipWallet:
-            featureFlags.enableVipWallet && (useVipWallet || paymentMethod === 'vip_wallet'),
+            isVipWalletEnabled && (useVipWallet || paymentMethod === 'vip_wallet'),
           vipPin:
-            featureFlags.enableVipWallet && (useVipWallet || paymentMethod === 'vip_wallet')
+            isVipWalletEnabled && (useVipWallet || paymentMethod === 'vip_wallet')
               ? vipPin.trim()
               : undefined,
           couponCode: appliedCoupon?.code,
@@ -374,7 +409,8 @@ export function useCheckoutState() {
   return {
     cart, cartSubtotal, addToCart, updateQuantity, removeFromCart,
     appliedCoupon, applyCouponCode, removeCoupon, discountAmount, clearCart,
-    storeData, settings, featureFlags, currency, cityName, storeName, storeAddress,
+    storeData, settings, featureFlags, pageContent, isVipWalletEnabled, enabledPaymentOptions,
+    currency, cityName, storeName, storeAddress,
     bandarZones, villageZones, deliveryBatches, governorateRates,
     freeShippingThreshold, governoratesFreeThreshold, minOrderVillages,
     activeVipMember, customerName, setCustomerName, customerPhone, setCustomerPhone,

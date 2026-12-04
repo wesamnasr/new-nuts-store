@@ -170,9 +170,6 @@ export default function CheckoutDeliveryStep({
               placeholder="01012345678"
               className="w-full min-h-[44px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] focus:bg-white rounded-xl px-3.5 py-2.5 text-xs font-medium text-right tabular-nums focus:outline-none transition"
             />
-            <p className="text-[11px] text-[#2F5D46] mt-1 font-medium">
-              رقم موبايلك لمتابعة الطلب وحفظ رصيد الكاش باك فقط ومش بيتشارك مع أي جهة تانية.
-            </p>
           </div>
         </div>
 

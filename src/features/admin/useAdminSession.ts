@@ -1,14 +1,21 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { STORE_SYNC_STORAGE_KEY } from '@/context/StoreContext';
+import { broadcastLiveSync } from '@/lib/live-sync';
 import type {
   AdminPermissionId,
   AdminRole,
+  Category,
   DatabaseSchema,
+  Product,
   SupplyInvoice,
 } from '@/types/store';
 import { hasRolePermission } from '@/lib/permissions';
+import { saveOfflineStaffAuthEntry } from '@/lib/pos-offline-ops';
+import {
+  commitCatalogBatchOrQueueOffline,
+  syncPendingCatalogBatches,
+} from '@/lib/catalog-offline-outbox';
 import { updateUrlQueryParams } from '@/lib/url-sync';
 import {
   getDefaultTabForRole,
@@ -207,14 +214,8 @@ export function useAdminSession({
           setIsAuthenticated(false);
         }
       } catch (e) {
-        console.error('Session verification error:', e);
+        console.error('Session verification network error (preserving offline token):', e);
         if (isMounted) {
-          sessionStorage.removeItem('admin_token');
-          sessionStorage.removeItem('hafsa_pos_token_v1');
-          sessionStorage.removeItem('hafsa_pos_role_v1');
-          localStorage.removeItem('nuts_admin_session');
-          localStorage.removeItem('admin_token');
-          setAdminToken('');
           setIsAuthenticated(false);
         }
       } finally {
@@ -259,6 +260,16 @@ export function useAdminSession({
         );
         sessionStorage.setItem('hafsa_pos_token_v1', data.token);
         sessionStorage.setItem('hafsa_pos_role_v1', resolvedRole);
+        if (data.offlineStaffVerifier?.salt && data.offlineStaffVerifier?.verifier && data.username) {
+          saveOfflineStaffAuthEntry({
+            username: data.username,
+            displayName: data.displayName || data.username,
+            role: resolvedRole,
+            staffId: data.staffId,
+            salt: data.offlineStaffVerifier.salt,
+            verifier: data.offlineStaffVerifier.verifier,
+          });
+        }
         const resolvedCustomRoleId = typeof data.customRoleId === 'string' ? data.customRoleId : '';
         const resolvedCustomRoleName = typeof data.customRoleName === 'string' ? data.customRoleName : '';
         if (!resolvedCustomRoleId && resolvedRole === 'cashier') {
@@ -335,10 +346,7 @@ export function useAdminSession({
           applyStoreSnapshot(savedSnapshot);
         }
         await refreshStore({ force: true });
-        try {
-          localStorage.setItem(STORE_SYNC_STORAGE_KEY, String(Date.now()));
-          window.dispatchEvent(new Event('hafsa:store-sync-updated'));
-        } catch {}
+        broadcastLiveSync('inventory');
         showToast(successMsg);
         return true;
       } else if (res.status === 401) {
@@ -359,6 +367,63 @@ export function useAdminSession({
       setSaving(false);
     }
   };
+
+  const saveCatalogImportBatch = async (
+    allMergedProducts: Product[],
+    touchedProducts: Product[],
+    categories: Category[],
+    successMsg: string,
+    source: 'excel_import' | 'rapid_barcode' | 'product_edit' = 'excel_import'
+  ): Promise<boolean> => {
+    if (savingRef.current) return false;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const res = await commitCatalogBatchOrQueueOffline({
+        touchedProducts: touchedProducts.length > 0 ? touchedProducts : allMergedProducts,
+        allMergedProducts,
+        categories,
+        token: adminToken,
+        source,
+      });
+      if (!res.ok) {
+        if (res.unauthorized) {
+          setIsAuthenticated(false);
+          sessionStorage.removeItem('admin_token');
+        }
+        showToast(res.error, 'error');
+        return false;
+      }
+      if (res.mode === 'online') {
+        if (res.snapshot && Array.isArray((res.snapshot as unknown as DatabaseSchema).products)) {
+          applyStoreSnapshot(res.snapshot as unknown as DatabaseSchema);
+        }
+        await refreshStore({ force: true });
+        broadcastLiveSync('inventory');
+        showToast(successMsg);
+        return true;
+      }
+      if (storeData) applyStoreSnapshot({ ...storeData, products: allMergedProducts });
+      showToast(`تم حفظ ${res.queuedProductsCount} منتج محلياً — سيتم الرفع التلقائي للسحابة فور عودة الاتصال`);
+      return true;
+    } finally { savingRef.current = false; setSaving(false); }
+  };
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const tryAutoSync = () => {
+      void syncPendingCatalogBatches(adminToken).then((res) => {
+        if (res.success && res.syncedProductsCount > 0) {
+          void refreshStore({ force: true });
+          broadcastLiveSync('inventory');
+          showToast(`تم رفع ومزامنة ${res.syncedProductsCount} منتج محفوظ محلياً إلى السحابة تلقائياً`);
+        }
+      });
+    };
+    tryAutoSync();
+    window.addEventListener('online', tryAutoSync);
+    return () => window.removeEventListener('online', tryAutoSync);
+  }, [isAuthenticated, adminToken, refreshStore, showToast]);
 
   const handleReviewSupplyInvoice = async (invoiceId: string, status: 'approved' | 'rejected') => {
     try {
@@ -381,7 +446,8 @@ export function useAdminSession({
             : 'تم رفض فاتورة التوريد دون تعديل المخزون'
         );
         await fetchSupplyInvoices();
-        await refreshStore();
+        await refreshStore({ force: true });
+        broadcastLiveSync('supply');
       } else {
         showToast(data.error || 'فشل تحديث حالة الفاتورة', 'error');
       }
@@ -399,6 +465,7 @@ export function useAdminSession({
     currentRole,
     currentCustomRoleId,
     currentCustomRoleName,
+    currentUsername,
     loginUsername,
     setLoginUsername,
     loginPassword,
@@ -417,6 +484,7 @@ export function useAdminSession({
     handleLogin,
     handleLogout,
     updateStorePayload,
+    saveCatalogImportBatch,
     fetchSupplyInvoices,
     handleReviewSupplyInvoice,
   };

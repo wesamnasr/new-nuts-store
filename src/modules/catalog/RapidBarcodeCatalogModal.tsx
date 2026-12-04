@@ -13,6 +13,7 @@ export default function RapidBarcodeCatalogModal({
   products,
   categories,
   saving = false,
+  initialMode = 'bind_existing',
   onSaveCatalog,
 }: RapidBarcodeCatalogModalProps) {
   const s = useRapidBarcodeState({
@@ -20,6 +21,7 @@ export default function RapidBarcodeCatalogModal({
     onClose,
     products,
     categories,
+    initialMode,
     onSaveCatalog,
   });
 
@@ -149,8 +151,8 @@ export default function RapidBarcodeCatalogModal({
             <div
               className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
                 s.feedbackTone === 'warn'
-                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-200'
-                  : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-800 dark:text-emerald-200'
+                  ? 'bg-amber-50 border-amber-400 text-amber-950'
+                  : 'bg-emerald-50 border-emerald-400 text-emerald-950'
               }`}
             >
               <span>{s.feedback}</span>
@@ -221,6 +223,7 @@ export default function RapidBarcodeCatalogModal({
               autoCostPreview={s.autoCostPreview}
               sessionTab2Log={s.sessionTab2Log}
               onExportTemplateCsv={s.handleExportTemplateCsv}
+              onDownloadImportTemplate={s.handleDownloadImportTemplate}
               onImportCsvFile={s.handleImportCsvFile}
               onLookupBarcode={s.handleLookupBarcode}
               onStageItem={s.handleStageItem}
@@ -235,7 +238,7 @@ export default function RapidBarcodeCatalogModal({
             إجمالي الأصناف:{' '}
             <span className="text-[var(--theme-text)] font-mono">{s.stagedProducts.length}</span> •
             مكوّد بباركود فعلي:{' '}
-            <span className="text-emerald-700 dark:text-emerald-400 font-mono">{s.codedCount}</span>
+            <span className="text-emerald-800 font-mono">{s.codedCount}</span>
           </div>
           <div className="flex items-center gap-2">
             <button

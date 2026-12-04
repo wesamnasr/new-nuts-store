@@ -26,6 +26,7 @@ import {
   VipMember,
 } from '@/types/store';
 import { escapeCsvField } from '@/lib/csv';
+import { downloadCsvAsExcelXlsx } from '@/lib/excel-export';
 import { calculateTreasuryBalances } from '@/lib/treasury';
 import { isTimestampInCairoDateRange } from '@/lib/cairo-time';
 
@@ -89,6 +90,7 @@ export interface SupplyInvoicesFinancials {
   rejectedCount: number;
   paidTotal?: number;
   returnedTotal?: number;
+  netApprovedTotal?: number;
   remainingPayableTotal?: number;
 }
 
@@ -110,6 +112,14 @@ export interface FinancialSummaryReport {
   grossProfit: number;
   grossMarginPercent: number;
   operatingExpenses: number;
+  /** POS petty cash expenses component inside operatingExpenses */
+  posExpensesTotal?: number;
+  /** Treasury general expenses component inside operatingExpenses */
+  treasuryExpensesTotal?: number;
+  /** Net cost impact of non-roasting inventory adjustments (negative = shortage/deduction, positive = surplus/addition) */
+  inventoryAdjustmentsNetImpact?: number;
+  /** Count of non-roasting inventory adjustments in selected range */
+  inventoryAdjustmentsCount?: number;
   netOperatingProfit: number;
   netMarginPercent: number;
   posReturnsTotal: number;
@@ -618,6 +628,7 @@ export function calculateSupplyInvoicesFinancials(
     rejectedCount,
     paidTotal: roundCurrency(paidTotal),
     returnedTotal: roundCurrency(returnedTotal),
+    netApprovedTotal: roundCurrency(Math.max(0, approvedTotal - returnedTotal)),
     remainingPayableTotal: roundCurrency(remainingPayableTotal),
   };
 }
@@ -699,25 +710,39 @@ export function calculateFinancialSummary(params: {
     ? roundPercentage((grossProfit / netProductSales) * 100)
     : 0;
 
-  // Operational Expenses (POS petty cash + Treasury general expenses + negative inventory shrinkage/spoilage)
-  let operatingExpenses = 0;
+  // Operational Expenses (POS petty cash + Treasury general expenses + net inventory shrinkage/adjustments)
+  let posExpensesTotal = 0;
   for (const exp of filteredExpenses) {
-    operatingExpenses += exp.amount || 0;
+    posExpensesTotal += exp.amount || 0;
   }
+  posExpensesTotal = roundCurrency(posExpensesTotal);
+
+  let treasuryExpensesTotal = 0;
   for (const tx of filteredTreasuryTx) {
     if (tx.direction === 'out' && tx.category === 'general_expense') {
-      operatingExpenses += tx.amount || 0;
+      treasuryExpensesTotal += tx.amount || 0;
     }
   }
+  treasuryExpensesTotal = roundCurrency(treasuryExpensesTotal);
+
+  let inventoryAdjustmentsNetImpact = 0;
+  let inventoryAdjustmentsCount = 0;
   for (const adj of filteredAdjustments) {
     // Roasting shrinkage is already capitalized into effectiveRoastedCostPerKg (and realized in COGS);
     // never double-count it as a separate operating expense.
     if (adj.reason === 'roasting_shrinkage') continue;
-    if (typeof adj.totalCostImpact === 'number' && adj.totalCostImpact < 0) {
-      operatingExpenses += Math.abs(adj.totalCostImpact);
+    if (typeof adj.totalCostImpact === 'number' && Number.isFinite(adj.totalCostImpact)) {
+      inventoryAdjustmentsNetImpact += adj.totalCostImpact;
+      inventoryAdjustmentsCount += 1;
     }
   }
-  operatingExpenses = roundCurrency(operatingExpenses);
+  inventoryAdjustmentsNetImpact = roundCurrency(inventoryAdjustmentsNetImpact);
+
+  // Negative net adjustment (shortage/spoilage/manual deduction) adds to operating expenses;
+  // Positive net adjustment (surplus/manual restock reversal) offsets shrinkage cleanly, matching GL 5250.
+  const operatingExpenses = roundCurrency(
+    posExpensesTotal + treasuryExpensesTotal - inventoryAdjustmentsNetImpact
+  );
 
   // Net Operating Profit = Total Realized Net Revenue (Product + Shipping, Excl. VAT) - COGS - Operating Expenses
   const netOperatingProfit = roundCurrency(totalRevenue - totalCogs - operatingExpenses);
@@ -793,6 +818,10 @@ export function calculateFinancialSummary(params: {
     grossProfit,
     grossMarginPercent,
     operatingExpenses,
+    posExpensesTotal,
+    treasuryExpensesTotal,
+    inventoryAdjustmentsNetImpact,
+    inventoryAdjustmentsCount,
     netOperatingProfit,
     netMarginPercent,
     posReturnsTotal,
@@ -1014,9 +1043,15 @@ export function generateSupplyLedgerCsv(invoices: SupplyInvoice[]): string {
     'المورد',
     'الحالة',
     'تاريخ الإنشاء',
+    'المستخدم القائم بالتسجيل',
     'تاريخ الاعتماد / المراجعة',
     'المعتمد بواسطة',
     'إجمالي الفاتورة (ج.م)',
+    'مرتجع التوريد (ج.م)',
+    'القائم بمرتجع التوريد',
+    'صافي الفاتورة (ج.م)',
+    'المدفوع (ج.م)',
+    'المتبقي للمورد (ج.م)',
     'عدد الأصناف',
     'تفاصيل الأصناف الموردة',
     'ملاحظات المورد',
@@ -1029,9 +1064,29 @@ export function generateSupplyLedgerCsv(invoices: SupplyInvoice[]): string {
     rejected: 'مرفوضة',
   };
 
+  const formatUser = (name?: string, username?: string) => {
+    const n = (name || '').trim();
+    const u = (username || '').trim();
+    if (n && u && n.toLowerCase() !== u.toLowerCase()) return `${n} (@${u})`;
+    return n || (u ? `@${u}` : '');
+  };
+
   const rows = (invoices || []).map((inv) => {
     const itemsDetail = (inv.items || [])
-      .map((it) => `${it.productName} (${it.quantityKg} كجم × ${it.costPerKg} ج.م = ${it.totalCost} ج.م)`)
+      .map((it) => `${it.productName} (${it.quantityKg} × ${it.costPerKg} ج.م = ${it.totalCost} ج.م)`)
+      .join(' | ');
+    const retAmt = Number(inv.returnedAmount) || 0;
+    const paidAmt = Number(inv.paidAmount) || 0;
+    const netAmt = Math.max(0, roundCurrency((inv.totalAmount || 0) - retAmt));
+    const remAmt =
+      typeof inv.remainingAmount === 'number'
+        ? inv.remainingAmount
+        : Math.max(0, roundCurrency(netAmt - paidAmt));
+    const creatorLabel = formatUser(inv.createdByDisplayName || inv.reviewedBy, inv.createdByUsername || inv.reviewedByUsername);
+    const reviewerLabel = formatUser(inv.reviewedBy, inv.reviewedByUsername);
+    const returnActors = (inv.supplyReturns || inv.returns || [])
+      .map((sr) => formatUser(sr.recordedBy, sr.recordedByUsername))
+      .filter(Boolean)
       .join(' | ');
 
     return [
@@ -1039,9 +1094,15 @@ export function generateSupplyLedgerCsv(invoices: SupplyInvoice[]): string {
       escapeCsvField(inv.supplierName),
       escapeCsvField(statusLabels[inv.status] || inv.status),
       escapeCsvField(inv.createdAt),
+      escapeCsvField(creatorLabel),
       escapeCsvField(inv.reviewedAt || ''),
-      escapeCsvField(inv.reviewedBy || ''),
+      escapeCsvField(reviewerLabel),
       escapeCsvField(inv.totalAmount),
+      escapeCsvField(retAmt),
+      escapeCsvField(returnActors),
+      escapeCsvField(netAmt),
+      escapeCsvField(paidAmt),
+      escapeCsvField(remAmt),
       escapeCsvField((inv.items || []).length),
       escapeCsvField(itemsDetail),
       escapeCsvField(inv.notes || ''),
@@ -1053,17 +1114,9 @@ export function generateSupplyLedgerCsv(invoices: SupplyInvoice[]): string {
 }
 
 /**
- * Triggers a client-side browser download of a UTF-8 CSV string.
+ * Triggers a client-side browser download as a real multi-column RTL Excel (.xlsx) workbook
+ * so Arabic Windows Excel never collapses all data into a single column.
  */
 export function triggerCsvDownload(csvContent: string, filename: string): void {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.setAttribute('download', filename.endsWith('.csv') ? filename : `${filename}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  downloadCsvAsExcelXlsx(csvContent, filename, 'التقرير');
 }

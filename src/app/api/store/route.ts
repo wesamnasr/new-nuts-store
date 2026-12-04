@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
-import { getDbAsync } from '@/lib/db';
+import { getDb, getDbAsync } from '@/lib/db';
 import { queryStorefrontDirect } from '@/lib/relational-queries';
 import {
+  generateAdminToken,
+  normalizeAdminRole,
   verifyAdminRequest,
   sanitizePublicStoreData,
   sanitizeStoreDataForRole,
@@ -81,6 +83,15 @@ export async function PUT(request: NextRequest) {
 
     const body = await request.json();
     const actor = buildCommandActor(auth, getTrustedClientIp(request));
+    const findSelfAcc = () =>
+      (getDb().staffAccounts || []).find(
+        (acc) =>
+          (auth.staffId && acc.id === auth.staffId) ||
+          (!auth.staffId && acc.isPrimary && normalizeAdminRole(acc.role) === normalizeAdminRole(role))
+      );
+    const prevSelf = findSelfAcc();
+    const prevSelfSig = prevSelf ? `${prevSelf.username}:${prevSelf.passwordHash}` : '';
+
     const result = await executeStockOps({ mode: 'store_config_update', actor, body });
 
     try {
@@ -91,7 +102,31 @@ export async function PUT(request: NextRequest) {
       // Ignore revalidate errors outside Next request lifecycle
     }
 
-    return NextResponse.json(result.payload, { status: result.status });
+    const response = NextResponse.json(result.payload, { status: result.status });
+    const nextSelf = findSelfAcc();
+    if (
+      prevSelfSig &&
+      nextSelf &&
+      nextSelf.active !== false &&
+      `${nextSelf.username}:${nextSelf.passwordHash}` !== prevSelfSig
+    ) {
+      const rotatedToken = generateAdminToken(
+        nextSelf.passwordHash,
+        normalizeAdminRole(nextSelf.role),
+        { staffId: nextSelf.id, username: nextSelf.username, displayName: nextSelf.displayName }
+      ).token;
+      response.headers.set('x-new-admin-token', rotatedToken);
+      response.cookies.set({
+        name: 'admin_session',
+        value: rotatedToken,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 24 * 60 * 60,
+      });
+    }
+    return response;
   } catch (error) {
     console.error('Error updating store:', error);
     return commandErrorToResponse(error, 'فشل تحديث بيانات المتجر');

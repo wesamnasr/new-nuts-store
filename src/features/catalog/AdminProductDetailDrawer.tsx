@@ -23,9 +23,7 @@ interface AdminProductDetailDrawerProps {
   onEdit: (prod: Product) => void;
   onDuplicate: (prod: Product) => void;
   onToggleStock: (prodId: string) => void;
-  onToggleShowOnline: (prodId: string) => void;
   onToggleShowInPos: (prodId: string) => void;
-  onToggleFeatured: (prodId: string) => void;
 }
 
 export default function AdminProductDetailDrawer({
@@ -38,9 +36,7 @@ export default function AdminProductDetailDrawer({
   onEdit,
   onDuplicate,
   onToggleStock,
-  onToggleShowOnline,
   onToggleShowInPos,
-  onToggleFeatured,
 }: AdminProductDetailDrawerProps) {
   if (!detailProd) return null;
 
@@ -144,24 +140,10 @@ export default function AdminProductDetailDrawer({
               </button>
               <button
                 type="button"
-                onClick={() => onToggleShowOnline(detailProd.id)}
-                className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-800 border border-slate-200 cursor-pointer"
-              >
-                أونلاين: {detailProd.showOnline !== false ? 'مفعّل' : 'مخفي'}
-              </button>
-              <button
-                type="button"
                 onClick={() => onToggleShowInPos(detailProd.id)}
                 className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-800 border border-slate-200 cursor-pointer"
               >
                 الكاشير: {detailProd.showInPos !== false ? 'مفعّل' : 'مخفي'}
-              </button>
-              <button
-                type="button"
-                onClick={() => onToggleFeatured(detailProd.id)}
-                className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 cursor-pointer"
-              >
-                {detailProd.featured ? 'مميز بالرئيسية ✓' : 'تمييز بالرئيسية'}
               </button>
             </div>
           )}

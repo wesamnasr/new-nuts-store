@@ -64,12 +64,14 @@ export type AdminTab =
   | 'orders'
   | 'products'
   | 'categories'
+  | 'offers'
   | 'storefront_cms'
   | 'supply_invoices'
   | 'supply_portal'
   | 'accounting_portal'
   | 'cashier_portal'
   | 'operations'
+  | 'hr_delivery'
   | 'shipping'
   | 'coupons'
   | 'reviews'
@@ -81,17 +83,28 @@ export const ALL_ADMIN_TABS: AdminTab[] = [
   'orders',
   'products',
   'categories',
+  'offers',
   'storefront_cms',
   'supply_invoices',
   'supply_portal',
   'accounting_portal',
   'cashier_portal',
   'operations',
+  'hr_delivery',
   'shipping',
   'coupons',
   'reviews',
   'permissions',
   'settings',
+];
+
+export const LEGACY_OFFERS_TABS: AdminTab[] = [
+  'coupons',
+  'reviews',
+];
+
+export const LEGACY_STOREFRONT_TABS: AdminTab[] = [
+  'shipping',
 ];
 
 export function getDefaultTabForRole(role: AdminRole): AdminTab {

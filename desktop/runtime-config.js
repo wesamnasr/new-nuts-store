@@ -38,7 +38,15 @@ function createDesktopRuntimeHelpers({ app, bundledSeedDbPath }) {
     try {
       if (fs.existsSync(configPath)) {
         const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-        return { ...defaults, ...parsed };
+        const merged = { ...defaults, ...parsed };
+        // Cloud-First Governance (`AGENTS.md` §1): auto-migrate legacy isolated 'local' mode
+        // back to 'remote' so Cloud PostgreSQL is always the single operational source of truth.
+        if (merged.mode === 'local') {
+          merged.mode = 'remote';
+          merged.migratedFromLocalModeAt = merged.migratedFromLocalModeAt || new Date().toISOString();
+          saveConfig(merged);
+        }
+        return merged;
       }
     } catch {}
     return defaults;

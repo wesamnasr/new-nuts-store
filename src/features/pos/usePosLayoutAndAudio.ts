@@ -33,6 +33,7 @@ export function usePosLayoutAndAudio(params: {
 
   const playCashierBeep = useCallback((freq = 880, duration = 0.15) => {
     try {
+      if (isAudioMuted()) return;
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;

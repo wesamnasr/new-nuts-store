@@ -22,7 +22,7 @@ interface AdminProductsTableProps {
   isFullAdmin: boolean;
   selectedProductIds: string[];
   onSelectedIdsChange: React.Dispatch<React.SetStateAction<string[]>>;
-  onBulkUpdate: (patch: Partial<Pick<Product, 'showOnline' | 'showInPos' | 'inStock'>>, msg: string) => void;
+  onBulkUpdate: (patch: Partial<Pick<Product, 'showInPos' | 'inStock'>>, msg: string) => void;
   onResetFilters: () => void;
   onOpenDetail: (productId: string) => void;
   onEdit: (prod: Product) => void;
@@ -58,20 +58,6 @@ export default function AdminProductsTable({
       bulkActionsSlot={
         isFullAdmin ? (
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onBulkUpdate({ showOnline: true }, 'تم إظهار المنتجات المحددة على المتجر الإلكتروني')}
-              className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-brand-200 text-[#231710] hover:bg-[#FAF6F0] transition"
-            >
-              إظهار أونلاين
-            </button>
-            <button
-              type="button"
-              onClick={() => onBulkUpdate({ showOnline: false }, 'تم إخفاء المنتجات المحددة عن المتجر الإلكتروني')}
-              className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-zinc-300 text-zinc-700 hover:bg-zinc-100 transition"
-            >
-              إخفاء أونلاين
-            </button>
             <button
               type="button"
               onClick={() => onBulkUpdate({ showInPos: true }, 'تم إتاحة المنتجات المحددة في الكاشير (POS)')}

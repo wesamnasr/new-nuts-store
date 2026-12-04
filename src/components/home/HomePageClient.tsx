@@ -30,16 +30,31 @@ export default function HomePageClient({
 }: HomePageClientProps) {
   const { storeData } = useStore();
 
-  const categories = storeData?.categories?.length
+  const rawCategories = storeData?.categories?.length
     ? storeData.categories
     : initialCategories;
+
+  const hiddenCategoryIds = useMemo(
+    () =>
+      new Set(
+        rawCategories
+          .filter((c) => c.showOnline === false)
+          .map((c) => c.id)
+      ),
+    [rawCategories]
+  );
+
+  const categories = useMemo(
+    () => rawCategories.filter((c) => c.showOnline !== false),
+    [rawCategories]
+  );
 
   const products = useMemo(
     () =>
       (storeData?.products?.length ? storeData.products : initialProducts).filter(
-        (p) => p.showOnline !== false
+        (p) => p.showOnline !== false && !hiddenCategoryIds.has(p.categoryId)
       ),
-    [storeData?.products, initialProducts]
+    [storeData?.products, initialProducts, hiddenCategoryIds]
   );
 
   const activePromotions = useMemo(() => {
@@ -50,7 +65,7 @@ export default function HomePageClient({
   }, [storeData?.promotions, initialPromotions]);
 
   return (
-    <div className="bg-[#FAF6F0] text-[#231710] space-y-10 sm:space-y-14 pb-36 lg:pb-12">
+    <div className="bg-[#FAF6F0] text-[#231710] space-y-5 sm:space-y-14 pb-24 lg:pb-12">
       <HeroSection initialSettings={initialSettings} />
       <CategoriesGridSection categories={categories} products={products} />
       <BestSellersSection products={products} categories={categories} />

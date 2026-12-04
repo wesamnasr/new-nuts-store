@@ -8,6 +8,11 @@ const { checkForDesktopUpdate } = require('./updater');
 const { LocalOfflinePosStore } = require('./local-sqlite-store');
 const { registerDesktopIpcHandlers } = require('./ipc-handlers');
 const {
+  drainLegacyLocalDbToOutbox,
+  createCloudRecoveryMonitor,
+  resolveCurrentRoutePath,
+} = require('./cloud-failover');
+const {
   DEFAULT_CLOUD_URL,
   createDesktopRuntimeHelpers,
   checkUrlReachable,
@@ -38,9 +43,11 @@ let backupTimer = null;
 let backupBootTimer = null;
 let updateCheckTimer = null;
 let activeBaseUrl = DEFAULT_CLOUD_URL;
-let activeConnectionKind = 'remote'; // 'remote' | 'local'
+let activeConnectionKind = 'remote'; // 'remote' | 'local_failover'
 let lastUpdateInfo = null;
 let offlinePosStore = null;
+let cloudRecoveryMonitor = null;
+let localServerShutdownTimer = null;
 
 function getOfflinePosStore() {
   if (!offlinePosStore) {
@@ -49,19 +56,18 @@ function getOfflinePosStore() {
   return offlinePosStore;
 }
 
-function sendUpdateEvent(payload) {
+function sendWindowEvent(channel, payload) {
   try {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('mizan:update-event', payload);
-    }
-    if (wizardWindow && !wizardWindow.isDestroyed()) {
-      wizardWindow.webContents.send('mizan:update-event', payload);
-    }
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+    if (wizardWindow && !wizardWindow.isDestroyed()) wizardWindow.webContents.send(channel, payload);
   } catch {}
 }
 
+const sendConnectionEvent = (payload) => sendWindowEvent('mizan:connection-changed', payload);
+const sendUpdateEvent = (payload) => sendWindowEvent('mizan:update-event', payload);
+
 async function runDesktopUpdateCheck(silent = true) {
-  if (silent && activeConnectionKind === 'local') {
+  if (silent && activeConnectionKind !== 'remote') {
     return { ok: false, skippedOffline: true, updateAvailable: false };
   }
   const cfg = readConfig();
@@ -145,6 +151,7 @@ async function ensureLocalServer(config) {
     PORT: String(LOCAL_PORT),
     HOSTNAME: '127.0.0.1',
     HAFSA_DB_PATH: persistentDbPath,
+    HAFSA_OFFLINE_FAILOVER: '1',
     ...(config.localDbOnly ? { HAFSA_LOCAL_DB_ONLY: '1' } : {}),
   };
 
@@ -170,49 +177,60 @@ async function ensureLocalServer(config) {
   return localUrl;
 }
 
+function scheduleFailoverServerShutdown() {
+  if (localServerShutdownTimer) clearTimeout(localServerShutdownTimer);
+  localServerShutdownTimer = setTimeout(() => {
+    localServerShutdownTimer = null;
+    if (activeConnectionKind === 'remote' && serverProcess && !serverProcess.killed) {
+      try {
+        serverProcess.kill();
+      } catch {}
+      serverProcess = null;
+    }
+  }, 5000);
+}
+
+function ensureCloudRecoveryMonitor() {
+  if (!cloudRecoveryMonitor) {
+    cloudRecoveryMonitor = createCloudRecoveryMonitor({
+      getConnectionKind: () => activeConnectionKind,
+      getCloudUrl: () => (readConfig().remoteUrl || DEFAULT_CLOUD_URL).trim().replace(/\/+$/, ''),
+      onCloudRestored: async (cloudUrl) => {
+        activeConnectionKind = 'remote';
+        activeBaseUrl = cloudUrl;
+        sendConnectionEvent({ type: 'cloud_restored', activeConnectionKind: 'remote', activeBaseUrl: cloudUrl });
+        navigateTo(cloudUrl, resolveCurrentRoutePath(mainWindow, readConfig().startRoute || '/pos'));
+        scheduleFailoverServerShutdown();
+        runDesktopUpdateCheck(true).catch(() => {});
+      },
+      intervalMs: 15000,
+    });
+  }
+  return cloudRecoveryMonitor;
+}
+
 async function resolveTargetBaseUrl(cfg) {
   const envOverride = (process.env.MIZAN_POS_URL || '').trim().replace(/\/+$/, '');
   if (envOverride) {
-    activeConnectionKind = envOverride.includes('127.0.0.1') ? 'local' : 'remote';
+    activeConnectionKind = envOverride.includes('127.0.0.1') ? 'local_failover' : 'remote';
     return envOverride;
   }
 
-  if (cfg.mode === 'remote') {
-    const cloudUrl = (cfg.remoteUrl || DEFAULT_CLOUD_URL).trim().replace(/\/+$/, '');
-    while (true) {
-      const cloudOnline = await checkUrlReachable(`${cloudUrl}/api/store`, 5000);
-      if (cloudOnline) {
-        activeConnectionKind = 'remote';
-        return cloudUrl;
-      }
-      const choice = dialog.showMessageBoxSync(mainWindow || splashWindow || undefined, {
-        type: 'warning',
-        buttons: [
-          'إعادة محاولة الاتصال بالسحابة (موصى به)',
-          'تشغيل الوضع المحلي الطارئ (بيانات دائمة محمية)',
-          'إغلاق البرنامج',
-        ],
-        defaultId: 0,
-        cancelId: 2,
-        noLink: true,
-        title: 'تعذر الوصول للخادم السحابي',
-        message: 'لا يوجد اتصال بالإنترنت أو تعذر الوصول للخادم السحابي حالياً.',
-        detail:
-          'لحماية بيانات الفرع من التضارب بين قاعدة البيانات السحابية والمحلية، يُنصح بإعادة المحاولة فور عودة الإنترنت. اختر الوضع المحلي الطارئ فقط إذا كنت ترغب في العمل محلياً مؤقتاً.',
-      });
-      if (choice === 0) {
-        continue;
-      }
-      if (choice === 1) {
-        activeConnectionKind = 'local';
-        return ensureLocalServer(cfg);
-      }
-      throw new Error('تم إلغاء التشغيل لعدم توفر الاتصال بالخادم السحابي.');
-    }
+  // Cloud-First Single Source of Truth (`AGENTS.md` §1): ALWAYS prefer Cloud PostgreSQL.
+  // If internet is unavailable at boot, enter temporary `local_failover` UI shell automatically
+  // (storing all operations in the shared SQLite outbox) and auto-return to Cloud when online.
+  const cloudUrl = (cfg.remoteUrl || DEFAULT_CLOUD_URL).trim().replace(/\/+$/, '');
+  const cloudOnline = await checkUrlReachable(`${cloudUrl}/api/store`, 4500);
+  if (cloudOnline) {
+    activeConnectionKind = 'remote';
+    cloudRecoveryMonitor?.stop();
+    return cloudUrl;
   }
 
-  activeConnectionKind = 'local';
-  return ensureLocalServer(cfg);
+  activeConnectionKind = 'local_failover';
+  const localUrl = await ensureLocalServer(cfg);
+  ensureCloudRecoveryMonitor().start();
+  return localUrl;
 }
 
 function createSplashWindow() {
@@ -264,23 +282,41 @@ function navigateTo(baseUrl, routePath) {
   mainWindow.loadURL(`${baseUrl}${cleanRoute}`);
 }
 
-async function switchConnectionMode(nextMode) {
-  const cfg = { ...readConfig(), mode: nextMode };
+async function reconnectToCloud() {
+  const cfg = { ...readConfig(), mode: 'remote' };
   saveConfig(cfg);
-  try {
-    const nextUrl = await resolveTargetBaseUrl(cfg);
-    activeBaseUrl = nextUrl;
-    const targetRoute = cfg.startRoute || '/admin?tab=overview';
-    navigateTo(activeBaseUrl, targetRoute);
-    return { ok: true, activeBaseUrl, activeConnectionKind };
-  } catch (err) {
-    dialog.showErrorBox('تعذر تبديل وضع الاتصال', err.message || String(err));
-    return { ok: false, error: err.message || String(err) };
+  const cloudUrl = (cfg.remoteUrl || DEFAULT_CLOUD_URL).trim().replace(/\/+$/, '');
+  const reachable = await checkUrlReachable(`${cloudUrl}/api/store`, 4500);
+  if (!reachable) {
+    return {
+      ok: false,
+      offline: true,
+      activeBaseUrl,
+      activeConnectionKind,
+      error: 'لا يوجد اتصال بالإنترنت حالياً — سيعود البرنامج للسحابة ويزامن كل البيانات تلقائياً فور عودة الاتصال.',
+    };
   }
+  activeConnectionKind = 'remote';
+  activeBaseUrl = cloudUrl;
+  cloudRecoveryMonitor?.stop();
+  sendConnectionEvent({ type: 'cloud_restored', activeConnectionKind: 'remote', activeBaseUrl: cloudUrl });
+  navigateTo(cloudUrl, resolveCurrentRoutePath(mainWindow, cfg.startRoute || '/admin?tab=overview'));
+  scheduleFailoverServerShutdown();
+  return { ok: true, activeBaseUrl, activeConnectionKind };
+}
+
+async function switchConnectionMode(_nextMode) {
+  return reconnectToCloud();
 }
 
 async function createMainWindow() {
   ensurePersistentLocalDb();
+  drainLegacyLocalDbToOutbox({
+    persistentDbPath: PERSISTENT_DB_PATH,
+    offlineStore: getOfflinePosStore(),
+    readConfig,
+    saveConfig,
+  });
   createSplashWindow();
   const cfg = readConfig();
   applyAutoLaunch(Boolean(cfg.openAtLogin));
@@ -400,6 +436,7 @@ app.whenReady().then(() => {
     resolveTargetBaseUrl,
     navigateTo,
     switchConnectionMode,
+    reconnectToCloud,
     openHardwareWizardWindow,
     triggerLocalAutoBackup,
     runDesktopUpdateCheck,
@@ -409,6 +446,11 @@ app.whenReady().then(() => {
 });
 
 function killChildServer() {
+  cloudRecoveryMonitor?.stop();
+  if (localServerShutdownTimer) {
+    clearTimeout(localServerShutdownTimer);
+    localServerShutdownTimer = null;
+  }
   if (backupBootTimer) {
     clearTimeout(backupBootTimer);
     backupBootTimer = null;

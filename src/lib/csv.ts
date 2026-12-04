@@ -1,8 +1,8 @@
 import { Order } from '@/types/store';
+import { getOrderCreatorActor, getOrderReturnOrCancelActor } from '@/lib/actor-label';
 
 /**
- * 17 Standard Arabic column headers for orders export, compliant with
- * Requirement R2 and E2E verification test suites.
+ * Standard Arabic column headers for orders export.
  */
 export const CSV_ORDER_HEADERS = [
   'رقم الطلب',
@@ -22,6 +22,8 @@ export const CSV_ORDER_HEADERS = [
   'المرجع للدفع',
   'حالة الطلب',
   'ملاحظات',
+  'المستخدم القائم بالفاتورة',
+  'المستخدم القائم بالاسترجاع / الإلغاء',
 ] as const;
 
 /**
@@ -93,6 +95,12 @@ export function generateOrdersCsv(orders: Order[]): string {
       })
       .join(' | ');
 
+    const creatorLabel = getOrderCreatorActor(order).formatted;
+    const returnOrCancel = getOrderReturnOrCancelActor(order);
+    const returnOrCancelLabel = returnOrCancel
+      ? `${returnOrCancel.kind === 'cancel' ? 'إلغاء' : 'استرجاع'}: ${returnOrCancel.formatted}`
+      : '';
+
     return [
       escapeCsvField(order.orderNumber),
       escapeCsvField(order.createdAt),
@@ -111,6 +119,8 @@ export function generateOrdersCsv(orders: Order[]): string {
       escapeCsvField(order.paymentReference || ''),
       escapeCsvField(order.status),
       escapeCsvField(order.notes || ''),
+      escapeCsvField(creatorLabel),
+      escapeCsvField(returnOrCancelLabel),
     ].join(',');
   });
 

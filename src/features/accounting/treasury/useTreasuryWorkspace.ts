@@ -11,9 +11,12 @@ import type {
   VipMember,
 } from '@/types/store';
 import type { TreasuryAccountBalance } from '@/lib/treasury';
+import { useStore } from '@/context/StoreContext';
+import { broadcastLiveSync, subscribeLiveSync } from '@/lib/live-sync';
 import {
   buildEditTxPayload,
   buildSuppliersStatement,
+  buildSupplyInvoicesSignature,
   buildVoucherPayload,
   fetchTreasuryAndCreditSnapshot,
   postTreasuryJson,
@@ -117,9 +120,22 @@ export function useTreasuryWorkspace({
     }
   }, []);
 
+  const supplySignature = useMemo(
+    () => buildSupplyInvoicesSignature(supplyInvoices),
+    [supplyInvoices]
+  );
+
+  const syncAfterMutation = useCallback(async () => {
+    await fetchAllFinancialData();
+    onRefreshStore?.();
+    broadcastLiveSync('treasury');
+  }, [fetchAllFinancialData, onRefreshStore]);
+
   useEffect(() => {
     void fetchAllFinancialData();
-  }, [fetchAllFinancialData, supplyInvoices.length]);
+  }, [fetchAllFinancialData, supplySignature]);
+
+  useEffect(() => subscribeLiveSync(() => void fetchAllFinancialData()), [fetchAllFinancialData]);
 
   const openEditTxModal = (tx: TreasuryTransaction) => {
     setEditingTx(tx);
@@ -153,8 +169,7 @@ export function useTreasuryWorkspace({
       } else {
         setEditingTx(null);
         setFeedback({ type: 'success', message: data.message || 'تم تعديل حركة الخزينة بنجاح' });
-        await fetchAllFinancialData();
-        onRefreshStore?.();
+        await syncAfterMutation();
       }
     } catch {
       setFeedback({ type: 'error', message: 'خطأ في الاتصال بالخادم أثناء تعديل الحركة' });
@@ -208,8 +223,7 @@ export function useTreasuryWorkspace({
         setFeedback({ type: 'error', message: data.error || 'تعذر إصدار القيد العكسي' });
       } else {
         setFeedback({ type: 'success', message: data.message || 'تم إصدار القيد العكسي بنجاح' });
-        await fetchAllFinancialData();
-        onRefreshStore?.();
+        await syncAfterMutation();
       }
     } catch {
       setFeedback({ type: 'error', message: 'خطأ في الاتصال بالخادم أثناء إصدار القيد العكسي' });
@@ -226,9 +240,10 @@ export function useTreasuryWorkspace({
     [transactions, txAccountFilter]
   );
 
+  const { storeData } = useStore();
   const suppliersStatement = useMemo(
-    () => buildSuppliersStatement(supplyInvoices),
-    [supplyInvoices]
+    () => buildSuppliersStatement(supplyInvoices, storeData?.suppliers || []),
+    [supplyInvoices, storeData?.suppliers]
   );
 
   const handleCreateVoucher = async (e: React.FormEvent) => {
@@ -256,8 +271,7 @@ export function useTreasuryWorkspace({
         setVoucherAmount('');
         setVoucherTitle('');
         setVoucherNotes('');
-        await fetchAllFinancialData();
-        onRefreshStore?.();
+        await syncAfterMutation();
       }
     } catch {
       setFeedback({ type: 'error', message: 'خطأ في الاتصال بالخادم' });
@@ -288,8 +302,7 @@ export function useTreasuryWorkspace({
         });
         setTransferAmount('');
         setTransferNotes('');
-        await fetchAllFinancialData();
-        onRefreshStore?.();
+        await syncAfterMutation();
       }
     } catch {
       setFeedback({ type: 'error', message: 'خطأ في الاتصال بالخادم' });
@@ -353,8 +366,7 @@ export function useTreasuryWorkspace({
         });
         setCustPhone('');
         setCustName('');
-        await fetchAllFinancialData();
-        onRefreshStore?.();
+        await syncAfterMutation();
       }
     } catch {
       setFeedback({ type: 'error', message: 'خطأ في الاتصال بالخادم' });
@@ -385,8 +397,7 @@ export function useTreasuryWorkspace({
         setCollectingCustomer(null);
         setCollectAmount('');
         setCollectNotes('');
-        await fetchAllFinancialData();
-        onRefreshStore?.();
+        await syncAfterMutation();
       }
     } catch {
       setFeedback({ type: 'error', message: 'خطأ في الاتصال بالخادم' });

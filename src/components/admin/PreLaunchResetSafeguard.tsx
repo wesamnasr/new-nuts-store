@@ -102,9 +102,10 @@ export default function PreLaunchResetSafeguard({
     try {
       const res = await fetch('/api/admin/reset-transactions', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
+          ...(adminToken ? { Authorization: `Bearer ${adminToken}`, 'x-admin-token': adminToken } : {}),
         },
         body: JSON.stringify({
           password: adminPassword,

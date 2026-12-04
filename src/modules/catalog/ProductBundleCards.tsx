@@ -30,10 +30,16 @@ function getTierPresentation(
   }
 
   const grams = variant.weightGrams || variant.grams || 0;
+  if (grams === 125) {
+    return {
+      title: 'ثمن كيلو (١٢٥ جم)',
+      subtitle: 'حجم مثالي للتجربة السريعة',
+    };
+  }
   if (grams === 250) {
     return {
       title: 'ربع كيلو (٢٥٠ جم)',
-      subtitle: 'كيس واحد للتجربة السريعة',
+      subtitle: 'كيس واحد مناسب للذوق والتجربة',
     };
   }
   if (grams === 500) {
@@ -89,11 +95,7 @@ export default function ProductBundleCards({
       return availableWeights;
     }
 
-    const filtered = availableWeights.filter((w) => {
-      const g = w.weightGrams || w.grams || 0;
-      return g !== 125;
-    });
-    const list = filtered.length > 0 ? [...filtered] : [...availableWeights];
+    const list = [...availableWeights];
 
     const has2000 = list.some((w) => (w.weightGrams || w.grams) === 2000);
     if (!has2000) {
@@ -142,6 +144,8 @@ export default function ProductBundleCards({
           const isSelected = selectedWeight.id === w.id;
           const grams = w.weightGrams || w.grams || 0;
           const presentation = getTierPresentation(w, unitMode, has1kgExpensive);
+          const pricePer100g =
+            !unitMode && grams > 0 ? Math.round((w.price / grams) * 100) : null;
 
           const hasOriginalDiscount = Boolean(w.originalPrice && w.originalPrice > w.price);
           const originalSavings = hasOriginalDiscount
@@ -208,6 +212,12 @@ export default function ProductBundleCards({
 
                   <p className="text-xs text-[#5C493C] leading-snug">
                     {presentation.subtitle}
+                    {pricePer100g ? (
+                      <span className="text-[#8C5828] font-bold tabular-nums">
+                        {' '}
+                        • {pricePer100g} {currency} / ١٠٠ جم
+                      </span>
+                    ) : null}
                   </p>
                 </div>
               </div>

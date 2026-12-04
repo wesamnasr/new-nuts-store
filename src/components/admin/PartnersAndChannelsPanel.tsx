@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { PartnerWithdrawal } from '@/types/store';
 import { DEFAULT_PARTNERS } from '@/lib/defaults';
-import { escapeCsvField } from '@/lib/csv';
+import { downloadExcelWorkbook } from '@/lib/excel-export';
 
 interface PartnersAndChannelsPanelProps {
   totalRevenue: number;
@@ -120,32 +120,29 @@ export default function PartnersAndChannelsPanel({
     const rows = partnerCards.map((p) => [
       p.name,
       `${p.sharePct}%`,
-      p.grossShare.toFixed(2),
-      String(p.withdrawalsCount),
-      p.withdrawalsTotal.toFixed(2),
-      p.netPayable.toFixed(2),
+      Math.round(p.grossShare * 100) / 100,
+      p.withdrawalsCount,
+      Math.round(p.withdrawalsTotal * 100) / 100,
+      Math.round(p.netPayable * 100) / 100,
     ]);
-    const csv =
-      '\uFEFF' +
+    downloadExcelWorkbook(
       [
-        ['ملخص معادلة صافي الربح القابل للتوزيع'],
-        ['إجمالي المبيعات', totalRevenue.toFixed(2)],
-        ['تكلفة البضاعة والتغليف', totalCogs.toFixed(2)],
-        ['المصروفات التشغيلية', operatingExpenses.toFixed(2)],
-        ['صافي الربح القابل للتوزيع', netOperatingProfit.toFixed(2)],
-        [],
-        headers,
-        ...rows,
-      ]
-        .map((r) => r.map((c) => escapeCsvField(c)).join(','))
-        .join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `hafsa-partners-25pct-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+        {
+          name: 'توزيع الأرباح',
+          rows: [
+            headers,
+            ...rows,
+            [],
+            ['ملخص معادلة صافي الربح القابل للتوزيع', 'القيمة'],
+            ['إجمالي المبيعات', Math.round(totalRevenue * 100) / 100],
+            ['تكلفة البضاعة والتغليف', Math.round(totalCogs * 100) / 100],
+            ['المصروفات التشغيلية', Math.round(operatingExpenses * 100) / 100],
+            ['صافي الربح القابل للتوزيع', Math.round(netOperatingProfit * 100) / 100],
+          ],
+        },
+      ],
+      `hafsa-partners-25pct-${new Date().toISOString().slice(0, 10)}.xlsx`
+    );
   };
 
   return (

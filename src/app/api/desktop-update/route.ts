@@ -19,7 +19,7 @@ export async function GET() {
       (s?.desktopUpdateVersion || '').trim() ||
       (process.env.DESKTOP_UPDATE_VERSION || '').trim() ||
       pkg.version ||
-      '1.2.0';
+      '1.3.0';
 
     const downloadUrl =
       (s?.desktopUpdateUrl || '').trim() ||
@@ -29,7 +29,7 @@ export async function GET() {
     const releaseNotes =
       (s?.desktopUpdateNotes || '').trim() ||
       (process.env.DESKTOP_UPDATE_NOTES || '').trim() ||
-      'إصدار v1.2.0: المحرك المالي والمخزني الموحد (execute-sale)، طباعة 80mm الصامتة، حماية فتح الدرج للنقدي فقط مع كود المدير، طابور الأوفلاين الآمن عبر SQLite WAL، وإعادة الهيكلة المعمارية الكاملة.';
+      'إصدار v1.3.0: المزامنة السحابية الفورية (Cloud-First + SSE) مع صمود أوفلاين كامل حتى 30 يوماً عبر SQLite WAL ودمج تلقائي للفواتير والورديات، تتبع المستخدم القائم بالعملية، صفوف فاتورة POS مدمجة، تطوير شامل للمتجر والموبايل وفيديو الهيرو، وتحديثات المحاسبة والمخزون وإكسل.';
 
     const sha256 =
       (s?.desktopUpdateSha256 || '').trim() ||
@@ -59,7 +59,7 @@ export async function GET() {
     console.error('GET /api/desktop-update error:', err);
     return NextResponse.json(
       {
-        version: pkg.version || '1.2.0',
+        version: pkg.version || '1.3.0',
         downloadUrl: '',
         releaseNotes: '',
         sha256: '',

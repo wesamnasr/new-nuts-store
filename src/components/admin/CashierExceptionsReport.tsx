@@ -161,17 +161,12 @@ export default function CashierExceptionsReport({ logs }: CashierExceptionsRepor
     <div className="bg-[#FAF6F0] rounded-2xl border border-[#E8E0D5] p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-[#231710] text-[#D4AF37] flex items-center justify-center shrink-0">
-            <Eye className="w-4 h-4" />
+          <div className="w-7 h-7 rounded-lg bg-[#0F1E3A] text-[#D4AF37] flex items-center justify-center shrink-0">
+            <Eye className="w-3.5 h-3.5" />
           </div>
-          <div>
-            <h4 className="font-cairo font-bold text-sm text-[#231710]">
-              تقرير استثناءات الكاشير ومؤشرات كشف التلاعب (Anti-Theft Telemetry)
-            </h4>
-            <p className="text-[11px] text-[#6B5644]">
-              رصد تلقائي لحذف السطور، إلغاء الفواتير المعلقة، فتح الدرج بدون بيع، إعادة الطباعة، والمرتجعات لكل كاشير
-            </p>
-          </div>
+          <h4 className="font-cairo font-bold text-xs sm:text-sm text-[#0F1E3A]">
+            استثناءات الكاشير ومؤشرات الرقابة
+          </h4>
         </div>
 
         <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#E8E0D5]">

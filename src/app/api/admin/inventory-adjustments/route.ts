@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { getDbAsync } from '@/lib/db';
 import { queryInventoryAndVelocityDirect } from '@/lib/relational-queries';
 import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
@@ -120,6 +121,15 @@ export async function POST(request: Request) {
           ? 'roasting_batch'
           : 'single_adjustment';
     const result = await executeStockOps({ mode, actor, body });
+    if (result.status >= 200 && result.status < 300) {
+      try {
+        revalidatePath('/', 'layout');
+        revalidatePath('/shop');
+        revalidatePath('/product/[slug]', 'page');
+      } catch {
+        // Non-fatal in unit-test context outside Next request lifecycle
+      }
+    }
     return NextResponse.json(result.payload, { status: result.status });
   } catch (err) {
     console.error('Error in POST /api/admin/inventory-adjustments:', err);

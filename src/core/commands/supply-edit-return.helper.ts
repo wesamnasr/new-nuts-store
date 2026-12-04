@@ -164,8 +164,22 @@ export function runSupplyEditInTx(
   if (typeof body.invoiceNumber === 'string' && body.invoiceNumber.trim()) {
     invoice.invoiceNumber = body.invoiceNumber.trim();
   }
+  if (typeof body.supplierId === 'string' && body.supplierId.trim()) {
+    const matched = (db.suppliers || []).find((s) => s.id === body.supplierId.trim());
+    invoice.supplierId = matched ? matched.id : body.supplierId.trim();
+    if (matched) {
+      invoice.supplierName = matched.name;
+    }
+  }
   if (typeof body.supplierName === 'string' && body.supplierName.trim()) {
-    invoice.supplierName = body.supplierName.trim();
+    const cleanSupName = body.supplierName.trim();
+    invoice.supplierName = cleanSupName;
+    if (!body.supplierId) {
+      const matchedByName = (db.suppliers || []).find(
+        (s) => s.name.trim().toLowerCase() === cleanSupName.toLowerCase()
+      );
+      if (matchedByName) invoice.supplierId = matchedByName.id;
+    }
   }
   if (typeof body.createdAt === 'string' && !isNaN(Date.parse(body.createdAt))) {
     const nextIso = new Date(body.createdAt).toISOString();
@@ -266,6 +280,7 @@ export function runSupplierPaymentInTx(
     reference: typeof body.reference === 'string' ? body.reference.trim() : undefined,
     notes: typeof body.notes === 'string' ? body.notes.trim() : undefined,
     recordedBy: reviewerLabel,
+    recordedByUsername: actor.username || undefined,
     createdAt: new Date().toISOString(),
   };
 
@@ -417,6 +432,7 @@ export function runSupplyReturnInTx(
     totalReturnAmount,
     reason: typeof body.reason === 'string' ? body.reason.trim() : undefined,
     recordedBy: reviewerLabel,
+    recordedByUsername: actor.username || undefined,
     createdAt: new Date().toISOString(),
   };
 

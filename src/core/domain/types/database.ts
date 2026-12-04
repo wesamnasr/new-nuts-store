@@ -21,6 +21,7 @@ import type {
   RoastingBatch,
   StockMovementRecord,
   SupplierPaymentRecord,
+  SupplierRecord,
   SupplyInvoice,
   SupplyReturnRecord,
   Warehouse,
@@ -57,6 +58,7 @@ export interface DatabaseSchema {
   prepMethods?: PrepMethodOption[];
   productAddons?: ProductAddonOption[];
   deliveryCompanies?: DeliveryCompany[];
+  suppliers?: SupplierRecord[];
   employees?: EmployeeRecord[];
   diningHalls?: DiningHall[];
   expenseCategories?: CustomExpenseCategory[];

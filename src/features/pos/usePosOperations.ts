@@ -10,10 +10,18 @@ import type {
   PosShift,
 } from '@/types/store';
 import { openCashDrawerDirect } from '@/lib/escpos-printer';
+import { broadcastLiveSync } from '@/lib/live-sync';
 import { getPosOfflineQueue, syncPosOfflineQueue } from '@/lib/pos-offline';
+import { getPosOfflineOpsQueue } from '@/lib/pos-offline-ops';
 import { getPosOfflineReturnsQueue, type OfflineManagerPinVerifier } from '@/lib/pos-offline-returns';
 import type { PosPinChallenge } from './pos.types';
 import { createPosOnlineAndRiderHandlers } from './pos-online-rider.helpers';
+import {
+  executeAddExpenseOffline,
+  executeCashMovementOffline,
+  executeCloseShiftOffline,
+  executeOpenShiftOffline,
+} from './pos-offline-ops.helpers';
 
 interface UsePosOperationsParams {
   posAuthenticated: boolean;
@@ -25,6 +33,7 @@ interface UsePosOperationsParams {
   currency: string;
   canSeeProfits: boolean;
   posStaffDisplayName: string;
+  posStaffUsername: string;
   offlinePinVerifier: OfflineManagerPinVerifier | null;
   recentPosOrders: Order[];
   onlineQueueOrders: Order[];
@@ -52,6 +61,7 @@ export function usePosOperations({
   currency,
   canSeeProfits,
   posStaffDisplayName,
+  posStaffUsername,
   offlinePinVerifier,
   recentPosOrders,
   onlineQueueOrders,
@@ -90,6 +100,8 @@ export function usePosOperations({
     [posAuthenticated, isOnline, posToken, selectedRegisterId, activeShift?.id]
   );
 
+  const isCurrentlyOffline = () => !isOnline || (typeof navigator !== 'undefined' && !navigator.onLine);
+
   const handleOpenNewShift = async (
     cashierName: string,
     shiftPeriod: 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل',
@@ -99,8 +111,23 @@ export function usePosOperations({
     credentials?: { employeeUsername?: string; employeePassword?: string }
   ): Promise<{ ok: boolean; error?: string }> => {
     setPosLoading(true);
+    const selectedRegObj = posRegisters.find((r) => r.id === selectedRegisterId);
+    const runOfflineOpen = async () => {
+      const offRes = await executeOpenShiftOffline({
+        selectedRegisterId, selectedRegObj, cashierName,
+        actorUsername: posStaffUsername, actorDisplayName: posStaffDisplayName,
+        shiftPeriod, openingCash, cupsOpeningCount, packagingOpeningCounts, credentials,
+      });
+      if (offRes.ok) {
+        setOfflineQueueCount(getPosOfflineQueue().length + getPosOfflineReturnsQueue().length + getPosOfflineOpsQueue().length);
+        showToast('تم فتح وردية الكاشير أوفلاين بنجاح', 'ستُرفع تلقائياً إلى السحابة فور عودة الإنترنت');
+      } else {
+        showToast('تعذر فتح الوردية أوفلاين', offRes.error);
+      }
+      return offRes;
+    };
     try {
-      const selectedRegObj = posRegisters.find((r) => r.id === selectedRegisterId);
+      if (isCurrentlyOffline()) return await runOfflineOpen();
       const res = await fetch('/api/pos', {
         method: 'POST',
         headers: getPosAuthHeaders(),
@@ -108,11 +135,7 @@ export function usePosOperations({
           action: 'open_shift',
           registerId: selectedRegisterId,
           registerName: selectedRegObj?.name,
-          cashierName,
-          shiftPeriod,
-          openingCash,
-          cupsOpeningCount,
-          packagingOpeningCounts,
+          cashierName, shiftPeriod, openingCash, cupsOpeningCount, packagingOpeningCounts,
           employeeUsername: credentials?.employeeUsername,
           employeePassword: credentials?.employeePassword,
         }),
@@ -120,11 +143,16 @@ export function usePosOperations({
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         await fetchPosData();
+        void refreshStore({ force: true });
+        broadcastLiveSync('shift');
         showToast('تم فتح وردية الكاشير الجديدة بنجاح');
         return { ok: true };
       }
       showToast('تعذر فتح الوردية', data.error);
       return { ok: false, error: data.error || 'تعذر فتح الوردية' };
+    } catch {
+      onMarkOffline();
+      return await runOfflineOpen();
     } finally {
       setPosLoading(false);
     }
@@ -136,49 +164,67 @@ export function usePosOperations({
     cupsActualRemaining?: number,
     floatCarriedForward?: number,
     packagingActualCounts?: Record<string, number>
-  ) => {
+  ): Promise<boolean> => {
+    if (!activeShift) return false;
     setPosLoading(true);
+    const runOfflineClose = () => {
+      const closedOffline = executeCloseShiftOffline({
+        activeShift, selectedRegisterId,
+        actorUsername: posStaffUsername, actorDisplayName: posStaffDisplayName,
+        actualClosingCash, notes, cupsActualRemaining, floatCarriedForward, packagingActualCounts,
+      });
+      setOfflineQueueCount(getPosOfflineQueue().length + getPosOfflineReturnsQueue().length + getPosOfflineOpsQueue().length);
+      onShiftClosedZReport(closedOffline);
+      showToast('تم تقفيل الوردية أوفلاين وإصدار Z-Report', 'يمكنك فتح الوردية التالية فوراً وستتم المزامنة تلقائياً عند عودة الإنترنت');
+    };
     try {
-      const pendingOffline = getPosOfflineQueue();
-      const pendingOfflineReturns = getPosOfflineReturnsQueue();
-      if (pendingOffline.length > 0 || pendingOfflineReturns.length > 0) {
-        const syncRes = await syncPosOfflineQueue(posToken, {
-          registerId: selectedRegisterId,
-          shiftId: activeShift?.id,
-        });
+      if (isCurrentlyOffline()) {
+        runOfflineClose();
+        return true;
+      }
+      const pendingCount = getPosOfflineQueue().length + getPosOfflineReturnsQueue().length + getPosOfflineOpsQueue().length;
+      if (pendingCount > 0) {
+        const syncRes = await syncPosOfflineQueue(posToken, { registerId: selectedRegisterId, shiftId: activeShift.id });
         setOfflineQueueCount(syncRes.remainingCount);
         if (!syncRes.success || syncRes.remainingCount > 0) {
+          if (syncRes.networkError) {
+            onMarkOffline();
+            runOfflineClose();
+            return true;
+          }
           showToast(
-            `يوجد ${syncRes.remainingCount || pendingOffline.length + pendingOfflineReturns.length} عمليات أوفلاين لم تتم مزامنتها بعد`,
-            'يرجى التأكد من اتصال الإنترنت ومزامنة الفواتير والمرتجعات أولاً حتى تتطابق عهدة الدرج بدقة'
+            `يوجد ${syncRes.remainingCount || pendingCount} عمليات أوفلاين لم تتم مزامنتها بعد`,
+            syncRes.error || 'يرجى التأكد من المزامنة أولاً قبل تقفيل الوردية أونلاين'
           );
-          return;
+          return false;
         }
       }
-
       const res = await fetch('/api/pos', {
         method: 'POST',
         headers: getPosAuthHeaders(),
         body: JSON.stringify({
           action: 'close_shift',
           registerId: selectedRegisterId,
-          shiftId: activeShift?.id,
-          actualClosingCash,
-          notes,
-          cupsActualRemaining,
-          floatCarriedForward,
-          packagingActualCounts,
+          shiftId: activeShift.id,
+          actualClosingCash, notes, cupsActualRemaining, floatCarriedForward, packagingActualCounts,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         await fetchPosData();
-        const closedShift = data.closedShift || activeShift;
-        if (closedShift) onShiftClosedZReport(closedShift);
+        void refreshStore({ force: true });
+        broadcastLiveSync('shift');
+        onShiftClosedZReport(data.closedShift || activeShift);
         showToast('تم تقفيل الوردية وتوريد الحصيلة للخزينة وإصدار Z-Report');
+        return true;
       } else {
         showToast('تعذر تقفيل الوردية', data.error);
+        return false;
       }
+    } catch {
+      onMarkOffline();
+      runOfflineClose();
+      return true;
     } finally {
       setPosLoading(false);
     }
@@ -202,7 +248,23 @@ export function usePosOperations({
     }
 
     setPosLoading(true);
+    const runOfflineExpense = async () => {
+      const offRes = await executeAddExpenseOffline({
+        activeShift, selectedRegisterId,
+        actorUsername: posStaffUsername, actorDisplayName: posStaffDisplayName,
+        canSeeProfits, maxCashierExpenseWithoutPin, offlinePinVerifier,
+        title, amount, category, managerPin,
+      });
+      if (offRes.ok) {
+        setOfflineQueueCount(getPosOfflineQueue().length + getPosOfflineReturnsQueue().length + getPosOfflineOpsQueue().length);
+        showToast('تم تسجيل المصروف أوفلاين وخصمه من عهدة الدرج', 'ستتم المزامنة تلقائياً فور عودة الإنترنت');
+      } else {
+        showToast('تعذر تسجيل المصروف أوفلاين', offRes.error);
+      }
+      return offRes;
+    };
     try {
+      if (isCurrentlyOffline()) return await runOfflineExpense();
       const res = await fetch('/api/pos', {
         method: 'POST',
         headers: getPosAuthHeaders(),
@@ -210,15 +272,14 @@ export function usePosOperations({
           action: 'add_expense',
           registerId: selectedRegisterId,
           shiftId: activeShift?.id,
-          title,
-          amount,
-          category,
-          managerPin,
+          title, amount, category, managerPin,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         await fetchPosData();
+        void refreshStore({ force: true });
+        broadcastLiveSync('expense');
         showToast('تم تسجيل المصروف وخصمه من النقدية المتوقعة بالدرج');
         return { ok: true };
       }
@@ -226,9 +287,7 @@ export function usePosOperations({
         setPosPinError(null);
         setPosPinChallenge({
           title: 'اعتماد مصروف يتجاوز سقف الكاشير',
-          subtitle:
-            data.error ||
-            `المصروف بقيمة ${amount} ${currency} يتجاوز حد الصرف المباشر (${maxCashierExpenseWithoutPin} ${currency}) ويتطلب كود المدير السري.`,
+          subtitle: data.error || `المصروف بقيمة ${amount} ${currency} يتجاوز حد الصرف المباشر (${maxCashierExpenseWithoutPin} ${currency}) ويتطلب كود المدير السري.`,
           actionLabel: 'اعتماد وتسجيل المصروف',
           onVerify: async (pin) => await handleAddExpense(title, amount, category, pin),
         });
@@ -236,6 +295,9 @@ export function usePosOperations({
       }
       showToast('تعذر تسجيل المصروف', data.error || 'تأكد من وجود وردية مفتوحة');
       return { ok: false, error: data.error || 'تعذر تسجيل المصروف' };
+    } catch {
+      onMarkOffline();
+      return await runOfflineExpense();
     } finally {
       setPosLoading(false);
     }
@@ -246,7 +308,29 @@ export function usePosOperations({
     managerPin?: string
   ): Promise<{ ok: boolean; error?: string }> => {
     setPosLoading(true);
+    const runOfflineMovement = async () => {
+      const offRes = await executeCashMovementOffline({
+        activeShift, selectedRegisterId,
+        actorUsername: posStaffUsername, actorDisplayName: posStaffDisplayName,
+        canSeeProfits, offlinePinVerifier,
+        movementType: payload.movementType, amount: payload.amount, reason: payload.reason, managerPin,
+      });
+      if (offRes.ok) {
+        playCashierBeep(900, 0.16);
+        setOfflineQueueCount(getPosOfflineQueue().length + getPosOfflineReturnsQueue().length + getPosOfflineOpsQueue().length);
+        showToast(
+          payload.movementType === 'cash_drop'
+            ? `تم تسجيل توريد ${payload.amount} ${currency} أوفلاين`
+            : `تم تسجيل تغذية الدرج بمبلغ ${payload.amount} ${currency} أوفلاين`,
+          'ستتم المزامنة تلقائياً فور عودة الإنترنت'
+        );
+      } else {
+        showToast('تعذر تنفيذ حركة النقدية أوفلاين', offRes.error);
+      }
+      return offRes;
+    };
     try {
+      if (isCurrentlyOffline()) return await runOfflineMovement();
       const res = await fetch('/api/pos', {
         method: 'POST',
         headers: getPosAuthHeaders(),
@@ -265,6 +349,8 @@ export function usePosOperations({
       }
       playCashierBeep(900, 0.16);
       await fetchPosData();
+      void refreshStore({ force: true });
+      broadcastLiveSync('treasury');
       showToast(
         payload.movementType === 'cash_drop'
           ? `تم توريد ${payload.amount} ${currency} للخزينة الرئيسية`
@@ -272,6 +358,9 @@ export function usePosOperations({
         payload.reason
       );
       return { ok: true };
+    } catch {
+      onMarkOffline();
+      return await runOfflineMovement();
     } finally {
       setPosLoading(false);
     }
@@ -318,7 +407,8 @@ export function usePosOperations({
       }
       playCashierBeep(920, 0.15);
       await fetchPosData();
-      await refreshStore();
+      await refreshStore({ force: true });
+      broadcastLiveSync('sale');
       showToast('تم تعديل طريقة الدفع وتحديث عهدة الوردية بنجاح');
       return true;
     } catch {
@@ -380,6 +470,7 @@ export function usePosOperations({
     activeShiftId: activeShift?.id,
     canSeeProfits,
     posStaffDisplayName,
+    posStaffUsername,
     offlinePinVerifier,
     recentPosOrders,
     onlineQueueOrders,

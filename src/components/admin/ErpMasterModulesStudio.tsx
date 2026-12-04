@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { preventEnterFormSubmit } from '@/lib/form-guards';
 import {
   ArrowLeftRight,
   Building2,
@@ -10,18 +9,11 @@ import {
   Layers,
   Lock,
   Plus,
-  Sparkles,
   Trash2,
-  Truck,
-  Users,
   Utensils,
-  Wallet,
 } from 'lucide-react';
-import {
-  CustomExpenseCategory,
-  DeliveryCompany,
+import type {
   DiningHall,
-  EmployeeRecord,
   PrepMethodOption,
   Product,
   ProductAddonOption,
@@ -30,6 +22,14 @@ import {
   WarehouseTransfer,
 } from '@/types/store';
 import { isUnitProduct } from '@/lib/pricing';
+import {
+  fetchErpModulesSnapshot,
+  getErpAuthHeaders,
+  saveErpCollection,
+  type ErpModulesSnapshot,
+} from '@/features/hr-delivery/erp-collections.api';
+import BomRecipesSection from '@/features/operations/BomRecipesSection';
+import PrepModifiersSection from '@/features/operations/PrepModifiersSection';
 
 interface ErpMasterModulesStudioProps {
   products: Product[];
@@ -41,22 +41,7 @@ interface ErpMasterModulesStudioProps {
   showToast: (title: string, subtitle?: string) => void;
 }
 
-type ErpSection = 'warehouses' | 'bom' | 'modifiers' | 'hr_delivery' | 'halls_controls';
-
-function getAuthHeaders(): Record<string, string> {
-  if (typeof window === 'undefined') return {};
-  let token = sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token') || '';
-  if (!token) {
-    try {
-      const raw = localStorage.getItem('nuts_admin_session');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed?.token) token = parsed.token;
-      }
-    } catch {}
-  }
-  return token ? { Authorization: `Bearer ${token}`, 'x-admin-token': token } : {};
-}
+type ErpSection = 'warehouses' | 'bom' | 'modifiers' | 'halls_controls';
 
 export default function ErpMasterModulesStudio({
   products,
@@ -77,16 +62,12 @@ export default function ErpMasterModulesStudio({
   const [bomRecipes, setBomRecipes] = useState<ProductBomRecipe[]>([]);
   const [prepMethods, setPrepMethods] = useState<PrepMethodOption[]>([]);
   const [productAddons, setProductAddons] = useState<ProductAddonOption[]>([]);
-  const [deliveryCompanies, setDeliveryCompanies] = useState<DeliveryCompany[]>([]);
-  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [diningHalls, setDiningHalls] = useState<DiningHall[]>([]);
-  const [expenseCategories, setExpenseCategories] = useState<CustomExpenseCategory[]>([]);
 
-  // Local toggles mirror
   const [hallsFlag, setHallsFlag] = useState(enableHallsAndTables);
   const [blindFlag, setBlindFlag] = useState(enableBlindShiftClose);
 
-  // Forms
+  // Warehouse forms
   const [newWhName, setNewWhName] = useState('');
   const [newWhAddr, setNewWhAddr] = useState('');
   const [trfFrom, setTrfFrom] = useState('');
@@ -95,28 +76,7 @@ export default function ErpMasterModulesStudio({
   const [trfQty, setTrfQty] = useState('2');
   const [trfNotes, setTrfNotes] = useState('');
 
-  const [bomParent, setBomParent] = useState('');
-  const [bomRaw, setBomRaw] = useState('');
-  const [bomGrams, setBomGrams] = useState('12');
-
-  const [pmName, setPmName] = useState('');
-  const [pmGroup, setPmGroup] = useState('التحويج والطحن');
-  const [pmPrice, setPmPrice] = useState('0');
-  const [adName, setAdName] = useState('');
-  const [adPrice, setAdPrice] = useState('10');
-
-  const [dcName, setDcName] = useState('');
-  const [dcPhone, setDcPhone] = useState('');
-  const [dcComm, setDcComm] = useState('0');
-
-  const [empName, setEmpName] = useState('');
-  const [empJob, setEmpJob] = useState('كاشير / باريستا');
-  const [empPhone, setEmpPhone] = useState('');
-  const [empSalary, setEmpSalary] = useState('4500');
-
-  const [expLabel, setExpLabel] = useState('');
-  const [expBudget, setExpBudget] = useState('0');
-
+  // Halls forms
   const [hallName, setHallName] = useState('');
   const [tableName, setTableName] = useState('');
   const [selectedHallId, setSelectedHallId] = useState('');
@@ -124,27 +84,20 @@ export default function ErpMasterModulesStudio({
   const fetchModules = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/erp-modules', {
-        headers: getAuthHeaders(),
-        cache: 'no-store',
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setWarehouses(data.warehouses || []);
-        setTransfers(data.warehouseTransfers || []);
-        setBomRecipes(data.bomRecipes || []);
-        setPrepMethods(data.prepMethods || []);
-        setProductAddons(data.productAddons || []);
-        setDeliveryCompanies(data.deliveryCompanies || []);
-        setEmployees(data.employees || []);
-        setDiningHalls(data.diningHalls || []);
-        setExpenseCategories(data.expenseCategories || []);
-        if ((data.warehouses || []).length >= 2) {
-          setTrfFrom((prev) => prev || data.warehouses[1].id);
-          setTrfTo((prev) => prev || data.warehouses[0].id);
+      const res = await fetchErpModulesSnapshot();
+      if (res.ok && res.data) {
+        setWarehouses(res.data.warehouses);
+        setTransfers(res.data.warehouseTransfers);
+        setBomRecipes(res.data.bomRecipes);
+        setPrepMethods(res.data.prepMethods);
+        setProductAddons(res.data.productAddons);
+        setDiningHalls(res.data.diningHalls);
+        if (res.data.warehouses.length >= 2) {
+          setTrfFrom((prev) => prev || res.data!.warehouses[1].id);
+          setTrfTo((prev) => prev || res.data!.warehouses[0].id);
         }
-        if ((data.diningHalls || []).length > 0) {
-          setSelectedHallId((prev) => prev || data.diningHalls[0].id);
+        if (res.data.diningHalls.length > 0) {
+          setSelectedHallId((prev) => prev || res.data!.diningHalls[0].id);
         }
       }
     } finally {
@@ -161,23 +114,24 @@ export default function ErpMasterModulesStudio({
     setBlindFlag(enableBlindShiftClose);
   }, [enableHallsAndTables, enableBlindShiftClose]);
 
-  const saveCollection = async (collection: string, items: unknown[], successMsg: string) => {
-    if (!canMutate || savingRef.current) return;
+  const saveCollection = async <T,>(
+    collection: keyof ErpModulesSnapshot,
+    items: T[],
+    successMsg: string
+  ): Promise<boolean> => {
+    if (!canMutate || savingRef.current) return false;
     savingRef.current = true;
     setSaving(true);
     try {
-      const res = await fetch('/api/admin/erp-modules', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify({ action: 'save_collection', collection, items }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'فشل الحفظ');
+      const result = await saveErpCollection(collection, items);
+      if (!result.ok) {
+        showToast('تعذر الحفظ', result.error || 'error');
+        return false;
+      }
       showToast(successMsg);
       await fetchModules();
       onRefreshStore();
-    } catch (e: unknown) {
-      showToast('تعذر الحفظ', e instanceof Error ? e.message : 'error');
+      return true;
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -192,7 +146,7 @@ export default function ErpMasterModulesStudio({
     try {
       const res = await fetch('/api/admin/erp-modules', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...getErpAuthHeaders() },
         body: JSON.stringify({
           action: 'transfer_stock',
           fromWarehouseId: trfFrom,
@@ -223,7 +177,7 @@ export default function ErpMasterModulesStudio({
     try {
       const res = await fetch('/api/admin/erp-modules', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json', ...getErpAuthHeaders() },
         body: JSON.stringify({
           action: 'toggle_feature_flags',
           enableHallsAndTables: hallsFlag,
@@ -246,13 +200,11 @@ export default function ErpMasterModulesStudio({
     { id: 'warehouses', label: 'المخازن والتحويل المخزني', icon: <Building2 className="w-3.5 h-3.5" /> },
     { id: 'bom', label: 'مكونات الأصناف (BOM)', icon: <Layers className="w-3.5 h-3.5" /> },
     { id: 'modifiers', label: 'طرق التجهيز والإضافات', icon: <Coffee className="w-3.5 h-3.5" /> },
-    { id: 'hr_delivery', label: 'شركات التوصيل والموظفين والمصروفات', icon: <Users className="w-3.5 h-3.5" /> },
     { id: 'halls_controls', label: 'الصالات والطاولات والتقفيل الأعمى', icon: <Utensils className="w-3.5 h-3.5" /> },
   ];
 
   return (
     <div className="space-y-4">
-      {/* Sub-navigation */}
       <div className="flex flex-wrap gap-1.5 bg-[#FAF6F0] p-1.5 rounded-xl border border-[#E8E0D5]">
         {tabs.map((t) => (
           <button
@@ -277,14 +229,13 @@ export default function ErpMasterModulesStudio({
           {section === 'warehouses' && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {/* Warehouses List + Add */}
                 <div className="bg-[#FAF6F0] rounded-2xl p-4 border border-[#E8E0D5] space-y-3">
                   <h3 className="font-cairo font-bold text-sm text-[#231710] flex items-center gap-1.5">
                     <Building2 className="w-4 h-4 text-[#9A6836]" /> تكويد المخازن والفروع ({warehouses.length})
                   </h3>
                   {canMutate && (
                     <form
-                      onSubmit={(e) => {
+                      onSubmit={async (e) => {
                         e.preventDefault();
                         if (!newWhName.trim()) return;
                         const next: Warehouse[] = [
@@ -297,9 +248,11 @@ export default function ErpMasterModulesStudio({
                             active: true,
                           },
                         ];
-                        setNewWhName('');
-                        setNewWhAddr('');
-                        saveCollection('warehouses', next, 'تم إضافة المخزن بنجاح');
+                        const ok = await saveCollection('warehouses', next, 'تم إضافة المخزن بنجاح');
+                        if (ok) {
+                          setNewWhName('');
+                          setNewWhAddr('');
+                        }
                       }}
                       className="flex flex-wrap gap-2"
                     >
@@ -318,7 +271,7 @@ export default function ErpMasterModulesStudio({
                       <button
                         disabled={saving}
                         type="submit"
-                        className="bg-[#231710] text-white px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1"
+                        className="bg-[#231710] text-white px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       >
                         <Plus className="w-3.5 h-3.5" /> إضافة
                       </button>
@@ -339,6 +292,7 @@ export default function ErpMasterModulesStudio({
                         {canMutate && warehouses.length > 1 && !w.isPosBranch && (
                           <button
                             type="button"
+                            disabled={saving}
                             onClick={() =>
                               saveCollection(
                                 'warehouses',
@@ -346,7 +300,7 @@ export default function ErpMasterModulesStudio({
                                 'تم حذف المخزن'
                               )
                             }
-                            className="text-red-600 p-1 hover:bg-red-50 rounded-lg"
+                            className="text-red-600 p-1 hover:bg-red-50 rounded-lg cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -356,7 +310,6 @@ export default function ErpMasterModulesStudio({
                   </div>
                 </div>
 
-                {/* Stock Transfer Form */}
                 <form onSubmit={handleTransferStock} className="bg-[#FAF6F0] rounded-2xl p-4 border border-[#E8E0D5] space-y-3">
                   <h3 className="font-cairo font-bold text-sm text-[#231710] flex items-center gap-1.5">
                     <ArrowLeftRight className="w-4 h-4 text-[#9A6836]" /> تنفيذ تحويل مخزني بين المخازن
@@ -401,7 +354,7 @@ export default function ErpMasterModulesStudio({
                     <button
                       disabled={saving}
                       type="submit"
-                      className="w-full bg-[#231710] hover:bg-[#3A271C] text-white py-2.5 rounded-xl text-xs font-bold"
+                      className="w-full bg-[#231710] hover:bg-[#3A271C] text-white py-2.5 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                       اعتماد التحويل المخزني فوراً
                     </button>
@@ -409,7 +362,6 @@ export default function ErpMasterModulesStudio({
                 </form>
               </div>
 
-              {/* Transfers History */}
               <div className="overflow-x-auto rounded-xl border border-[#E8E0D5]">
                 <table className="w-full text-right text-xs">
                   <thead className="bg-[#FAF6F0] border-b border-[#E8E0D5] font-bold">
@@ -443,304 +395,32 @@ export default function ErpMasterModulesStudio({
             </div>
           )}
 
-          {/* 2. BOM Recipes ("مكونات الأصناف") */}
+          {/* 2. BOM Recipes */}
           {section === 'bom' && (
-            <div className="space-y-4">
-              {canMutate && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const pObj = products.find((p) => p.id === bomParent);
-                    const rObj = products.find((p) => p.id === bomRaw);
-                    if (!pObj || !rObj || Number(bomGrams) <= 0) return;
-                    const existing = bomRecipes.find((r) => r.parentProductId === pObj.id);
-                    const newIng = {
-                      rawProductId: rObj.id,
-                      rawProductName: rObj.name,
-                      deductGramsOrUnits: Number(bomGrams),
-                      isUnitRaw: isUnitProduct(rObj),
-                    };
-                    const next: ProductBomRecipe[] = existing
-                      ? bomRecipes.map((r) =>
-                          r.parentProductId === pObj.id
-                            ? {
-                                ...r,
-                                ingredients: [
-                                  ...r.ingredients.filter((i) => i.rawProductId !== rObj.id),
-                                  newIng,
-                                ],
-                                updatedAt: new Date().toISOString(),
-                              }
-                            : r
-                        )
-                      : [
-                          {
-                            id: `bom-${Date.now()}`,
-                            parentProductId: pObj.id,
-                            parentProductName: pObj.name,
-                            ingredients: [newIng],
-                            updatedAt: new Date().toISOString(),
-                          },
-                          ...bomRecipes,
-                        ];
-                    saveCollection('bomRecipes', next, 'تم حفظ شجرة المكونات (BOM) وتفعيل الخصم التلقائي عند البيع');
-                  }}
-                  className="bg-[#FAF6F0] rounded-2xl p-4 border border-[#E8E0D5] space-y-3"
-                >
-                  <h3 className="font-cairo font-bold text-sm text-[#231710] flex items-center gap-1.5">
-                    <Layers className="w-4 h-4 text-[#9A6836]" /> ربط مكون خام بصنف (الخصم المعياري التلقائي بالجرام)
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                    <select required value={bomParent} onChange={(e) => setBomParent(e.target.value)} className="bg-white border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold">
-                      <option value="">الصنف المباع (مشروب / بوكس) *</option>
-                      {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
-                    <select required value={bomRaw} onChange={(e) => setBomRaw(e.target.value)} className="bg-white border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold">
-                      <option value="">المكون الخام المخصوم (بن / مكسرات) *</option>
-                      {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
-                    <input
-                      required
-                      type="number"
-                      min="1"
-                      value={bomGrams}
-                      onChange={(e) => setBomGrams(e.target.value)}
-                      placeholder="الكمية (جم أو عدد)"
-                      className="bg-white border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold"
-                    />
-                    <button disabled={saving} type="submit" className="bg-[#231710] text-white rounded-xl text-xs font-bold py-2">
-                      إضافة للخصم التلقائي
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              <div className="space-y-2">
-                {bomRecipes.length === 0 ? (
-                  <div className="p-8 text-center bg-[#FAF6F0] rounded-xl text-xs text-[#6B5644]">
-                    لا توجد شجرة مكونات مسجلة بعد — اربط مثلاً «فنجان قهوة تركي» بـ 12 جرام من «بن تركي سادة» ليتم خصمها تلقائياً مع كل فاتورة.
-                  </div>
-                ) : (
-                  bomRecipes.map((rec) => (
-                    <div key={rec.id} className="bg-white border border-[#E8E0D5] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="font-bold text-sm text-[#231710]">{rec.parentProductName}</div>
-                        <div className="flex flex-wrap gap-1.5 mt-1">
-                          {rec.ingredients.map((ing) => (
-                            <span key={ing.rawProductId} className="bg-[#FAF6F0] border border-[#E8E0D5] px-2.5 py-1 rounded-lg text-[11px] font-bold">
-                              {ing.rawProductName}: {ing.deductGramsOrUnits} {ing.isUnitRaw ? 'وحدة' : 'جم'}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      {canMutate && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            saveCollection('bomRecipes', bomRecipes.filter((x) => x.id !== rec.id), 'تم حذف الوصفة')
-                          }
-                          className="text-red-600 p-1.5 hover:bg-red-50 rounded-lg"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
+            <BomRecipesSection
+              products={products}
+              bomRecipes={bomRecipes}
+              canMutate={canMutate}
+              saving={saving}
+              onSaveBomRecipes={(next, msg) => saveCollection('bomRecipes', next, msg)}
+            />
           )}
 
-          {/* 3. Dynamic Prep Methods & Paid Add-ons */}
+          {/* 3. Prep Methods & Paid Add-ons */}
           {section === 'modifiers' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* Prep Methods */}
-              <div className="bg-[#FAF6F0] rounded-2xl p-4 border border-[#E8E0D5] space-y-3">
-                <h3 className="font-cairo font-bold text-sm text-[#231710] flex items-center gap-1.5">
-                  <Coffee className="w-4 h-4 text-[#9A6836]" /> تكويد طرق التجهيز والتحويج والطحن
-                </h3>
-                {canMutate && (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!pmName.trim()) return;
-                      saveCollection(
-                        'prepMethods',
-                        [...prepMethods, { id: `pm-${Date.now()}`, name: pmName.trim(), groupName: pmGroup, extraPrice: Number(pmPrice || 0), active: true }],
-                        'تمت إضافة طريقة التجهيز'
-                      );
-                      setPmName('');
-                      setPmPrice('0');
-                    }}
-                    className="grid grid-cols-3 gap-2"
-                  >
-                    <input required value={pmName} onChange={(e) => setPmName(e.target.value)} placeholder="الطريقة (محوج ملكي...)" className="bg-white border border-[#E8E0D5] rounded-xl px-2.5 py-2 text-xs font-bold" />
-                    <input value={pmGroup} onChange={(e) => setPmGroup(e.target.value)} placeholder="التصنيف" className="bg-white border border-[#E8E0D5] rounded-xl px-2.5 py-2 text-xs" />
-                    <div className="flex gap-1">
-                      <input type="number" value={pmPrice} onChange={(e) => setPmPrice(e.target.value)} placeholder="+سعر" className="w-16 bg-white border border-[#E8E0D5] rounded-xl px-2 py-2 text-xs font-bold" />
-                      <button type="submit" className="flex-1 bg-[#231710] text-white rounded-xl text-xs font-bold">إضافة</button>
-                    </div>
-                  </form>
-                )}
-                <div className="space-y-1.5">
-                  {prepMethods.map((m) => (
-                    <div key={m.id} className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-[#E8E0D5] text-xs">
-                      <div>
-                        <span className="font-bold">{m.name}</span>
-                        <span className="mr-2 text-[#6B5644]">({m.groupName})</span>
-                        {m.extraPrice > 0 && <span className="mr-2 font-bold text-[#9A6836]">+{m.extraPrice} {currency}</span>}
-                      </div>
-                      {canMutate && (
-                        <button type="button" onClick={() => saveCollection('prepMethods', prepMethods.filter((x) => x.id !== m.id), 'تم الحذف')} className="text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Paid Addons */}
-              <div className="bg-[#FAF6F0] rounded-2xl p-4 border border-[#E8E0D5] space-y-3">
-                <h3 className="font-cairo font-bold text-sm text-[#231710] flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-[#9A6836]" /> تكويد الإضافات المدفوعة (للكاشير)
-                </h3>
-                {canMutate && (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!adName.trim()) return;
-                      saveCollection(
-                        'productAddons',
-                        [...productAddons, { id: `ad-${Date.now()}`, name: adName.trim(), extraPrice: Number(adPrice || 0), active: true }],
-                        'تمت إضافة الإضافة بنجاح'
-                      );
-                      setAdName('');
-                    }}
-                    className="flex gap-2"
-                  >
-                    <input required value={adName} onChange={(e) => setAdName(e.target.value)} placeholder="اسم الإضافة (حبهان، صوص، تغليف...)" className="flex-1 bg-white border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold" />
-                    <input type="number" value={adPrice} onChange={(e) => setAdPrice(e.target.value)} placeholder="السعر" className="w-20 bg-white border border-[#E8E0D5] rounded-xl px-2 py-2 text-xs font-bold" />
-                    <button type="submit" className="bg-[#231710] text-white px-4 rounded-xl text-xs font-bold">إضافة</button>
-                  </form>
-                )}
-                <div className="space-y-1.5">
-                  {productAddons.map((a) => (
-                    <div key={a.id} className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-[#E8E0D5] text-xs">
-                      <div>
-                        <span className="font-bold">{a.name}</span>
-                        <span className="mr-2 font-bold text-emerald-700">+{a.extraPrice} {currency}</span>
-                      </div>
-                      {canMutate && (
-                        <button type="button" onClick={() => saveCollection('productAddons', productAddons.filter((x) => x.id !== a.id), 'تم الحذف')} className="text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <PrepModifiersSection
+              prepMethods={prepMethods}
+              productAddons={productAddons}
+              currency={currency}
+              canMutate={canMutate}
+              saving={saving}
+              onSavePrepMethods={(next, msg) => saveCollection('prepMethods', next, msg)}
+              onSaveProductAddons={(next, msg) => saveCollection('productAddons', next, msg)}
+              showToast={showToast}
+            />
           )}
 
-          {/* 4. Delivery Companies, Employees & Custom Expense Categories */}
-          {section === 'hr_delivery' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              {/* Delivery Companies */}
-              <div className="bg-[#FAF6F0] rounded-2xl p-4 border border-[#E8E0D5] space-y-3">
-                <h3 className="font-cairo font-bold text-sm flex items-center gap-1.5"><Truck className="w-4 h-4 text-[#9A6836]" /> شركات التوصيل</h3>
-                {canMutate && (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!dcName.trim()) return;
-                      saveCollection('deliveryCompanies', [...deliveryCompanies, { id: `dc-${Date.now()}`, name: dcName.trim(), phone: dcPhone, commissionPercent: Number(dcComm || 0), active: true }], 'تمت إضافة شركة التوصيل');
-                      setDcName('');
-                      setDcPhone('');
-                    }}
-                    className="space-y-2"
-                  >
-                    <input required value={dcName} onChange={(e) => setDcName(e.target.value)} placeholder="اسم الشركة (طلبات / مكتب توصيل...)" className="w-full bg-white border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold" />
-                    <div className="flex gap-2">
-                      <input value={dcPhone} onChange={(e) => setDcPhone(e.target.value)} placeholder="الهاتف" className="flex-1 bg-white border border-[#E8E0D5] rounded-xl px-2.5 py-2 text-xs" />
-                      <input type="number" value={dcComm} onChange={(e) => setDcComm(e.target.value)} placeholder="عمولة %" className="w-20 bg-white border border-[#E8E0D5] rounded-xl px-2 py-2 text-xs font-bold" />
-                    </div>
-                    <button type="submit" className="w-full bg-[#231710] text-white py-2 rounded-xl text-xs font-bold">إضافة شركة</button>
-                  </form>
-                )}
-                <div className="space-y-1.5">
-                  {deliveryCompanies.map((c) => (
-                    <div key={c.id} className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-[#E8E0D5] text-xs">
-                      <div><b>{c.name}</b> <span className="text-[#6B5644]">({c.commissionPercent}%)</span></div>
-                      {canMutate && <button type="button" onClick={() => saveCollection('deliveryCompanies', deliveryCompanies.filter((x) => x.id !== c.id), 'تم الحذف')} className="text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Employees & Payroll */}
-              <div className="bg-[#FAF6F0] rounded-2xl p-4 border border-[#E8E0D5] space-y-3">
-                <h3 className="font-cairo font-bold text-sm flex items-center gap-1.5"><Users className="w-4 h-4 text-[#9A6836]" /> تكويد الموظفين والرواتب</h3>
-                {canMutate && (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!empName.trim()) return;
-                      saveCollection('employees', [...employees, { id: `emp-${Date.now()}`, code: `EMP-${employees.length + 1}`, name: empName.trim(), jobTitle: empJob, phone: empPhone, monthlySalary: Number(empSalary || 0), active: true }], 'تمت إضافة الموظف');
-                      setEmpName('');
-                      setEmpPhone('');
-                    }}
-                    className="space-y-2"
-                  >
-                    <input required value={empName} onChange={(e) => setEmpName(e.target.value)} placeholder="اسم الموظف *" className="w-full bg-white border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold" />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input value={empJob} onChange={(e) => setEmpJob(e.target.value)} placeholder="الوظيفة" className="bg-white border border-[#E8E0D5] rounded-xl px-2.5 py-2 text-xs" />
-                      <input type="number" value={empSalary} onChange={(e) => setEmpSalary(e.target.value)} placeholder="الراتب الشهري" className="bg-white border border-[#E8E0D5] rounded-xl px-2.5 py-2 text-xs font-bold" />
-                    </div>
-                    <button type="submit" className="w-full bg-[#231710] text-white py-2 rounded-xl text-xs font-bold">حفظ موظف</button>
-                  </form>
-                )}
-                <div className="space-y-1.5">
-                  {employees.map((em) => (
-                    <div key={em.id} className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-[#E8E0D5] text-xs">
-                      <div><b>{em.name}</b> — {em.jobTitle} <span className="font-bold text-emerald-700">({em.monthlySalary} {currency})</span></div>
-                      {canMutate && <button type="button" onClick={() => saveCollection('employees', employees.filter((x) => x.id !== em.id), 'تم الحذف')} className="text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Dynamic Expense Categories */}
-              <div className="bg-[#FAF6F0] rounded-2xl p-4 border border-[#E8E0D5] space-y-3">
-                <h3 className="font-cairo font-bold text-sm flex items-center gap-1.5"><Wallet className="w-4 h-4 text-[#9A6836]" /> تكويد بنود المصروفات</h3>
-                {canMutate && (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!expLabel.trim()) return;
-                      const key = `custom_${Date.now()}`;
-                      saveCollection('expenseCategories', [...expenseCategories, { id: `ec-${Date.now()}`, key, label: expLabel.trim(), monthlyBudget: Number(expBudget || 0), active: true }], 'تمت إضافة بند المصروف');
-                      setExpLabel('');
-                      setExpBudget('0');
-                    }}
-                    className="space-y-2"
-                  >
-                    <input required value={expLabel} onChange={(e) => setExpLabel(e.target.value)} placeholder="اسم البند (إيجار، إعلانات، صيانة...)" className="w-full bg-white border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold" />
-                    <input type="number" value={expBudget} onChange={(e) => setExpBudget(e.target.value)} placeholder="الميزانية الشهرية (اختياري)" className="w-full bg-white border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs" />
-                    <button type="submit" className="w-full bg-[#231710] text-white py-2 rounded-xl text-xs font-bold">إضافة بند مصروف</button>
-                  </form>
-                )}
-                <div className="space-y-1.5">
-                  {expenseCategories.map((ec) => (
-                    <div key={ec.id} className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-[#E8E0D5] text-xs">
-                      <span className="font-bold">{ec.label}</span>
-                      {canMutate && ec.key.startsWith('custom_') && (
-                        <button type="button" onClick={() => saveCollection('expenseCategories', expenseCategories.filter((x) => x.id !== ec.id), 'تم الحذف')} className="text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* 5. Optional Halls/Tables & Blind Shift Close Control */}
+          {/* 4. Optional Halls/Tables & Blind Shift Close Control */}
           {section === 'halls_controls' && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -801,20 +481,24 @@ export default function ErpMasterModulesStudio({
                   {canMutate && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <form
-                        onSubmit={(e) => {
+                        onSubmit={async (e) => {
                           e.preventDefault();
                           if (!hallName.trim()) return;
-                          saveCollection('diningHalls', [...diningHalls, { id: `hall-${Date.now()}`, name: hallName.trim(), tables: [], active: true }], 'تمت إضافة الصالة');
-                          setHallName('');
+                          const ok = await saveCollection(
+                            'diningHalls',
+                            [...diningHalls, { id: `hall-${Date.now()}`, name: hallName.trim(), tables: [], active: true }],
+                            'تمت إضافة الصالة'
+                          );
+                          if (ok) setHallName('');
                         }}
                         className="flex gap-2"
                       >
                         <input required value={hallName} onChange={(e) => setHallName(e.target.value)} placeholder="اسم صالة جديدة (الصالة الداخلية...)" className="flex-1 bg-white border rounded-xl px-3 py-2 text-xs font-bold" />
-                        <button type="submit" className="bg-[#231710] text-white px-3.5 rounded-xl text-xs font-bold">إضافة صالة</button>
+                        <button type="submit" disabled={saving} className="bg-[#231710] text-white px-3.5 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50">إضافة صالة</button>
                       </form>
 
                       <form
-                        onSubmit={(e) => {
+                        onSubmit={async (e) => {
                           e.preventDefault();
                           if (!tableName.trim() || !selectedHallId) return;
                           const next = diningHalls.map((h) =>
@@ -822,8 +506,8 @@ export default function ErpMasterModulesStudio({
                               ? { ...h, tables: [...h.tables, { id: `tbl-${Date.now()}`, name: tableName.trim(), capacity: 4, active: true }] }
                               : h
                           );
-                          saveCollection('diningHalls', next, 'تمت إضافة الطاولة');
-                          setTableName('');
+                          const ok = await saveCollection('diningHalls', next, 'تمت إضافة الطاولة');
+                          if (ok) setTableName('');
                         }}
                         className="flex gap-2"
                       >
@@ -831,7 +515,7 @@ export default function ErpMasterModulesStudio({
                           {diningHalls.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
                         </select>
                         <input required value={tableName} onChange={(e) => setTableName(e.target.value)} placeholder="اسم الطاولة (T1...)" className="flex-1 bg-white border rounded-xl px-3 py-2 text-xs font-bold" />
-                        <button type="submit" className="bg-[#9A6836] text-white px-3.5 rounded-xl text-xs font-bold">إضافة طاولة</button>
+                        <button type="submit" disabled={saving} className="bg-[#9A6836] text-white px-3.5 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50">إضافة طاولة</button>
                       </form>
                     </div>
                   )}

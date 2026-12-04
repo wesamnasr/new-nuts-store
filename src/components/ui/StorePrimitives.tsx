@@ -92,7 +92,6 @@ export function DiscountBadge({
 export function SectionHeader({
   eyebrow,
   title,
-  subtitle,
   align = 'center',
   className = '',
 }: {
@@ -105,27 +104,18 @@ export function SectionHeader({
   const isCentered = align === 'center';
   return (
     <div
-      className={`${isCentered ? 'text-center' : 'text-right'} space-y-2 ${className}`}
+      className={`${isCentered ? 'text-center' : 'text-right'} space-y-1.5 sm:space-y-2 ${className}`}
     >
       {eyebrow && (
-        <span className="inline-flex items-center gap-1.5 text-xs font-cairo font-extrabold tracking-wide text-[#9A6836]">
+        <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-cairo font-extrabold tracking-wide text-[#9A6836]">
           {eyebrow}
         </span>
       )}
-      <h2 className="font-cairo text-[22px] sm:text-[28px] lg:text-[32px] font-black text-[#231710] leading-[1.3]">
+      <h2 className="font-cairo text-lg sm:text-[28px] lg:text-[32px] font-black text-[#231710] leading-[1.28]">
         {title}
       </h2>
-      {subtitle && (
-        <p
-          className={`text-sm sm:text-[15px] text-[#5C493C] leading-relaxed ${
-            isCentered ? 'max-w-2xl mx-auto' : 'max-w-2xl'
-          }`}
-        >
-          {subtitle}
-        </p>
-      )}
       <div
-        className={`w-14 h-1 bg-gradient-to-l from-[#C88A4B] to-[#D4AF37] rounded-full ${
+        className={`w-10 sm:w-14 h-0.5 sm:h-1 bg-gradient-to-l from-[#C88A4B] to-[#D4AF37] rounded-full ${
           isCentered ? 'mx-auto' : ''
         }`}
       />

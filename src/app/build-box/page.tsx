@@ -98,10 +98,16 @@ function BuildBoxStudioContent() {
   });
 
   const products = useMemo(() => {
+    const hiddenCatIds = new Set(
+      (storeData?.categories || [])
+        .filter((c) => c.showOnline === false)
+        .map((c) => c.id)
+    );
     const all = storeData?.products || [];
     return all.filter(
       (p) =>
         p.showOnline !== false &&
+        !hiddenCatIds.has(p.categoryId) &&
         !isUnitProduct(p) &&
         ![
           'cat-coffee-espresso',
@@ -112,7 +118,7 @@ function BuildBoxStudioContent() {
           'cat-honey-spices',
         ].includes(p.categoryId)
     );
-  }, [storeData?.products]);
+  }, [storeData?.products, storeData?.categories]);
 
   useEffect(() => {
     const targetCount = PARTITIONED_BOX_PRESETS[boxSize].slotsCount;
@@ -161,7 +167,7 @@ function BuildBoxStudioContent() {
 
     const pricePerKg =
       product.pricePerKg ||
-      product.weights.find((w) => w.grams === 1000)?.price ||
+      product.weights.find((w) => (w.weightGrams || w.grams) === 1000)?.price ||
       350;
     const costPerKg = product.costPerKg || Math.round(pricePerKg * 0.68);
     const isSuperVipItem = Boolean(
@@ -265,30 +271,36 @@ function BuildBoxStudioContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-16">
-      {/* Compact Header + Clear Step Indicator */}
-      <div className="bg-white border-b border-[#E8E0D5] py-5 sm:py-6 px-4">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <span className="inline-flex items-center gap-1.5 text-[#9A6836] text-xs font-bold">
-              <Gift className="w-4 h-4" />
-              <span>استوديو العلب والبوكسات المخصصة</span>
-            </span>
-            <h1 className="font-cairo text-xl sm:text-2xl font-bold text-[#231710]">
-              صمّم علبتك وبوكس السهرة على ذوقك
+    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-28 lg:pb-16">
+      {/* Compact Header + Separate Action & Steps */}
+      <div className="bg-white border-b border-[#E8E0D5] py-3 sm:py-6 px-3 sm:px-4">
+        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-4">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="font-cairo text-lg sm:text-2xl font-bold text-[#231710]">
+              صمّم علبتك وبوكس السهرة
             </h1>
+            {activeMode === 'partitioned' && (
+              <button
+                type="button"
+                onClick={handleAutoFillPreset}
+                className="lg:hidden min-h-[34px] bg-[#FAF6F0] hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-xs px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer transition shrink-0"
+              >
+                <Wand2 className="w-3.5 h-3.5 text-[#9A6836]" />
+                <span>تعبئة تلقائية</span>
+              </button>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-            <span className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710]">
+          <div className="hidden sm:flex flex-wrap items-center gap-2 text-xs font-bold">
+            <span className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710]">
               <span className="w-5 h-5 rounded-full bg-[#231710] text-white text-[11px] flex items-center justify-center">1</span>
               <span>حجم العلبة</span>
             </span>
-            <span className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710]">
+            <span className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710]">
               <span className="w-5 h-5 rounded-full bg-[#231710] text-white text-[11px] flex items-center justify-center">2</span>
               <span>اختيار الأصناف</span>
             </span>
-            <span className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710]">
+            <span className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710]">
               <span className="w-5 h-5 rounded-full bg-[#231710] text-white text-[11px] flex items-center justify-center">3</span>
               <span>المراجعة والإضافة</span>
             </span>
@@ -297,7 +309,7 @@ function BuildBoxStudioContent() {
               <button
                 type="button"
                 onClick={handleAutoFillPreset}
-                className="min-h-[44px] bg-[#FAF6F0] hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-2 cursor-pointer transition"
+                className="min-h-[40px] bg-[#FAF6F0] hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-2 cursor-pointer transition"
               >
                 <Wand2 className="w-4 h-4 text-[#9A6836]" />
                 <span>تعبئة تلقائية متوازنة</span>
@@ -307,7 +319,7 @@ function BuildBoxStudioContent() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 space-y-6">
+      <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-3 sm:pt-5 space-y-3.5 sm:space-y-6">
         {/* Dual-Mode Segmented Control */}
         <div className="flex p-1 bg-white rounded-xl border border-[#E8E0D5] max-w-xl mx-auto">
           <button
@@ -316,13 +328,13 @@ function BuildBoxStudioContent() {
               setActiveMode('mix');
               updateUrlQueryParams({ tab: 'mix', size: '1000' });
             }}
-            className={`min-h-[44px] flex-1 py-2.5 px-3 rounded-lg font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            className={`min-h-[36px] sm:min-h-[44px] flex-1 py-1.5 sm:py-2.5 px-2.5 sm:px-3 rounded-lg font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer ${
               activeMode === 'mix'
                 ? 'bg-[#231710] text-white'
                 : 'text-[#6E5D4F] hover:text-[#231710]'
             }`}
           >
-            <Layers className="w-4 h-4" />
+            <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             <span>علبة مخصصة بالوزن</span>
           </button>
           <button
@@ -331,13 +343,13 @@ function BuildBoxStudioContent() {
               setActiveMode('partitioned');
               updateUrlQueryParams({ tab: 'partitioned', size: 'roqan_4' });
             }}
-            className={`min-h-[44px] flex-1 py-2.5 px-3 rounded-lg font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            className={`min-h-[36px] sm:min-h-[44px] flex-1 py-1.5 sm:py-2.5 px-2.5 sm:px-3 rounded-lg font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer ${
               activeMode === 'partitioned'
                 ? 'bg-[#231710] text-white'
                 : 'text-[#6E5D4F] hover:text-[#231710]'
             }`}
           >
-            <Gift className="w-4 h-4" />
+            <Gift className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             <span>بوكس السهرة المقسم</span>
           </button>
         </div>
@@ -345,17 +357,17 @@ function BuildBoxStudioContent() {
         {activeMode === 'mix' ? (
           <CustomMixBoxStudio initialCapacity={customMixInitialCapacity} />
         ) : (
-          <div className="space-y-6">
-            {/* Step 1: Select Box Size */}
-            <div className="space-y-3">
-              <h2 className="font-cairo text-base font-bold text-[#231710] flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-[#231710] text-white text-xs flex items-center justify-center font-bold">
+          <div className="space-y-3.5 sm:space-y-6">
+            {/* Step 1: Select Box Size (Compact 3-Col Mobile Pills / Rich Desktop Cards) */}
+            <div className="space-y-2 sm:space-y-3">
+              <h2 className="font-cairo text-sm sm:text-base font-bold text-[#231710] flex items-center gap-1.5 sm:gap-2">
+                <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#231710] text-white text-xs flex items-center justify-center font-bold">
                   1
                 </span>
                 <span>اختر حجم البوكس المقسم</span>
               </h2>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-3.5">
                 {(['roqan_4', 'family_6', 'vip_6'] as PartitionedBoxSize[]).map((sizeKey) => {
                   const p = PARTITIONED_BOX_PRESETS[sizeKey];
                   const isSelected = boxSize === sizeKey;
@@ -367,28 +379,28 @@ function BuildBoxStudioContent() {
                         setBoxSize(sizeKey);
                         updateUrlQueryParams({ size: sizeKey, slot: null });
                       }}
-                      className={`text-right p-4 rounded-2xl border transition cursor-pointer flex items-center justify-between gap-3 ${
+                      className={`text-right p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 ${
                         isSelected
                           ? 'bg-[#231710] text-white border-[#231710]'
                           : 'bg-white text-[#231710] border-[#E8E0D5] hover:border-[#9A6836]'
                       }`}
                     >
-                      <div className="space-y-1">
-                        <span className="font-cairo text-sm sm:text-base font-bold block">
+                      <div className="space-y-0.5">
+                        <span className="font-cairo text-xs sm:text-base font-bold block leading-tight">
                           {p.title}
                         </span>
-                        <p
-                          className={`text-xs ${
+                        <span
+                          className={`text-[11px] sm:text-xs block ${
                             isSelected ? 'text-white/75' : 'text-[#6E5D4F]'
                           }`}
                         >
-                          {p.slotsCount} خانات منفصلة • نحو {p.approximateTotalGrams} جم
-                        </p>
+                          {p.slotsCount} خانات
+                        </span>
                       </div>
-                      <div className="text-left shrink-0 tabular-nums">
+                      <div className="sm:text-left shrink-0 tabular-nums">
                         <span
-                          className={`font-cairo text-lg font-bold block ${
-                            isSelected ? 'text-white' : 'text-[#231710]'
+                          className={`font-cairo text-sm sm:text-lg font-bold block ${
+                            isSelected ? 'text-[#F4D393] sm:text-white' : 'text-[#231710]'
                           }`}
                         >
                           {p.basePrice} ج.م
@@ -402,21 +414,21 @@ function BuildBoxStudioContent() {
 
             {/* Sticky Progress & Summary Bar for Partitioned Mode */}
             <div
-              style={{ top: 'var(--navbar-height, 68px)' }}
-              className="sticky z-20 bg-white/95 backdrop-blur-md rounded-2xl border border-[#E8E0D5] p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm"
+              style={{ top: 'var(--navbar-height, 56px)' }}
+              className="sticky z-20 bg-white/95 backdrop-blur-md rounded-xl sm:rounded-2xl border border-[#E8E0D5] p-2.5 sm:p-4 flex items-center justify-between gap-2 sm:gap-3 shadow-sm"
             >
-              <div className="flex items-center gap-3">
-                <span className="font-cairo font-bold text-xs sm:text-sm text-[#231710]">
-                  تقدّم التعبئة: {filledSlots.length} / {preset.slotsCount} خانات
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <span className="font-cairo font-bold text-xs sm:text-sm text-[#231710] truncate">
+                  {filledSlots.length} / {preset.slotsCount} خانات
                 </span>
-                <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710] tabular-nums">
+                <span className="text-xs font-bold px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710] tabular-nums shrink-0">
                   {pricingCalc.finalPrice} ج.م
                 </span>
               </div>
               <button
                 type="button"
                 onClick={handleAddBoxToCart}
-                className={`min-h-[46px] px-5 py-2.5 rounded-control font-cairo font-black text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer shadow-subtle ${
+                className={`min-h-[36px] sm:min-h-[46px] px-3.5 sm:px-5 py-1.5 sm:py-2.5 rounded-control font-cairo font-black text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 transition cursor-pointer shadow-subtle shrink-0 ${
                   !pricingCalc.isValid
                     ? 'bg-[#D4AF37]/30 hover:bg-[#D4AF37]/45 text-[#231710] border border-[#C88A4B]'
                     : justAdded
@@ -429,27 +441,21 @@ function BuildBoxStudioContent() {
                   {justAdded
                     ? 'تمت الإضافة'
                     : pricingCalc.isValid
-                      ? 'أضف البوكس للسلة'
-                      : `متبقي ${preset.slotsCount - filledSlots.length} خانات`}
+                      ? 'أضف للسلة'
+                      : `متبقي ${preset.slotsCount - filledSlots.length}`}
                 </span>
               </button>
             </div>
 
             {/* Main Studio Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-6 items-start">
               {/* Right Column: Visual Compartmentalized Box */}
-              <div className="lg:col-span-5 lg:sticky lg:top-24 bg-white rounded-2xl p-5 border border-[#E8E0D5] space-y-4">
-                <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-3">
-                  <div>
-                    <h3 className="font-cairo text-base font-bold text-[#231710]">
-                      معاينة {preset.title}
-                    </h3>
-                    <p className="text-xs text-[#6E5D4F]">
-                      تم تعبئة {filledSlots.length} من {preset.slotsCount} خانات ({preset.gramsPerSlot}{' '}
-                      جم لكل خانة)
-                    </p>
-                  </div>
-                  <span className="bg-[#FAF6F0] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-sm px-3 py-1 rounded-xl tabular-nums">
+              <div className="lg:col-span-5 lg:sticky lg:top-24 bg-white rounded-xl sm:rounded-2xl p-3 sm:p-5 border border-[#E8E0D5] space-y-2.5 sm:space-y-4">
+                <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-2 sm:pb-3">
+                  <h3 className="font-cairo text-sm sm:text-base font-bold text-[#231710]">
+                    معاينة {preset.title}
+                  </h3>
+                  <span className="bg-[#FAF6F0] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-xs sm:text-sm px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-xl tabular-nums">
                     {pricingCalc.finalPrice} ج.م
                   </span>
                 </div>
@@ -458,7 +464,7 @@ function BuildBoxStudioContent() {
                 <div
                   className={`grid ${
                     preset.slotsCount === 4 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'
-                  } gap-2.5 bg-[#FAF6F0] p-3 rounded-xl border border-[#E8E0D5]`}
+                  } gap-1.5 sm:gap-2.5 bg-[#FAF6F0] p-2 sm:p-3 rounded-xl border border-[#E8E0D5]`}
                 >
                   {slots.map((slot, idx) => {
                     const isActive = activeSlotIdx === idx;
@@ -471,7 +477,7 @@ function BuildBoxStudioContent() {
                           setHighlightedEmptySlotIdx(null);
                           updateUrlQueryParams({ slot: idx + 1 });
                         }}
-                        className={`rounded-xl p-2.5 border transition cursor-pointer flex flex-col justify-between min-h-[125px] ${
+                        className={`rounded-xl p-2 sm:p-2.5 border transition cursor-pointer flex flex-col justify-between min-h-[82px] sm:min-h-[125px] ${
                           slot
                             ? isActive
                               ? 'bg-white border-[#231710]'
@@ -485,7 +491,7 @@ function BuildBoxStudioContent() {
                       >
                         <div className="flex items-center justify-between text-[11px] font-bold">
                           <span
-                            className={`px-2 py-0.5 rounded-md tabular-nums ${
+                            className={`px-1.5 sm:px-2 py-0.5 rounded-md tabular-nums ${
                               isActive
                                 ? 'bg-[#231710] text-white'
                                 : 'bg-[#FAF6F0] text-[#6E5D4F] border border-[#E8E0D5]'
@@ -511,22 +517,22 @@ function BuildBoxStudioContent() {
                         </div>
 
                         {slot ? (
-                          <div className="space-y-1.5 mt-1.5">
+                          <div className="space-y-1 sm:space-y-1.5 mt-1">
                             <div className="flex items-center gap-1.5">
                               <img
                                 src={getSafeImageUrl(slot.productImage)}
                                 alt={slot.productName}
                                 loading="lazy"
                                 decoding="async"
-                                className="w-9 h-9 rounded-lg object-cover border border-[#E8E0D5] shrink-0"
+                                className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg object-cover border border-[#E8E0D5] shrink-0"
                               />
                               <div className="min-w-0">
                                 <div className="text-xs font-bold text-[#231710] line-clamp-1">
                                   {slot.productName}
                                 </div>
                                 {slot.isSuperVipItem && (
-                                  <span className="text-[11px] text-[#9A6836] font-medium flex items-center gap-0.5">
-                                    <Award className="w-3 h-3" /> صنف فاخر
+                                  <span className="text-[10px] sm:text-[11px] text-[#9A6836] font-medium flex items-center gap-0.5">
+                                    <Award className="w-3 h-3" /> فاخر
                                   </span>
                                 )}
                               </div>
@@ -538,7 +544,7 @@ function BuildBoxStudioContent() {
                               onChange={(e) =>
                                 updateSlotRoast(idx, e.target.value as RoastOption)
                               }
-                              className="w-full min-h-[38px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-lg px-2 py-1 text-[11px] font-medium text-[#231710]"
+                              className="w-full min-h-[30px] sm:min-h-[38px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-lg px-1.5 sm:px-2 py-0.5 sm:py-1 text-[11px] font-medium text-[#231710]"
                             >
                               <option value="محمص مملح">محمص مملح</option>
                               <option value="محمص بدون ملح">محمص بدون ملح</option>
@@ -548,7 +554,7 @@ function BuildBoxStudioContent() {
                             </select>
                           </div>
                         ) : (
-                          <div className="text-center my-auto py-3">
+                          <div className="text-center my-auto py-1.5 sm:py-3">
                             <span
                               className={`text-xs block ${
                                 isWarmPrompted
@@ -557,10 +563,10 @@ function BuildBoxStudioContent() {
                               }`}
                             >
                               {isWarmPrompted
-                                ? 'اختر صنفاً لهذه الخانة لإكمال البوكس'
+                                ? 'اختر صنفاً'
                                 : isActive
-                                  ? 'اختر صنفاً من القائمة'
-                                  : 'اضغط لتحديد الخانة'}
+                                  ? 'اختر من القائمة'
+                                  : 'اضغط للتحديد'}
                             </span>
                           </div>
                         )}
@@ -571,21 +577,20 @@ function BuildBoxStudioContent() {
 
                 {/* Pricing & Margin Protection Info */}
                 {pricingCalc.vipExtraSurcharge > 0 && (
-                  <div className="bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl p-3 text-xs text-[#231710] flex items-start gap-2">
+                  <div className="bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl p-2.5 sm:p-3 text-xs text-[#231710] flex items-start gap-2">
                     <Info className="w-4 h-4 text-[#9A6836] shrink-0 mt-0.5" />
                     <div>
-                      <span className="font-bold">فرق الأصناف الفاخرة:</span> تم احتساب{' '}
-                      <strong className="text-[#9A6836]">+{pricingCalc.vipExtraSurcharge} ج.م</strong>{' '}
-                      لإضافة خانات إضافية من المكسرات الفاخرة فوق الحد المشمول في السعر الأساسي.
+                      <span className="font-bold">فرق الأصناف الفاخرة:</span>{' '}
+                      <strong className="text-[#9A6836]">+{pricingCalc.vipExtraSurcharge} ج.م</strong>
                     </div>
                   </div>
                 )}
 
-                {/* Optional Personal Gift Note Card (Patchi / Bateel Luxury Touch) */}
-                <div className="bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl p-3 space-y-2">
+                {/* Optional Personal Gift Note Card */}
+                <div className="bg-[#FAF6F0] border border-[#E6DDD0] rounded-xl p-2.5 sm:p-3 space-y-1.5 sm:space-y-2">
                   <label className="text-xs font-cairo font-extrabold text-[#231710] flex items-center gap-1.5">
                     <Gift className="w-3.5 h-3.5 text-[#9A6836]" />
-                    <span>إضافة كارت إهداء شخصي مجاناً (اختياري)</span>
+                    <span>كارت إهداء شخصي (اختياري)</span>
                   </label>
                   <input
                     type="text"
@@ -593,13 +598,10 @@ function BuildBoxStudioContent() {
                     value={giftNote}
                     onChange={(e) => setGiftNote(e.target.value)}
                     placeholder="مثال: كل سنة وأنت طيب.. سهرة سعيدة!"
-                    className="w-full min-h-[40px] bg-white border border-[#E6DDD0] focus:border-[#C88A4B] rounded-lg px-3 py-1.5 text-xs text-[#231710] outline-none"
+                    className="w-full min-h-[36px] sm:min-h-[40px] bg-white border border-[#E6DDD0] focus:border-[#C88A4B] rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs text-[#231710] outline-none"
                   />
                   {giftNote.trim() && (
-                    <div className="bg-[#231710] text-[#FAF6F0] rounded-lg px-3 py-2 border border-[#D4AF37]/50 text-center space-y-0.5">
-                      <span className="text-[10px] text-[#F4D393] font-bold block">
-                        معاينة كارت الإهداء داخل البوكس
-                      </span>
+                    <div className="bg-[#231710] text-[#FAF6F0] rounded-lg px-3 py-1.5 border border-[#D4AF37]/50 text-center">
                       <p className="font-cairo text-xs font-bold">«{giftNote.trim()}»</p>
                     </div>
                   )}
@@ -608,7 +610,7 @@ function BuildBoxStudioContent() {
                 <button
                   type="button"
                   onClick={handleAddBoxToCart}
-                  className={`w-full min-h-[52px] py-3.5 px-4 rounded-xl font-cairo font-black text-sm flex items-center justify-center gap-2 transition cursor-pointer shadow-subtle ${
+                  className={`w-full min-h-[42px] sm:min-h-[52px] py-2.5 sm:py-3.5 px-4 rounded-xl font-cairo font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer shadow-subtle ${
                     !pricingCalc.isValid
                       ? 'bg-[#D4AF37]/30 hover:bg-[#D4AF37]/45 text-[#231710] border border-[#C88A4B]'
                       : justAdded
@@ -623,7 +625,7 @@ function BuildBoxStudioContent() {
                     </>
                   ) : !pricingCalc.isValid ? (
                     <span>
-                      أكمل باقي الخانات ({preset.slotsCount - filledSlots.length} خانات متبقية)
+                      أكمل باقي الخانات ({preset.slotsCount - filledSlots.length} متبقية)
                     </span>
                   ) : (
                     <>
@@ -637,17 +639,17 @@ function BuildBoxStudioContent() {
               </div>
 
               {/* Left Column: Nuts & Snacks Picker */}
-              <div className="lg:col-span-7 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-3.5 rounded-2xl border border-[#E8E0D5]">
-                  <h3 className="font-cairo text-sm font-bold text-[#231710]">
-                    2. اضغط على الصنف لإضافته في الخانة النشطة (#{activeSlotIdx + 1})
+              <div className="lg:col-span-7 space-y-2.5 sm:space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border border-[#E8E0D5]">
+                  <h3 className="font-cairo text-xs sm:text-sm font-bold text-[#231710]">
+                    2. اختر صنفاً للخانة النشطة (#{activeSlotIdx + 1})
                   </h3>
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
                     {[
                       { id: 'all', label: 'الكل' },
-                      { id: 'seeds', label: 'لب وسوداني ومقرمشات' },
+                      { id: 'seeds', label: 'لب ومقرمشات' },
                       { id: 'luxury', label: 'مكسرات فاخرة' },
-                      { id: 'sweets', label: 'فواكه مجففة وشوكولاتة' },
+                      { id: 'sweets', label: 'شوكولاتة وكاندي' },
                     ].map((f) => (
                       <button
                         key={f.id}
@@ -656,7 +658,7 @@ function BuildBoxStudioContent() {
                           setCategoryFilter(f.id);
                           updateUrlQueryParams({ cat: f.id === 'all' ? null : f.id });
                         }}
-                        className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                        className={`min-h-[30px] sm:min-h-[40px] px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
                           categoryFilter === f.id
                             ? 'bg-[#231710] text-white'
                             : 'bg-[#FAF6F0] text-[#6E5D4F] hover:text-[#231710]'
@@ -668,11 +670,11 @@ function BuildBoxStudioContent() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
                   {filteredProducts.map((product) => {
                     const pricePerKg =
                       product.pricePerKg ||
-                      product.weights.find((w) => w.grams === 1000)?.price ||
+                      product.weights.find((w) => (w.weightGrams || w.grams) === 1000)?.price ||
                       350;
                     const isVip = Boolean(
                       product.isSuperVipItem ||
@@ -689,13 +691,13 @@ function BuildBoxStudioContent() {
                       <div
                         key={product.id}
                         onClick={() => assignProductToSlot(product)}
-                        className={`bg-white rounded-2xl p-3 border transition cursor-pointer flex flex-col justify-between gap-2 ${
+                        className={`bg-white rounded-xl sm:rounded-2xl p-2 sm:p-3 border transition cursor-pointer flex flex-col justify-between gap-1.5 sm:gap-2 ${
                           selectedInCount > 0
                             ? 'border-[#231710]'
                             : 'border-[#E8E0D5] hover:border-[#9A6836]'
                         }`}
                       >
-                        <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-[#FAF6F0]">
+                        <div className="relative aspect-[4/3] rounded-lg sm:rounded-xl overflow-hidden bg-[#FAF6F0]">
                           <img
                             src={getSafeImageUrl(product.image)}
                             alt={product.name}
@@ -704,28 +706,26 @@ function BuildBoxStudioContent() {
                             className="w-full h-full object-cover"
                           />
                           {isVip && (
-                            <span className="absolute top-2 right-2 bg-white/95 text-[#9A6836] border border-[#E8E0D5] text-[11px] font-bold px-2 py-0.5 rounded-md">
+                            <span className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 bg-white/95 text-[#9A6836] border border-[#E8E0D5] text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-md">
                               فاخر
                             </span>
                           )}
                           {selectedInCount > 0 && (
-                            <span className="absolute top-2 left-2 bg-[#3B6E4C] text-white text-[11px] font-bold px-2 py-0.5 rounded-md">
-                              مختار ({selectedInCount})
+                            <span className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 bg-[#3B6E4C] text-white text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-md">
+                              ({selectedInCount})
                             </span>
                           )}
                         </div>
 
-                        <div>
-                          <h4 className="font-cairo text-xs sm:text-sm font-bold text-[#231710] line-clamp-1">
-                            {product.name}
-                          </h4>
-                        </div>
+                        <h4 className="font-cairo text-xs sm:text-sm font-bold text-[#231710] line-clamp-1">
+                          {product.name}
+                        </h4>
 
                         <button
                           type="button"
-                          className="w-full min-h-[40px] py-2 rounded-lg bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] hover:border-[#231710] text-xs font-bold transition cursor-pointer"
+                          className="w-full min-h-[30px] sm:min-h-[40px] py-1 sm:py-2 rounded-lg bg-[#FAF6F0] hover:bg-[#231710] text-[#231710] hover:text-white border border-[#E8E0D5] hover:border-[#231710] text-xs font-bold transition cursor-pointer"
                         >
-                          + أضف للخانة #{activeSlotIdx + 1}
+                          + خانة #{activeSlotIdx + 1}
                         </button>
                       </div>
                     );

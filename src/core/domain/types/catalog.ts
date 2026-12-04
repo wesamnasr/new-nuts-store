@@ -152,6 +152,7 @@ export interface Category {
   icon: string;
   image: string;
   subCategories?: string[];
+  showOnline?: boolean;
 }
 
 export type FulfillmentHub = 'bani_mazar' | 'cairo_october';

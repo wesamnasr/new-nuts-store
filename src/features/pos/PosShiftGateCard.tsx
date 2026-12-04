@@ -8,6 +8,7 @@ interface PosOfflineBannerProps {
   isOnline: boolean;
   offlineQueueCount: number;
   isSyncingOffline: boolean;
+  syncProgressText?: string;
   onSyncNow: () => void;
   onDismiss: () => void;
 }
@@ -16,6 +17,7 @@ export function PosOfflineBanner({
   isOnline,
   offlineQueueCount,
   isSyncingOffline,
+  syncProgressText,
   onSyncNow,
   onDismiss,
 }: PosOfflineBannerProps) {
@@ -25,8 +27,10 @@ export function PosOfflineBanner({
         <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
         <span className="font-cairo font-bold text-[11px] sm:text-xs text-amber-950 truncate">
           {!isOnline
-            ? 'وضع أوفلاين نشط — البيع والمرتجعات والطباعة والتقارير تعمل محلياً بالكامل (المزامنة تلقائية عند عودة الإنترنت)'
-            : `طابور الطوارئ: ${offlineQueueCount} عمليات محلية (فواتير / مرتجعات) بانتظار المزامنة`}
+            ? `وضع أوفلاين نشط — الورديات والبيع والمصروفات والمرتجعات والطباعة تعمل بالكامل محلياً${
+                offlineQueueCount > 0 ? ` (${offlineQueueCount} عملية محفوظة للمزامنة التلقائية)` : ''
+              }`
+            : `طابور المزامنة السحابية: ${offlineQueueCount} عملية محلية (ورديات / فواتير / مصروفات / مرتجعات) بانتظار الرفع`}
         </span>
       </div>
 
@@ -39,7 +43,11 @@ export function PosOfflineBanner({
             className="min-h-[28px] bg-[#231710] text-white hover:bg-[#3A271C] font-cairo font-bold text-[11px] px-2.5 py-1 rounded-lg transition cursor-pointer flex items-center gap-1.5"
           >
             <RefreshCw className={`w-3 h-3 ${isSyncingOffline ? 'animate-spin' : ''}`} />
-            <span>{isSyncingOffline ? 'جارٍ المزامنة...' : `مزامنة الآن (${offlineQueueCount})`}</span>
+            <span>
+              {isSyncingOffline
+                ? syncProgressText || 'جارٍ المزامنة...'
+                : `مزامنة الآن (${offlineQueueCount})`}
+            </span>
           </button>
         )}
         <button
@@ -143,7 +151,7 @@ export function PosShiftGateCard({
           <button
             type="button"
             onClick={onGoToCloseOtherShift}
-            className="w-full min-h-[46px] bg-[#D4AF37] hover:bg-[#c39d28] text-[#231710] font-cairo font-extrabold text-sm rounded-xl cursor-pointer transition"
+            className="w-full min-h-[46px] px-4 py-2.5 bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-extrabold text-sm rounded-xl cursor-pointer transition"
           >
             الانتقال لتقفيل وردية «{activeShiftOwnerConflict.cashierName}» وفتح ورديتي
           </button>
@@ -283,9 +291,9 @@ export function PosShiftGateCard({
         <button
           type="submit"
           disabled={posLoading}
-          className="w-full min-h-[46px] bg-[#D4AF37] hover:bg-[#c39d28] text-[#231710] font-cairo font-extrabold text-sm rounded-xl cursor-pointer transition disabled:opacity-50 shadow-subtle"
+          className="w-full min-h-[46px] px-4 py-2.5 bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-extrabold text-sm rounded-xl cursor-pointer transition disabled:opacity-50 shadow-subtle"
         >
-          {posLoading ? 'جارٍ التحقق وفتح الوردية...' : `فتح الوردية باسم «${resolvedName}» والبدء في البيع`}
+          {posLoading ? 'جارٍ التحقق وفتح الوردية...' : `فتح الوردية وبدء البيع — ${resolvedName}`}
         </button>
       </form>
     </div>

@@ -181,3 +181,29 @@ export function verifyOfflineManagerPinDigest(
   const b = Buffer.from(verifier.toLowerCase(), 'utf8');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
+
+/**
+ * Generates a purpose-scoped, salted one-way SHA-256 verifier for offline POS login
+ * & offline shift-opening verification during multi-day / 30+ day internet outages.
+ * Computed ONLY during an already-authenticated login — NEVER leaks plaintext passwords or scrypt hashes.
+ */
+export function computeOfflineStaffPasswordVerifier(
+  username: string,
+  plainPassword: string
+): { salt: string; verifier: string } {
+  const seed =
+    process.env.ADMIN_SESSION_SECRET?.trim() ||
+    process.env.DATABASE_URL?.trim() ||
+    'hafsa-roastery-offline-staff-v1';
+  const cleanUser = String(username || '').trim().toLowerCase();
+  const salt = crypto
+    .createHash('sha256')
+    .update(`hafsa-offline-staff-salt:${seed}:${cleanUser}`)
+    .digest('hex')
+    .slice(0, 24);
+  const verifier = crypto
+    .createHash('sha256')
+    .update(`${salt}:${cleanUser}:${String(plainPassword || '')}`)
+    .digest('hex');
+  return { salt, verifier };
+}

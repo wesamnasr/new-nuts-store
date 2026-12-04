@@ -31,7 +31,10 @@ export async function GET(request: Request) {
       requestedRegisterId = null;
     }
     const { status, payload } = buildPosDashboardPayload(db, auth, requestedRegisterId);
-    return NextResponse.json(payload, { status });
+    return NextResponse.json(payload, {
+      status,
+      headers: { 'Cache-Control': 'private, no-store, max-age=0' },
+    });
   } catch (error) {
     console.error('GET /api/pos error:', error);
     return commandErrorToResponse(error, 'تعذر تحميل بيانات نظام الكاشير');
@@ -115,6 +118,8 @@ export async function POST(request: Request) {
       result = await executeReturn({ mode: 'offline_return_sync', actor, body });
     } else if (action === 'collect_customer_debt') {
       result = await executeTreasury({ mode: 'customer_credit_collect', actor, body, sourceChannel: 'pos_counter' });
+    } else if (action === 'sync_offline_timeline') {
+      result = await executeSale({ channel: 'offline_timeline_sync', actor, body });
     } else if (action === 'sync_offline_invoices' || action === 'sync_offline_queue') {
       result = await executeSale({ channel: 'offline_sync', actor, body });
     } else {

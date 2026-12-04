@@ -49,21 +49,21 @@ export default function CategoriesGridSection({
     pageContent.showCustomBoxBanner !== false;
 
   const orderedCategories = useMemo(
-    () => sortCategoriesForStorefront(categories),
+    () =>
+      sortCategoriesForStorefront(
+        categories.filter((c) => c.showOnline !== false)
+      ),
     [categories]
   );
 
   if (orderedCategories.length === 0) return null;
 
   return (
-    <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6 sm:space-y-8">
-      <SectionHeader
-        eyebrow="تصفح حسب القسم"
-        title="أقسام محمصة حفصة"
-      />
+    <section className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 space-y-3.5 sm:space-y-8">
+      <SectionHeader title="أقسام محمصة حفصة" />
 
-      {/* Circular Photographic Category Thumbnails (lazy-loaded & WebP for village mobile data savings) */}
-      <div className="flex items-start justify-start sm:justify-center gap-4 sm:gap-7 lg:gap-8 overflow-x-auto no-scrollbar py-2 px-1">
+      {/* Circular Photographic Category Thumbnails (compact on mobile, generous on desktop) */}
+      <div className="flex items-start justify-start sm:justify-center gap-3 sm:gap-7 lg:gap-8 overflow-x-auto no-scrollbar py-1.5 sm:py-2 px-1">
         {orderedCategories.map((cat) => {
           const sampleProductImg = products.find(
             (p) => p.categoryId === cat.id && p.image
@@ -82,9 +82,9 @@ export default function CategoriesGridSection({
             <Link
               key={cat.id}
               href={targetHref}
-              className="group flex flex-col items-center text-center gap-2.5 shrink-0 w-[88px] sm:w-[116px] lg:w-[126px]"
+              className="group flex flex-col items-center text-center gap-1.5 sm:gap-2.5 shrink-0 w-[64px] sm:w-[116px] lg:w-[126px]"
             >
-              <div className="w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full overflow-hidden bg-[#F3ECE1] ring-2 ring-[#E6DDD0] ring-offset-2 ring-offset-[#FAF6F0] group-hover:ring-[#D4AF37] shadow-card transition-all duration-300 ease-out group-hover:-translate-y-1">
+              <div className="w-14 h-14 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full overflow-hidden bg-[#F3ECE1] ring-2 ring-[#E6DDD0] ring-offset-2 ring-offset-[#FAF6F0] group-hover:ring-[#D4AF37] shadow-card transition-all duration-300 ease-out group-hover:-translate-y-1">
                 <img
                   src={resolvedImg}
                   alt={cleanName}
@@ -111,50 +111,40 @@ export default function CategoriesGridSection({
         })}
       </div>
 
-      {/* Compact 2-Card Custom Experience Strip (Replaces heavy stacked banners) */}
+      {/* Compact 2-Card Custom Experience Strip (Titles Only — Zero Explanatory Blurbs) */}
       {(showBoxCard || showCoffeeCard) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-2 sm:gap-4">
           {showCoffeeCard && (
             <Link
               href="/coffee-blender"
-              className="group bg-[#FFFDF9] rounded-card p-5 border border-[#E6DDD0] hover:border-[#C88A4B] shadow-subtle hover:shadow-card transition-all flex items-center justify-between gap-4"
+              className="group bg-[#FFFDF9] rounded-xl sm:rounded-card p-2.5 sm:p-5 border border-[#E6DDD0] hover:border-[#C88A4B] shadow-subtle hover:shadow-card transition-all flex items-center justify-between gap-2 sm:gap-4"
             >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <span className="w-11 h-11 rounded-control bg-[#F3ECE1] border border-[#E6DDD0] text-[#9A6836] flex items-center justify-center shrink-0">
-                  <Coffee className="w-5 h-5" />
+              <div className="flex items-center gap-2 sm:gap-3.5 min-w-0">
+                <span className="w-8 h-8 sm:w-11 sm:h-11 rounded-lg sm:rounded-control bg-[#F3ECE1] border border-[#E6DDD0] text-[#9A6836] flex items-center justify-center shrink-0">
+                  <Coffee className="w-4 h-4 sm:w-5 sm:h-5" />
                 </span>
-                <div className="min-w-0">
-                  <h3 className="font-cairo text-sm sm:text-base font-black text-[#231710] group-hover:text-[#9A6836] transition-colors">
-                    {featureFlags.blenderModuleLabel || 'معمل توليفة البن'}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[#5C493C] mt-0.5">
-                    ركّب توليفة قهوتك بالجرام ودرجة التحميص والتحويجة اللي تحبها
-                  </p>
-                </div>
+                <h3 className="font-cairo text-xs sm:text-base font-black text-[#231710] group-hover:text-[#9A6836] transition-colors leading-snug">
+                  {featureFlags.blenderModuleLabel || 'معمل توليفة البن'}
+                </h3>
               </div>
-              <ArrowLeft className="w-4 h-4 text-[#9A6836] shrink-0 group-hover:-translate-x-1 transition-transform" />
+              <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#9A6836] shrink-0 group-hover:-translate-x-1 transition-transform" />
             </Link>
           )}
 
           {showBoxCard && (
             <Link
               href="/build-box"
-              className="group bg-[#FFFDF9] rounded-card p-5 border border-[#E6DDD0] hover:border-[#C88A4B] shadow-subtle hover:shadow-card transition-all flex items-center justify-between gap-4"
+              className="group bg-[#FFFDF9] rounded-xl sm:rounded-card p-2.5 sm:p-5 border border-[#E6DDD0] hover:border-[#C88A4B] shadow-subtle hover:shadow-card transition-all flex items-center justify-between gap-2 sm:gap-4"
             >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <span className="w-11 h-11 rounded-control bg-[#F3ECE1] border border-[#E6DDD0] text-[#9A6836] flex items-center justify-center shrink-0">
-                  <Gift className="w-5 h-5" />
+              <div className="flex items-center gap-2 sm:gap-3.5 min-w-0">
+                <span className="w-8 h-8 sm:w-11 sm:h-11 rounded-lg sm:rounded-control bg-[#F3ECE1] border border-[#E6DDD0] text-[#9A6836] flex items-center justify-center shrink-0">
+                  <Gift className="w-4 h-4 sm:w-5 sm:h-5" />
                 </span>
-                <div className="min-w-0">
-                  <h3 className="font-cairo text-sm sm:text-base font-black text-[#231710] group-hover:text-[#9A6836] transition-colors">
-                    {featureFlags.boxesModuleLabel || 'صمّم بوكس السهرة'}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[#5C493C] mt-0.5">
-                    اختار بوكس ٤ أو ٦ خانات واملاه بمكسراتك وتسالي السهرة على ذوقك
-                  </p>
-                </div>
+                <h3 className="font-cairo text-xs sm:text-base font-black text-[#231710] group-hover:text-[#9A6836] transition-colors leading-snug">
+                  {featureFlags.boxesModuleLabel || 'صمّم بوكس السهرة'}
+                </h3>
               </div>
-              <ArrowLeft className="w-4 h-4 text-[#9A6836] shrink-0 group-hover:-translate-x-1 transition-transform" />
+              <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#9A6836] shrink-0 group-hover:-translate-x-1 transition-transform" />
             </Link>
           )}
         </div>

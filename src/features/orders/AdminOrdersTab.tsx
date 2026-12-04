@@ -23,7 +23,9 @@ import {
   type FinancialDateRangeFilter,
 } from '@/lib/financials';
 import { generateOrdersCsv } from '@/lib/csv';
+import { downloadCsvAsExcelXlsx } from '@/lib/excel-export';
 import { updateUrlQueryParams } from '@/lib/url-sync';
+import { broadcastLiveSync } from '@/lib/live-sync';
 import AdminOrdersChannelAndFilters from './AdminOrdersChannelAndFilters';
 import AdminOrdersTable from './AdminOrdersTable';
 import AdminOrderDetailDrawer from './AdminOrderDetailDrawer';
@@ -35,6 +37,7 @@ interface AdminOrdersTabProps {
   staffAccounts: StaffAccount[];
   settings: StoreSettings;
   adminToken: string;
+  currentUsername?: string;
   isFullAdmin: boolean;
   currentRole: AdminRole;
   orderSearch: string;
@@ -59,6 +62,7 @@ export default function AdminOrdersTab({
   staffAccounts,
   settings,
   adminToken,
+  currentUsername,
   isFullAdmin,
   currentRole,
   orderSearch,
@@ -117,7 +121,21 @@ export default function AdminOrdersTab({
           o.customerPhone.includes(q) ||
           o.governorate.toLowerCase().includes(q) ||
           o.address.toLowerCase().includes(q) ||
-          (o.notes || '').toLowerCase().includes(q)
+          (o.notes || '').toLowerCase().includes(q) ||
+          (o.createdByUsername || '').toLowerCase().includes(q) ||
+          (o.createdByDisplayName || '').toLowerCase().includes(q) ||
+          (o.cashierId || '').toLowerCase().includes(q) ||
+          (o.cashierName || '').toLowerCase().includes(q) ||
+          (o.lastReturnedByUsername || '').toLowerCase().includes(q) ||
+          (o.lastReturnedByDisplayName || '').toLowerCase().includes(q) ||
+          (o.cancelledByUsername || '').toLowerCase().includes(q) ||
+          (o.cancelledByDisplayName || '').toLowerCase().includes(q) ||
+          (o.returnRecords || []).some(
+            (r) =>
+              (r.processedBy || '').toLowerCase().includes(q) ||
+              (r.processedByUsername || '').toLowerCase().includes(q) ||
+              (r.returnNumber || '').toLowerCase().includes(q)
+          )
         );
       }
       return true;
@@ -197,16 +215,13 @@ export default function AdminOrdersTab({
       showToast('لا توجد طلبات للتصدير حالياً');
       return;
     }
-    const blob = new Blob([generateOrdersCsv(targetOrders)], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `hafsa-roastery-orders-${overviewDatePreset}-${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast(`تم تصدير ${targetOrders.length} طلب بنجاح إلى ملف CSV`);
+    downloadCsvAsExcelXlsx(
+      generateOrdersCsv(targetOrders),
+      `hafsa-roastery-orders-${overviewDatePreset}-${new Date().toISOString().split('T')[0]}.xlsx`,
+      'الطلبات',
+      [0, 3, 4]
+    );
+    showToast(`تم تصدير ${targetOrders.length} طلب بنجاح إلى ملف Excel متعدد الأعمدة`);
   };
 
   const handleAssignOrderRider = async (orderId: string, riderId: string, riderName: string) => {
@@ -246,7 +261,8 @@ export default function AdminOrdersTab({
       headers: authHeaders(false),
     });
     if (res.ok) {
-      await refreshStore();
+      await refreshStore({ force: true });
+      broadcastLiveSync('sale');
       showToast('تم حذف الطلب من السجل');
     }
   };
@@ -261,7 +277,8 @@ export default function AdminOrdersTab({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        await refreshStore();
+        await refreshStore({ force: true });
+        broadcastLiveSync('treasury');
         showToast(data.message || 'تم توريد نقدية المندوب إلى الدرج بنجاح');
       } else {
         showToast(data.error || 'تعذر توريد عهدة المندوب', 'error');
@@ -355,9 +372,11 @@ export default function AdminOrdersTab({
       <OrderReturnModal
         order={returningOrder}
         adminToken={adminToken}
+        actorUsername={currentUsername}
         onClose={() => setReturningOrder(null)}
         onSuccess={(msg) => {
-          refreshStore({ force: true });
+          void refreshStore({ force: true });
+          broadcastLiveSync('return');
           showToast(msg);
         }}
       />
@@ -368,7 +387,8 @@ export default function AdminOrdersTab({
         onClose={() => setEditingSalesOrder(null)}
         onSaved={(_updatedOrder, msg) => {
           setEditingSalesOrder(null);
-          refreshStore();
+          void refreshStore({ force: true });
+          broadcastLiveSync('sale');
           showToast(msg);
         }}
       />

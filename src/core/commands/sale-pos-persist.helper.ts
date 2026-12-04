@@ -34,6 +34,14 @@ export function persistPosSaleAndShift(
           ? body.address || `توصيل دليفري سريع — ${db.settings.cityName || 'المدينة'}`
           : 'استلام فوري من كاشير الفرع';
 
+  const actorUsername = actor.username || actor.staffId || activeShift?.cashierId || 'cash';
+  const actorDisplayName =
+    actor.displayName ||
+    activeShift?.cashierName ||
+    body.cashierName ||
+    actor.username ||
+    'كاشير نقطة البيع';
+
   const createdOrder: Order = {
     id: cleanClientOrderId || `pos-ord-${Date.now()}`,
     orderNumber: prep.orderNumber,
@@ -42,13 +50,10 @@ export function persistPosSaleAndShift(
     chairNumber,
     registerId: activeShift?.registerId || body.registerId || 'reg-1',
     registerName: activeShift?.registerName || body.registerName,
-    cashierId: actor.username || actor.staffId || activeShift?.cashierId || 'cash',
-    cashierName:
-      body.cashierName ||
-      actor.displayName ||
-      activeShift?.cashierName ||
-      actor.username ||
-      'كاشير نقطة البيع',
+    cashierId: actorUsername,
+    cashierName: actorDisplayName,
+    createdByUsername: actorUsername,
+    createdByDisplayName: actorDisplayName,
     shiftId: activeShift?.id,
     customerName: prep.customerName,
     customerPhone: prep.customerPhone || '01000000000',

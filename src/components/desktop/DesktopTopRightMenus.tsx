@@ -46,7 +46,8 @@ interface DesktopBridgeApi {
   reloadWindow?: () => Promise<{ ok: boolean }>;
   toggleFullScreen?: () => Promise<{ ok: boolean }>;
   quitApp?: () => Promise<{ ok: boolean }>;
-  switchConnectionMode?: (mode: 'remote' | 'local') => Promise<{ ok: boolean }>;
+  switchConnectionMode?: (mode: 'remote' | 'local') => Promise<{ ok: boolean; error?: string }>;
+  reconnectCloud?: () => Promise<{ ok: boolean; error?: string }>;
 }
 
 interface DesktopUpdatePayload {
@@ -216,7 +217,8 @@ export default function DesktopTopRightMenus({
               { label: 'شاشة الكاشير المباشرة (POS)', route: '/pos' },
               { label: 'الطلبات والفواتير', route: '/admin?tab=orders' },
               { label: 'المنتجات والأسعار والمخزون', route: '/admin?tab=products' },
-              { label: 'إدارة المتجر الإلكتروني', route: '/admin?tab=storefront_cms' },
+              { label: 'العروض والتسويق والولاء', route: '/admin?tab=offers' },
+              { label: 'إدارة المتجر الإلكتروني والشحن', route: '/admin?tab=storefront_cms' },
               { label: 'التقارير والمراجعة المالية', route: '/admin?tab=accounting_portal' },
               { label: 'التوريدات والمشتريات', route: '/admin?tab=supply_invoices' },
               { label: 'الإعدادات وتصميم الفاتورة', route: '/admin?tab=settings' },
@@ -406,29 +408,26 @@ export default function DesktopTopRightMenus({
               <span dir="ltr">v{cfg.appVersion || '1.2.0'}</span>
             </div>
 
+            <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900">
+              {cfg.activeConnectionKind === 'remote' || !cfg.activeConnectionKind
+                ? '✓ الوضع السحابي المباشر هو الأصل (مزامنة تلقائية)'
+                : 'وضع أوفلاين طارئ نشط — يرجع للسحابة تلقائياً'}
+            </div>
             <button
               type="button"
               onClick={async () => {
                 setOpenMenu(null);
-                await bridge.switchConnectionMode?.('remote');
+                const res = await (bridge.reconnectCloud?.() ?? bridge.switchConnectionMode?.('remote'));
+                if (res && !res.ok) {
+                  notify('السحابة غير متاحة حالياً', res.error || 'سيتم الرجوع والمزامنة تلقائياً فور عودة الإنترنت');
+                } else {
+                  notify('تم تأكيد الاتصال بالسحابة المباشرة', 'جميع البيانات متصلة وموحدة مع المتجر الأونلاين');
+                }
               }}
-              className={`w-full text-right px-2.5 py-1.5 rounded-lg font-bold cursor-pointer ${
-                cfg.mode !== 'local' ? 'bg-emerald-50 text-emerald-800' : 'hover:bg-slate-100 text-slate-700'
-              }`}
+              className="w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-slate-100 font-bold text-slate-800 cursor-pointer flex items-center gap-1.5"
             >
-              {cfg.mode !== 'local' ? '✓ ' : ''}الوضع السحابي المباشر (أونلاين)
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                setOpenMenu(null);
-                await bridge.switchConnectionMode?.('local');
-              }}
-              className={`w-full text-right px-2.5 py-1.5 rounded-lg font-bold cursor-pointer ${
-                cfg.mode === 'local' ? 'bg-emerald-50 text-emerald-800' : 'hover:bg-slate-100 text-slate-700'
-              }`}
-            >
-              {cfg.mode === 'local' ? '✓ ' : ''}الوضع المحلي المدمج (بيانات دائمة)
+              <RefreshCw className="w-3.5 h-3.5 text-emerald-700" />
+              <span>إعادة الاتصال والمزامنة مع السحابة الآن</span>
             </button>
 
             <div className="border-t border-slate-200 pt-1 space-y-0.5">

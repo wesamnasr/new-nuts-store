@@ -13,9 +13,17 @@ export default async function HomePage() {
   const db = await getDbAsync();
   const pub = sanitizePublicStoreData(db);
 
-  const initialCategories = sortCategoriesForStorefront(pub.categories || []);
+  const allCategories = pub.categories || [];
+  const hiddenCategoryIds = new Set(
+    allCategories.filter((c) => c.showOnline === false).map((c) => c.id)
+  );
+  const initialCategories = sortCategoriesForStorefront(
+    allCategories.filter((c) => c.showOnline !== false)
+  );
   const initialProducts = sortProductsForStorefront(
-    (pub.products || []).filter((p) => p.showOnline !== false),
+    (pub.products || []).filter(
+      (p) => p.showOnline !== false && !hiddenCategoryIds.has(p.categoryId)
+    ),
     initialCategories
   );
   const initialPromotions = (pub.promotions || []).filter((p) => p.active);

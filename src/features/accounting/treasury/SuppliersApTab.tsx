@@ -55,7 +55,16 @@ export default function SuppliersApTab({
               ) : (
                 suppliersStatement.map((s) => (
                   <tr key={s.supplierId} className="hover:bg-[#FAF6F0]/50">
-                    <td className="p-3 font-black text-[#231710]">{s.supplierName}</td>
+                    <td className="p-3">
+                      <div className="font-black text-[#231710]">{s.supplierName}</div>
+                      {(s.phone || s.specialty || s.paymentTerms) && (
+                        <div className="text-[10px] text-[#6B5A4E] mt-0.5 flex flex-wrap gap-1.5">
+                          {s.phone && <span className="font-mono">{s.phone}</span>}
+                          {s.specialty && <span>• {s.specialty}</span>}
+                          {s.paymentTerms && <span>• {s.paymentTerms}</span>}
+                        </div>
+                      )}
+                    </td>
                     <td className="p-3 font-bold">{s.invoicesCount} فاتورة</td>
                     <td className="p-3 font-mono font-bold">
                       {s.totalApproved.toLocaleString('ar-EG')} ج.م

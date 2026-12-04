@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Order, PosReturnRecord, PosShift } from '@/types/store';
+import type { Order, PosExpense, PosReturnRecord, PosShift } from '@/types/store';
 import {
   getPosOfflineQueue,
   hydratePosOfflineQueueFromDesktop,
@@ -9,27 +9,34 @@ import {
   syncPosOfflineQueue,
 } from '@/lib/pos-offline';
 import {
+  detectDesktopLocalFailover,
+  getPosOfflineOpsQueue,
+  hydratePosOfflineOpsFromDesktop,
+  POS_OFFLINE_OPS_STORAGE_KEY,
+  type PosOfflineOpRecord,
+} from '@/lib/pos-offline-ops';
+import {
   getPosOfflineReturnsQueue,
   hydratePosOfflineReturnsFromDesktop,
   OFFLINE_OUTBOX_CHANGED_EVENT,
   POS_OFFLINE_RETURNS_STORAGE_KEY,
 } from '@/lib/pos-offline-returns';
-import {
-  applyOfflineDeltasToShift,
-  mergeOrdersWithOfflineOutbox,
-  mergeReturnsWithOfflineOutbox,
-} from '@/lib/pos-offline-state';
+import { projectOfflineOperationsState } from '@/lib/pos-offline-state';
 
 interface UsePosOfflineOutboxSyncParams {
   posAuthenticated: boolean;
   posToken: string;
   selectedRegisterId: string;
   activeShift: PosShift | null;
+  posShifts: PosShift[];
+  posExpenses: PosExpense[];
   recentPosOrders: Order[];
   posReturns: PosReturnRecord[];
+  suggestedOpeningFloat: number;
   fetchPosData: (overrideToken?: string, overrideRegisterId?: string) => Promise<void>;
   refreshStore: (opts?: { force?: boolean }) => Promise<void>;
   showToast: (title: string, sub?: string) => void;
+  onRequiresRelogin?: () => void;
 }
 
 export function usePosOfflineOutboxSync({
@@ -37,26 +44,32 @@ export function usePosOfflineOutboxSync({
   posToken,
   selectedRegisterId,
   activeShift,
+  posShifts,
+  posExpenses,
   recentPosOrders,
   posReturns,
+  suggestedOpeningFloat,
   fetchPosData,
   refreshStore,
   showToast,
+  onRequiresRelogin,
 }: UsePosOfflineOutboxSyncParams) {
   const [isOnline, setIsOnline] = useState(true);
+  const [isLocalFailover, setIsLocalFailover] = useState(false);
   const [isSyncingOffline, setIsSyncingOffline] = useState(false);
+  const [syncProgressText, setSyncProgressText] = useState('');
   const [offlineInvoices, setOfflineInvoices] = useState<Order[]>([]);
   const [offlineReturns, setOfflineReturns] = useState<PosReturnRecord[]>([]);
+  const [offlineOps, setOfflineOps] = useState<PosOfflineOpRecord[]>([]);
   const autoSyncedOnBootRef = useRef(false);
 
   const reloadLocalQueues = useCallback(() => {
-    const invs = getPosOfflineQueue();
-    const rets = getPosOfflineReturnsQueue();
-    setOfflineInvoices(invs);
-    setOfflineReturns(rets);
+    setOfflineInvoices(getPosOfflineQueue());
+    setOfflineReturns(getPosOfflineReturnsQueue());
+    setOfflineOps(getPosOfflineOpsQueue());
   }, []);
 
-  const offlineQueueCount = offlineInvoices.length + offlineReturns.length;
+  const offlineQueueCount = offlineInvoices.length + offlineReturns.length + offlineOps.length;
 
   const setOfflineQueueCount = useCallback(
     (_count: number) => {
@@ -72,39 +85,54 @@ export function usePosOfflineOutboxSync({
   const handleSyncOfflineQueue = useCallback(
     async (options?: { silent?: boolean }) => {
       const silent = Boolean(options?.silent);
-      if (isSyncingOffline) return;
-      const [invs, rets] = await Promise.all([
+      if (isSyncingOffline || isLocalFailover) return;
+      const [invs, rets, ops] = await Promise.all([
         hydratePosOfflineQueueFromDesktop(),
         hydratePosOfflineReturnsFromDesktop(),
+        hydratePosOfflineOpsFromDesktop(),
       ]);
       setOfflineInvoices(invs);
       setOfflineReturns(rets);
-      if (invs.length === 0 && rets.length === 0) return;
+      setOfflineOps(ops);
+      if (invs.length === 0 && rets.length === 0 && ops.length === 0) return;
 
       setIsSyncingOffline(true);
+      setSyncProgressText('');
       try {
         const res = await syncPosOfflineQueue(posToken, {
           registerId: selectedRegisterId,
           shiftId: activeShift?.id,
+          onProgress: ({ done, total }) => {
+            if (total > 0) setSyncProgressText(`جارٍ المزامنة ${done} / ${total}...`);
+          },
         });
         reloadLocalQueues();
+        if (res.requiresRelogin) {
+          showToast(
+            'انتهت صلاحية الجلسة بعد فترة الانقطاع',
+            'سجّل الدخول أونلاين الآن لإتمام رفع كل العمليات المحفوظة تلقائياً'
+          );
+          onRequiresRelogin?.();
+          return;
+        }
         if (res.success) {
           setIsOnline(true);
           await fetchPosData();
-          await refreshStore();
-          const totalSynced = res.syncedCount + res.syncedReturnsCount;
+          await refreshStore({ force: true });
+          const totalSynced = res.syncedCount + res.syncedReturnsCount + (res.syncedOpsCount || 0);
           if (totalSynced > 0) {
             const details: string[] = [];
             if (res.syncedCount > 0) details.push(`${res.syncedCount} فاتورة`);
             if (res.syncedReturnsCount > 0) details.push(`${res.syncedReturnsCount} مرتجع`);
+            if ((res.syncedOpsCount || 0) > 0) details.push(`${res.syncedOpsCount} عملية وردية/مصروف`);
             showToast(
-              `تمت مزامنة ${details.join(' و ')} مع السيرفر بنجاح`,
-              res.remainingCount > 0 ? `المتبقي: ${res.remainingCount}` : 'تمت مطابقة كل السجلات بالكامل'
+              `تمت مزامنة ${details.join(' و ')} مع السحابة بنجاح`,
+              res.remainingCount > 0 ? `المتبقي: ${res.remainingCount}` : 'تمت مطابقة الداتابيز المحلية والأونلاين بالكامل'
             );
           }
         } else if (!silent) {
           showToast('تعذر إتمام مزامنة العمليات المحلية', res.error);
-        } else {
+        } else if (res.networkError) {
           setIsOnline(false);
         }
       } catch (e: unknown) {
@@ -115,45 +143,75 @@ export function usePosOfflineOutboxSync({
         }
       } finally {
         setIsSyncingOffline(false);
+        setSyncProgressText('');
       }
     },
     [
       isSyncingOffline,
+      isLocalFailover,
       posToken,
       selectedRegisterId,
       activeShift?.id,
       fetchPosData,
       refreshStore,
       showToast,
+      onRequiresRelogin,
       reloadLocalQueues,
     ]
   );
 
-  // Hydrate crash-safe SQLite outbox + live outbox event listeners
+  // Hydrate crash-safe SQLite outbox + detect Desktop `local_failover` mode + listeners
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    setIsOnline(navigator.onLine);
+    let active = true;
+    void detectDesktopLocalFailover().then((inFailover) => {
+      if (!active) return;
+      setIsLocalFailover(inFailover);
+      setIsOnline(inFailover ? false : navigator.onLine);
+    });
+
     reloadLocalQueues();
     void Promise.all([
       hydratePosOfflineQueueFromDesktop(),
       hydratePosOfflineReturnsFromDesktop(),
-    ]).then(([invs, rets]) => {
+      hydratePosOfflineOpsFromDesktop(),
+    ]).then(([invs, rets, ops]) => {
+      if (!active) return;
       setOfflineInvoices(invs);
       setOfflineReturns(rets);
+      setOfflineOps(ops);
     });
 
     const onOutboxChanged = () => reloadLocalQueues();
     const onStorage = (e: StorageEvent) => {
-      if (e.key === POS_OFFLINE_QUEUE_STORAGE_KEY || e.key === POS_OFFLINE_RETURNS_STORAGE_KEY) {
+      if (
+        e.key === POS_OFFLINE_QUEUE_STORAGE_KEY ||
+        e.key === POS_OFFLINE_RETURNS_STORAGE_KEY ||
+        e.key === POS_OFFLINE_OPS_STORAGE_KEY
+      ) {
         reloadLocalQueues();
       }
     };
     const handleOnline = () => {
-      setIsOnline(true);
-      reloadLocalQueues();
-      if (getPosOfflineQueue().length > 0 || getPosOfflineReturnsQueue().length > 0) {
-        void handleSyncOfflineQueue({ silent: true });
-      }
+      void detectDesktopLocalFailover().then((inFailover) => {
+        if (inFailover) {
+          setIsLocalFailover(true);
+          setIsOnline(false);
+          return;
+        }
+        setIsOnline(true);
+        reloadLocalQueues();
+        const hasPending =
+          getPosOfflineQueue().length > 0 ||
+          getPosOfflineReturnsQueue().length > 0 ||
+          getPosOfflineOpsQueue().length > 0;
+        if (hasPending) {
+          void handleSyncOfflineQueue({ silent: true });
+        } else {
+          void fetchPosData();
+          void refreshStore({ force: true });
+        }
+      });
     };
     const handleOffline = () => {
       setIsOnline(false);
@@ -165,37 +223,50 @@ export function usePosOfflineOutboxSync({
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     return () => {
+      active = false;
       window.removeEventListener(OFFLINE_OUTBOX_CHANGED_EVENT, onOutboxChanged);
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [handleSyncOfflineQueue, reloadLocalQueues]);
+  }, [handleSyncOfflineQueue, reloadLocalQueues, fetchPosData, refreshStore]);
 
-  // Silent auto-replay on boot once authenticated & online (never spams error toasts if offline)
+  // Silent auto-replay on boot / post-login once authenticated & connected to Cloud
   useEffect(() => {
-    if (!posAuthenticated || !isOnline || offlineQueueCount <= 0 || isSyncingOffline) return;
+    if (!posAuthenticated || !isOnline || isLocalFailover || offlineQueueCount <= 0 || isSyncingOffline) return;
     if (autoSyncedOnBootRef.current) return;
     autoSyncedOnBootRef.current = true;
     void handleSyncOfflineQueue({ silent: true });
-  }, [posAuthenticated, isOnline, offlineQueueCount, isSyncingOffline, handleSyncOfflineQueue]);
+  }, [posAuthenticated, isOnline, isLocalFailover, offlineQueueCount, isSyncingOffline, handleSyncOfflineQueue]);
 
-  // Quiet background connectivity probe when offline so sync resumes automatically upon reconnect
+  // Reset boot sync flag if user logs in fresh or queue grows while offline
   useEffect(() => {
-    if (!posAuthenticated || isOnline) return;
+    if (!posAuthenticated || !isOnline) {
+      autoSyncedOnBootRef.current = false;
+    }
+  }, [posAuthenticated, isOnline]);
+
+  // Quiet background connectivity probe when offline on Cloud origin so sync resumes immediately
+  useEffect(() => {
+    if (!posAuthenticated || isOnline || isLocalFailover) return;
     const probeTimer = setInterval(async () => {
       if (typeof document !== 'undefined' && document.hidden) return;
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 2500);
+      const t = setTimeout(() => ctrl.abort(), 3000);
       try {
         const res = await fetch('/api/desktop-update', { cache: 'no-store', signal: ctrl.signal });
         clearTimeout(t);
         if (res.ok) {
           setIsOnline(true);
-          if (getPosOfflineQueue().length > 0 || getPosOfflineReturnsQueue().length > 0) {
+          const hasPending =
+            getPosOfflineQueue().length > 0 ||
+            getPosOfflineReturnsQueue().length > 0 ||
+            getPosOfflineOpsQueue().length > 0;
+          if (hasPending) {
             void handleSyncOfflineQueue({ silent: true });
           } else {
             void fetchPosData();
+            void refreshStore({ force: true });
           }
         }
       } catch {
@@ -203,38 +274,52 @@ export function usePosOfflineOutboxSync({
       }
     }, 15000);
     return () => clearInterval(probeTimer);
-  }, [posAuthenticated, isOnline, handleSyncOfflineQueue, fetchPosData]);
+  }, [posAuthenticated, isOnline, isLocalFailover, handleSyncOfflineQueue, fetchPosData, refreshStore]);
 
-  // Live merged views — offline invoices & offline returns appear IMMEDIATELY in tables & shift totals
-  const effectiveRecentPosOrders = useMemo(
-    () => mergeOrdersWithOfflineOutbox(recentPosOrders, offlineInvoices, offlineReturns),
-    [recentPosOrders, offlineInvoices, offlineReturns]
+  // Full chronological projection — shifts, expenses, cash movements, invoices & returns stay live offline
+  const projected = useMemo(
+    () =>
+      projectOfflineOperationsState({
+        baseActiveShift: activeShift,
+        baseShifts: posShifts,
+        baseExpenses: posExpenses,
+        baseOrders: recentPosOrders,
+        baseReturns: posReturns,
+        selectedRegisterId,
+        offlineOps,
+        offlineInvoices,
+        offlineReturns,
+      }),
+    [
+      activeShift,
+      posShifts,
+      posExpenses,
+      recentPosOrders,
+      posReturns,
+      selectedRegisterId,
+      offlineOps,
+      offlineInvoices,
+      offlineReturns,
+    ]
   );
 
-  const effectivePosReturns = useMemo(
-    () => mergeReturnsWithOfflineOutbox(posReturns, offlineReturns),
-    [posReturns, offlineReturns]
-  );
-
-  const effectiveActiveShift = useMemo(() => {
-    const syncedKeys = new Set<string>();
-    for (const o of recentPosOrders) {
-      syncedKeys.add(o.id);
-      if (o.orderNumber) syncedKeys.add(o.orderNumber);
-      if (o.clientIdempotencyKey) syncedKeys.add(o.clientIdempotencyKey);
-    }
-    return applyOfflineDeltasToShift(activeShift, offlineInvoices, offlineReturns, syncedKeys);
-  }, [activeShift, offlineInvoices, offlineReturns, recentPosOrders]);
+  const effectiveSuggestedOpeningFloat =
+    offlineOps.length > 0 ? projected.effectiveSuggestedOpeningFloat : suggestedOpeningFloat;
 
   return {
-    isOnline,
+    isOnline: isOnline && !isLocalFailover,
+    isLocalFailover,
     offlineQueueCount,
     setOfflineQueueCount,
     isSyncingOffline,
+    syncProgressText,
     markNetworkOffline,
     handleSyncOfflineQueue,
-    effectiveRecentPosOrders,
-    effectivePosReturns,
-    effectiveActiveShift,
+    effectiveRecentPosOrders: projected.effectiveRecentPosOrders,
+    effectivePosReturns: projected.effectivePosReturns,
+    effectiveActiveShift: projected.effectiveActiveShift,
+    effectivePosShifts: projected.effectivePosShifts,
+    effectivePosExpenses: projected.effectivePosExpenses,
+    effectiveSuggestedOpeningFloat,
   };
 }

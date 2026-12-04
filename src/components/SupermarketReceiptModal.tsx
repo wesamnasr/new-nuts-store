@@ -379,7 +379,7 @@ export default function SupermarketReceiptModal({
       className={
         isSilentAutoPrintMode
           ? `fixed -left-[9999px] top-0 ${isNarrow58 ? 'w-[240px]' : 'w-[302px]'} opacity-0 pointer-events-none overflow-visible`
-          : 'fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto print:static print:bg-white print:p-0 print:block'
+          : 'fixed inset-0 z-[80] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto print:static print:bg-white print:p-0 print:block'
       }
     >
       <style
@@ -743,7 +743,14 @@ export default function SupermarketReceiptModal({
                   </div>
                   <div className="sr-row">
                     <span>الفاتورة الأصلية: #{returnRecord.orderNumber}</span>
-                    <span>الموظف: {returnRecord.processedBy}</span>
+                    <span>
+                      الموظف:{' '}
+                      {returnRecord.processedByUsername &&
+                      returnRecord.processedByUsername.toLowerCase() !==
+                        (returnRecord.processedBy || '').trim().toLowerCase()
+                        ? `${returnRecord.processedBy} (@${returnRecord.processedByUsername})`
+                        : returnRecord.processedBy || returnRecord.processedByUsername}
+                    </span>
                   </div>
                   <div className="sr-row">
                     <span>طريقة الرد:</span>

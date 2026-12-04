@@ -8,9 +8,14 @@ import {
   sanitizeAdditionalBarcodes,
 } from '@/lib/pricing';
 import {
-  generateCatalogProductsCsv,
   parseCatalogProductsCsv,
+  parseCatalogProductsRows,
 } from '@/modules/catalog/catalog-csv';
+import {
+  downloadCatalogExportWorkbook,
+  downloadCatalogImportTemplate,
+} from '@/modules/catalog/catalog-template';
+import { parseSpreadsheetFileBuffer } from '@/lib/excel-reader';
 
 export type RapidBindMode = 'replace' | 'append';
 
@@ -20,7 +25,12 @@ export interface RapidBarcodeCatalogModalProps {
   products: Product[];
   categories: Category[];
   saving?: boolean;
-  onSaveCatalog: (nextProducts: Product[], toastMsg: string) => Promise<boolean | void>;
+  initialMode?: 'bind_existing' | 'new_and_csv';
+  onSaveCatalog: (
+    nextProducts: Product[],
+    toastMsg: string,
+    touchedProducts?: Product[]
+  ) => Promise<boolean | void>;
 }
 
 export interface SessionTab2LogEntry {
@@ -98,17 +108,11 @@ export function filterProductsForBind(
 }
 
 export function exportCatalogCsvFile(stagedProducts: Product[], categories: Category[]): void {
-  const csv = generateCatalogProductsCsv(stagedProducts, categories);
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const dateStr = new Date().toISOString().split('T')[0];
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `mizan-catalog-products-${dateStr}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  downloadCatalogExportWorkbook(stagedProducts, categories);
+}
+
+export function exportCatalogTemplateFile(categories: Category[]): void {
+  downloadCatalogImportTemplate(categories);
 }
 
 export function processBindBarcodeUpdate(params: {
@@ -268,43 +272,25 @@ export function processBindBarcodeUpdate(params: {
   return { ok: true, nextProducts, nextBound, nextCandidate, stayPinned, message };
 }
 
-export function processCsvImportBuffer(params: {
-  buf: string | ArrayBuffer | null | undefined;
+function finalizeParsedCatalogImport(params: {
+  parsed: ReturnType<typeof parseCatalogProductsRows>;
   stagedProducts: Product[];
-  categories: Category[];
   sessionBoundIds: Set<string>;
   prevLog: SessionTab2LogEntry[];
+  formatLabel: string;
 }):
   | { ok: false; warning: string }
   | {
       ok: true;
       nextBound: Set<string>;
       mergedProducts: Product[];
+      touchedProductIds: string[];
       changedTotal: number;
       nextLog: SessionTab2LogEntry[];
       message: string;
     } {
-  const { buf, stagedProducts, categories, sessionBoundIds, prevLog } = params;
-  let text = '';
-  let usedWin1256 = false;
-  if (buf instanceof ArrayBuffer) {
-    const utf8Text = new TextDecoder('utf-8', { fatal: false }).decode(buf);
-    if (utf8Text.includes('\uFFFD')) {
-      try {
-        text = new TextDecoder('windows-1256').decode(buf);
-        usedWin1256 = true;
-      } catch {
-        text = utf8Text;
-      }
-    } else {
-      text = utf8Text;
-    }
-  } else {
-    text = String(buf || '');
-  }
-
+  const { parsed, stagedProducts, sessionBoundIds, prevLog, formatLabel } = params;
   const prevById = new Map(stagedProducts.map((p) => [p.id, p]));
-  const parsed = parseCatalogProductsCsv(text, stagedProducts, categories);
   const changedTotal = parsed.createdCount + parsed.updatedCount;
 
   if (changedTotal === 0) {
@@ -318,7 +304,9 @@ export function processCsvImportBuffer(params: {
 
   const nextBound = new Set(sessionBoundIds);
   const csvBatchMap = new Map<string, SessionTab2LogEntry>();
+  const touchedProductIds: string[] = [];
   parsed.touchedProducts.forEach((t, idx) => {
+    touchedProductIds.push(t.product.id);
     if (t.product.barcode) nextBound.add(t.product.id);
     const unitMode = isUnitProduct(t.product);
     const rPrice = unitMode
@@ -363,10 +351,82 @@ export function processCsvImportBuffer(params: {
     ok: true,
     nextBound,
     mergedProducts: parsed.mergedProducts,
+    touchedProductIds,
     changedTotal,
     nextLog: Array.from(merged.values()).reverse(),
-    message: `تم استيراد الشيت${usedWin1256 ? ' (ترميز ويندوز عربي)' : ''}: ${parsed.createdCount} صنف جديد • ${parsed.updatedCount} صنف محدّث${
-      parsed.skippedCount > 0 ? ` • تم تخطي ${parsed.skippedCount} سطر فارغ/غير صالح` : ''
-    } — اضغط «حفظ ونشر الباركودات فوراً» بالأسفل`,
+    message: `تم استيراد ملف ${formatLabel}: ${parsed.createdCount} صنف جديد • ${parsed.updatedCount} صنف محدّث${
+      parsed.skippedCount > 0 ? ` • تخطي ${parsed.skippedCount} سطر فارغ` : ''
+    } — اضغط «حفظ ونشر» بالأسفل للتثبيت في قاعدة البيانات`,
   };
+}
+
+export async function processSpreadsheetImportBuffer(params: {
+  buf: string | ArrayBuffer | null | undefined;
+  stagedProducts: Product[];
+  categories: Category[];
+  sessionBoundIds: Set<string>;
+  prevLog: SessionTab2LogEntry[];
+}): Promise<ReturnType<typeof finalizeParsedCatalogImport>> {
+  const { buf, stagedProducts, categories, sessionBoundIds, prevLog } = params;
+  if (!buf) {
+    return { ok: false, warning: 'تعذر قراءة محتوى الملف المختار' };
+  }
+  try {
+    const decoded = await parseSpreadsheetFileBuffer(buf);
+    const parsed = parseCatalogProductsRows(decoded.rows, stagedProducts, categories);
+    const formatLabel =
+      decoded.format === 'xlsx'
+        ? 'Excel (.xlsx)'
+        : decoded.usedWin1256
+          ? 'CSV (ويندوز عربي)'
+          : 'CSV';
+    return finalizeParsedCatalogImport({
+      parsed,
+      stagedProducts,
+      sessionBoundIds,
+      prevLog,
+      formatLabel,
+    });
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      warning: err instanceof Error ? err.message : 'تعذر قراءة ملف Excel / CSV — تأكد من سلامة الملف',
+    };
+  }
+}
+
+export function processCsvImportBuffer(params: {
+  buf: string | ArrayBuffer | null | undefined;
+  stagedProducts: Product[];
+  categories: Category[];
+  sessionBoundIds: Set<string>;
+  prevLog: SessionTab2LogEntry[];
+}): ReturnType<typeof finalizeParsedCatalogImport> {
+  const { buf, stagedProducts, categories, sessionBoundIds, prevLog } = params;
+  let text = '';
+  let usedWin1256 = false;
+  if (buf instanceof ArrayBuffer) {
+    const utf8Text = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+    if (utf8Text.includes('\uFFFD')) {
+      try {
+        text = new TextDecoder('windows-1256').decode(buf);
+        usedWin1256 = true;
+      } catch {
+        text = utf8Text;
+      }
+    } else {
+      text = utf8Text;
+    }
+  } else {
+    text = String(buf || '');
+  }
+
+  const parsed = parseCatalogProductsCsv(text, stagedProducts, categories);
+  return finalizeParsedCatalogImport({
+    parsed,
+    stagedProducts,
+    sessionBoundIds,
+    prevLog,
+    formatLabel: usedWin1256 ? 'CSV (ويندوز عربي)' : 'CSV',
+  });
 }

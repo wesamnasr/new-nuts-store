@@ -1,8 +1,8 @@
-const SHELL_CACHE = 'mizan-pos-shell-v2';
-const STATIC_CACHE = 'mizan-pos-static-v2';
-const API_READ_CACHE = 'mizan-pos-api-v2';
+const SHELL_CACHE = 'mizan-pos-shell-v3';
+const STATIC_CACHE = 'mizan-pos-static-v3';
+const API_READ_CACHE = 'mizan-pos-api-v3';
 
-const PRECACHE_URLS = ['/pos', '/manifest.json'];
+const PRECACHE_URLS = ['/pos', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

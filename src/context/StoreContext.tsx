@@ -57,7 +57,7 @@ interface StoreContextType {
   setThemeOverride: (override: Partial<StoreThemeConfig> | null) => void;
   cart: CartItem[];
   isCartOpen: boolean;
-  setIsCartOpen: (open: boolean) => void;
+  setIsCartOpen: (open: boolean, silent?: boolean) => void;
   addToCart: (
     product: Product,
     weight: WeightVariant,
@@ -119,8 +119,11 @@ const PIXEL_LOG_STORAGE_KEY = 'hafsa_pixel_events_v1';
 const THEME_OVERRIDE_KEY = 'new_nuts_theme_override_v1';
 const PUBLIC_STORE_CACHE_KEY = 'new_nuts_public_cache_v1';
 const FOCUS_FETCH_COOLDOWN_MS = 3000;
-export const STORE_SYNC_STORAGE_KEY = 'new_nuts_store_sync_v1';
-const STORE_SYNC_EVENT_NAME = 'hafsa:store-sync-updated';
+import {
+  STORE_SYNC_STORAGE_KEY,
+  subscribeLiveSync,
+} from '@/lib/live-sync';
+export { STORE_SYNC_STORAGE_KEY };
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [storeData, setStoreData] = useState<DatabaseSchema | null>(null);
@@ -131,12 +134,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [isCartOpen, setIsCartOpenState] = useState<boolean>(false);
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [activeVipPhone, setActiveVipPhoneState] = useState<string>('');
+  const [fetchedPublicVipMember, setFetchedPublicVipMember] = useState<VipMember | null>(null);
   const [useVipWalletInCheckout, setUseVipWalletInCheckout] = useState<boolean>(false);
   const [selectedProductModal, setSelectedProductModalState] = useState<Product | null>(null);
 
-  const setIsCartOpen = useCallback((open: boolean) => {
+  const setIsCartOpen = useCallback((open: boolean, silent = false) => {
     setIsCartOpenState(open);
-    updateUrlQueryParams({ cart: open ? 'open' : null });
+    if (!silent) {
+      updateUrlQueryParams({ cart: open ? 'open' : null }, { replace: true });
+    }
   }, []);
 
   const setSelectedProductModal = useCallback((product: Product | null) => {
@@ -436,14 +442,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setCartHydrated(true);
     }
 
-    const handleStorageSync = (e: StorageEvent) => {
-      if (e.key === STORE_SYNC_STORAGE_KEY) {
-        void refreshStore({ force: true });
-      }
-    };
-    const handleSameTabSync = () => {
+    const unsubscribeLiveSync = subscribeLiveSync(() => {
       void refreshStore({ force: true });
-    };
+    });
     const handleWindowFocus = () => {
       if (Date.now() - lastFetchTimeRef.current > FOCUS_FETCH_COOLDOWN_MS) {
         void refreshStore({ force: true });
@@ -458,13 +459,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    window.addEventListener('storage', handleStorageSync);
-    window.addEventListener(STORE_SYNC_EVENT_NAME, handleSameTabSync);
     window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
-      window.removeEventListener('storage', handleStorageSync);
-      window.removeEventListener(STORE_SYNC_EVENT_NAME, handleSameTabSync);
+      unsubscribeLiveSync();
       window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
@@ -483,11 +481,53 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
+  const normalizedActiveVipPhone = React.useMemo(() => {
+    if (!activeVipPhone) return '';
+    const validated = validateEgyptianPhone(activeVipPhone);
+    return validated.isValid ? validated.normalized : '';
+  }, [activeVipPhone]);
+
+  const storeHasActiveVipMember = Boolean(
+    normalizedActiveVipPhone &&
+      storeData?.vipMembers?.some((m) => m.phone === normalizedActiveVipPhone)
+  );
+
+  useEffect(() => {
+    if (!normalizedActiveVipPhone || storeHasActiveVipMember) {
+      setFetchedPublicVipMember(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    fetch(`/api/vip?phone=${encodeURIComponent(normalizedActiveVipPhone)}`, {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (data?.found && data?.member) {
+          setFetchedPublicVipMember(data.member as VipMember);
+        } else {
+          setFetchedPublicVipMember(null);
+        }
+      })
+      .catch(() => {
+        // Ignore abort / transient offline errors
+      });
+
+    return () => controller.abort();
+  }, [normalizedActiveVipPhone, storeHasActiveVipMember, storeData?.orders?.length]);
+
   const activeVipMember = React.useMemo(() => {
-    if (!activeVipPhone || !storeData?.vipMembers) return null;
+    if (!activeVipPhone) return null;
     const validated = validateEgyptianPhone(activeVipPhone);
     const target = validated.isValid ? validated.normalized : activeVipPhone.trim();
-    const raw = storeData.vipMembers.find((m) => m.phone === target);
+    const raw =
+      storeData?.vipMembers?.find((m) => m.phone === target) ||
+      (fetchedPublicVipMember && fetchedPublicVipMember.phone === target
+        ? fetchedPublicVipMember
+        : null);
     if (!raw) return null;
     const balance = raw.pointsBalance ?? raw.walletBalance ?? 0;
     const name = raw.customerName || raw.name || 'عميل VIP';
@@ -499,7 +539,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       pointsBalance: balance,
       qrCodeValue: raw.qrCodeValue || raw.membershipCode || `HAFSA-VIP-${raw.phone}`,
     };
-  }, [activeVipPhone, storeData?.vipMembers]);
+  }, [activeVipPhone, storeData?.vipMembers, fetchedPublicVipMember]);
 
   const setThemeOverride = useCallback((override: Partial<StoreThemeConfig> | null) => {
     setThemeOverrideState((prev) => {
@@ -630,7 +670,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     setCart((prev) => [...prev, newCartItem]);
-    trackPixelEvent('AddToCart', `علبة مشكلة مخصصة (${sizeLabel}) - ${totalPrice} ج.م`);
+    trackPixelEvent('AddToCart', {
+      value: totalPrice,
+      currency: 'EGP',
+      content_ids: [newCartItem.productId],
+      content_name: newCartItem.productName,
+      content_type: 'product',
+      num_items: 1,
+    });
     showToast(
       `تمت إضافة العلبة المشكلة (${sizeLabel}) إلى السلة`,
       `${breakdown.length} أصناف • ${totalPrice} ج.م`,
@@ -706,7 +753,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     setCart((prev) => [...prev, newCartItem]);
-    trackPixelEvent('AddToCart', `${presetName} (${slotsCount} خانات) - ${protectedPrice} ج.م`);
+    trackPixelEvent('AddToCart', {
+      value: protectedPrice * quantity,
+      currency: 'EGP',
+      content_ids: [newCartItem.productId],
+      content_name: newCartItem.productName,
+      content_type: 'product',
+      num_items: quantity,
+    });
     showToast(
       `تمت إضافة "${presetName}" للسلة`,
       `${slotsCount} خانات مختارة على ذوقك • ${protectedPrice} ج.م`,
@@ -739,7 +793,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     setCart((prev) => [...prev, newCartItem]);
-    trackPixelEvent('AddToCart', `توليفة قهوة (${weightLabel}) - ${unitPrice * quantity} ج.م`);
+    trackPixelEvent('AddToCart', {
+      value: unitPrice * quantity,
+      currency: 'EGP',
+      content_ids: [newCartItem.productId],
+      content_name: newCartItem.productName,
+      content_type: 'product',
+      num_items: quantity,
+    });
     showToast(
       `تم تجهيز ملصق المطحنة وإضافة توليفتك للسلة`,
       `${spec.roastLevel} • ${spec.spicing} • ${unitPrice} ج.م`,
@@ -806,7 +867,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         },
       ];
     });
-    trackPixelEvent('AddToCart', `عرض باقة: ${promoTitle} - ${finalPrice} ج.م`);
+    trackPixelEvent('AddToCart', {
+      value: finalPrice,
+      currency: 'EGP',
+      content_ids: [promoId],
+      content_name: promoTitle,
+      content_type: 'product',
+      num_items: 1,
+    });
     showToast(`تمت إضافة "${promoTitle}" للسلة`, `سعر العرض: ${finalPrice} ج.م`, true);
   };
 
@@ -921,10 +989,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      {/* Sleek Floating Notification Pill (Top-centered, non-overlapping, auto-deduplicated) */}
+      {/* Sleek Floating Notification Pill (Positioned below POS/Storefront top bar so it never blocks navigation) */}
       <div
         dir="rtl"
-        className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-24px)] max-w-md flex flex-col items-center gap-2 pointer-events-none"
+        style={{ top: '58px' }}
+        className="fixed top-[58px] left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-24px)] max-w-md flex flex-col items-center gap-2 pointer-events-none"
       >
         {toasts.map((toast) => {
           const isErrorToast =

@@ -100,6 +100,7 @@ export interface StoreConfigSlice {
   prepMethods?: DatabaseSchema['prepMethods'];
   productAddons?: DatabaseSchema['productAddons'];
   deliveryCompanies?: DatabaseSchema['deliveryCompanies'];
+  suppliers?: DatabaseSchema['suppliers'];
   employees?: DatabaseSchema['employees'];
   diningHalls?: DatabaseSchema['diningHalls'];
   expenseCategories?: DatabaseSchema['expenseCategories'];
@@ -121,6 +122,7 @@ export function extractStoreConfigSlice(db: DatabaseSchema): StoreConfigSlice {
     prepMethods: db.prepMethods || [],
     productAddons: db.productAddons || [],
     deliveryCompanies: db.deliveryCompanies || [],
+    suppliers: db.suppliers || [],
     employees: db.employees || [],
     diningHalls: db.diningHalls || [],
     expenseCategories: db.expenseCategories || [],

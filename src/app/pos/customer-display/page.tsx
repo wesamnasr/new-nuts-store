@@ -250,14 +250,14 @@ export default function PosCustomerDisplayPage() {
                             className="w-12 h-12 rounded-xl object-cover border border-[#D4AF37]/35 bg-[#2B1D14] shrink-0"
                           />
                         )}
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="font-cairo font-bold text-base sm:text-lg text-white truncate">
                             {item.name}
                           </div>
-                          <div className="text-xs sm:text-sm text-[#D7C7B7]">
+                          <div className="text-xs sm:text-sm text-[#D7C7B7] truncate" title={item.roastOption || undefined}>
                             {item.weightLabel ? `${item.weightLabel} • ` : ''}
                             الكمية: {item.quantity}
-                            {item.roastOption ? ` • ${item.roastOption}` : ''}
+                            {item.roastOption && item.roastOption.length <= 28 ? ` • ${item.roastOption}` : ''}
                           </div>
                         </div>
                       </div>

@@ -103,6 +103,17 @@ export default function DirectProductOrderForm({
   );
 
   const minOrderVillages = settings?.minOrderVillages || 200;
+  const minOnlineOrder = Number(settings?.storefrontMinOnlineOrder) || 0;
+  const canBuyProduct = Boolean(product.inStock) || settings?.allowOutOfStockSale === true;
+  const isVipWalletEnabled =
+    featureFlags.enableVipWallet && pageContent.enableVipWallet !== false;
+  const enabledDirectPaymentMethods = useMemo(() => {
+    const list: PaymentMethod[] = [];
+    if (pageContent.enableCod !== false) list.push('cod');
+    if (pageContent.enableInstapay !== false) list.push('instapay');
+    if (pageContent.enableVodafoneCash !== false) list.push('vodafone_cash');
+    return list.length > 0 ? list : (['cod'] as PaymentMethod[]);
+  }, [pageContent.enableCod, pageContent.enableInstapay, pageContent.enableVodafoneCash]);
   const whatsappNumber = formatWhatsAppPhone(settings?.whatsappNumber);
 
   const [customerName, setCustomerName] = useState(activeVipMember?.customerName || '');
@@ -115,8 +126,18 @@ export default function DirectProductOrderForm({
   const [selectedVillage, setSelectedVillage] = useState<string>(villageZones[0] || '');
   const [selectedBatchSlot, setSelectedBatchSlot] = useState<string>(deliveryBatches[0] || '');
   const [address, setAddress] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
+    () => enabledDirectPaymentMethods[0] || 'cod'
+  );
   const [paymentReference, setPaymentReference] = useState('');
+  const [useVipWallet, setUseVipWallet] = useState(false);
+  const [vipPin, setVipPin] = useState('');
+
+  useEffect(() => {
+    if (!enabledDirectPaymentMethods.includes(paymentMethod)) {
+      setPaymentMethod(enabledDirectPaymentMethods[0] || 'cod');
+    }
+  }, [enabledDirectPaymentMethods, paymentMethod]);
 
   // Influencer / Promo Coupon Support (auto-reads ?coupon=CODE or ?promo=CODE from Ad URLs!)
   const [couponInput, setCouponInput] = useState('');
@@ -400,22 +421,39 @@ export default function DirectProductOrderForm({
     [orderItems, storeData?.products, product, discountAmount, settings]
   );
 
-  const finalTotal = Math.max(
+  const totalBeforeWallet = Math.max(
     0,
     Math.round((itemSubtotal - discountAmount + taxBreakdown.totalAddition + shippingCost) * 100) /
       100
   );
 
+  const vipWalletDiscount = useMemo(() => {
+    if (
+      isVipWalletEnabled &&
+      useVipWallet &&
+      activeVipMember &&
+      activeVipMember.pointsBalance > 0
+    ) {
+      return Math.min(activeVipMember.pointsBalance, totalBeforeWallet);
+    }
+    return 0;
+  }, [isVipWalletEnabled, useVipWallet, activeVipMember, totalBeforeWallet]);
+
+  const finalTotal = Math.max(
+    0,
+    Math.round((totalBeforeWallet - vipWalletDiscount) * 100) / 100
+  );
+
   const expectedCashback = useMemo(
     () =>
-      featureFlags.enableVipWallet
+      isVipWalletEnabled
         ? calculateVipCashback(
             Math.max(0, itemSubtotal - discountAmount),
             settings?.vipMinOrderForCashback || 150,
             settings?.vipCashbackPercentage || settings?.vipCashbackPercent || 5
           )
         : 0,
-    [featureFlags.enableVipWallet, itemSubtotal, discountAmount, settings]
+    [isVipWalletEnabled, itemSubtotal, discountAmount, settings]
   );
 
   const remainingForFreeShipping =
@@ -425,6 +463,7 @@ export default function DirectProductOrderForm({
 
   const isVillageBelowMinimum =
     deliveryMethod === 'villages_scheduled' && itemSubtotal < minOrderVillages;
+  const isBelowMinOnlineOrder = minOnlineOrder > 0 && itemSubtotal < minOnlineOrder;
 
   const markInitiateCheckout = () => {
     if (initiatedCheckoutRef.current) return;
@@ -513,7 +552,7 @@ export default function DirectProductOrderForm({
 
   const handleSubmitDirectOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!product.inStock) return;
+    if (!canBuyProduct) return;
     setErrorMsg(null);
 
     const cleanName = customerName.trim();
@@ -528,10 +567,30 @@ export default function DirectProductOrderForm({
       return;
     }
 
+    if (isBelowMinOnlineOrder) {
+      setErrorMsg(
+        `الحد الأدنى للطلب الأونلاين هو ${minOnlineOrder} ${currency} (متبقي ${
+          minOnlineOrder - itemSubtotal
+        } ${currency}).`
+      );
+      return;
+    }
+
     if (isVillageBelowMinimum) {
       setErrorMsg(
         `الحد الأدنى لطلبات القرى هو ${minOrderVillages} ${currency} (متبقي ${minOrderVillages - itemSubtotal} ${currency}).`
       );
+      return;
+    }
+
+    if (
+      isVipWalletEnabled &&
+      useVipWallet &&
+      activeVipMember &&
+      activeVipMember.pointsBalance > 0 &&
+      (!vipPin.trim() || !/^\d{4}$/.test(vipPin.trim()))
+    ) {
+      setErrorMsg('يرجى إدخال الرمز السري لمحفظة VIP (4 أرقام عددية) لتأكيد خصم الرصيد');
       return;
     }
 
@@ -585,6 +644,13 @@ export default function DirectProductOrderForm({
           notes: 'طلب سريع مباشر من صفحة المنتج',
           paymentMethod,
           paymentReference: paymentReference.trim() || undefined,
+          useVipWallet: Boolean(
+            isVipWalletEnabled && useVipWallet && activeVipMember && activeVipMember.pointsBalance > 0
+          ),
+          vipPin:
+            isVipWalletEnabled && useVipWallet && activeVipMember && activeVipMember.pointsBalance > 0
+              ? vipPin.trim()
+              : undefined,
           couponCode:
             appliedDirectCoupon && couponValidation.isValid
               ? appliedDirectCoupon.code
@@ -616,6 +682,15 @@ export default function DirectProductOrderForm({
               deliveryMethod,
             })
           );
+          if (data.order?.orderNumber) {
+            const prevRaw = window.localStorage.getItem('oasis_recent_orders');
+            const prevList: string[] = prevRaw ? JSON.parse(prevRaw) : [];
+            const nextList = [
+              data.order.orderNumber,
+              ...prevList.filter((num) => num !== data.order.orderNumber),
+            ].slice(0, 10);
+            window.localStorage.setItem('oasis_recent_orders', JSON.stringify(nextList));
+          }
         } catch {
           // Ignore storage write errors
         }
@@ -1237,10 +1312,43 @@ export default function DirectProductOrderForm({
           )}
         </div>
 
-        {/* Payment Method Quick Pills (Clean COD default with 1-click toggle) */}
-        {(pageContent.enableInstapay !== false || pageContent.enableVodafoneCash !== false) && (
+        {/* VIP Wallet Redemption Strip (for returning VIP members with balance) */}
+        {isVipWalletEnabled && activeVipMember && activeVipMember.pointsBalance > 0 && (
+          <div className="bg-[#FFFBF2] border border-[#E5C896] rounded-control p-3 space-y-2">
+            <label className="flex items-center justify-between gap-2 cursor-pointer text-xs">
+              <span className="font-bold text-[#231710]">
+                استخدام رصيد محفظة VIP (المتاح: {activeVipMember.pointsBalance} {currency})
+              </span>
+              <input
+                type="checkbox"
+                checked={useVipWallet}
+                onChange={(e) => setUseVipWallet(e.target.checked)}
+                className="w-4 h-4 accent-[#9A6836]"
+              />
+            </label>
+            {useVipWallet && (
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                value={vipPin}
+                onChange={(e) => setVipPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="أدخل الرمز السري لمحفظة VIP (4 أرقام)"
+                className="w-full min-h-[42px] bg-white border border-[#E6DDD0] rounded-control px-3 py-1.5 text-xs font-bold text-[#231710] tabular-nums focus:outline-none focus:border-[#9A6836]"
+              />
+            )}
+          </div>
+        )}
+
+        {/* Payment Method Quick Pills (respecting Admin CMS payment toggles) */}
+        {(pageContent.enableCod !== false ||
+          pageContent.enableInstapay !== false ||
+          pageContent.enableVodafoneCash !== false) && (
           <div className="space-y-2">
-            {!showElectronicPaymentOptions && paymentMethod === 'cod' ? (
+            {pageContent.enableCod !== false &&
+            !showElectronicPaymentOptions &&
+            paymentMethod === 'cod' &&
+            (pageContent.enableInstapay !== false || pageContent.enableVodafoneCash !== false) ? (
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-bold text-[#2F5D46] bg-[#EEF5F0] border border-[#D4E8DA] px-3 py-1.5 rounded-control">
                   <ShieldCheck className="w-4 h-4" />
@@ -1257,17 +1365,19 @@ export default function DirectProductOrderForm({
             ) : (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold text-[#5C493C]">طريقة الدفع:</span>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('cod')}
-                  className={`min-h-[42px] px-3.5 py-2 rounded-control text-xs font-cairo transition cursor-pointer ${
-                    paymentMethod === 'cod'
-                      ? 'bg-[#231710] text-[#FAF6F0] border-2 border-[#231710] font-extrabold'
-                      : 'bg-[#FAF6F0] text-[#5C493C] border border-[#E6DDD0] font-bold'
-                  }`}
-                >
-                  الدفع عند الاستلام
-                </button>
+                {pageContent.enableCod !== false && (
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod('cod')}
+                    className={`min-h-[42px] px-3.5 py-2 rounded-control text-xs font-cairo transition cursor-pointer ${
+                      paymentMethod === 'cod'
+                        ? 'bg-[#231710] text-[#FAF6F0] border-2 border-[#231710] font-extrabold'
+                        : 'bg-[#FAF6F0] text-[#5C493C] border border-[#E6DDD0] font-bold'
+                    }`}
+                  >
+                    الدفع عند الاستلام
+                  </button>
+                )}
                 {pageContent.enableInstapay !== false && (
                   <button
                     type="button"
@@ -1338,6 +1448,15 @@ export default function DirectProductOrderForm({
             </div>
           )}
 
+          {vipWalletDiscount > 0 && (
+            <div className="flex items-center justify-between text-[#9A6836] font-bold">
+              <span>خصم رصيد محفظة VIP</span>
+              <span>
+                -{vipWalletDiscount} {currency}
+              </span>
+            </div>
+          )}
+
           <div className="flex items-center justify-between text-[#5C493C]">
             <span className="flex items-center gap-1">
               <span>رسوم الشحن والتوصيل</span>
@@ -1362,9 +1481,25 @@ export default function DirectProductOrderForm({
             </div>
           )}
 
+          {expectedCashback > 0 && (
+            <div className="flex items-center justify-between text-xs text-[#2F5D46] font-bold">
+              <span>كاش باك VIP المتوقع بعد التسليم</span>
+              <span>
+                +{expectedCashback} {currency}
+              </span>
+            </div>
+          )}
+
+          {isBelowMinOnlineOrder && (
+            <div className="bg-[#FDF2F0] border border-[#F2D6D0] text-[#B84A39] text-xs font-bold px-3 py-2 rounded-lg">
+              الحد الأدنى للطلب الأونلاين هو {minOnlineOrder} {currency} (متبقي{' '}
+              {minOnlineOrder - itemSubtotal} {currency}).
+            </div>
+          )}
+
           <div className="pt-2.5 border-t border-[#E6DDD0] flex items-center justify-between">
             <span className="font-cairo font-extrabold text-sm text-[#231710]">
-              الإجمالي المطلوب عند الاستلام
+              {paymentMethod === 'cod' ? 'الإجمالي المطلوب عند الاستلام' : 'الإجمالي النهائي'}
             </span>
             <span className="font-cairo font-black text-lg text-[#231710]">
               {finalTotal}{' '}
@@ -1377,10 +1512,10 @@ export default function DirectProductOrderForm({
         <div className="space-y-2.5">
           <button
             type="submit"
-            disabled={!product.inStock || isSubmitting || isVillageBelowMinimum}
+            disabled={!canBuyProduct || isSubmitting || isVillageBelowMinimum || isBelowMinOnlineOrder}
             className="w-full min-h-[52px] sm:min-h-[54px] py-3.5 px-5 rounded-control bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-card transition-all duration-200 active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed tabular-nums"
           >
-            {!product.inStock ? (
+            {!canBuyProduct ? (
               <span>غير متوفر بالمخزون حالياً</span>
             ) : isSubmitting ? (
               <>

@@ -15,9 +15,9 @@ import type {
   InventoryAdjustmentReason,
   Product,
 } from '@/types/store';
-import { applyStockMovement, nextDocumentSequence } from '@/lib/inventory-ledger';
+import { applyStockMovement, getProductEffectiveWac, nextDocumentSequence } from '@/lib/inventory-ledger';
 import { postInventoryAdjustmentJournal } from '@/lib/journal-engine';
-import { generateWeightsFromKiloPrice, isUnitProduct } from '@/lib/pricing';
+import { generateWeightsFromKiloPrice, getProductStockUnitLabel, isUnitProduct } from '@/lib/pricing';
 import { sendStoreTelegramAlert } from '@/lib/telegram';
 import { appendAuditLog } from '@/lib/audit-log';
 import {
@@ -197,6 +197,7 @@ export async function executeStockOps(command: StockOpsCommand): Promise<any> {
           'prepMethods',
           'productAddons',
           'deliveryCompanies',
+          'suppliers',
           'employees',
           'diningHalls',
           'expenseCategories',
@@ -255,7 +256,7 @@ export async function executeStockOps(command: StockOpsCommand): Promise<any> {
       { lockCheck: { contextLabel: 'جلسة الجرد الجماعي' } },
       (db) => {
         if (!Array.isArray(db.inventoryAdjustments)) db.inventoryAdjustments = [];
-        const batchNumber = `BC-${Math.floor(1000 + Math.random() * 9000)}`;
+        const batchNumber = nextDocumentSequence(db, 'inventory_batch_count', 'BC', 4);
         const adjustedBy = actor.displayName || actor.username || 'إدارة المحمصة';
         const nowIso = new Date().toISOString();
         const createdAdjustments: InventoryAdjustment[] = [];
@@ -273,12 +274,11 @@ export async function executeStockOps(command: StockOpsCommand): Promise<any> {
           const diffKg = Math.round((targetStock - prevStock) * 1000) / 1000;
           if (Math.abs(diffKg) < 0.0005) continue;
 
-          const unitCost =
-            typeof product.costPerKg === 'number' && product.costPerKg > 0
-              ? product.costPerKg
-              : typeof product.pricePerKg === 'number'
-                ? Math.round(product.pricePerKg * 0.65)
-                : 300;
+          const wac = getProductEffectiveWac(product);
+          const fallbackRetail = isUnitProduct(product)
+            ? Number(product.unitPrice || product.pricePerKg || 0)
+            : Number(product.pricePerKg || 0);
+          const unitCost = wac > 0 ? wac : fallbackRetail > 0 ? Math.round(fallbackRetail * 0.65) : 300;
           const costImpact = Math.round(diffKg * unitCost * 100) / 100;
           batchNetCostImpact = Math.round((batchNetCostImpact + costImpact) * 100) / 100;
 
@@ -392,12 +392,19 @@ export async function executeStockOps(command: StockOpsCommand): Promise<any> {
       const previousStockKg = typeof product.stockKg === 'number' ? product.stockKg : 0;
       const targetStockKg = Math.round(newStockKg * 1000) / 1000;
       const differenceKg = Math.round((targetStockKg - previousStockKg) * 1000) / 1000;
+      if (Math.abs(differenceKg) < 0.0005) {
+        throw new CommandError(
+          'الرصيد الفعلي المدخل مطابق تماماً لرصيد السيستم الحالي (لا يوجد فارق للتسوية)',
+          400
+        );
+      }
+      const wac = getProductEffectiveWac(product);
+      const fallbackRetail = isUnitProduct(product)
+        ? Number(product.unitPrice || product.pricePerKg || 0)
+        : Number(product.pricePerKg || 0);
       const unitCostPerKg =
-        typeof product.costPerKg === 'number' && product.costPerKg > 0
-          ? product.costPerKg
-          : typeof product.pricePerKg === 'number'
-            ? Math.round(product.pricePerKg * 0.65)
-            : 300;
+        wac > 0 ? wac : fallbackRetail > 0 ? Math.round(fallbackRetail * 0.65) : 300;
+      const unitLabel = getProductStockUnitLabel(product);
       const totalCostImpact = Math.round(differenceKg * unitCostPerKg * 100) / 100;
       const adjustmentNumber = nextDocumentSequence(db, 'inventory_adjustment', 'ADJ');
       const adjustedBy = actor.displayName || actor.username || 'إدارة المحمصة';
@@ -441,7 +448,7 @@ export async function executeStockOps(command: StockOpsCommand): Promise<any> {
         actorRole: actor.role || 'super_admin',
         targetType: 'product',
         targetId: product.id,
-        summary: `تسوية جرد #${adjustmentNumber} لصنف «${product.name}» (${previousStockKg} ← ${targetStockKg} كجم | ${ADJUSTMENT_REASON_LABELS[reason]})`,
+        summary: `تسوية جرد #${adjustmentNumber} لصنف «${product.name}» (${previousStockKg} ← ${targetStockKg} ${unitLabel} | ${ADJUSTMENT_REASON_LABELS[reason]})`,
         beforeValue: { stockKg: previousStockKg },
         afterValue: { stockKg: targetStockKg, differenceKg, totalCostImpact, reason },
       });
@@ -458,8 +465,9 @@ export async function executeStockOps(command: StockOpsCommand): Promise<any> {
             stockKg: product.stockKg,
             inStock: product.inStock,
             costPerKg: product.costPerKg,
+            unitCost: product.unitCost,
           },
-          message: `تم تسجيل حركة تسوية الجرد #${adjustmentNumber} لصنف «${product.name}» وتحديث الرصيد الفعلي إلى ${targetStockKg} كجم بنجاح`,
+          message: `تم تسجيل حركة تسوية الجرد #${adjustmentNumber} لصنف «${product.name}» وتحديث الرصيد الفعلي إلى ${targetStockKg} ${unitLabel} بنجاح`,
         },
       };
     }

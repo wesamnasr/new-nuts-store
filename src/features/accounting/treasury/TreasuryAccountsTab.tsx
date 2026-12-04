@@ -93,7 +93,7 @@ export default function TreasuryAccountsTab(props: TreasuryAccountsTabProps) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="px-4 py-2.5 rounded-xl bg-[#FAF6F0]/80 border border-[#E8E0D5] flex flex-wrap items-center justify-between gap-x-5 gap-y-1.5 text-xs tabular-nums">
         {ACCOUNT_ORDER.map((accKey) => {
           const acc = accounts?.[accKey] || {
             accountId: accKey,
@@ -104,31 +104,17 @@ export default function TreasuryAccountsTab(props: TreasuryAccountsTabProps) {
             balance: 0,
           };
           return (
-            <div
-              key={accKey}
-              className="bg-white rounded-2xl p-4 border border-[#E8E0D5] flex flex-col justify-between space-y-2"
-            >
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-[#231710]">{acc.label}</span>
-                  {accKey === 'main_safe' ? (
-                    <Banknote className="w-4 h-4 text-emerald-700" />
-                  ) : (
-                    <CreditCard className="w-4 h-4 text-[#9A6836]" />
-                  )}
-                </div>
-                <p className="text-[11px] text-[#6B5A4E] mt-0.5">{acc.subtitle}</p>
-              </div>
-              <div>
-                <div className="text-xl font-black text-[#231710]">
-                  {acc.balance.toLocaleString('ar-EG')} <span className="text-xs font-bold">ج.م</span>
-                </div>
-                <div className="flex items-center justify-between text-[11px] font-bold pt-1.5 mt-1.5 border-t border-[#F2ECE2]">
-                  <span className="text-emerald-700">وارد: +{acc.totalIn}</span>
-                  <span className="text-rose-700">صادر: -{acc.totalOut}</span>
-                </div>
-              </div>
-            </div>
+            <span key={accKey} className="inline-flex items-center gap-1.5 text-[#6B5A4E]">
+              {accKey === 'main_safe' ? (
+                <Banknote className="w-3.5 h-3.5 text-emerald-700" />
+              ) : (
+                <CreditCard className="w-3.5 h-3.5 text-[#0F1E3A]" />
+              )}
+              <span>{acc.label}:</span>
+              <strong className="text-[#231710]">{acc.balance.toLocaleString('ar-EG')} ج.م</strong>
+              <span className="text-[10px] text-emerald-700">(+{acc.totalIn}</span>
+              <span className="text-[10px] text-rose-700">/-{acc.totalOut})</span>
+            </span>
           );
         })}
       </div>

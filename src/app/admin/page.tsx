@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '@/context/StoreContext';
 import { isAudioMuted, playOrderAlertChime, toggleAudioMuted } from '@/lib/audio-chime';
+import { usePosRealtimeSse } from '@/lib/use-pos-realtime-sse';
+import { broadcastLiveSync } from '@/lib/live-sync';
 import { getCurrencySymbol } from '@/lib/defaults';
 import { getProductStockUnitLabel } from '@/lib/pricing';
 import { getResolvedRolePermissions, hasRolePermission } from '@/lib/permissions';
@@ -10,25 +12,15 @@ import { updateUrlQueryParams } from '@/lib/url-sync';
 import type { DateRangePreset } from '@/lib/financials';
 import type { AdminPermissionId, Order, OrderStatus, Product, SupplyInvoice } from '@/types/store';
 
-import {
-  getDefaultTabForRole,
-  type AdminTab,
-} from '@/features/admin/admin.constants';
+import { getDefaultTabForRole, LEGACY_OFFERS_TABS, LEGACY_STOREFRONT_TABS, type AdminTab } from '@/features/admin/admin.constants';
 import { buildAdminNavItems, getRoleHeaderBadge } from '@/features/admin/admin.nav';
 import { useAdminSession } from '@/features/admin/useAdminSession';
-import {
-  VALID_SETTINGS_SUBTABS,
-  downloadOrdersCsvFile,
-  useAdminUrlSync,
-} from '@/features/admin/useAdminUrlSync';
-import AdminLoginScreen, {
-  AdminSessionLoadingScreen,
-  AdminUnauthorizedScreen,
-} from '@/features/admin/AdminLoginScreen';
+import { downloadOrdersCsvFile, useAdminUrlSync } from '@/features/admin/useAdminUrlSync';
+import AdminLoginScreen, { AdminSessionLoadingScreen, AdminUnauthorizedScreen } from '@/features/admin/AdminLoginScreen';
 import AdminShellLayout from '@/features/admin/AdminShellLayout';
 import AdminTabContent from '@/features/admin/AdminTabContent';
 import AdminGlobalModals from '@/features/admin/AdminGlobalModals';
-import type { SettingsSubTab } from '@/features/settings/AdminSettingsTab';
+import { normalizeSettingsSubTab, type SettingsSubTab } from '@/features/settings/AdminSettingsTab';
 
 export default function AdminDashboardPage() {
   const { storeData, refreshStore, applyStoreSnapshot, showToast, setThemeOverride } = useStore();
@@ -57,6 +49,7 @@ export default function AdminDashboardPage() {
   const [receiptPreviewOrder, setReceiptPreviewOrder] = useState<Order | null>(null);
   const [isInventoryAdjustmentModalOpen, setIsInventoryAdjustmentModalOpen] = useState(false);
   const [isRapidBarcodeModalOpen, setIsRapidBarcodeModalOpen] = useState(false);
+  const [rapidBarcodeInitialMode, setRapidBarcodeInitialMode] = useState<'bind_existing' | 'new_and_csv'>('bind_existing');
   const [quickRestockProduct, setQuickRestockProduct] = useState<Product | null>(null);
   const [quickRestockQty, setQuickRestockQty] = useState('10');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -139,7 +132,19 @@ export default function AdminDashboardPage() {
     prevAdminOrdersCountRef.current = unfulfilled.length;
   }, [orders, session.isAuthenticated, showToast]);
 
-  // 20s background polling (paused when hidden or barcode modal open)
+  // Real-time SSE stream for immediate updates across orders, returns, supply, stocktake & GL
+  usePosRealtimeSse({
+    enabled: session.isAuthenticated && !isRapidBarcodeModalOpen,
+    onOrderEvent: () => {
+      void refreshStore({ force: true });
+      if (session.adminToken) {
+        void session.fetchSupplyInvoices();
+      }
+      broadcastLiveSync('all');
+    },
+  });
+
+  // 20s background polling fallback (paused when hidden or barcode modal open)
   useEffect(() => {
     if (!session.isAuthenticated || isRapidBarcodeModalOpen) return;
     const interval = setInterval(() => {
@@ -183,13 +188,19 @@ export default function AdminDashboardPage() {
 
   const selectTab = useCallback(
     (nextTab: AdminTab, extraParams?: Record<string, string | null>) => {
+      if (nextTab === 'settings' && extraParams?.subtab === 'security') {
+        setActiveTab('permissions');
+        updateUrlQueryParams({ tab: 'permissions', subtab: null });
+        return;
+      }
       setActiveTab(nextTab);
       if (nextTab === 'settings') {
         const sSub = extraParams?.subtab;
-        setSettingsSubTab(sSub && VALID_SETTINGS_SUBTABS.includes(sSub as SettingsSubTab) ? (sSub as SettingsSubTab) : 'branch');
+        setSettingsSubTab(normalizeSettingsSubTab(sSub));
       }
       updateUrlQueryParams({
         tab: nextTab,
+        hub: null,
         subtab: null,
         status: null,
         invoice: null,
@@ -219,9 +230,11 @@ export default function AdminDashboardPage() {
   });
 
   const effectiveSupplyInvoices = useMemo<SupplyInvoice[]>(() => {
-    if (session.supplyInvoices.length > 0) return session.supplyInvoices;
     const storeInvoices = (storeData as unknown as { supplyInvoices?: SupplyInvoice[] })?.supplyInvoices;
-    return Array.isArray(storeInvoices) ? storeInvoices : [];
+    if (Array.isArray(storeInvoices)) {
+      return storeInvoices;
+    }
+    return session.supplyInvoices;
   }, [session.supplyInvoices, storeData]);
 
   const pendingSupplyInvoicesCount = useMemo(
@@ -242,7 +255,8 @@ export default function AdminDashboardPage() {
     }
     const res = await fetch('/api/orders', { method: 'PATCH', headers, body: JSON.stringify({ orderId, status }) });
     if (res.ok) {
-      await refreshStore();
+      await refreshStore({ force: true });
+      broadcastLiveSync('sale');
       showToast('تم تحديث حالة الطلب بنجاح');
     }
   };
@@ -327,14 +341,30 @@ export default function AdminDashboardPage() {
   const allNavItems = buildAdminNavItems({
     currentRole: session.currentRole,
     activeOrdersCount,
-    pendingSupplyInvoicesCount,
+    pendingSupplyInvoicesCount: canAccessTab('supply_invoices') ? pendingSupplyInvoicesCount : 0,
   });
-  const navItems = allNavItems.filter((item) =>
-    item.id === 'cashier_portal'
-      ? isFullAdmin || session.currentRole === 'cashier' || (Boolean(session.currentCustomRoleId) && canAccessTab('cashier_portal'))
-      : canAccessTab(item.id)
-  );
-  const currentNav = allNavItems.find((n) => n.id === activeTab) || navItems[0];
+  const navItems = allNavItems.filter((item) => {
+    if (item.id === 'cashier_portal') {
+      return (
+        isFullAdmin ||
+        session.currentRole === 'cashier' ||
+        (Boolean(session.currentCustomRoleId) && canAccessTab('cashier_portal'))
+      );
+    }
+    if (item.id === 'accounting_portal') {
+      return canAccessTab('accounting_portal') || canAccessTab('supply_invoices');
+    }
+    return canAccessTab(item.id);
+  });
+  const effectiveNavTab: AdminTab =
+    activeTab === 'supply_invoices'
+      ? 'accounting_portal'
+      : LEGACY_OFFERS_TABS.includes(activeTab)
+        ? 'offers'
+        : LEGACY_STOREFRONT_TABS.includes(activeTab)
+          ? 'storefront_cms'
+          : activeTab;
+  const currentNav = allNavItems.find((n) => n.id === effectiveNavTab) || navItems[0];
   const roleHeaderBadge = getRoleHeaderBadge(session.currentRole, session.currentCustomRoleName);
 
   const openPrintInvoice = (ord: Order) => {
@@ -408,7 +438,10 @@ export default function AdminDashboardPage() {
         onExportAllOrdersCsv={handleExportAllOrdersCsv}
         onPrintInvoice={openPrintInvoice}
         onPreviewReceipt={setReceiptPreviewOrder}
-        onOpenRapidBarcode={() => setIsRapidBarcodeModalOpen(true)}
+        onOpenRapidBarcode={(mode?: 'bind_existing' | 'new_and_csv') => {
+          setRapidBarcodeInitialMode(mode === 'new_and_csv' ? 'new_and_csv' : 'bind_existing');
+          setIsRapidBarcodeModalOpen(true);
+        }}
         onOpenInventoryAdjustment={() => setIsInventoryAdjustmentModalOpen(true)}
         refreshStore={refreshStore}
         showToast={showToast}
@@ -431,6 +464,7 @@ export default function AdminDashboardPage() {
         isInventoryAdjustmentModalOpen={isInventoryAdjustmentModalOpen}
         onCloseInventoryAdjustment={() => setIsInventoryAdjustmentModalOpen(false)}
         isRapidBarcodeModalOpen={isRapidBarcodeModalOpen}
+        rapidBarcodeInitialMode={rapidBarcodeInitialMode}
         onCloseRapidBarcode={() => setIsRapidBarcodeModalOpen(false)}
         quickRestockProduct={quickRestockProduct}
         quickRestockQty={quickRestockQty}
@@ -451,6 +485,7 @@ export default function AdminDashboardPage() {
           setProductSearch(productName);
         }}
         updateStorePayload={session.updateStorePayload}
+        saveCatalogImportBatch={session.saveCatalogImportBatch}
         refreshStore={refreshStore}
       />
     </AdminShellLayout>

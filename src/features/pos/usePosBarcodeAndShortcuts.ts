@@ -225,12 +225,7 @@ export function usePosBarcodeAndShortcuts({
       }
       if (e.key === 'F4') {
         e.preventDefault();
-        if (posItemsCount > 0 && !posLoading) {
-          setPaymentMethod('cod');
-          void onCompleteInvoice('cod');
-        } else {
-          setActivePage('invoices_table');
-        }
+        setActivePage('invoices_table');
         return;
       }
       if (e.key === 'F5') {

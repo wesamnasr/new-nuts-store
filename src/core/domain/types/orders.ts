@@ -88,6 +88,7 @@ export interface PosReturnRecord {
   items: PosReturnItem[];
   reason?: string;
   processedBy: string;
+  processedByUsername?: string;
   createdAt: string;
   clientIdempotencyKey?: string;
   offlinePendingSync?: boolean;
@@ -121,6 +122,12 @@ export interface Order {
   offlinePendingSync?: boolean; // True while stored locally in offline outbox pending server sync
   cashierId?: string;
   cashierName?: string;
+  createdByUsername?: string;
+  createdByDisplayName?: string;
+  lastReturnedByUsername?: string;
+  lastReturnedByDisplayName?: string;
+  cancelledByUsername?: string;
+  cancelledByDisplayName?: string;
   riderId?: string;
   riderName?: string;
   shiftId?: string;

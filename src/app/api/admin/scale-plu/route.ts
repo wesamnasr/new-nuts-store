@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getDbAsync } from '@/lib/db';
 import { verifyAdminRequest } from '@/lib/auth';
 import { generateScalePluCsv } from '@/lib/scale-plu';
+import { createXlsxHttpResponse, csvTextToXlsxUint8Array } from '@/lib/excel-export';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,8 +17,16 @@ export async function GET(request: Request) {
       );
     }
 
+    const format = new URL(request.url).searchParams.get('format')?.toLowerCase() || 'csv';
     const products = db.products || [];
     const csvContent = generateScalePluCsv(products);
+
+    if (format === 'xlsx') {
+      return createXlsxHttpResponse(
+        csvTextToXlsxUint8Array(csvContent, 'أكواد الميزان PLU', [0, 1]),
+        'mizan-pos-scale-plu.xlsx'
+      );
+    }
 
     return new Response(csvContent, {
       status: 200,

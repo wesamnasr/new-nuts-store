@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Filter, Search, Trash2 } from 'lucide-react';
-import type { Order, ShippingRate, StoreSettings } from '@/types/store';
+import type { Order, ShippingRate } from '@/types/store';
 import {
   getGovernorateShippingRates,
   inferFulfillmentHubFromGovernorate,
@@ -10,7 +10,6 @@ import {
 import { preventEnterFormSubmit } from '@/lib/form-guards';
 
 interface AdminShippingTabProps {
-  settings: StoreSettings;
   shippingRates: ShippingRate[];
   orders: Order[];
   saving: boolean;
@@ -18,7 +17,6 @@ interface AdminShippingTabProps {
 }
 
 export default function AdminShippingTab({
-  settings,
   shippingRates,
   orders,
   saving,
@@ -30,19 +28,8 @@ export default function AdminShippingTab({
   const [newGovName, setNewGovName] = useState('');
   const [newGovPrice, setNewGovPrice] = useState(60);
   const [newGovDays, setNewGovDays] = useState('1 - 2 يوم عمل');
-  const [freeShipLocalDraft, setFreeShipLocalDraft] = useState<number>(
-    settings.freeShippingThreshold ?? 500
-  );
-  const [freeShipGovDraft, setFreeShipGovDraft] = useState<number>(
-    settings.governoratesFreeShippingThreshold ?? 650
-  );
   const [shippingRatesDraft, setShippingRatesDraft] = useState<ShippingRate[]>(shippingRates);
   const [shippingRatesDirty, setShippingRatesDirty] = useState<boolean>(false);
-
-  useEffect(() => {
-    setFreeShipLocalDraft(settings.freeShippingThreshold ?? 500);
-    setFreeShipGovDraft(settings.governoratesFreeShippingThreshold ?? 650);
-  }, [settings.freeShippingThreshold, settings.governoratesFreeShippingThreshold]);
 
   useEffect(() => {
     setShippingRatesDraft(shippingRates);
@@ -87,86 +74,36 @@ export default function AdminShippingTab({
     setNewGovName('');
   };
 
+  const handleBootstrap27Governorates = () => {
+    const localNonGov = shippingRates.filter(
+      (r) =>
+        r.zoneType === 'bandar' ||
+        r.zoneType === 'village' ||
+        r.zoneType === 'pickup' ||
+        r.governorate.includes('بندر بني مزار') ||
+        r.governorate.includes('قرى مركز بني مزار') ||
+        r.governorate.includes('استلام سريع')
+    );
+    const all27 = getGovernorateShippingRates(shippingRates);
+    void updateStorePayload(
+      { shippingRates: [...localNonGov, ...all27] },
+      'تم تجهيز جدول الـ 27 محافظة مع التوجيه التلقائي لمخزن أكتوبر ومخزن بني مزار'
+    );
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-      {/* Add Governorate & Free Shipping Threshold */}
+      {/* Bootstrap 27 Governorates & Add Governorate */}
       <div className="space-y-4">
-        <div className="bg-white p-4 rounded-2xl border border-brand-200 space-y-3 shadow-subtle">
-          <h3 className="text-xs sm:text-sm font-black text-brand-950">
-            حد الشحن المجاني التلقائي
-          </h3>
-          <div className="space-y-2">
-            <div>
-              <label className="block text-[11px] font-bold text-brand-700 mb-1">
-                محلي (بندر وقرى بني مزار):
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  value={freeShipLocalDraft}
-                  onChange={(e) => setFreeShipLocalDraft(Number(e.target.value) || 0)}
-                  className="w-full bg-brand-50 border border-brand-300 rounded-xl px-3 py-1.5 text-xs font-black"
-                />
-                <span className="text-xs font-bold shrink-0">ج.م</span>
-              </div>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-brand-700 mb-1">
-                شحن المحافظات (كل مصر):
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  value={freeShipGovDraft}
-                  onChange={(e) => setFreeShipGovDraft(Number(e.target.value) || 0)}
-                  className="w-full bg-brand-50 border border-brand-300 rounded-xl px-3 py-1.5 text-xs font-black"
-                />
-                <span className="text-xs font-bold shrink-0">ج.م</span>
-              </div>
-            </div>
-          </div>
+        <div className="bg-white p-4 rounded-2xl border border-brand-200 space-y-2.5 shadow-subtle">
+          <h3 className="text-xs sm:text-sm font-black text-brand-950">تجهيز سريع لمحافظات الجمهورية</h3>
           <p className="text-[11px] text-brand-600">
-            عدّل الحدود بحرية ثم اضغط زر الحفظ بالأسفل لتطبيق التغيير فوراً.
+            ينشئ جدول الـ ٢٧ محافظة مع التوجيه التلقائي لمخزن القاهرة (٦ أكتوبر) ومخزن بني مزار.
           </p>
           <button
             type="button"
             disabled={saving}
-            onClick={() =>
-              updateStorePayload(
-                {
-                  settings: {
-                    ...settings,
-                    freeShippingThreshold: freeShipLocalDraft,
-                    governoratesFreeShippingThreshold: freeShipGovDraft,
-                  },
-                },
-                'تم حفظ حدود الشحن المجاني بنجاح'
-              )
-            }
-            className="w-full bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black py-2 px-3 rounded-xl text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>{saving ? 'جاري الحفظ...' : 'حفظ حدود الشحن المجاني'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => {
-              const localNonGov = shippingRates.filter(
-                (r) =>
-                  r.zoneType === 'bandar' ||
-                  r.zoneType === 'village' ||
-                  r.zoneType === 'pickup' ||
-                  r.governorate.includes('بندر بني مزار') ||
-                  r.governorate.includes('قرى مركز بني مزار') ||
-                  r.governorate.includes('استلام سريع')
-              );
-              const all27 = getGovernorateShippingRates(shippingRates);
-              updateStorePayload(
-                { shippingRates: [...localNonGov, ...all27] },
-                'تم تجهيز جدول الـ 27 محافظة مع التوجيه التلقائي لمخزن أكتوبر ومخزن بني مزار'
-              );
-            }}
+            onClick={handleBootstrap27Governorates}
             className="w-full bg-[#231710] hover:bg-[#3A271C] disabled:opacity-50 disabled:cursor-not-allowed text-[#FAF6F0] font-bold py-2 px-3 rounded-xl text-[11px] transition cursor-pointer"
           >
             تجهيز جميع محافظات مصر (27 محافظة • مخزنين)

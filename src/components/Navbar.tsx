@@ -16,12 +16,15 @@ import {
 import { useStore } from '@/context/StoreContext';
 import { useIsProductLanding } from '@/lib/ad-mode';
 import {
+  formatCategoryName,
   getCurrencySymbol,
   getResolvedFeatureFlags,
   getResolvedPageContent,
   getSafeImageUrl,
   stripUiEmojis,
 } from '@/lib/defaults';
+import { matchesArabicQuery } from '@/lib/arabic-search';
+import { sortCategoriesForStorefront } from '@/lib/storefront-order';
 import { formatWhatsAppPhone } from '@/lib/validation';
 import { useBrowserUrlSync } from '@/lib/url-sync';
 
@@ -74,17 +77,43 @@ export default function Navbar() {
       !announcementDismissed
   );
 
+  const hiddenCategoryIds = useMemo(
+    () =>
+      new Set(
+        (storeData?.categories || [])
+          .filter((c) => c.showOnline === false)
+          .map((c) => c.id)
+      ),
+    [storeData?.categories]
+  );
+
+  const onlineCategories = useMemo(() => {
+    const visibleCats = sortCategoriesForStorefront(
+      (storeData?.categories || []).filter((c) => c.showOnline !== false)
+    );
+    const onlineProds = (storeData?.products || []).filter(
+      (p) => p.showOnline !== false && !hiddenCategoryIds.has(p.categoryId)
+    );
+    if (onlineProds.length === 0) return visibleCats;
+    return visibleCats.filter((c) => onlineProds.some((p) => p.categoryId === c.id));
+  }, [storeData?.categories, storeData?.products, hiddenCategoryIds]);
+
   const liveSearchMatches = useMemo(() => {
-    const q = searchInput.trim().toLowerCase();
-    if (q.length < 2 || !storeData?.products?.length) return [];
+    if (searchInput.trim().length < 2 || !storeData?.products?.length) return [];
     return storeData.products
       .filter((p) => {
-        if (p.showOnline === false) return false;
-        const hay = `${p.name} ${p.description || ''} ${p.slug || ''}`.toLowerCase();
-        return hay.includes(q);
+        if (p.showOnline === false || hiddenCategoryIds.has(p.categoryId)) return false;
+        return matchesArabicQuery(
+          searchInput,
+          p.name,
+          p.subtitle,
+          p.description,
+          p.subCategory,
+          p.slug
+        );
       })
       .slice(0, 6);
-  }, [searchInput, storeData?.products]);
+  }, [searchInput, storeData?.products, hiddenCategoryIds]);
 
   useEffect(() => {
     if (isStaffRoute || !topBarsRef.current) return;
@@ -136,7 +165,7 @@ export default function Navbar() {
           <Link href="/" className="inline-flex items-center gap-2.5 shrink-0 min-w-0">
             <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-full ring-1 ring-[#D4AF37]/60 bg-[#FFFDF9] shadow-subtle overflow-hidden flex items-center justify-center shrink-0">
               <img
-                src={getSafeImageUrl('/images/brand/hafsa-sticker-gold.png')}
+                src="/images/brand/hafsa-sticker-gold.webp"
                 alt={storeName}
                 width={40}
                 height={40}
@@ -197,6 +226,14 @@ export default function Navbar() {
 
   const isDarkNavbar = themeConfig?.navbarStyle === 'dark_royal';
 
+  const featuredNavCategory =
+    onlineCategories.find(
+      (c) =>
+        c.id.includes('coffee') ||
+        c.name.includes('بن') ||
+        c.name.includes('قهوة')
+    ) || onlineCategories[0];
+
   const desktopNavLinks: Array<{
     href: string;
     label: string;
@@ -205,20 +242,24 @@ export default function Navbar() {
   }> = [
     { href: '/', label: 'الرئيسية', enabled: true },
     { href: '/shop', label: 'المتجر', enabled: true },
-    {
-      href: '/shop?cat=cat-coffee-bar',
-      label: 'ركن القهوة',
-      catId: 'cat-coffee-bar',
-      enabled: true,
-    },
+    ...(featuredNavCategory
+      ? [
+          {
+            href: `/shop?cat=${featuredNavCategory.id}`,
+            label: formatCategoryName(featuredNavCategory.name),
+            catId: featuredNavCategory.id,
+            enabled: true,
+          },
+        ]
+      : []),
     {
       href: '/build-box',
-      label: 'صمّم بوكسك',
+      label: featureFlags.boxesModuleLabel || 'صمّم بوكسك',
       enabled: featureFlags.enableCustomBoxes,
     },
     {
       href: '/coffee-blender',
-      label: 'توليفة البن',
+      label: featureFlags.blenderModuleLabel || 'توليفة البن',
       enabled: featureFlags.enableCoffeeBlender,
     },
     {
@@ -236,9 +277,11 @@ export default function Navbar() {
     { href: '/', label: 'الرئيسية', enabled: true },
     { href: '/shop', label: 'المتجر وجميع الأصناف', enabled: true },
     { href: '/#special-offers', label: 'العروض والخصومات', enabled: true },
-    { href: '/shop?cat=cat-luxury-nuts', label: 'بنك المكسرات الفاخرة', enabled: true },
-    { href: '/shop?cat=cat-coffee-bar', label: 'ركن القهوة والبار', enabled: true },
-    { href: '/shop?cat=cat-coffee-espresso', label: 'صوامع البن والمحمصة', enabled: true },
+    ...onlineCategories.slice(0, 6).map((cat) => ({
+      href: `/shop?cat=${cat.id}`,
+      label: formatCategoryName(cat.name),
+      enabled: true,
+    })),
     {
       href: '/build-box',
       label: featureFlags.boxesModuleLabel || 'صمّم بوكسك',
@@ -249,7 +292,6 @@ export default function Navbar() {
       label: featureFlags.blenderModuleLabel || 'معمل توليفة البن',
       enabled: featureFlags.enableCoffeeBlender,
     },
-    { href: '/shop?cat=cat-honey-spices', label: 'العسل والتمور والعطارة', enabled: true },
     { href: '/track', label: 'تتبع حالة الطلب', enabled: true },
     { href: '/about', label: 'عنوان الفرع والتواصل', enabled: true },
   ].filter((item) => item.enabled);
@@ -323,45 +365,33 @@ export default function Navbar() {
               </button>
             </div>
 
-            {/* Brand Emblem & Store Name (flex-1 min-w-0 on mobile so Cart NEVER clips; bounded width on desktop so Nav NEVER overlaps) */}
+            {/* Brand Emblem & Store Name (clean single title, zero explanatory subtitle, never awkwardly clipped) */}
             <Link
               href="/"
-              className="inline-flex items-center gap-2 sm:gap-2.5 group py-0.5 flex-1 lg:flex-initial min-w-0 lg:max-w-[260px] xl:max-w-[300px] overflow-hidden"
+              className="inline-flex items-center gap-2 sm:gap-2.5 group py-0.5 flex-1 lg:flex-initial min-w-0 lg:max-w-[320px] xl:max-w-[360px]"
             >
               <span
-                className={`w-9 h-9 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-full flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0 overflow-hidden ${
+                className={`w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-full flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0 overflow-hidden ${
                   isDarkNavbar
                     ? 'ring-2 ring-[#D4AF37]/60 bg-[#231710]'
                     : 'ring-1 ring-[#D4AF37]/60 bg-[#FFFDF9] shadow-subtle'
                 }`}
               >
                 <img
-                  src={getSafeImageUrl('/images/brand/hafsa-sticker-gold.png')}
+                  src="/images/brand/hafsa-sticker-gold.webp"
                   alt={storeName}
                   width={44}
                   height={44}
                   className="w-full h-full object-contain"
                 />
               </span>
-              <div className="flex flex-col text-right min-w-0 flex-1">
-                <span
-                  className={`font-cairo text-[13px] sm:text-base lg:text-[17px] font-black tracking-tight truncate block ${
-                    isDarkNavbar ? 'text-[#FAF6F0]' : 'text-[#231710]'
-                  }`}
-                >
-                  {storeName}
-                </span>
-                <span
-                  className={`text-[11px] font-medium hidden xl:block truncate ${
-                    isDarkNavbar ? 'text-[#FAF6F0]/70' : 'text-[#5C493C]'
-                  }`}
-                >
-                  {stripUiEmojis(
-                    pageContent.headerSubtitle ||
-                      'بني مزار — أمام مسجد الزراعيين • تحميص يومي طازج'
-                  )}
-                </span>
-              </div>
+              <span
+                className={`font-cairo text-sm sm:text-base lg:text-[17px] font-black tracking-tight leading-tight ${
+                  isDarkNavbar ? 'text-[#FAF6F0]' : 'text-[#231710]'
+                }`}
+              >
+                {storeName}
+              </span>
             </Link>
 
             {/* Clean Single-Line Desktop Navigation */}
@@ -409,7 +439,7 @@ export default function Navbar() {
                 <Search className="w-5 h-5" />
               </button>
 
-              {featureFlags.enableVipWallet ? (
+              {featureFlags.enableVipWallet && pageContent.enableVipWallet !== false ? (
                 <Link
                   href="/vip"
                   className={`hidden sm:inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-control text-xs font-cairo font-bold transition tabular-nums ${

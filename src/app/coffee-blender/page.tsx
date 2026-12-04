@@ -2,7 +2,6 @@
 
 import React, { useState, useMemo } from 'react';
 import {
-  Coffee,
   Flame,
   Check,
   ShoppingBag,
@@ -208,19 +207,13 @@ export default function CoffeeBlenderPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-36 lg:pb-16">
+    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-24 lg:pb-16">
       {/* Compact Header + 3-Step Indicator */}
-      <div className="bg-white border-b border-[#E8E0D5] py-6 px-4">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <span className="inline-flex items-center gap-1.5 text-[#9A6836] text-xs font-bold">
-              <Coffee className="w-4 h-4" />
-              <span>معمل توليفة البن الطازج</span>
-            </span>
-            <h1 className="font-cairo text-xl sm:text-2xl font-bold text-[#231710]">
-              صمّم توليفة قهوتك الخاصة في 3 خطوات
-            </h1>
-          </div>
+      <div className="bg-white border-b border-[#E8E0D5] py-3.5 sm:py-6 px-3 sm:px-4">
+        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-4">
+          <h1 className="font-cairo text-lg sm:text-2xl font-bold text-[#231710]">
+            صمّم توليفة قهوتك الخاصة
+          </h1>
 
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
             <span className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710]">

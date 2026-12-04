@@ -184,21 +184,13 @@ function TrackContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-16">
+    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-24 lg:pb-16">
       {/* Calm Light Page Header */}
-      <div className="bg-white border-b border-[#E8E0D5] py-8 sm:py-10 px-4">
-        <div className="max-w-4xl mx-auto space-y-5">
-          <div className="space-y-1">
-            <span className="text-xs font-bold text-[#9A6836] block">
-              متابعة الطلبات
-            </span>
-            <h1 className="font-cairo text-2xl sm:text-3xl font-bold text-[#231710]">
-              تتبع حالة طلبك
-            </h1>
-            <p className="text-xs sm:text-sm text-[#5C4A3D]">
-              لحماية خصوصية بياناتك، أدخل رقم الطلب مع آخر ٤ أرقام من الموبايل المسجل لمعرفة مرحلة التجهيز والتوصيل.
-            </p>
-          </div>
+      <div className="bg-white border-b border-[#E8E0D5] py-5 sm:py-10 px-3 sm:px-4">
+        <div className="max-w-4xl mx-auto space-y-4 sm:space-y-5">
+          <h1 className="font-cairo text-xl sm:text-3xl font-bold text-[#231710]">
+            تتبع حالة طلبك
+          </h1>
 
           <form
             onSubmit={(e) => {

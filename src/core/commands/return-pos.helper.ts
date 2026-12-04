@@ -233,16 +233,9 @@ export function runPosReturnInTx(
     );
   }
 
-  const processorName = actor.displayName || actor.username || 'كاشير الفرع';
-
-  applyPosReturnStockAndSpoilageInTx(
-    db,
-    order,
-    processedItems,
-    matchedOrigByProcessed,
-    actor,
-    processorName
-  );
+  const processorUsername = (typeof body.processedByUsername === 'string' && body.processedByUsername.trim()) || actor.username || actor.staffId || 'cashier';
+  const processorName = actor.displayName || actor.username || (typeof body.processedBy === 'string' && body.processedBy.trim()) || 'كاشير الفرع';
+  applyPosReturnStockAndSpoilageInTx(db, order, processedItems, matchedOrigByProcessed, actor, processorName);
 
   const returnNumber = `RET-${1001 + db.posReturns.length}`;
   const taxRatio = order.total > 0 && order.taxAmount ? order.taxAmount / order.total : 0;
@@ -427,11 +420,14 @@ export function runPosReturnInTx(
     items: processedItems,
     reason: returnReasonStr,
     processedBy: processorName,
+    processedByUsername: processorUsername,
     createdAt: typeof body.createdAt === 'string' && body.createdAt ? body.createdAt : new Date().toISOString(),
     clientIdempotencyKey: cleanIdempKey || undefined,
   };
 
   order.returnedAmountTotal = Math.round((alreadyReturned + totalRefundAmount) * 100) / 100;
+  order.lastReturnedByUsername = processorUsername;
+  order.lastReturnedByDisplayName = processorName;
   if (!Array.isArray(order.returnRecords)) order.returnRecords = [];
   order.returnRecords.unshift(returnRecord);
   db.posReturns.unshift(returnRecord);

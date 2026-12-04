@@ -1,9 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
-import { ShieldCheck } from 'lucide-react';
-import type { PaymentMethod } from '@/types/store';
+import { stripUiEmojis } from '@/lib/defaults';
 import { useCheckoutState } from '@/features/storefront/checkout/useCheckoutState';
 import CheckoutOrderSuccessView from '@/features/storefront/checkout/CheckoutOrderSuccessView';
 import CheckoutDeliveryStep from '@/features/storefront/checkout/CheckoutDeliveryStep';
@@ -13,6 +12,28 @@ import CheckoutSummarySidebar from '@/features/storefront/checkout/CheckoutSumma
 export default function CheckoutPage() {
   const c = useCheckoutState();
 
+  // Always start /checkout (and post-order success / validation alerts) cleanly at top of viewport
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    document.body.style.overflow = '';
+    const scrollTopNow = () => {
+      try {
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      } catch {
+        window.scrollTo(0, 0);
+      }
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    };
+    scrollTopNow();
+    const raf = window.requestAnimationFrame(scrollTopNow);
+    const timer = window.setTimeout(scrollTopNow, 80);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [c.completedOrder, c.errorMsg]);
+
   if (c.completedOrder) {
     return (
       <CheckoutOrderSuccessView
@@ -21,38 +42,24 @@ export default function CheckoutPage() {
         storeName={c.storeName}
         storeAddress={c.storeAddress}
         currency={c.currency}
-        enableVipWallet={c.featureFlags.enableVipWallet}
+        enableVipWallet={c.isVipWalletEnabled}
         showReceiptModal={c.showReceiptModal}
         setShowReceiptModal={c.setShowReceiptModal}
       />
     );
   }
 
-  const paymentOptions: Array<{ id: PaymentMethod; label: string }> = [
-    { id: 'cod', label: 'الدفع نقداً عند الاستلام' },
-    { id: 'vodafone_cash', label: 'فودافون كاش' },
-    { id: 'instapay', label: 'إنستا باي (InstaPay)' },
-    ...(c.featureFlags.enableVipWallet
-      ? [{ id: 'vip_wallet' as PaymentMethod, label: 'خصم من محفظة VIP' }]
-      : []),
-  ];
+  const paymentOptions = c.enabledPaymentOptions;
+  const checkoutTitle =
+    stripUiEmojis(c.pageContent.checkoutPageTitle) || 'مراجعة الشحن والدفع';
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-24 lg:pb-16">
-      <div className="bg-white border-b border-[#E8E0D5] py-5 sm:py-6 px-4 mb-6">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <span className="text-xs font-bold text-[#9A6836] block">إتمام الطلب في 3 خطوات</span>
-            <h1 className="font-cairo text-xl sm:text-2xl font-bold text-[#231710]">
-              مراجعة الشحن والدفع
-            </h1>
-            <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2F5D46] mt-1">
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                طلب كضيف بدون حساب (الاسم والموبايل والعنوان فقط) • الدفع عند الاستلام متاح
-              </span>
-            </p>
-          </div>
+    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-20 lg:pb-16">
+      <div className="bg-white border-b border-[#E8E0D5] py-3.5 sm:py-6 px-4 mb-4 sm:mb-6">
+        <div className="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
+          <h1 className="font-cairo text-lg sm:text-2xl font-bold text-[#231710]">
+            {checkoutTitle}
+          </h1>
           {c.cart.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
               <span className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710]">
@@ -116,7 +123,7 @@ export default function CheckoutPage() {
                 settings={c.settings}
                 products={c.storeData?.products || []}
                 categories={c.storeData?.categories}
-                enableVipWallet={c.featureFlags.enableVipWallet}
+                enableVipWallet={c.isVipWalletEnabled}
                 enableVillageBatches={c.featureFlags.enableVillageBatches}
                 freeShippingThreshold={c.freeShippingThreshold}
                 governoratesFreeThreshold={c.governoratesFreeThreshold}
@@ -157,7 +164,7 @@ export default function CheckoutPage() {
                 paymentOptions={paymentOptions}
                 paymentMethod={c.paymentMethod}
                 setPaymentMethod={c.setPaymentMethod}
-                enableVipWallet={c.featureFlags.enableVipWallet}
+                enableVipWallet={c.isVipWalletEnabled}
                 activeVipMember={c.activeVipMember}
                 currency={c.currency}
                 useVipWallet={c.useVipWallet}

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Download, FileSpreadsheet } from 'lucide-react';
 import type { PosShift } from '@/types/store';
 import {
@@ -10,6 +10,7 @@ import {
   generateSupplyLedgerCsv,
 } from '@/lib/financials';
 import { generateOrdersCsv } from '@/lib/csv';
+import { broadcastLiveSync } from '@/lib/live-sync';
 import { updateUrlQueryParams } from '@/lib/url-sync';
 import SupermarketReceiptModal from '@/components/SupermarketReceiptModal';
 import InventoryAdjustmentModal from '@/components/admin/InventoryAdjustmentModal';
@@ -26,12 +27,14 @@ import {
   AccountantDisplayMode,
   AccountantIsolationPortalProps,
   AccountantReportSubTab,
+  AccountantReportView,
   AccountantTableDensity,
   downloadBlobCsv,
   printAccountantReportHtml,
 } from '@/features/accounting/accounting.constants';
 import { useAccountantAnalytics } from '@/features/accounting/useAccountantAnalytics';
 import AccountantShellChrome from '@/features/accounting/AccountantShellChrome';
+import ReportsHubView from '@/features/accounting/ReportsHubView';
 import ExecutivePnlTab from '@/features/accounting/ExecutivePnlTab';
 import DailyIncomeTab from '@/features/accounting/DailyIncomeTab';
 import ChannelsAuditTab from '@/features/accounting/ChannelsAuditTab';
@@ -40,7 +43,7 @@ import SupplyLedgerTab from '@/features/accounting/SupplyLedgerTab';
 import ExpensesLedgerTab from '@/features/accounting/ExpensesLedgerTab';
 import MarginsValuationTab from '@/features/accounting/MarginsValuationTab';
 
-export type { AccountantReportSubTab, AccountantDisplayMode, AccountantTableDensity };
+export type { AccountantReportSubTab, AccountantReportView, AccountantDisplayMode, AccountantTableDensity };
 
 export default function AccountantIsolationPortal({
   products,
@@ -48,6 +51,12 @@ export default function AccountantIsolationPortal({
   orders,
   posShifts,
   posExpenses,
+  expenseCategories,
+  posReturns = [],
+  inventoryAdjustments = [],
+  journalEntriesCount = 0,
+  treasuryTransactions = [],
+  supplyReturns = [],
   vipMembers,
   supplyInvoices = [],
   partnerWithdrawals: _partnerWithdrawals = [],
@@ -61,15 +70,34 @@ export default function AccountantIsolationPortal({
   onOpenOrdersTab,
   onOpenSupplyInvoicesTab,
 }: AccountantIsolationPortalProps) {
+  const [refreshingNow, setRefreshingNow] = useState(false);
+
   const analytics = useAccountantAnalytics({
     products,
     orders,
     posShifts,
     posExpenses,
+    posReturns,
+    inventoryAdjustments,
+    journalEntriesCount,
+    treasuryTransactions,
+    supplyReturns,
+    auditLogs,
+    expenseCategories,
     vipMembers,
     supplyInvoices,
     settings,
   });
+
+  const handleRefreshNow = async () => {
+    setRefreshingNow(true);
+    try {
+      await onRefreshStore?.({ force: true });
+      broadcastLiveSync('all');
+    } finally {
+      setRefreshingNow(false);
+    }
+  };
 
   const exportMenuItems = [
     {
@@ -146,6 +174,30 @@ export default function AccountantIsolationPortal({
 
   return (
     <div className="animate-fade-in">
+      {analytics.activeSubTab === 'hub' ? (
+        <ReportsHubView
+          report={analytics.report}
+          todaySnapshot={analytics.todaySnapshot}
+          inventoryValuation={analytics.inventoryValuation}
+          productsCount={products.length}
+          reportNavItems={analytics.reportNavItems}
+          datePreset={analytics.datePreset}
+          setDatePreset={analytics.setDatePreset}
+          customStart={analytics.customStart}
+          setCustomStart={analytics.setCustomStart}
+          customEnd={analytics.customEnd}
+          setCustomEnd={analytics.setCustomEnd}
+          periodScopeLabel={analytics.periodScopeLabel}
+          resetPagination={analytics.resetPagination}
+          selectReportTab={(tabId) => analytics.selectReportTab(tabId)}
+          canMutate={canMutate}
+          onOpenInventoryModal={() => analytics.setShowInventoryModal(true)}
+          onRefreshNow={handleRefreshNow}
+          refreshing={refreshingNow}
+          lastSyncedAt={analytics.lastSyncedAt}
+          fmtMoney={analytics.fmtMoney}
+        />
+      ) : (
       <AccountantShellChrome
         activeSubTab={analytics.activeSubTab}
         displayMode={analytics.displayMode}
@@ -180,6 +232,10 @@ export default function AccountantIsolationPortal({
         reportNavItems={analytics.reportNavItems}
         currentTabInfo={analytics.currentTabInfo}
         selectReportTab={analytics.selectReportTab}
+        onBackToHub={() => analytics.selectReportTab('hub')}
+        onRefreshNow={handleRefreshNow}
+        refreshing={refreshingNow}
+        lastSyncedAt={analytics.lastSyncedAt}
         handlePrintCurrentReport={handlePrintCurrentReport}
         exportMenuItems={exportMenuItems}
         reportSheetRef={analytics.reportSheetRef}
@@ -269,6 +325,7 @@ export default function AccountantIsolationPortal({
             showTables={analytics.showTables}
             showCards={analytics.showCards}
             canMutate={canMutate}
+            expenseCategories={expenseCategories}
             onRefreshStore={onRefreshStore}
           />
         )}
@@ -288,6 +345,9 @@ export default function AccountantIsolationPortal({
             resetPagination={analytics.resetPagination}
             showTables={analytics.showTables}
             showCards={analytics.showCards}
+            recentAdjustments={analytics.filteredAdjustments}
+            canMutate={canMutate}
+            onOpenInventoryModal={() => analytics.setShowInventoryModal(true)}
           />
         )}
 
@@ -318,6 +378,7 @@ export default function AccountantIsolationPortal({
           <ReturnsAndBestSellersReportPanel
             orders={analytics.filteredOrders}
             products={products}
+            supplyReturns={analytics.filteredSupplyReturns}
             currency={analytics.currency}
           />
         )}
@@ -327,7 +388,10 @@ export default function AccountantIsolationPortal({
             readOnly={!canMutate}
             supplyInvoices={supplyInvoices}
             onOpenSupplyTab={onOpenSupplyInvoicesTab}
-            onRefreshStore={onRefreshStore}
+            onRefreshStore={() => {
+              void onRefreshStore?.({ force: true });
+              broadcastLiveSync('treasury');
+            }}
           />
         )}
 
@@ -345,6 +409,7 @@ export default function AccountantIsolationPortal({
           />
         )}
       </AccountantShellChrome>
+      )}
 
       {analytics.selectedShiftForZReport && (
         <SupermarketReceiptModal

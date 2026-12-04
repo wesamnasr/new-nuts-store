@@ -1,5 +1,6 @@
 import { Product } from '@/types/store';
 import { escapeCsvField } from '@/lib/csv';
+import { downloadCsvAsExcelXlsx } from '@/lib/excel-export';
 import { getProductBarcode } from '@/lib/pricing';
 
 /**
@@ -82,21 +83,12 @@ export function generateScalePluCsv(products: Product[]): string {
 }
 
 /**
- * Triggers a browser download of the Scale PLU CSV.
+ * Triggers a browser download of the Scale PLU sheet as a real multi-column Excel (.xlsx) workbook.
  */
 export function downloadScalePluCsv(
   products: Product[],
-  filename = 'hafsa-roastery-scale-plu.csv'
+  filename = 'hafsa-roastery-scale-plu.xlsx'
 ): void {
-  if (typeof window === 'undefined') return;
   const csv = generateScalePluCsv(products);
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.setAttribute('download', filename);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  downloadCsvAsExcelXlsx(csv, filename, 'أكواد الميزان PLU', [0, 1]);
 }

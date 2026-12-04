@@ -3,6 +3,7 @@ import { getDbAsync } from '@/lib/db';
 import { queryAuditLogsDirect } from '@/lib/relational-queries';
 import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import { AUDIT_ACTION_LABELS_AR, generateAuditLogsCsv } from '@/lib/audit-log';
+import { createXlsxHttpResponse, csvTextToXlsxUint8Array } from '@/lib/excel-export';
 import { AuditActionType, AuditLogEntry } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
@@ -80,8 +81,14 @@ export async function GET(request: NextRequest) {
 
     const sliced = logs.slice(0, limit);
 
-    if (format === 'csv') {
+    if (format === 'csv' || format === 'xlsx') {
       const csv = generateAuditLogsCsv(sliced);
+      if (format === 'xlsx') {
+        return createXlsxHttpResponse(
+          csvTextToXlsxUint8Array(csv, 'سجل الرقابة', [0, 7, 9]),
+          `audit-logs-${new Date().toISOString().slice(0, 10)}.xlsx`
+        );
+      }
       return new NextResponse(csv, {
         status: 200,
         headers: {

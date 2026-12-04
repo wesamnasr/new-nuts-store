@@ -4,7 +4,8 @@
  */
 
 const fs = require('fs');
-const { ipcMain, dialog, shell } = require('electron');
+const path = require('path');
+const { BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const {
   printThermalHtml,
   openCashDrawer,
@@ -34,6 +35,7 @@ function registerDesktopIpcHandlers(ctx) {
     resolveTargetBaseUrl,
     navigateTo,
     switchConnectionMode,
+    reconnectToCloud,
     openHardwareWizardWindow,
     triggerLocalAutoBackup,
     runDesktopUpdateCheck,
@@ -141,16 +143,20 @@ function registerDesktopIpcHandlers(ctx) {
     return { ok: true };
   });
 
-  ipcMain.handle('mizan:switch-mode', async (_event, mode) =>
-    switchConnectionMode(mode === 'local' ? 'local' : 'remote')
+  ipcMain.handle('mizan:switch-mode', async (_event, _mode) =>
+    switchConnectionMode('remote')
   );
+
+  ipcMain.handle('mizan:reconnect-cloud', async () => reconnectToCloud());
 
   ipcMain.handle('mizan:get-config', async () => {
     const cfg = readConfig();
     const { backupSecret, ...safeCfg } = cfg;
     const backupDir = resolveBackupDir(cfg);
+    const outboxInfo = getOfflinePosStore().getEngineInfo();
     return {
       ...safeCfg,
+      mode: 'remote',
       appVersion: app.getVersion(),
       persistentDbPath: PERSISTENT_DB_PATH,
       backupDir,
@@ -158,6 +164,7 @@ function registerDesktopIpcHandlers(ctx) {
       backupStatus: getBackupStatus(backupDir),
       activeBaseUrl: getActiveBaseUrl(),
       activeConnectionKind: getActiveConnectionKind(),
+      pendingOutboxCount: outboxInfo.totalPendingCount || 0,
       lastUpdateInfo: getLastUpdateInfo(),
     };
   });
@@ -165,6 +172,7 @@ function registerDesktopIpcHandlers(ctx) {
   ipcMain.handle('mizan:update-config', async (_event, partial) => {
     const prev = readConfig();
     const cleanPartial = partial && typeof partial === 'object' ? { ...partial } : {};
+    cleanPartial.mode = 'remote';
     if (cleanPartial.backupSecret !== undefined && String(cleanPartial.backupSecret).trim() === '') {
       delete cleanPartial.backupSecret;
     }
@@ -173,9 +181,8 @@ function registerDesktopIpcHandlers(ctx) {
     if (typeof cleanPartial.openAtLogin === 'boolean') {
       applyAutoLaunch(cleanPartial.openAtLogin);
     }
-    const modeChanged = cleanPartial.mode && cleanPartial.mode !== prev.mode;
     const urlChanged = cleanPartial.remoteUrl && cleanPartial.remoteUrl !== prev.remoteUrl;
-    if (modeChanged || urlChanged) {
+    if (urlChanged) {
       const resolvedUrl = await resolveTargetBaseUrl(next);
       setActiveBaseUrl(resolvedUrl);
       navigateTo(resolvedUrl, next.startRoute || '/admin?tab=overview');
@@ -185,6 +192,7 @@ function registerDesktopIpcHandlers(ctx) {
       ok: true,
       config: {
         ...safeNext,
+        mode: 'remote',
         appVersion: app.getVersion(),
         persistentDbPath: PERSISTENT_DB_PATH,
         backupDir: resolveBackupDir(next),
@@ -192,6 +200,7 @@ function registerDesktopIpcHandlers(ctx) {
         backupStatus: getBackupStatus(resolveBackupDir(next)),
         activeBaseUrl: getActiveBaseUrl(),
         activeConnectionKind: getActiveConnectionKind(),
+        pendingOutboxCount: getOfflinePosStore().getEngineInfo().totalPendingCount || 0,
       },
     };
   });
@@ -249,6 +258,64 @@ function registerDesktopIpcHandlers(ctx) {
     return { ok: true, filePath: res.filePath };
   });
 
+  ipcMain.handle('mizan:save-html-pdf', async (_event, payload) => {
+    const html = String(payload?.html || '');
+    if (!html.trim()) return { ok: false, error: 'محتوى PDF فارغ' };
+    const defaultName = String(payload?.defaultFilename || `document-${new Date().toISOString().slice(0, 10)}.pdf`);
+    const res = await dialog.showSaveDialog(getMainWindow() || undefined, {
+      title: String(payload?.title || 'حفظ ملف PDF على الجهاز'),
+      defaultPath: path.join(app.getPath('documents'), defaultName),
+      filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+
+    let pdfWin = null;
+    try {
+      pdfWin = new BrowserWindow({
+        show: false,
+        width: 900,
+        height: 1200,
+        webPreferences: {
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      });
+      await pdfWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      const pdfBuffer = await pdfWin.webContents.printToPDF({
+        printBackground: true,
+        pageSize: 'A4',
+        margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 },
+      });
+      fs.writeFileSync(res.filePath, pdfBuffer);
+      return { ok: true, filePath: res.filePath };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'تعذر توليد ملف PDF' };
+    } finally {
+      if (pdfWin && !pdfWin.isDestroyed()) {
+        pdfWin.destroy();
+      }
+    }
+  });
+
+  ipcMain.handle('mizan:save-text-file', async (_event, payload) => {
+    const content = String(payload?.content ?? '');
+    const defaultName = String(payload?.defaultFilename || `export-${new Date().toISOString().slice(0, 10)}.csv`);
+    const extensions = Array.isArray(payload?.extensions) && payload.extensions.length > 0
+      ? payload.extensions
+      : ['csv'];
+    const filterName = String(payload?.filterName || 'Excel CSV File');
+    const res = await dialog.showSaveDialog(getMainWindow() || undefined, {
+      title: String(payload?.title || 'حفظ الملف على الجهاز'),
+      defaultPath: path.join(app.getPath('documents'), defaultName),
+      filters: [{ name: filterName, extensions }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    const finalText = payload?.withUtf8Bom ? `\uFEFF${content}` : content;
+    fs.writeFileSync(res.filePath, finalText, 'utf-8');
+    return { ok: true, filePath: res.filePath };
+  });
+
   // Crash-Safe Local Offline POS Outbox Queue IPC Handlers (`AGENTS.md` §1)
   ipcMain.handle('mizan:offline-info', async () => getOfflinePosStore().getEngineInfo());
   ipcMain.handle('mizan:offline-list', async () => getOfflinePosStore().listInvoices());
@@ -267,6 +334,23 @@ function registerDesktopIpcHandlers(ctx) {
     getOfflinePosStore().removeReturns(keysOrNumbers)
   );
   ipcMain.handle('mizan:offline-clear-returns', async () => getOfflinePosStore().clearReturns());
+  ipcMain.handle('mizan:offline-list-ops', async () => getOfflinePosStore().listOps());
+  ipcMain.handle('mizan:offline-enqueue-op', async (_event, opRecord) =>
+    getOfflinePosStore().enqueueOp(opRecord)
+  );
+  ipcMain.handle('mizan:offline-remove-ops', async (_event, keysOrIds) =>
+    getOfflinePosStore().removeOps(keysOrIds)
+  );
+  ipcMain.handle('mizan:offline-clear-ops', async () => getOfflinePosStore().clearOps());
+  ipcMain.handle('mizan:offline-save-auth', async (_event, entry) =>
+    getOfflinePosStore().saveOfflineAuthEntry(entry)
+  );
+  ipcMain.handle('mizan:offline-list-auth', async () =>
+    getOfflinePosStore().listOfflineAuthEntries()
+  );
+  ipcMain.handle('mizan:offline-last-auth', async () =>
+    getOfflinePosStore().getLastOfflineAuthEntry()
+  );
   ipcMain.handle('mizan:offline-save-snapshot', async (_event, snapshot) =>
     getOfflinePosStore().saveSnapshot(snapshot)
   );

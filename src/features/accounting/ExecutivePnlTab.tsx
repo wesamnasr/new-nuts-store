@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { Archive, ArrowUpRight, CreditCard, DollarSign, Percent, Receipt } from 'lucide-react';
 import { FinancialSummaryReport, roundCurrency } from '@/lib/financials';
 import type { AccountantReportSubTab } from './accounting.constants';
 import type {
@@ -10,7 +9,6 @@ import type {
   RiderCodCustodyAudit,
   TodaySnapshot,
 } from './accounting.metrics';
-import ExecutivePnlSideCards from './ExecutivePnlSideCards';
 
 interface ExecutivePnlTabProps {
   report: FinancialSummaryReport;
@@ -43,324 +41,189 @@ export default function ExecutivePnlTab({
   fmtMoney,
   selectReportTab,
 }: ExecutivePnlTabProps) {
+  const netSupplyApproved =
+    report.supplyFinancials.netApprovedTotal ??
+    Math.max(
+      0,
+      (report.supplyFinancials.approvedTotal || 0) - (report.supplyFinancials.returnedTotal || 0)
+    );
+
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-      {/* RIGHT 7 COLS: FORMAL INCOME STATEMENT (P&L) + CONTROLS */}
-      <div className="xl:col-span-7 space-y-4">
-        {/* Formal P&L Accounting Sheet */}
-        <div className="rounded-2xl border border-[#E8E0D5] overflow-hidden bg-white">
-          <div className="px-4 py-3 bg-[#FAF6F0] border-b border-[#E8E0D5] flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <DollarSign className="w-4 h-4 text-[#9A6836]" />
-              <h3 className="text-xs sm:text-sm font-black text-[#231710]">
-                قائمة الدخل المختصرة (الإيرادات والأرباح)
-              </h3>
-            </div>
-            <span className="text-[11px] font-bold text-[#6B5A4E] tabular-nums">
-              النطاق: {periodScopeLabel} • {totalOrdersCount.toLocaleString('en-US')} فاتورة
-            </span>
-          </div>
+    <div className="space-y-3.5 tabular-nums">
+      {/* Single-Row Top Summary Bar */}
+      <div className="px-4 py-2.5 rounded-xl bg-[#FAF6F0]/80 border border-[#E8E0D5] flex flex-wrap items-center justify-between gap-x-5 gap-y-1 text-xs">
+        <span className="text-[#6B5A4E]">
+          النطاق: <strong className="text-[#0F1E3A]">{periodScopeLabel} ({totalOrdersCount})</strong>
+        </span>
+        <span className="text-[#6B5A4E]">
+          المبيعات: <strong className="text-[#231710]">{fmtMoney(report.totalRevenue)}</strong>
+        </span>
+        <span className="text-[#6B5A4E]">
+          مجمل الربح: <strong className="text-emerald-700">{fmtMoney(report.grossProfit)}</strong>
+        </span>
+        <span className="text-[#6B5A4E]">
+          المصروفات: <strong className="text-rose-700">{fmtMoney(report.operatingExpenses)}</strong>
+        </span>
+        <span className="text-[#6B5A4E]">
+          صافي الربح:{' '}
+          <strong className={report.netOperatingProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}>
+            {fmtMoney(report.netOperatingProfit)}
+          </strong>
+        </span>
+        <span className="text-[#6B5A4E]">
+          رأس مال المخزون: <strong className="text-[#231710]">{fmtMoney(inventoryValuation.totalWholesaleValue)}</strong>
+        </span>
+      </div>
 
-          <div className="divide-y divide-[#EFE7DC] text-xs tabular-nums">
-            {/* Row 1: Gross Revenue */}
-            <div className="px-4 py-3 flex items-center justify-between gap-3">
-              <div className="space-y-0.5">
-                <div className="font-black text-[#231710]">إجمالي إيرادات المبيعات</div>
-                <div className="text-[11px] text-[#6B5A4E] flex flex-wrap items-center gap-3">
-                  <span>
-                    كاشير الفرع: {fmtMoney(report.posMetrics.grossRevenue)} (
-                    {report.posMetrics.orderCount})
-                  </span>
-                  <span>•</span>
-                  <span>
-                    المتجر الأونلاين: {fmtMoney(report.onlineMetrics.grossRevenue)} (
-                    {report.onlineMetrics.orderCount})
-                  </span>
-                </div>
-              </div>
-              <div className="text-left shrink-0">
-                <div className="text-sm font-black text-[#231710]">
-                  {fmtMoney(report.totalRevenue)}
-                </div>
-                <div className="text-[11px] text-[#8A735E]">{hasPeriodSales ? '100%' : '—'}</div>
-              </div>
-            </div>
+      {(report.missingCostItemsCount || 0) > 0 && (
+        <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs text-rose-900 font-bold">
+          تنبيه تكلفة: {report.missingCostItemsCount} بند بدون تكلفة شراء مسجلة (
+          {(report.costAnomalyProducts || []).slice(0, 5).join('، ')})
+        </div>
+      )}
 
-            {/* Row 2: COGS */}
-            <div className="px-4 py-3 flex items-center justify-between gap-3 bg-[#FDFBF8]">
-              <div className="space-y-0.5">
-                <div className="font-bold text-[#6B5A4E] flex items-center gap-1.5">
-                  <Archive className="w-3.5 h-3.5 text-[#9A6836]" />
-                  <span>(−) تكلفة البضاعة المباعة (خامات وتغليف)</span>
-                </div>
-                <div className="text-[11px] text-[#8A735E]">
-                  محسوبة على أساس تكلفة الشراء والتغليف للأصناف المباعة
-                </div>
-              </div>
-              <div className="text-left shrink-0">
-                <div className="text-sm font-bold text-[#9A6836]">
+      {/* Primary Income Statement Table */}
+      <div className="rounded-2xl border border-[#E8E0D5] overflow-hidden bg-white">
+        <div className="overflow-x-auto">
+          <table className="w-full text-right text-xs border-collapse">
+            <thead>
+              <tr className="bg-[#FAF6F0] text-[#0F1E3A] font-black border-b border-[#E8E0D5]">
+                <th className="p-3">قائمة الدخل — البند</th>
+                <th className="p-3">التفصيل</th>
+                <th className="p-3 whitespace-nowrap">القيمة</th>
+                <th className="p-3 whitespace-nowrap">النسبة</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#EFE7DC]">
+              <tr className="hover:bg-[#FAF6F0]/40">
+                <td className="p-3 font-black text-[#231710]">إجمالي إيرادات المبيعات</td>
+                <td className="p-3 text-[#6B5A4E]">
+                  كاشير: {fmtMoney(report.posMetrics.grossRevenue)} ({report.posMetrics.orderCount}) • أونلاين: {fmtMoney(report.onlineMetrics.grossRevenue)} ({report.onlineMetrics.orderCount})
+                </td>
+                <td className="p-3 font-black text-[#231710]">{fmtMoney(report.totalRevenue)}</td>
+                <td className="p-3 text-[#6B5A4E]">{hasPeriodSales ? '100%' : '—'}</td>
+              </tr>
+              <tr className="hover:bg-[#FAF6F0]/40">
+                <td className="p-3 font-bold text-[#6B5A4E]">(−) تكلفة البضاعة المباعة</td>
+                <td className="p-3 text-[#6B5A4E]">خامات وتغليف</td>
+                <td className="p-3 font-bold text-[#9A6836]">
                   {report.totalCogs > 0 ? `−${fmtMoney(report.totalCogs)}` : fmtMoney(0)}
-                </div>
-                <div className="text-[11px] text-[#8A735E]">
-                  {hasPeriodSales
-                    ? `${roundCurrency((report.totalCogs / report.totalRevenue) * 100)}%`
-                    : '—'}
-                </div>
-              </div>
-            </div>
-
-            {/* Row 3: Gross Profit Subtotal */}
-            <div className="px-4 py-3 flex items-center justify-between gap-3 bg-[#FAF6F0]/55">
-              <div className="font-black text-[#231710]">(=) مجمل الربح التجاري</div>
-              <div className="text-left shrink-0">
-                <div className="text-sm font-black text-emerald-700">
-                  {fmtMoney(report.grossProfit)}
-                </div>
-                <div className="text-[11px] font-bold text-emerald-700">
-                  {hasPeriodSales ? `هامش ${report.grossMarginPercent}%` : '—'}
-                </div>
-              </div>
-            </div>
-
-            {/* Row 4: Operating Expenses */}
-            <div className="px-4 py-3 flex items-center justify-between gap-3">
-              <div className="space-y-0.5">
-                <div className="font-bold text-[#6B5A4E]">(−) المصروفات التشغيلية والنثرية</div>
-                <div className="text-[11px] text-[#8A735E]">
-                  عدد بنود المصروفات المسجلة: {filteredExpensesCount} حركة
-                </div>
-              </div>
-              <div className="text-left shrink-0">
-                <div className="text-sm font-bold text-rose-700">
+                </td>
+                <td className="p-3 text-[#6B5A4E]">
+                  {hasPeriodSales ? `${roundCurrency((report.totalCogs / report.totalRevenue) * 100)}%` : '—'}
+                </td>
+              </tr>
+              <tr className="bg-[#FAF6F0]/50">
+                <td className="p-3 font-black text-[#231710]">(=) مجمل الربح التجاري</td>
+                <td className="p-3 text-[#6B5A4E]">المبيعات − التكلفة</td>
+                <td className="p-3 font-black text-emerald-700">{fmtMoney(report.grossProfit)}</td>
+                <td className="p-3 font-bold text-emerald-700">
+                  {hasPeriodSales ? `${report.grossMarginPercent}%` : '—'}
+                </td>
+              </tr>
+              <tr className="hover:bg-[#FAF6F0]/40">
+                <td className="p-3 font-bold text-[#6B5A4E]">(−) المصروفات التشغيلية وفروق الجرد</td>
+                <td className="p-3 text-[#6B5A4E]">
+                  الدرج ({filteredExpensesCount}): {fmtMoney(report.posExpensesTotal ?? 0)}
+                  {(report.treasuryExpensesTotal || 0) > 0 && ` • الخزينة: ${fmtMoney(report.treasuryExpensesTotal || 0)}`}
+                  {(report.inventoryAdjustmentsCount || 0) > 0 &&
+                    ` • الجرد (${report.inventoryAdjustmentsCount}): ${(report.inventoryAdjustmentsNetImpact || 0) > 0 ? '+' : ''}${fmtMoney(report.inventoryAdjustmentsNetImpact || 0)}`}
+                </td>
+                <td className={`p-3 font-bold ${report.operatingExpenses >= 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
                   {report.operatingExpenses > 0
                     ? `−${fmtMoney(report.operatingExpenses)}`
-                    : fmtMoney(0)}
-                </div>
-                <div className="text-[11px] text-[#8A735E]">
-                  {hasPeriodSales
-                    ? `${roundCurrency((report.operatingExpenses / report.totalRevenue) * 100)}%`
-                    : '—'}
-                </div>
-              </div>
-            </div>
-
-            {/* Row 5: NET OPERATING PROFIT HIGHLIGHT BAR */}
-            <div className="px-4 py-3.5 bg-[#231710] text-white flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-0.5">
-                <div className="text-xs sm:text-sm font-black flex items-center gap-1.5">
-                  <ArrowUpRight className="w-4 h-4 text-[#D4AF37]" />
-                  <span>(=) صافي الربح التشغيلي للفترة</span>
-                </div>
-                <div className="text-[11px] text-white/70">
-                  {!hasPeriodSales
-                    ? 'لا توجد مبيعات محققة مسجلة في هذه الفترة لحساب هامش الربح'
-                    : report.netMarginPercent >= 15
-                      ? 'هامش ربح صحي ومطابق لمعايير المحمصة (≥ 15%) — محسوب على الإيراد المحقق بدون ضريبة مخرجات'
-                      : 'هامش الربح أقل من المستهدف المرجعي (15%) — راجع التكاليف والمصروفات'}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <div className="text-left">
-                  <div className="text-lg font-black text-white">
-                    {fmtMoney(report.netOperatingProfit)}
-                  </div>
-                </div>
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black border ${
-                    !hasPeriodSales
-                      ? 'bg-white/10 text-white/85 border-white/20'
-                      : report.netMarginPercent >= 15
-                        ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30'
-                        : 'bg-amber-500/20 text-amber-200 border-amber-400/30'
-                  }`}
-                >
-                  <Percent className="w-3 h-3" />
-                  <span>
-                    {hasPeriodSales ? `${report.netMarginPercent}%` : 'بانتظار أول مبيعة'}
-                  </span>
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Certified Accounting Transparency Strip */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 tabular-nums">
-          <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3">
-            <div className="text-[11px] font-bold text-amber-900">
-              طلبات أونلاين قيد التوصيل (معلّقة)
-            </div>
-            <div className="text-base font-black text-amber-950 mt-0.5">
-              {fmtMoney(report.pendingOnlinePipeline?.totalAmount || 0)}
-            </div>
-            <div className="text-[11px] text-amber-800/80">
-              {report.pendingOnlinePipeline?.count || 0} طلب — تدخل في الأرباح فور تأكيد التسليم فقط
-            </div>
-          </div>
-          <div className="rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-3">
-            <div className="text-[11px] font-bold text-rose-900">طلبات فشل تسليمها (مستبعدة)</div>
-            <div className="text-base font-black text-rose-950 mt-0.5">
-              {fmtMoney(report.failedOnlineOrders?.totalAmount || 0)}
-            </div>
-            <div className="text-[11px] text-rose-800/80">
-              {report.failedOnlineOrders?.count || 0} طلب — مستبعدة بالكامل من الإيراد والربح
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <div className="text-[11px] font-bold text-slate-700">
-              ضريبة القيمة المضافة (التزام منفصل)
-            </div>
-            <div className="text-base font-black text-slate-900 mt-0.5">
-              {fmtMoney(report.taxCollectedTotal || 0)}
-            </div>
-            <div className="text-[11px] text-slate-600">
-              مستبعدة من الإيراد والربح • التوقيت المعتمد: القاهرة
-            </div>
-          </div>
-        </div>
-
-        {(report.missingCostItemsCount || 0) > 0 && (
-          <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-950 font-bold">
-            تنبيه دقة محاسبية: يوجد {report.missingCostItemsCount} بند مبيعات بدون تكلفة شراء مسجلة (
-            {(report.costAnomalyProducts || []).slice(0, 5).join('، ')}) — يرجى إدخال التكلفة الفعلية
-            لضمان دقة صافي الربح ١٠٠٪.
-          </div>
-        )}
-
-        {/* Secondary Audit Grid: Payment Mix + Shifts & Rider Custody */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 tabular-nums">
-          <div className="rounded-2xl border border-[#E8E0D5] overflow-hidden">
-            <div className="px-3.5 py-2.5 bg-[#FAF6F0]/75 border-b border-[#E8E0D5] flex items-center justify-between">
-              <span className="text-xs font-black text-[#231710] flex items-center gap-1.5">
-                <CreditCard className="w-3.5 h-3.5 text-[#9A6836]" />
-                <span>تحليل وسائل التحصيل</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => selectReportTab('channels')}
-                className="text-[11px] font-bold text-[#9A6836] hover:underline cursor-pointer"
-              >
-                التفاصيل ←
-              </button>
-            </div>
-            <div className="divide-y divide-[#EFE7DC] text-xs">
-              <div className="px-3.5 py-2 flex items-center justify-between">
-                <span className="text-[#6B5A4E]">نقدي وعند الاستلام ({paymentBreakdown.codCount})</span>
-                <span className="font-bold text-[#231710]">{fmtMoney(paymentBreakdown.cod)}</span>
-              </div>
-              <div className="px-3.5 py-2 flex items-center justify-between">
-                <span className="text-[#6B5A4E]">فيزا ماكينة الفرع ({paymentBreakdown.cardCount})</span>
-                <span className="font-bold text-[#231710]">{fmtMoney(paymentBreakdown.card)}</span>
-              </div>
-              <div className="px-3.5 py-2 flex items-center justify-between">
-                <span className="text-[#6B5A4E]">إنستا باي ({paymentBreakdown.instapayCount})</span>
-                <span className="font-bold text-[#231710]">
-                  {fmtMoney(paymentBreakdown.instapay)}
-                </span>
-              </div>
-              <div className="px-3.5 py-2 flex items-center justify-between">
-                <span className="text-[#6B5A4E]">
-                  فودافون كاش ({paymentBreakdown.vodafoneCount})
-                </span>
-                <span className="font-bold text-[#231710]">
-                  {fmtMoney(paymentBreakdown.vodafone_cash)}
-                </span>
-              </div>
-              {paymentBreakdown.credit > 0 && (
-                <div className="px-3.5 py-2 flex items-center justify-between">
-                  <span className="text-[#9A6836] font-bold">
-                    بيع آجل / ذمم ({paymentBreakdown.creditCount})
-                  </span>
-                  <span className="font-bold text-[#9A6836]">
-                    {fmtMoney(paymentBreakdown.credit)}
-                  </span>
-                </div>
-              )}
-              <div className="px-3.5 py-2 flex items-center justify-between">
-                <span className="text-[#6B5A4E]">محفظة VIP ({paymentBreakdown.vipCount})</span>
-                <span className="font-bold text-[#231710]">
-                  {fmtMoney(paymentBreakdown.vip_wallet)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-[#E8E0D5] overflow-hidden">
-            <div className="px-3.5 py-2.5 bg-[#FAF6F0]/75 border-b border-[#E8E0D5] flex items-center justify-between">
-              <span className="text-xs font-black text-[#231710] flex items-center gap-1.5">
-                <Receipt className="w-3.5 h-3.5 text-[#9A6836]" />
-                <span>رقابة الورديات وعُهد المناديب</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => selectReportTab('shifts')}
-                className="text-[11px] font-bold text-[#9A6836] hover:underline cursor-pointer"
-              >
-                الورديات ←
-              </button>
-            </div>
-            <div className="divide-y divide-[#EFE7DC] text-xs">
-              <div className="px-3.5 py-2 flex items-center justify-between gap-2">
-                <span className="text-[#6B5A4E]">
-                  مطابقة الدروج ({report.shiftAudits.length} وردية)
-                </span>
-                {!hasShiftAudits ? (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#FAF6F0] text-[#6B5A4E] border border-[#E8E0D5]">
-                    لا توجد ورديات بعد
-                  </span>
-                ) : (
-                  <span
-                    className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${
-                      report.totalDrawerVariance === 0
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : report.totalDrawerVariance < 0
-                          ? 'bg-rose-50 text-rose-700 border-rose-200'
-                          : 'bg-amber-50 text-amber-800 border-amber-200'
-                    }`}
-                  >
-                    {report.totalDrawerVariance === 0
-                      ? 'مطابق تماماً'
-                      : `${report.totalDrawerVariance > 0 ? '+' : ''}${fmtMoney(report.totalDrawerVariance)}`}
-                  </span>
-                )}
-              </div>
-              <div className="px-3.5 py-2 flex items-center justify-between">
-                <span className="text-[#6B5A4E]">
-                  عُهد طرف المناديب ({riderCodCustodyAudit.unsettledOrdersCount} طلب)
-                </span>
-                <span className="font-bold text-amber-800">
-                  {fmtMoney(riderCodCustodyAudit.unsettledAmount)}
-                </span>
-              </div>
-              <div className="px-3.5 py-2 flex items-center justify-between">
-                <span className="text-[#6B5A4E]">
-                  مورَّد للدرج من المناديب ({riderCodCustodyAudit.settledOrdersCount} طلب)
-                </span>
-                <span className="font-bold text-emerald-700">
-                  {fmtMoney(riderCodCustodyAudit.settledAmount)}
-                </span>
-              </div>
-              <div className="px-3.5 py-2 flex items-center justify-between">
-                <span className="text-[#6B5A4E]">إجمالي المسجل بالورديات</span>
-                <span className="font-bold text-[#231710]">
-                  {fmtMoney(riderCodCustodyAudit.drawerSettledShiftsTotal)}
-                </span>
-              </div>
-            </div>
-          </div>
+                    : report.operatingExpenses < 0
+                      ? `+${fmtMoney(Math.abs(report.operatingExpenses))}`
+                      : fmtMoney(0)}
+                </td>
+                <td className="p-3 text-[#6B5A4E]">
+                  {hasPeriodSales ? `${roundCurrency((report.operatingExpenses / report.totalRevenue) * 100)}%` : '—'}
+                </td>
+              </tr>
+              <tr className="hover:bg-[#FAF6F0]/40 text-[#6B5A4E]">
+                <td className="p-3 font-bold">بنود خارج الإيراد (معلّق / فاشل / ضريبة)</td>
+                <td className="p-3">
+                  معلّق ({report.pendingOnlinePipeline?.count || 0}): {fmtMoney(report.pendingOnlinePipeline?.totalAmount || 0)} •
+                  فاشل ({report.failedOnlineOrders?.count || 0}): {fmtMoney(report.failedOnlineOrders?.totalAmount || 0)} •
+                  ضريبة: {fmtMoney(report.taxCollectedTotal || 0)}
+                </td>
+                <td className="p-3 font-bold text-[#6B5A4E]">—</td>
+                <td className="p-3">—</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr className="bg-[#0F1E3A] text-white font-black">
+                <td className="p-3">(=) صافي الربح التشغيلي للفترة</td>
+                <td className="p-3 text-white/80 font-medium">{periodScopeLabel}</td>
+                <td className="p-3 text-sm">{fmtMoney(report.netOperatingProfit)}</td>
+                <td className="p-3 text-[#D4AF37]">
+                  {hasPeriodSales ? `${report.netMarginPercent}%` : '—'}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       </div>
 
-      {/* LEFT 5 COLS: LIVE TODAY SNAPSHOT + INVENTORY CAPITAL + OBLIGATIONS */}
-      <ExecutivePnlSideCards
-        todaySnapshot={todaySnapshot}
-        inventoryValuation={inventoryValuation}
-        productsCount={productsCount}
-        report={report}
-        fmtMoney={fmtMoney}
-        selectReportTab={selectReportTab}
-      />
+      {/* Compact 2-Column Analytical Tables */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+        <div className="rounded-2xl border border-[#E8E0D5] overflow-hidden bg-white">
+          <table className="w-full text-right text-xs border-collapse">
+            <thead>
+              <tr className="bg-[#FAF6F0] text-[#0F1E3A] font-black border-b border-[#E8E0D5]">
+                <th className="p-2.5">وسائل التحصيل</th>
+                <th className="p-2.5">العدد</th>
+                <th className="p-2.5 text-left">
+                  <button
+                    type="button"
+                    onClick={() => selectReportTab('channels')}
+                    className="text-[11px] font-bold text-[#0F1E3A] hover:underline cursor-pointer"
+                  >
+                    التفاصيل ←
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#EFE7DC]">
+              <tr><td className="p-2.5 text-[#6B5A4E]">نقدي وعند الاستلام</td><td className="p-2.5">{paymentBreakdown.codCount}</td><td className="p-2.5 font-bold text-left">{fmtMoney(paymentBreakdown.cod)}</td></tr>
+              <tr><td className="p-2.5 text-[#6B5A4E]">فيزا ماكينة الفرع</td><td className="p-2.5">{paymentBreakdown.cardCount}</td><td className="p-2.5 font-bold text-left">{fmtMoney(paymentBreakdown.card)}</td></tr>
+              <tr><td className="p-2.5 text-[#6B5A4E]">إنستا باي</td><td className="p-2.5">{paymentBreakdown.instapayCount}</td><td className="p-2.5 font-bold text-left">{fmtMoney(paymentBreakdown.instapay)}</td></tr>
+              <tr><td className="p-2.5 text-[#6B5A4E]">فودافون كاش</td><td className="p-2.5">{paymentBreakdown.vodafoneCount}</td><td className="p-2.5 font-bold text-left">{fmtMoney(paymentBreakdown.vodafone_cash)}</td></tr>
+              <tr><td className="p-2.5 text-[#6B5A4E]">محفظة VIP</td><td className="p-2.5">{paymentBreakdown.vipCount}</td><td className="p-2.5 font-bold text-left">{fmtMoney(paymentBreakdown.vip_wallet)}</td></tr>
+              {paymentBreakdown.credit > 0 && (
+                <tr><td className="p-2.5 text-amber-800 font-bold">بيع آجل / ذمم</td><td className="p-2.5">{paymentBreakdown.creditCount}</td><td className="p-2.5 font-bold text-amber-800 text-left">{fmtMoney(paymentBreakdown.credit)}</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="rounded-2xl border border-[#E8E0D5] overflow-hidden bg-white">
+          <table className="w-full text-right text-xs border-collapse">
+            <thead>
+              <tr className="bg-[#FAF6F0] text-[#0F1E3A] font-black border-b border-[#E8E0D5]">
+                <th className="p-2.5">الموقف المالي والمخزون</th>
+                <th className="p-2.5 text-left">
+                  <button
+                    type="button"
+                    onClick={() => selectReportTab('margins')}
+                    className="text-[11px] font-bold text-[#0F1E3A] hover:underline cursor-pointer"
+                  >
+                    المخزون ({productsCount}) ←
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#EFE7DC]">
+              <tr><td className="p-2.5 text-[#6B5A4E]">مبيعات اليوم / نقدية الدرج الآن</td><td className="p-2.5 font-bold text-left">{fmtMoney(todaySnapshot.revenue)} / <span className="text-emerald-700">{fmtMoney(todaySnapshot.drawerCash)}</span></td></tr>
+              <tr><td className="p-2.5 text-[#6B5A4E]">مطابقة الورديات ({report.shiftAudits.length}) • عُهد المناديب ({riderCodCustodyAudit.unsettledOrdersCount})</td><td className="p-2.5 font-bold text-left">{hasShiftAudits ? fmtMoney(report.totalDrawerVariance) : '—'} • {fmtMoney(riderCodCustodyAudit.unsettledAmount)}</td></tr>
+              <tr><td className="p-2.5 text-[#6B5A4E]">المخزون بالتكلفة / بسعر البيع</td><td className="p-2.5 font-bold text-left">{fmtMoney(inventoryValuation.totalWholesaleValue)} / {fmtMoney(inventoryValuation.totalRetailValue)}</td></tr>
+              <tr><td className="p-2.5 text-[#6B5A4E]">الربح الكامن بالمخزون ({inventoryValuation.totalStockKg} كجم/وحدة)</td><td className="p-2.5 font-bold text-emerald-700 text-left">+{fmtMoney(inventoryValuation.expectedInventoryProfit)}</td></tr>
+              <tr><td className="p-2.5 text-[#6B5A4E]">التوريدات المعتمدة / ذمم الموردين</td><td className="p-2.5 font-bold text-left">{fmtMoney(netSupplyApproved)} / <span className="text-amber-800">{fmtMoney(report.supplierPayablesTotal)}</span></td></tr>
+              <tr><td className="p-2.5 text-[#6B5A4E]">أرصدة محافظ VIP ({report.vipLiabilities.membersCount})</td><td className="p-2.5 font-bold text-left">{fmtMoney(report.vipLiabilities.totalPointsBalance)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

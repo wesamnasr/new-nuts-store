@@ -341,6 +341,7 @@ export async function POST(request: NextRequest) {
       if (Array.isArray(candidate.prepMethods)) db.prepMethods = candidate.prepMethods;
       if (Array.isArray(candidate.productAddons)) db.productAddons = candidate.productAddons;
       if (Array.isArray(candidate.deliveryCompanies)) db.deliveryCompanies = candidate.deliveryCompanies;
+      if (Array.isArray(candidate.suppliers)) db.suppliers = candidate.suppliers;
       if (Array.isArray(candidate.employees)) db.employees = candidate.employees;
       if (Array.isArray(candidate.diningHalls)) db.diningHalls = candidate.diningHalls;
       if (Array.isArray(candidate.expenseCategories)) db.expenseCategories = candidate.expenseCategories;

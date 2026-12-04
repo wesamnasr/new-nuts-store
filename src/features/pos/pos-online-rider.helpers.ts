@@ -6,6 +6,7 @@ import {
   type OfflineManagerPinVerifier,
 } from '@/lib/pos-offline-returns';
 import type { PosPinChallenge } from './pos.types';
+import { broadcastLiveSync } from '@/lib/live-sync';
 
 export interface PosOnlineAndRiderDeps {
   isOnline: boolean;
@@ -13,19 +14,29 @@ export interface PosOnlineAndRiderDeps {
   activeShiftId?: string;
   canSeeProfits: boolean;
   posStaffDisplayName: string;
+  posStaffUsername?: string;
   offlinePinVerifier: OfflineManagerPinVerifier | null;
   recentPosOrders: Order[];
   onlineQueueOrders: Order[];
   onMarkOffline: () => void;
   getPosAuthHeaders: () => Record<string, string>;
   fetchPosData: () => Promise<void>;
-  refreshStore: () => Promise<void>;
+  refreshStore: (opts?: { force?: boolean }) => Promise<void>;
   showToast: (title: string, sub?: string) => void;
   playCashierBeep: (freq?: number, duration?: number) => void;
   setPosLoading: (v: boolean) => void;
   setPosPinChallenge: (c: PosPinChallenge | null) => void;
   setPosPinError: (e: string | null) => void;
 }
+
+const ORDER_STATUS_AR: Record<string, string> = {
+  pending: 'قيد المراجعة',
+  confirmed: 'مؤكد',
+  roasting_packing: 'جاري التحضير والطحن والتعبئة',
+  shipped: 'خرج مع الدليفري',
+  delivered: 'تم التسليم والتحصيل',
+  cancelled: 'ملغي',
+};
 
 export function createPosOnlineAndRiderHandlers(deps: PosOnlineAndRiderDeps) {
   const handleReprintPrinted = (order: Order) => {
@@ -50,8 +61,9 @@ export function createPosOnlineAndRiderHandlers(deps: PosOnlineAndRiderDeps) {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         await deps.fetchPosData();
-        await deps.refreshStore();
-        deps.showToast(`تم تحديث حالة الطلب إلى ${status}`);
+        await deps.refreshStore({ force: true });
+        broadcastLiveSync('sale');
+        deps.showToast(`تم تحديث حالة الطلب إلى «${ORDER_STATUS_AR[status] || status}»`);
         return { ok: true };
       }
       deps.showToast('تعذر تحديث حالة الطلب', data.error);
@@ -86,14 +98,20 @@ export function createPosOnlineAndRiderHandlers(deps: PosOnlineAndRiderDeps) {
         headers: deps.getPosAuthHeaders(),
         body: JSON.stringify({ action: 'assign_rider', orderId, riderId, riderName }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         await deps.fetchPosData();
-        await deps.refreshStore();
+        await deps.refreshStore({ force: true });
+        broadcastLiveSync('sale');
         deps.showToast(
           riderId ? `تم إسناد الطلب للمندوب (${riderName})` : 'تم إلغاء إسناد المندوب من الطلب'
         );
+      } else {
+        deps.showToast('تعذر إسناد المندوب', data?.error || 'يرجى المحاولة مرة أخرى');
       }
-    } catch {}
+    } catch {
+      deps.showToast('خطأ في الاتصال أثناء إسناد المندوب');
+    }
   };
 
   const handleSettleRiderCod = async (payload: { orderId?: string; settleAll?: boolean }) => {
@@ -115,7 +133,8 @@ export function createPosOnlineAndRiderHandlers(deps: PosOnlineAndRiderDeps) {
       }
       deps.playCashierBeep(1040, 0.2);
       await deps.fetchPosData();
-      await deps.refreshStore();
+      await deps.refreshStore({ force: true });
+      broadcastLiveSync('treasury');
       deps.showToast(
         `تم استلام وتوريد ${data.settledAmount} ج.م (${data.settledCount} طلب) في درج الكاشير`,
         'تم تحديث النقدية المتوقعة بالدرج وتصفية عهدة المندوب'
@@ -167,6 +186,7 @@ export function createPosOnlineAndRiderHandlers(deps: PosOnlineAndRiderDeps) {
         refundMethod: payload.refundMethod,
         reason: cleanReason,
         processedBy: deps.posStaffDisplayName || 'كاشير الفرع',
+        processedByUsername: deps.posStaffUsername || undefined,
         shiftId: deps.activeShiftId,
         registerId: deps.selectedRegisterId,
         customerPhone: payload.customerPhone || matchedOrder?.customerPhone,
@@ -211,7 +231,8 @@ export function createPosOnlineAndRiderHandlers(deps: PosOnlineAndRiderDeps) {
         }
         deps.playCashierBeep(660, 0.2);
         await deps.fetchPosData();
-        await deps.refreshStore();
+        await deps.refreshStore({ force: true });
+        broadcastLiveSync('return');
         deps.showToast(
           `تم اعتماد المرتجع ${data.returnRecord.returnNumber} بنجاح`,
           `إجمالي المسترد للعميل: ${data.returnRecord.totalRefundAmount} ج.م`
@@ -252,7 +273,8 @@ export function createPosOnlineAndRiderHandlers(deps: PosOnlineAndRiderDeps) {
       }
       deps.playCashierBeep(1040, 0.2);
       await deps.fetchPosData();
-      await deps.refreshStore();
+      await deps.refreshStore({ force: true });
+      broadcastLiveSync('treasury');
       deps.showToast(
         `تم تحصيل ${data.paidAmount} ج.م من مديونية العميل بنجاح`,
         `المتبقي على العميل: ${data.remainingDebt} ج.م`

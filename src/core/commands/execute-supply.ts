@@ -172,6 +172,7 @@ export async function executeSupply(command: SupplyCommand): Promise<any> {
         invoice.status = 'approved';
         invoice.reviewedAt = approvedNowIso;
         invoice.reviewedBy = reviewerLabel;
+        invoice.reviewedByUsername = actor.username || undefined;
         if (typeof body.adminNotes === 'string') invoice.adminNotes = body.adminNotes.trim();
         syncInvoicePayableFields(invoice);
 
@@ -255,6 +256,7 @@ export async function executeSupply(command: SupplyCommand): Promise<any> {
         invoice.status = 'rejected';
         invoice.reviewedAt = new Date().toISOString();
         invoice.reviewedBy = reviewerLabel;
+        invoice.reviewedByUsername = actor.username || undefined;
         if (typeof body.adminNotes === 'string') invoice.adminNotes = body.adminNotes.trim();
         appendAuditLog(db, {
           actorUsername: reviewerLabel,

@@ -14,16 +14,21 @@ import type {
   StoreSettings,
   VipMember,
 } from '@/types/store';
-import type { HeldPosInvoice } from '@/components/pos/PosActiveInvoiceSidebar';
 import { enqueuePosOfflineInvoice, getPosOfflineQueue } from '@/lib/pos-offline';
+import { broadcastLiveSync } from '@/lib/live-sync';
 import type { PosPinChallenge } from './pos.types';
 import {
-  buildOfflinePosOrder,
   computePosCartTotals,
   usePosCustomerDisplay,
   usePosPersistedCartAndHeld,
   usePosVipLookup,
 } from './pos-checkout.helpers';
+import {
+  buildCompletedCustomerDisplaySnapshot,
+  buildHeldInvoiceSnapshot,
+  buildOfflinePosOrder,
+  validatePosCheckoutPreFlight,
+} from './pos-checkout-actions.helpers';
 
 interface UsePosCheckoutParams {
   posAuthenticated: boolean;
@@ -39,11 +44,16 @@ interface UsePosCheckoutParams {
   activeShift: PosShift | null;
   posStaffDisplayName: string;
   posStaffUsername?: string;
+  requireElectronicPaymentRef?: boolean;
+  creditConfig?: {
+    enableCreditSales: boolean;
+    creditSalesRequireApproval: boolean;
+  };
   isOnline: boolean;
   onMarkOffline: () => void;
   getPosAuthHeaders: () => Record<string, string>;
   fetchPosData: () => Promise<void>;
-  refreshStore: () => Promise<void>;
+  refreshStore: (opts?: { force?: boolean }) => Promise<void>;
   showToast: (title: string, sub?: string) => void;
   playCashierBeep: (freq?: number, duration?: number) => void;
   logPosException: (
@@ -72,6 +82,8 @@ export function usePosCheckout({
   activeShift,
   posStaffDisplayName,
   posStaffUsername,
+  requireElectronicPaymentRef = true,
+  creditConfig,
   isOnline,
   onMarkOffline,
   getPosAuthHeaders,
@@ -152,59 +164,32 @@ export function usePosCheckout({
 
   const handleHoldCurrentInvoice = useCallback(() => {
     if (posItems.length === 0) return;
-    const label =
-      customerName.trim() ||
-      customerPhone.trim() ||
-      (posOrderType === 'glass_bar_dine_in'
-        ? `البار كرسي ${chairNumber}`
-        : `فاتورة معلقة #${heldInvoices.length + 1}`);
-
-    const newHeld: HeldPosInvoice = {
-      id: `held-${Date.now()}`,
-      label,
-      createdAt: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
-      items: posItems,
-      posOrderType,
-      chairNumber,
-      customerPhone,
-      customerName,
-      deliveryAddress,
-      invoiceNotes,
-      cashierDiscount,
-      couponCode: couponCode || undefined,
-    };
-
+    const newHeld = buildHeldInvoiceSnapshot({
+      items: posItems, posOrderType, chairNumber, customerPhone, customerName,
+      deliveryAddress, invoiceNotes, cashierDiscount, couponCode, heldCount: heldInvoices.length,
+    });
     saveHeldInvoices([newHeld, ...heldInvoices]);
-    setPosItems([]);
-    setCustomerPhone('');
-    setCustomerName('');
-    setDeliveryAddress('');
-    setInvoiceNotes('');
-    setCashierDiscount(0);
-    setCouponCode('');
-    setUseVipWallet(false);
-    setPaymentSplits([]);
-    setCashTenderedInput('');
-    showToast(`تم تعليق "${label}" مؤقتاً`, 'يمكنك استرجاعها في أي وقت بضغطة واحدة');
+    resetCartState();
+    showToast(`تم تعليق "${newHeld.label}" مؤقتاً`, 'يمكنك استرجاعها في أي وقت بضغطة واحدة');
   }, [
-    posItems,
-    customerName,
-    customerPhone,
-    posOrderType,
-    chairNumber,
-    heldInvoices,
-    deliveryAddress,
-    invoiceNotes,
-    cashierDiscount,
-    couponCode,
-    saveHeldInvoices,
-    showToast,
+    posItems, customerName, customerPhone, posOrderType, chairNumber, heldInvoices,
+    deliveryAddress, invoiceNotes, cashierDiscount, couponCode, saveHeldInvoices, resetCartState, showToast,
   ]);
 
   const handleRestoreHeldInvoice = useCallback(
     (id: string) => {
       const target = heldInvoices.find((h) => h.id === id);
       if (!target) return;
+      let nextHeldList = heldInvoices.filter((h) => h.id !== id);
+      let autoHeldLabel: string | null = null;
+      if (posItems.length > 0) {
+        const autoHeld = buildHeldInvoiceSnapshot({
+          items: posItems, posOrderType, chairNumber, customerPhone, customerName,
+          deliveryAddress, invoiceNotes, cashierDiscount, couponCode, heldCount: heldInvoices.length,
+        });
+        autoHeldLabel = autoHeld.label;
+        nextHeldList = [autoHeld, ...nextHeldList];
+      }
       setPosItems(target.items);
       setPosOrderType(target.posOrderType);
       setChairNumber(target.chairNumber);
@@ -213,11 +198,22 @@ export function usePosCheckout({
       setDeliveryAddress(target.deliveryAddress);
       setInvoiceNotes(target.invoiceNotes);
       setCashierDiscount(target.cashierDiscount);
+      setApprovedDiscountPin('');
+      setManualDiscountReason('');
       setCouponCode(target.couponCode || '');
-      saveHeldInvoices(heldInvoices.filter((h) => h.id !== id));
-      showToast(`تم استرجاع "${target.label}" إلى الفاتورة النشطة`);
+      setPaymentSplits([]);
+      setPaymentReference('');
+      setCashTenderedInput('');
+      saveHeldInvoices(nextHeldList);
+      showToast(
+        `تم استرجاع "${target.label}" إلى الفاتورة النشطة`,
+        autoHeldLabel ? `تم تعليق الفاتورة السابقة ("${autoHeldLabel}") تلقائياً لحمايتها` : undefined
+      );
     },
-    [heldInvoices, saveHeldInvoices, showToast]
+    [
+      heldInvoices, posItems, customerName, customerPhone, posOrderType, chairNumber,
+      deliveryAddress, invoiceNotes, cashierDiscount, couponCode, saveHeldInvoices, showToast,
+    ]
   );
 
   const handleDeleteHeldInvoice = useCallback(
@@ -297,6 +293,25 @@ export function usePosCheckout({
     try {
       const chosenPaymentMethod: PaymentMethod =
         typeof overridePaymentMethod === 'string' ? overridePaymentMethod : paymentMethod;
+
+      // Unified Pre-Flight Checkout Guards (Protects BOTH CTA click AND F9 shortcut, online & offline)
+      const preFlightError = validatePosCheckoutPreFlight({
+        chosenPaymentMethod,
+        posOrderType,
+        cashTenderedInput,
+        posNetTotal: totals.posNetTotal,
+        currency,
+        paymentSplits,
+        paymentReference,
+        requireElectronicPaymentRef,
+        creditConfig,
+        customerPhone,
+      });
+      if (preFlightError) {
+        showToast(preFlightError.title, preFlightError.error);
+        return { ok: false, error: preFlightError.error };
+      }
+
       const currentlyOffline = !isOnline || (typeof navigator !== 'undefined' && !navigator.onLine);
       const selectedRegObj = posRegisters.find((r) => r.id === selectedRegisterId);
       const clientOrderId =
@@ -310,9 +325,10 @@ export function usePosCheckout({
       const saveOfflineFallback = () => {
         const offlineOrder = buildOfflinePosOrder({
           clientOrderId, clientOrderNumber, posOrderType, chairNumber, selectedRegisterId,
-          selectedRegObj, activeShift, posStaffDisplayName, customerName, customerPhone,
+          selectedRegObj, activeShift, posStaffDisplayName, posStaffUsername, customerName, customerPhone,
           cityName, deliveryAddress, invoiceNotes, posItems, posSubtotal: totals.posSubtotal,
-          posShipping: totals.posShipping, safeDiscount: totals.safeDiscount, couponCode,
+          posShipping: totals.posShipping, safeDiscount: totals.safeDiscount,
+          vipWalletRedeemable: totals.vipWalletRedeemable, couponCode,
           couponIsValid: totals.couponValidation.isValid,
           posVipCashbackEarned: totals.posVipCashbackEarned,
           taxBreakdown: totals.posTaxBreakdown, posNetTotal: totals.posNetTotal,
@@ -338,7 +354,7 @@ export function usePosCheckout({
 
       setPosLoading(true);
       const abortCtrl = new AbortController();
-      const timeoutId = setTimeout(() => abortCtrl.abort(), 3500);
+      const timeoutId = setTimeout(() => abortCtrl.abort(), 8000);
       try {
         const res = await fetch('/api/pos', {
           method: 'POST',
@@ -367,7 +383,8 @@ export function usePosCheckout({
             useVipWallet,
             paymentMethod: chosenPaymentMethod,
             paymentSplits: chosenPaymentMethod === 'split' ? paymentSplits : undefined,
-            paymentReference: paymentReference.trim() || undefined,
+            paymentReference:
+              chosenPaymentMethod !== 'cod' ? paymentReference.trim() || undefined : undefined,
             cashTendered: chosenPaymentMethod === 'cod' ? totals.effectiveCashTendered : undefined,
           }),
         });
@@ -411,32 +428,23 @@ export function usePosCheckout({
           return { ok: false, error: data.error || 'تعذر إصدار الفاتورة' };
         }
         playCashierBeep(1046.5, 0.25);
-        broadcastCustomerDisplay({
-          status: 'completed',
-          storeName,
-          currency,
-          items: [],
-          subtotal: data.order.subtotal || totals.posSubtotal,
-          discount: data.order.discountAmount || 0,
-          vipRedeemed: data.order.vipWalletRedeemed || 0,
-          shipping: data.order.shippingCost || 0,
-          taxAmount: data.order.taxAmount || 0,
-          netTotal: data.order.total,
-          vipCashbackEarned: data.order.vipCashbackEarned || 0,
-          customerName: data.order.customerName,
-          lastCompletedOrderNumber: data.order.orderNumber,
-          lastCompletedTotal: data.order.total,
-          lastChangeDue: data.order.changeDue || 0,
-          updatedAt: Date.now(),
-        });
+        broadcastCustomerDisplay(
+          buildCompletedCustomerDisplaySnapshot({
+            order: data.order,
+            storeName,
+            currency,
+            fallbackSubtotal: totals.posSubtotal,
+          })
+        );
         onOrderCompletedForPrint(data.order);
         resetCartState();
         showToast(
           `تم إصدار الفاتورة ${data.order.orderNumber} بنجاح`,
-          `الإجمالي: ${data.order.total} ج.م • الباقي للعميل: ${data.order.changeDue || 0} ج.م`
+          `الإجمالي: ${data.order.total} ${currency} • الباقي للعميل: ${data.order.changeDue || 0} ${currency}`
         );
         void fetchPosData();
-        void refreshStore();
+        void refreshStore({ force: true });
+        broadcastLiveSync('sale');
         return { ok: true };
       } catch {
         clearTimeout(timeoutId);
@@ -452,48 +460,15 @@ export function usePosCheckout({
   };
 
   return {
-    posItems,
-    setPosItems,
-    posOrderType,
-    setPosOrderType,
-    chairNumber,
-    setChairNumber,
-    customerPhone,
-    setCustomerPhone,
-    customerName,
-    setCustomerName,
-    deliveryAddress,
-    setDeliveryAddress,
-    invoiceNotes,
-    setInvoiceNotes,
-    cashierDiscount,
-    setCashierDiscount,
-    approvedDiscountPin,
-    setApprovedDiscountPin,
-    manualDiscountReason,
-    setManualDiscountReason,
-    couponCode,
-    setCouponCode,
-    useVipWallet,
-    setUseVipWallet,
-    paymentMethod,
-    setPaymentMethod,
-    paymentSplits,
-    setPaymentSplits,
-    paymentReference,
-    setPaymentReference,
-    cashTenderedInput,
-    setCashTenderedInput,
-    heldInvoices,
-    cartWidth,
-    handleChangeCartWidth,
-    matchedVipMember,
-    addPosItem,
-    handleHoldCurrentInvoice,
-    handleRestoreHeldInvoice,
-    handleDeleteHeldInvoice,
-    activeCouponsList,
-    ...totals,
-    handleCompletePosInvoice,
+    posItems, setPosItems, posOrderType, setPosOrderType, chairNumber, setChairNumber,
+    customerPhone, setCustomerPhone, customerName, setCustomerName, deliveryAddress, setDeliveryAddress,
+    invoiceNotes, setInvoiceNotes, cashierDiscount, setCashierDiscount,
+    approvedDiscountPin, setApprovedDiscountPin, manualDiscountReason, setManualDiscountReason,
+    couponCode, setCouponCode, useVipWallet, setUseVipWallet,
+    paymentMethod, setPaymentMethod, paymentSplits, setPaymentSplits,
+    paymentReference, setPaymentReference, cashTenderedInput, setCashTenderedInput,
+    heldInvoices, cartWidth, handleChangeCartWidth, matchedVipMember,
+    addPosItem, handleHoldCurrentInvoice, handleRestoreHeldInvoice, handleDeleteHeldInvoice,
+    activeCouponsList, ...totals, handleCompletePosInvoice,
   };
 }

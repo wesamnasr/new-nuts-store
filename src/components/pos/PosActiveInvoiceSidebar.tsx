@@ -38,6 +38,7 @@ import {
 import { StickerPreviewData } from '@/components/SupermarketReceiptModal';
 import { normalizeBarcodeScanInput } from '@/lib/pricing';
 import { getSafeImageUrl } from '@/lib/defaults';
+import { formatPosInvoiceItemDisplay } from '@/features/pos/pos-invoice-item-display';
 
 export interface HeldPosInvoice {
   id: string;
@@ -221,7 +222,34 @@ export default function PosActiveInvoiceSidebar({
   const [debtPayMethod, setDebtPayMethod] = useState<PaymentMethod>('cod');
   const [debtPayBusy, setDebtPayBusy] = useState(false);
   const [recentlyDeletedItem, setRecentlyDeletedItem] = useState<CartItem | null>(null);
+  const [confirmClearCart, setConfirmClearCart] = useState(false);
+  const [expandedItemKeys, setExpandedItemKeys] = useState<Record<string, boolean>>({});
   const undoTimerRef = useRef<number | null>(null);
+  const clearCartTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (posItems.length === 0 && confirmClearCart) {
+      setConfirmClearCart(false);
+    }
+  }, [posItems.length, confirmClearCart]);
+
+  const handleRequestClearCart = () => {
+    if (!confirmClearCart) {
+      setConfirmClearCart(true);
+      if (clearCartTimerRef.current) window.clearTimeout(clearCartTimerRef.current);
+      clearCartTimerRef.current = window.setTimeout(() => {
+        setConfirmClearCart(false);
+        clearCartTimerRef.current = null;
+      }, 4500);
+      return;
+    }
+    if (clearCartTimerRef.current) {
+      window.clearTimeout(clearCartTimerRef.current);
+      clearCartTimerRef.current = null;
+    }
+    setConfirmClearCart(false);
+    setPosItems([]);
+  };
 
   const stageDeletedItemForUndo = (item: CartItem) => {
     setRecentlyDeletedItem(item);
@@ -260,6 +288,9 @@ export default function PosActiveInvoiceSidebar({
       if (undoTimerRef.current) {
         window.clearTimeout(undoTimerRef.current);
       }
+      if (clearCartTimerRef.current) {
+        window.clearTimeout(clearCartTimerRef.current);
+      }
     };
   }, []);
 
@@ -290,14 +321,40 @@ export default function PosActiveInvoiceSidebar({
   const splitAllocatedSum =
     Math.round(paymentSplits.reduce((sum, s) => sum + (Number(s.amount) || 0), 0) * 100) / 100;
   const splitRemaining = Math.round((posNetTotal - splitAllocatedSum) * 100) / 100;
-  const isSplitMismatch = paymentMethod === 'split' && Math.abs(splitRemaining) > 0.5;
+  const activeSplitMethodsCount = paymentSplits.filter((s) => Number(s.amount || 0) > 0).length;
+  const isSplitMismatch =
+    paymentMethod === 'split' && (Math.abs(splitRemaining) > 0.5 || activeSplitMethodsCount < 2);
   const isCashShort =
     paymentMethod === 'cod' &&
+    posOrderType !== 'phone_delivery' &&
     cashTenderedInput !== '' &&
     Number(cashTenderedInput) < posNetTotal - 0.01;
   const cashShortRemaining = isCashShort
     ? Math.max(0, Math.round((posNetTotal - Number(cashTenderedInput || 0)) * 100) / 100)
     : 0;
+  const splitHasElectronicReq =
+    paymentMethod === 'split' &&
+    paymentSplits.some(
+      (s) =>
+        (s.method === 'instapay' || s.method === 'vodafone_cash') &&
+        Number(s.amount || 0) > 0 &&
+        !s.reference?.trim()
+    );
+  const splitHasCard =
+    paymentMethod === 'split' &&
+    paymentSplits.some((s) => s.method === 'card' && Number(s.amount || 0) > 0);
+  const showRefBox =
+    paymentMethod === 'instapay' ||
+    paymentMethod === 'vodafone_cash' ||
+    paymentMethod === 'card' ||
+    splitHasElectronicReq ||
+    splitHasCard;
+  const isRefRequired =
+    requireElectronicPaymentRef &&
+    (paymentMethod === 'instapay' ||
+      paymentMethod === 'vodafone_cash' ||
+      splitHasElectronicReq);
+  const isMissingReqRef = isRefRequired && !paymentReference.trim();
   const showVip150Prompt =
     showVipClub && posItems.length > 0 && posNetTotal >= vipMinOrder && !customerPhone.trim();
 
@@ -498,11 +555,16 @@ export default function PosActiveInvoiceSidebar({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPosItems([])}
-                  title="مسح الفاتورة"
-                  className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-[#B83B2B] border border-red-200/70 cursor-pointer transition"
+                  onClick={handleRequestClearCart}
+                  title={confirmClearCart ? 'اضغط مرة أخرى لتأكيد مسح الفاتورة بالكامل' : 'مسح الفاتورة'}
+                  className={`rounded-lg border cursor-pointer transition flex items-center gap-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
+                    confirmClearCart
+                      ? 'px-2.5 py-1 bg-[#B91C1C] text-white border-[#B91C1C]'
+                      : 'p-1.5 bg-red-50 hover:bg-red-100 text-[#B83B2B] border-red-200/70'
+                  }`}
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  {confirmClearCart && <span className="whitespace-nowrap">تأكيد المسح؟</span>}
                 </button>
               </>
             )}
@@ -610,66 +672,103 @@ export default function PosActiveInvoiceSidebar({
             </p>
           </div>
         ) : (
-          <table className="pos-cart-table w-full text-right border-collapse">
+          <table className="pos-cart-table w-full text-right border-collapse table-fixed">
             <thead className="sticky top-0 z-10 bg-[#1E293B] text-white border-b-2 border-slate-900 text-[11px] font-extrabold">
               <tr>
-                <th className="py-2.5 pr-2.5 pl-1 w-7 text-center">#</th>
-                <th className="py-2.5 px-1.5">الصنف والوزن / التفاصيل</th>
-                <th className="py-2.5 px-1.5 text-center w-[96px]">الكمية</th>
-                <th className="py-2.5 px-1.5 text-left w-[72px]">السعر</th>
-                <th className="py-2.5 px-1.5 text-left w-[82px]">الإجمالي</th>
-                <th className="py-2.5 pl-2 pr-1 text-center w-[64px]">إجراء</th>
+                <th className="py-2 pr-1.5 pl-0.5 w-6 text-center">#</th>
+                <th className="py-2 px-1">الصنف والتفاصيل</th>
+                <th className="py-2 px-1 text-center w-[82px]">الكمية</th>
+                <th className="hidden 2xl:table-cell py-2 px-1 text-left w-[56px]">السعر</th>
+                <th className="py-2 px-1 text-left w-[72px]">الإجمالي</th>
+                <th className="py-2 pl-1.5 pr-0.5 text-center w-[54px]">إجراء</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-xs">
               {posItems.map((item, idx) => {
                 const lineTotal = Math.round(item.unitPrice * item.quantity * 100) / 100;
+                const rowKey = item.cartItemId || `pos-item-${idx}-${item.productId || 'p'}`;
+                const itemDisplay = formatPosInvoiceItemDisplay(item);
+                const isExpanded = Boolean(expandedItemKeys[rowKey]);
                 return (
                   <tr
-                    key={item.cartItemId || `pos-item-${idx}-${item.productId || 'p'}`}
+                    key={rowKey}
                     className="hover:bg-[#FAF6F0]/60 transition"
                   >
-                    <td className="py-2 pr-2.5 pl-1 text-center text-[11px] font-bold text-[#8C7A6B] tabular-nums">
+                    <td className="py-1.5 pr-1.5 pl-0.5 text-center text-[11px] font-bold text-[#8C7A6B] tabular-nums">
                       {idx + 1}
                     </td>
-                    <td className="py-2 px-1.5 min-w-0">
-                      <div className="flex items-start gap-2 min-w-0">
+                    <td className="py-1.5 px-1 min-w-0">
+                      <div className="flex items-start gap-1.5 min-w-0">
                         {item.productImage && (
                           <img
                             src={getSafeImageUrl(item.productImage)}
                             alt=""
-                            className="w-11 h-11 rounded-lg object-cover border border-[#E8E0D5] bg-[#FAF6F0] shrink-0"
+                            className="w-7 h-7 rounded-lg object-cover border border-[#E8E0D5] bg-[#FAF6F0] shrink-0 mt-0.5"
                           />
                         )}
                         <div className="min-w-0 flex-1">
-                          <div className="font-bold text-[#231710] leading-snug break-words">
+                          <div
+                            title={item.productName}
+                            className="font-bold text-[#231710] leading-tight truncate"
+                          >
                             {item.productName}
                           </div>
-                          <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                          <div className="flex items-center gap-1 mt-0.5 min-w-0 overflow-hidden">
                             {item.weightLabel && (
-                              <span className="text-[10px] font-bold bg-[#FAF6F0] text-[#6B5644] border border-[#E8E0D5] px-1.5 py-0.5 rounded-md">
+                              <span
+                                title={item.weightLabel}
+                                className="text-[10px] font-bold bg-[#FAF6F0] text-[#6B5644] border border-[#E8E0D5] px-1.5 py-0.5 rounded-md truncate max-w-[110px]"
+                              >
                                 {item.weightLabel}
                               </span>
                             )}
-                            {item.roastOption && (
-                              <span className="text-[10px] font-medium text-[#9A6836] bg-amber-50/80 border border-amber-200/70 px-1.5 py-0.5 rounded-md">
-                                {item.roastOption}
+                            {itemDisplay.shortInlineBadge && (
+                              <span
+                                title={itemDisplay.shortInlineBadge}
+                                className="text-[10px] font-medium text-[#9A6836] bg-amber-50/80 border border-amber-200/70 px-1.5 py-0.5 rounded-md truncate max-w-[96px]"
+                              >
+                                {itemDisplay.shortInlineBadge}
                               </span>
                             )}
-                            {item.workerNotes && (
-                              <span className="text-[10px] text-[#6B5B4E]">• {item.workerNotes}</span>
+                            {itemDisplay.hasExpandableDetails && (
+                              <button
+                                type="button"
+                                title={itemDisplay.tooltipSummary}
+                                onClick={() =>
+                                  setExpandedItemKeys((prev) => ({
+                                    ...prev,
+                                    [rowKey]: !prev[rowKey],
+                                  }))
+                                }
+                                className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#9A6836] bg-amber-50 hover:bg-amber-100 border border-amber-200/80 px-1.5 py-0.5 rounded-md shrink-0 cursor-pointer transition"
+                              >
+                                <span>{itemDisplay.toggleLabel}</span>
+                                {isExpanded ? (
+                                  <ChevronUp className="w-2.5 h-2.5" />
+                                ) : (
+                                  <ChevronDown className="w-2.5 h-2.5" />
+                                )}
+                              </button>
                             )}
                           </div>
+                          {isExpanded && itemDisplay.hasExpandableDetails && (
+                            <div className="mt-1 p-1.5 rounded-lg bg-[#FAF6F0] border border-[#E8E0D5] text-[10px] text-[#5C493C] space-y-0.5 leading-snug break-words">
+                              {itemDisplay.detailLines.map((line, dIdx) => (
+                                <div key={dIdx}>{line}</div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </td>
-                    <td className="py-2 px-1.5">
+                    <td className="py-2 px-0.5 text-center">
                       <div className="inline-flex items-center justify-center bg-[#FAF6F0] rounded-lg border border-[#E8E0D5] p-0.5 mx-auto">
                         <button
                           type="button"
                           onClick={() => {
                             if (item.quantity <= 1) {
                               stageDeletedItemForUndo(item);
+                              onItemRemovedFromCart?.(item);
                             }
                             setPosItems((prev) =>
                               prev
@@ -681,11 +780,11 @@ export default function PosActiveInvoiceSidebar({
                                 .filter((i) => i.quantity > 0)
                             );
                           }}
-                          className="w-8 h-8 rounded-md hover:bg-white flex items-center justify-center text-[#231710] cursor-pointer"
+                          className="w-6 h-7 rounded-md hover:bg-white flex items-center justify-center text-[#231710] cursor-pointer"
                         >
-                          <Minus className="w-3.5 h-3.5" />
+                          <Minus className="w-3 h-3" />
                         </button>
-                        <span className="font-bold text-xs px-2 tabular-nums text-[#231710]">
+                        <span className="font-bold text-xs px-1.5 tabular-nums text-[#231710]">
                           {fmtNum(item.quantity)}
                         </span>
                         <button
@@ -699,19 +798,24 @@ export default function PosActiveInvoiceSidebar({
                               )
                             )
                           }
-                          className="w-8 h-8 rounded-md hover:bg-white flex items-center justify-center text-[#231710] cursor-pointer"
+                          className="w-6 h-7 rounded-md hover:bg-white flex items-center justify-center text-[#231710] cursor-pointer"
                         >
-                          <Plus className="w-3.5 h-3.5" />
+                          <Plus className="w-3 h-3" />
                         </button>
                       </div>
                     </td>
-                    <td className="py-2 px-1.5 text-left text-[11px] font-medium text-[#6B5B4E] tabular-nums whitespace-nowrap">
+                    <td className="hidden 2xl:table-cell py-2 px-1 text-left text-[11px] font-medium text-[#6B5B4E] tabular-nums whitespace-nowrap">
                       {fmtNum(item.unitPrice)}
                     </td>
-                    <td className="py-2 px-1.5 text-left font-bold text-[#231710] tabular-nums whitespace-nowrap">
-                      {fmtNum(lineTotal)} {currencySymbol}
+                    <td className="py-2 px-1 text-left font-bold text-[#231710] tabular-nums whitespace-nowrap">
+                      <div>{fmtNum(lineTotal)} {currencySymbol}</div>
+                      {item.quantity > 1 && (
+                        <div className="2xl:hidden text-[10px] font-medium text-[#6B5B4E]">
+                          × {fmtNum(item.unitPrice)}
+                        </div>
+                      )}
                     </td>
-                    <td className="py-2 pl-2 pr-1">
+                    <td className="py-2 pl-1.5 pr-0.5">
                       <div className="flex items-center justify-center gap-1">
                         <button
                           type="button"
@@ -753,7 +857,13 @@ export default function PosActiveInvoiceSidebar({
         <div className="bg-white rounded-xl border border-[#E8E0D5] overflow-hidden">
           <button
             type="button"
-            onClick={() => setShowExtrasDrawer((prev) => !prev)}
+            onClick={() =>
+              setShowExtrasDrawer((prev) => {
+                const next = !prev;
+                if (next) setShowVipNumpad(false);
+                return next;
+              })
+            }
             className="w-full px-3 py-1.5 flex items-center justify-between gap-2 text-xs font-bold text-[#231710] hover:bg-[#FAF6F0]/70 transition cursor-pointer"
           >
             <div className="flex items-center gap-1.5 flex-wrap min-w-0">
@@ -1167,54 +1277,28 @@ export default function PosActiveInvoiceSidebar({
           </div>
         )}
 
-        {(() => {
-          const splitHasElectronicReq =
-            paymentMethod === 'split' &&
-            paymentSplits.some(
-              (s) =>
-                (s.method === 'instapay' || s.method === 'vodafone_cash') &&
-                Number(s.amount || 0) > 0
-            );
-          const splitHasCard =
-            paymentMethod === 'split' &&
-            paymentSplits.some((s) => s.method === 'card' && Number(s.amount || 0) > 0);
-          const showRefBox =
-            paymentMethod === 'instapay' ||
-            paymentMethod === 'vodafone_cash' ||
-            paymentMethod === 'card' ||
-            splitHasElectronicReq ||
-            splitHasCard;
-          if (!showRefBox) return null;
-
-          const isRefRequired =
-            requireElectronicPaymentRef &&
-            (paymentMethod === 'instapay' ||
-              paymentMethod === 'vodafone_cash' ||
-              splitHasElectronicReq);
-          const isMissingReqRef = isRefRequired && !paymentReference.trim();
-          return (
-            <div
-              className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 ${
-                isMissingReqRef
-                  ? 'bg-amber-50 border-amber-400'
-                  : 'bg-white border-[#E8E0D5]'
-              }`}
-            >
-              <CreditCard className="w-3.5 h-3.5 text-[#9A6836] shrink-0" />
-              <input
-                type="text"
-                value={paymentReference}
-                onChange={(e) => setPaymentReference(e.target.value)}
-                placeholder={
-                  isRefRequired
-                    ? 'رقم مرجع التحويل / آخر 4 أرقام (إلزامي قبل الإصدار)...'
-                    : 'رقم إيصال الفيزا (اختياري)...'
-                }
-                className="flex-1 bg-transparent text-xs text-[#231710] outline-none font-bold"
-              />
-            </div>
-          );
-        })()}
+        {showRefBox && (
+          <div
+            className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 ${
+              isMissingReqRef
+                ? 'bg-amber-50 border-amber-400'
+                : 'bg-white border-[#E8E0D5]'
+            }`}
+          >
+            <CreditCard className="w-3.5 h-3.5 text-[#9A6836] shrink-0" />
+            <input
+              type="text"
+              value={paymentReference}
+              onChange={(e) => setPaymentReference(e.target.value)}
+              placeholder={
+                isRefRequired
+                  ? 'رقم مرجع التحويل / آخر 4 أرقام (إلزامي قبل الإصدار)...'
+                  : 'رقم إيصال الفيزا (اختياري)...'
+              }
+              className="flex-1 bg-transparent text-xs text-[#231710] outline-none font-bold"
+            />
+          </div>
+        )}
 
         {paymentMethod === 'credit' && (
           <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 text-[11px] font-bold text-amber-950">
@@ -1338,7 +1422,13 @@ export default function PosActiveInvoiceSidebar({
                 />
                 <button
                   type="button"
-                  onClick={() => setShowVipNumpad((v) => !v)}
+                  onClick={() =>
+                    setShowVipNumpad((v) => {
+                      const next = !v;
+                      if (next) setShowExtrasDrawer(false);
+                      return next;
+                    })
+                  }
                   className="bg-slate-900 text-white hover:bg-slate-800 px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition"
                 >
                   {showVipNumpad ? 'إخفاء' : 'لوحة أرقام'}
@@ -1397,7 +1487,13 @@ export default function PosActiveInvoiceSidebar({
 
         <button
           type="button"
-          disabled={posItems.length === 0 || posLoading || isSplitMismatch || isCashShort}
+          disabled={
+            posItems.length === 0 ||
+            posLoading ||
+            isSplitMismatch ||
+            isCashShort ||
+            isMissingReqRef
+          }
           onClick={() => onCompleteInvoice()}
           className="w-full pos-touch-lg min-h-[48px] disabled:opacity-40 disabled:cursor-not-allowed bg-[#047857] hover:bg-[#065F46] border border-[#065F46] text-white font-cairo font-black text-sm py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer shadow-sm"
         >
@@ -1406,7 +1502,13 @@ export default function PosActiveInvoiceSidebar({
           ) : (
             <Printer className="w-5 h-5 shrink-0" />
           )}
-          <span>{posLoading ? 'جارٍ الحفظ والطباعة...' : primaryBtnLabel}</span>
+          <span>
+            {posLoading
+              ? 'جارٍ الحفظ والطباعة...'
+              : isMissingReqRef
+                ? 'أدخل رقم مرجع التحويل أعلاه لإتمام الفاتورة'
+                : primaryBtnLabel}
+          </span>
         </button>
       </div>
     </section>

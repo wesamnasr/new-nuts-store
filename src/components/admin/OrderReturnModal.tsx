@@ -11,6 +11,7 @@ import {
 interface OrderReturnModalProps {
   order: Order | null;
   adminToken?: string | null;
+  actorUsername?: string;
   onClose: () => void;
   onSuccess: (message: string) => void;
 }
@@ -26,6 +27,7 @@ const QUICK_REASONS = [
 export default function OrderReturnModal({
   order,
   adminToken,
+  actorUsername,
   onClose,
   onSuccess,
 }: OrderReturnModalProps) {
@@ -120,7 +122,8 @@ export default function OrderReturnModal({
       refundMethod,
       reason: cleanReason,
       customerPhone: order.customerPhone || undefined,
-      processedBy: 'الإدارة (أوفلاين)',
+      processedBy: actorUsername || 'الإدارة (أوفلاين)',
+      processedByUsername: actorUsername || undefined,
       shiftId: order.shiftId,
       registerId: order.registerId,
       allowNoShiftRefund: true,

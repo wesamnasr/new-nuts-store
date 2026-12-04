@@ -5,6 +5,7 @@ import { Edit3, Package, Printer, RotateCcw } from 'lucide-react';
 import DataTableShell from '@/components/ui/DataTableShell';
 import type { AdminRole, Order, OrderStatus, Product, StaffAccount } from '@/types/store';
 import { calculateOrderCogs, isPosOrder } from '@/lib/financials';
+import { getOrderCreatorActor, getOrderReturnOrCancelActor } from '@/lib/actor-label';
 import { stripUiEmojis } from '@/lib/defaults';
 import { getOrderStatusMeta } from '@/features/admin/admin.constants';
 
@@ -113,6 +114,7 @@ export default function AdminOrdersTable({
           <thead>
             <tr className="bg-[#FAF6F0] text-[#231710] font-bold border-b border-[#E8E0D5]">
               <th className="p-3 whitespace-nowrap">رقم الطلب والتاريخ</th>
+              <th className="p-3 whitespace-nowrap">المستخدم القائم بالعملية</th>
               <th className="p-3 whitespace-nowrap">العميل والمنطقة</th>
               <th className="p-3 whitespace-nowrap">الأصناف والدفع</th>
               <th className="p-3 whitespace-nowrap">المبلغ الإجمالي</th>
@@ -123,6 +125,8 @@ export default function AdminOrdersTable({
           <tbody className="divide-y divide-[#F2ECE2] align-top">
             {paginatedOrders.map((order) => {
               const st = getOrderStatusMeta(order.status);
+              const creatorActor = getOrderCreatorActor(order);
+              const returnOrCancelActor = getOrderReturnOrCancelActor(order);
               return (
                 <tr key={order.id} className="hover:bg-[#FAF6F0]/60 transition">
                   <td className="p-3 whitespace-nowrap">
@@ -152,6 +156,35 @@ export default function AdminOrdersTable({
                         minute: '2-digit',
                       })}
                     </div>
+                  </td>
+
+                  <td className="p-3 min-w-[155px] max-w-[215px]">
+                    <div className="font-bold text-[#231710] text-xs leading-snug">
+                      {creatorActor.displayName}
+                    </div>
+                    {creatorActor.username && (
+                      <div className="text-[11px] font-mono text-[#6B5644] mt-0.5" dir="ltr">
+                        @{creatorActor.username}
+                      </div>
+                    )}
+                    {returnOrCancelActor && (
+                      <div className="mt-1.5 inline-flex flex-col gap-0.5 px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-900">
+                        <span className="text-[10px] font-extrabold">
+                          {returnOrCancelActor.kind === 'cancel' ? 'إلغاء بواسطة:' : 'استرجاع بواسطة:'}{' '}
+                          {returnOrCancelActor.displayName}
+                        </span>
+                        {returnOrCancelActor.username && (
+                          <span className="text-[10px] font-mono text-rose-700" dir="ltr">
+                            @{returnOrCancelActor.username}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {!returnOrCancelActor && (order.returnedAmountTotal || 0) > 0 && (
+                      <div className="mt-1 text-[10px] font-bold text-rose-700">
+                        مرتجع: -{order.returnedAmountTotal} ج.م
+                      </div>
+                    )}
                   </td>
 
                   <td className="p-3 min-w-[180px] max-w-[230px]">

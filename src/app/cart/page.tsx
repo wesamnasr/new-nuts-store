@@ -23,10 +23,14 @@ import {
   getCityName,
   getCurrencySymbol,
   getResolvedFeatureFlags,
+  getResolvedPageContent,
   getSafeImageUrl,
 } from '@/lib/defaults';
 import { getFreeShippingThresholdForMethod } from '@/lib/egypt-shipping';
-import { formatWhatsAppPhone } from '@/lib/validation';
+import {
+  buildCartWhatsAppUrl,
+  getLowestGovernorateShippingFee,
+} from '@/lib/cart-whatsapp';
 import { calculateVipCashback } from '@/lib/pricing';
 
 export default function CartPage() {
@@ -51,6 +55,7 @@ export default function CartPage() {
 
   const settings = storeData?.settings;
   const featureFlags = getResolvedFeatureFlags(settings);
+  const pageContent = getResolvedPageContent(settings);
   const currency = getCurrencySymbol(settings);
   const cityName = getCityName(settings);
   const storeName = settings?.storeName || 'محمصة حفصة للبن والمكسرات';
@@ -81,30 +86,26 @@ export default function CartPage() {
     if (res.success) setCouponInput('');
   };
 
-  const buildWhatsAppOrderLink = () => {
-    const phone = formatWhatsAppPhone(settings?.whatsappNumber || '01107677672');
-    const lines = cart.map(
-      (item, idx) =>
-        `${idx + 1}. ${item.productName} (${item.weightLabel}) × ${item.quantity} = ${
-          item.unitPrice * item.quantity
-        } ${currency}`
-    );
-    const msg = `مرحباً ${storeName}، أرغب في طلب الأصناف التالية:\n${lines.join('\n')}\nالإجمالي قبل التوصيل: ${netSubtotal} ${currency}`;
-    return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
-  };
+  const lowestGovShippingFee = getLowestGovernorateShippingFee(storeData?.shippingRates);
+
+  const buildWhatsAppOrderLink = () =>
+    buildCartWhatsAppUrl({
+      cart,
+      whatsappNumber: settings?.whatsappNumber,
+      storeName,
+      currency,
+      netSubtotal,
+      appliedCouponCode: appliedCoupon?.code,
+      discountAmount,
+    });
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-36 lg:pb-16">
-      <div className="bg-[#FFFDF9] border-b border-[#E6DDD0] py-5 sm:py-7 px-4">
-        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <span className="text-xs font-cairo font-bold text-[#9A6836]">
-              مراجعة السلة قبل إتمام الطلب
-            </span>
-            <h1 className="font-cairo text-xl sm:text-2xl font-black text-[#231710] mt-0.5">
-              سلة المشتريات ({cart.length})
-            </h1>
-          </div>
+    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-28 lg:pb-16">
+      <div className="bg-[#FFFDF9] border-b border-[#E6DDD0] py-3.5 sm:py-7 px-3 sm:px-4">
+        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <h1 className="font-cairo text-lg sm:text-2xl font-black text-[#231710]">
+            سلة المشتريات ({cart.length})
+          </h1>
 
           {cart.length > 0 && (
             <button
@@ -409,13 +410,18 @@ export default function CartPage() {
                       </div>
                     )}
                     <div>
-                      <strong className="text-[#231710]">باقي محافظات مصر:</strong> يبدأ من ٤٥ {currency} (مجاني فوق {govFreeThreshold} {currency})
+                      <strong className="text-[#231710]">باقي محافظات مصر:</strong> يبدأ من{' '}
+                      {lowestGovShippingFee} {currency} (مجاني فوق {govFreeThreshold} {currency})
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 text-[#2F5D46] font-bold pt-1.5 border-t border-[#EFE7DB]">
                   <ShieldCheck className="w-4 h-4 shrink-0" />
-                  <span>الدفع عند الاستلام متاح • طلب كضيف بدون حساب</span>
+                  <span>
+                    {pageContent.enableCod !== false
+                      ? 'الدفع عند الاستلام متاح • طلب بدون تسجيل حساب'
+                      : 'طلب سريع بدون تسجيل حساب'}
+                  </span>
                 </div>
               </div>
 

@@ -17,7 +17,7 @@ import {
 import type { AdminRole, StoreSettings } from '@/types/store';
 import { getSafeImageUrl } from '@/lib/defaults';
 import { buildUrlWithParams } from '@/lib/url-sync';
-import type { AdminTab } from './admin.constants';
+import { LEGACY_OFFERS_TABS, LEGACY_STOREFRONT_TABS, type AdminTab } from './admin.constants';
 
 export interface AdminNavItem {
   id: AdminTab;
@@ -38,9 +38,9 @@ const NAV_GROUPS: Array<{ id: AdminNavItem['group']; title: string }> = [
 const PRIMARY_NAV_PRIORITY: AdminTab[] = [
   'overview',
   'orders',
+  'offers',
   'products',
   'accounting_portal',
-  'supply_invoices',
   'cashier_portal',
 ];
 
@@ -110,11 +110,20 @@ export default function AdminShellLayout({
   });
   const primaryTopNavItems = prioritizedNavItems.slice(0, 5);
   const secondaryTopNavItems = prioritizedNavItems.slice(5);
-  const isSecondaryTabActive = secondaryTopNavItems.some((item) => item.id === activeTab);
+  const isItemActive = (itemId: AdminTab) =>
+    itemId === 'accounting_portal'
+      ? activeTab === 'accounting_portal' || activeTab === 'supply_invoices'
+      : itemId === 'offers'
+        ? activeTab === 'offers' || LEGACY_OFFERS_TABS.includes(activeTab)
+        : itemId === 'storefront_cms'
+          ? activeTab === 'storefront_cms' || LEGACY_STOREFRONT_TABS.includes(activeTab)
+          : activeTab === itemId;
+  const isSecondaryTabActive = secondaryTopNavItems.some((item) => isItemActive(item.id));
 
   const makeTabHref = (tabId: AdminTab) =>
     buildUrlWithParams('/admin', {
       tab: tabId,
+      hub: null,
       subtab: null,
       status: null,
       invoice: null,
@@ -175,7 +184,7 @@ export default function AdminShellLayout({
                   {grp.title}
                 </div>
                 {groupItems.map((item) => {
-                  const isActive = activeTab === item.id;
+                  const isActive = isItemActive(item.id);
                   return (
                     <a
                       key={item.id}
@@ -313,7 +322,7 @@ export default function AdminShellLayout({
           <div className="lg:hidden flex items-center justify-between gap-2 px-4 sm:px-6 py-2 bg-slate-50 border-t border-slate-200">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
               {primaryTopNavItems.map((item) => {
-                const isActive = activeTab === item.id;
+                const isActive = isItemActive(item.id);
                 return (
                   <a
                     key={item.id}
@@ -360,7 +369,7 @@ export default function AdminShellLayout({
                 {moreNavOpen && (
                   <div className="absolute left-0 mt-2 w-64 rounded-2xl bg-white border border-slate-200 shadow-xl p-1.5 z-50 space-y-1">
                     {secondaryTopNavItems.map((item) => {
-                      const isActive = activeTab === item.id;
+                      const isActive = isItemActive(item.id);
                       return (
                         <a
                           key={item.id}

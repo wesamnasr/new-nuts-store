@@ -81,15 +81,12 @@ export default function BestSellersSection({
   return (
     <section
       id="best-sellers"
-      className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-7"
+      className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 space-y-3 sm:space-y-7"
     >
-      <SectionHeader
-        title="المكسرات والتسالي والعسل الأكثر مبيعاً"
-        subtitle="اختار الوزن اللي يناسبك وضيفه للسلة بضغطة واحدة"
-      />
+      <SectionHeader title="المكسرات والتسالي والعسل الأكثر مبيعاً" />
 
-      {/* Centered 44px Ergonomic Filter Pills */}
-      <div className="flex items-center justify-start lg:justify-center gap-2 overflow-x-auto no-scrollbar pb-1">
+      {/* Centered Ergonomic Filter Pills (compact on mobile) */}
+      <div className="flex items-center justify-start lg:justify-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-1">
         {filterTabs.map((tab) => {
           const href = buildUrlWithParams('/', {
             category: tab.id === 'all' ? null : tab.id,
@@ -106,7 +103,7 @@ export default function BestSellersSection({
                   category: tab.id === 'all' ? null : tab.id,
                 });
               }}
-              className={`min-h-[44px] inline-flex items-center px-4 py-2 rounded-full text-xs sm:text-[13px] font-cairo font-extrabold whitespace-nowrap transition-all duration-200 cursor-pointer ${
+              className={`min-h-[32px] sm:min-h-[44px] inline-flex items-center px-3 sm:px-4 py-1 sm:py-2 rounded-full text-xs sm:text-[13px] font-cairo font-extrabold whitespace-nowrap transition-all duration-200 cursor-pointer ${
                 isActive
                   ? 'bg-[#231710] text-[#FAF6F0] shadow-sm'
                   : 'bg-[#FFFDF9] text-[#5C493C] border border-[#E6DDD0] hover:text-[#231710] hover:border-[#C88A4B]'
@@ -119,19 +116,19 @@ export default function BestSellersSection({
       </div>
 
       {/* Responsive 2-Col Mobile / 3-Col Tablet / 4-Col Desktop Product Cards Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-5">
         {displayedProducts.map((product) => (
           <ProductCard key={product.id} product={product} />
         ))}
       </div>
 
-      <div className="pt-2 text-center">
+      <div className="pt-1 sm:pt-2 text-center">
         <Link
           href={activeFilter === 'all' ? '/shop' : `/shop?cat=${activeFilter}`}
-          className="min-h-[48px] inline-flex items-center gap-2 bg-[#FFFDF9] hover:bg-[#231710] text-[#231710] hover:text-[#FAF6F0] border border-[#C88A4B]/60 hover:border-[#231710] font-cairo font-extrabold text-sm px-7 py-3 rounded-full shadow-subtle transition-all duration-200"
+          className="min-h-[38px] sm:min-h-[48px] inline-flex items-center gap-1.5 sm:gap-2 bg-[#FFFDF9] hover:bg-[#231710] text-[#231710] hover:text-[#FAF6F0] border border-[#C88A4B]/60 hover:border-[#231710] font-cairo font-extrabold text-xs sm:text-sm px-5 sm:px-7 py-2 sm:py-3 rounded-full shadow-subtle transition-all duration-200"
         >
           <span>عرض جميع المنتجات في المتجر</span>
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
         </Link>
       </div>
     </section>

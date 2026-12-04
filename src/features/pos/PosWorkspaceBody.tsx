@@ -130,8 +130,12 @@ export interface PosWorkspaceBodyProps {
     cupsActualRemaining?: number,
     floatCarriedForward?: number,
     packagingActualCounts?: Record<string, number>
-  ) => Promise<void>;
-  onAddExpense: (title: string, amount: number, category: string) => Promise<void>;
+  ) => Promise<boolean | void>;
+  onAddExpense: (
+    title: string,
+    amount: number,
+    category: string
+  ) => Promise<{ ok: boolean; error?: string } | void>;
   onCashMovement: (payload: {
     movementType: 'cash_drop' | 'cash_topup';
     amount: number;

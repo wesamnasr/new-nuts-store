@@ -22,7 +22,12 @@ import {
   WarehouseTransfer,
 } from '@/types/store';
 import { getProductBarcode, isUnitProduct } from '@/lib/pricing';
-import { triggerCsvDownload } from '@/lib/financials';
+import {
+  getOrderCreatorActor,
+  getReturnRecordActor,
+  getSupplyReturnActor,
+} from '@/lib/actor-label';
+import { downloadExcelWorkbook, type ExcelCellInput } from '@/lib/excel-export';
 
 interface AdvancedCompetitorReportsProps {
   products: Product[];
@@ -153,12 +158,13 @@ export default function AdvancedCompetitorReports({
       for (const ret of inv.returns || inv.supplyReturns || []) {
         for (const it of ret.items || []) {
           if (it.productId === prod.id) {
+            const retActor = getSupplyReturnActor(ret).formatted;
             rows.push({
               date: ret.createdAt,
               type: 'مرتجع مشتريات (-)',
               ref: ret.returnNumber,
               delta: -Math.abs(Number(it.quantity || it.returnQty || 0)),
-              notes: ret.reason || '',
+              notes: `${ret.reason ? `${ret.reason} • ` : ''}بواسطة: ${retActor}`,
             });
           }
         }
@@ -167,6 +173,7 @@ export default function AdvancedCompetitorReports({
 
     // Sales & POS returns
     for (const ord of validOrders) {
+      const ordActor = getOrderCreatorActor(ord).formatted;
       for (const it of ord.items || []) {
         if (it.productId === prod.id) {
           const qty = isUnitProduct(prod)
@@ -177,11 +184,12 @@ export default function AdvancedCompetitorReports({
             type: ord.orderSource === 'pos' ? 'بيع كاشير (-)' : 'بيع أونلاين (-)',
             ref: ord.orderNumber,
             delta: -Math.round(qty * 1000) / 1000,
-            notes: ord.customerName || '',
+            notes: `${ord.customerName ? `${ord.customerName} • ` : ''}المستخدم: ${ordActor}`,
           });
         }
       }
       for (const r of ord.returnRecords || []) {
+        const retActor = getReturnRecordActor(r).formatted;
         for (const ri of r.items || []) {
           if (ri.productId === prod.id && ri.condition === 'restock') {
             const q = isUnitProduct(prod) ? ri.returnQty : ((ri.weightGrams || 250) * ri.returnQty) / 1000;
@@ -190,7 +198,7 @@ export default function AdvancedCompetitorReports({
               type: 'مرتجع مبيعات (+)',
               ref: r.returnNumber,
               delta: Math.round(q * 1000) / 1000,
-              notes: r.reason || '',
+              notes: `${r.reason ? `${r.reason} • ` : ''}بواسطة: ${retActor}`,
             });
           }
         }
@@ -283,34 +291,80 @@ export default function AdvancedCompetitorReports({
   }, [posExpenses, validOrders, expenseLabelMap]);
 
   const exportCurrentCsv = () => {
-    let lines: string[] = [];
+    let rows: ExcelCellInput[][] = [];
+    let textColumnIndices: number[] = [];
+    let sheetName = 'التقرير';
+
     if (activeReport === 'hourly_sales') {
-      lines = ['الساعة,عدد الفواتير,إجمالي المبيعات', ...hourlyStats.buckets.map((b) => `${b.label},${b.ordersCount},${b.revenue}`)];
+      sheetName = 'المبيعات بالساعة';
+      rows = [
+        ['الساعة', 'عدد الفواتير', 'إجمالي المبيعات'],
+        ...hourlyStats.buckets.map((b) => [b.label, b.ordersCount, b.revenue]),
+      ];
     } else if (activeReport === 'movement_groups') {
-      lines = [
-        'المجموعة,عدد الأصناف,الرصيد,القيمة بالتكلفة,القيمة بالبيع,مبيعات الفترة',
-        ...categoryInventoryRows.map((r) => `"${r.name}",${r.productsCount},${r.stockQty},${r.stockCostVal},${r.stockSellVal},${r.periodSales}`),
+      sheetName = 'جرد المجموعات';
+      rows = [
+        ['المجموعة', 'عدد الأصناف', 'الرصيد', 'القيمة بالتكلفة', 'القيمة بالبيع', 'مبيعات الفترة'],
+        ...categoryInventoryRows.map((r) => [
+          r.name,
+          r.productsCount,
+          r.stockQty,
+          r.stockCostVal,
+          r.stockSellVal,
+          r.periodSales,
+        ]),
       ];
     } else if (activeReport === 'expense_analysis') {
-      lines = [
-        'البند,عدد الحركات,الإجمالي,النسبة من المصروفات',
-        ...expenseAnalysis.rows.map(
-          (r) =>
-            `"${r.label}",${r.count},${r.amount},${expenseAnalysis.totalExp > 0 ? ((r.amount / expenseAnalysis.totalExp) * 100).toFixed(1) : 0}%`
-        ),
+      sheetName = 'تحليل المصروفات';
+      rows = [
+        ['البند', 'عدد الحركات', 'الإجمالي', 'النسبة من المصروفات'],
+        ...expenseAnalysis.rows.map((r) => [
+          r.label,
+          r.count,
+          r.amount,
+          `${expenseAnalysis.totalExp > 0 ? ((r.amount / expenseAnalysis.totalExp) * 100).toFixed(1) : 0}%`,
+        ]),
       ];
     } else if (activeReport === 'print_directory') {
-      lines =
-        printTab === 'items'
-          ? ['الكود/الباركود,الصنف,التكلفة,السعر,الرصيد', ...products.map((p, i) => `"${getProductBarcode(p, i)}","${p.name}",${p.costPerKg ?? 0},${p.pricePerKg ?? 0},${p.stockKg ?? 0}`)]
-          : ['العميل,الموبايل,رصيد VIP,الآجل,إجمالي المشتريات', ...vipMembers.map((m) => `"${m.name || m.customerName || ''}","${m.phone}",${m.walletBalance ?? m.pointsBalance ?? 0},${m.creditBalanceDue ?? 0},${m.totalSpent ?? 0}`)];
+      if (printTab === 'items') {
+        sheetName = 'دليل الأصناف';
+        textColumnIndices = [0];
+        rows = [
+          ['الكود/الباركود', 'الصنف', 'التكلفة', 'السعر', 'الرصيد'],
+          ...products.map((p, i) => [
+            getProductBarcode(p, i),
+            p.name,
+            p.costPerKg ?? 0,
+            p.pricePerKg ?? 0,
+            p.stockKg ?? 0,
+          ]),
+        ];
+      } else {
+        sheetName = 'دليل العملاء';
+        textColumnIndices = [1];
+        rows = [
+          ['العميل', 'الموبايل', 'رصيد VIP', 'الآجل', 'إجمالي المشتريات'],
+          ...vipMembers.map((m) => [
+            m.name || m.customerName || '',
+            m.phone || '',
+            m.walletBalance ?? m.pointsBalance ?? 0,
+            m.creditBalanceDue ?? 0,
+            m.totalSpent ?? 0,
+          ]),
+        ];
+      }
     } else {
-      lines = [
-        'التاريخ,الحركة,المرجع,الكمية,ملاحظات',
-        ...itemCardLedger.rows.map((r) => `"${r.date}","${r.type}","${r.ref}",${r.delta},"${r.notes}"`),
+      sheetName = 'كارت الصنف';
+      rows = [
+        ['التاريخ', 'الحركة', 'المرجع', 'الكمية', 'ملاحظات'],
+        ...itemCardLedger.rows.map((r) => [r.date, r.type, r.ref, r.delta, r.notes]),
       ];
     }
-    triggerCsvDownload('\uFEFF' + lines.join('\n'), `mizan-${activeReport}`);
+
+    downloadExcelWorkbook(
+      [{ name: sheetName, rows, textColumnIndices }],
+      `mizan-${activeReport}-${new Date().toISOString().slice(0, 10)}.xlsx`
+    );
   };
 
   return (

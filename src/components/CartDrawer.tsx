@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   X,
   ShoppingBag,
@@ -23,10 +24,14 @@ import {
   getCityName,
   getCurrencySymbol,
   getResolvedFeatureFlags,
+  getResolvedPageContent,
   getSafeImageUrl,
 } from '@/lib/defaults';
 import { getFreeShippingThresholdForMethod } from '@/lib/egypt-shipping';
-import { formatWhatsAppPhone } from '@/lib/validation';
+import {
+  buildCartWhatsAppUrl,
+  getLowestGovernorateShippingFee,
+} from '@/lib/cart-whatsapp';
 import { calculateVipCashback } from '@/lib/pricing';
 
 export default function CartDrawer() {
@@ -45,11 +50,19 @@ export default function CartDrawer() {
     storeData,
   } = useStore();
 
+  const pathname = usePathname();
   const [couponInput, setCouponInput] = useState('');
   const [couponFeedback, setCouponFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  useEffect(() => {
+    setIsCartOpen(false, true);
+    if (typeof document !== 'undefined' && document.body.style.overflow === 'hidden') {
+      document.body.style.overflow = '';
+    }
+  }, [pathname, setIsCartOpen]);
 
   useEffect(() => {
     if (!isCartOpen) return;
@@ -69,6 +82,7 @@ export default function CartDrawer() {
 
   const settings = storeData?.settings;
   const featureFlags = getResolvedFeatureFlags(settings);
+  const pageContent = getResolvedPageContent(settings);
   const currency = getCurrencySymbol(settings);
   const cityName = getCityName(settings);
   const storeName = settings?.storeName || 'محمصة حفصة للبن والمكسرات';
@@ -465,50 +479,46 @@ export default function CartDrawer() {
                     </div>
                   )}
                   <div>
-                    <strong className="text-[#231710]">شحن المحافظات:</strong> يبدأ من ٤٥ {currency} (مجاني فوق {govFreeThreshold} {currency})
+                    <strong className="text-[#231710]">شحن المحافظات:</strong> يبدأ من{' '}
+                    {getLowestGovernorateShippingFee(storeData?.shippingRates)} {currency} (مجاني فوق {govFreeThreshold} {currency})
                   </div>
                 </div>
               </div>
               <div className="flex items-center gap-1.5 text-[#2F5D46] font-bold pt-1 border-t border-[#EFE7DB]">
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>الدفع عند الاستلام متاح • طلب كضيف بدون تسجيل حساب</span>
+                <span>
+                  {pageContent.enableCod !== false
+                    ? 'الدفع عند الاستلام متاح • طلب بدون تسجيل حساب'
+                    : 'طلب سريع بدون تسجيل حساب'}
+                </span>
               </div>
             </div>
 
             <div className="space-y-2">
               <Link
                 href="/checkout"
-                onClick={() => setIsCartOpen(false)}
-                className="w-full min-h-[52px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] py-3 px-4 rounded-control font-cairo font-black text-sm sm:text-[15px] flex items-center justify-center gap-2 transition shadow-subtle"
+                onClick={() => {
+                  if (typeof document !== 'undefined') {
+                    document.body.style.overflow = '';
+                  }
+                  setIsCartOpen(false, true);
+                }}
+                className="w-full min-h-[44px] sm:min-h-[52px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] py-2.5 sm:py-3 px-4 rounded-control font-cairo font-black text-sm sm:text-[15px] flex items-center justify-center gap-2 transition shadow-subtle"
               >
                 <span>إتمام الطلب</span>
                 <ArrowLeft className="w-4 h-4" />
               </Link>
 
               <a
-                href={`https://wa.me/${formatWhatsAppPhone(
-                  settings?.whatsappNumber
-                )}?text=${encodeURIComponent(
-                  `مرحباً ${storeName}، أود طلب السلة التالية:\n` +
-                    cart
-                      .map((item, idx) =>
-                        item.isPartitionedBox && item.partitionedSlots
-                          ? `${idx + 1}. ${item.productName} × ${item.quantity} = ${
-                              item.unitPrice * item.quantity
-                            } ${currency}\n   • الخانات: ${item.partitionedSlots
-                              .map((s) => `[${s.slotIndex}] ${s.productName}${s.roastOption ? ` (${s.roastOption})` : ''}`)
-                              .join(' + ')}`
-                          : item.isCoffeeBlend && item.coffeeBlendSpec
-                            ? `${idx + 1}. ${item.productName} × ${item.quantity} = ${
-                                item.unitPrice * item.quantity
-                              } ${currency}\n   • التوليفة: ${item.coffeeBlendSpec.baristaLabel}`
-                            : `${idx + 1}. ${item.productName} (${item.weightLabel}${
-                                item.roastOption ? ` - ${item.roastOption}` : ''
-                              }) × ${item.quantity} = ${item.unitPrice * item.quantity} ${currency}`
-                      )
-                      .join('\n') +
-                    `\nالإجمالي قبل التوصيل: ${netSubtotal} ${currency}`
-                )}`}
+                href={buildCartWhatsAppUrl({
+                  cart,
+                  whatsappNumber: settings?.whatsappNumber,
+                  storeName,
+                  currency,
+                  netSubtotal,
+                  appliedCouponCode: appliedCoupon?.code,
+                  discountAmount,
+                })}
                 target="_blank"
                 rel="noreferrer"
                 className="w-full min-h-[46px] bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] py-2.5 px-3 rounded-control font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition"

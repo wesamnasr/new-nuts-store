@@ -44,9 +44,9 @@
   "categories": ["food", "shopping"],
   "shortcuts": [
     {
-      "name": "ركن القهوة والبار",
-      "short_name": "القهوة والبار",
-      "url": "/shop?cat=cat-coffee-bar"
+      "name": "تصفح المتجر والأصناف",
+      "short_name": "المتجر",
+      "url": "/shop"
     },
     {
       "name": "صمّم بوكس السهرة",

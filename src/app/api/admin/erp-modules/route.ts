@@ -25,7 +25,10 @@ export async function GET(request: NextRequest) {
       );
     }
     const isPrivilegedViewer =
-      role === 'super_admin' || role === 'admin' || role === 'accountant';
+      role === 'super_admin' ||
+      role === 'admin' ||
+      role === 'accountant' ||
+      hasRolePermission(role, 'hr_delivery', db.settings, auth.customRoleId);
     if (!isPrivilegedViewer) {
       return NextResponse.json({
         warehouses: (db.warehouses || []).map((w) => ({
@@ -42,6 +45,7 @@ export async function GET(request: NextRequest) {
           .filter((a) => a.active !== false)
           .map(({ extraCost: _c, ...safe }) => safe),
         deliveryCompanies: [],
+        suppliers: role === 'supplier' ? db.suppliers || [] : [],
         employees: [],
         diningHalls: (db.diningHalls || []).filter((h) => h.active !== false),
         expenseCategories: (db.expenseCategories || []).filter((e) => e.active !== false),
@@ -54,6 +58,7 @@ export async function GET(request: NextRequest) {
       prepMethods: db.prepMethods || [],
       productAddons: db.productAddons || [],
       deliveryCompanies: db.deliveryCompanies || [],
+      suppliers: db.suppliers || [],
       employees: db.employees || [],
       diningHalls: db.diningHalls || [],
       expenseCategories: db.expenseCategories || [],
@@ -89,7 +94,9 @@ export async function POST(request: NextRequest) {
     const canEditOps =
       isSuperAdmin ||
       hasRolePermission(role, 'operations', db.settings, auth.customRoleId) ||
-      hasRolePermission(role, 'products', db.settings, auth.customRoleId);
+      hasRolePermission(role, 'hr_delivery', db.settings, auth.customRoleId) ||
+      hasRolePermission(role, 'products', db.settings, auth.customRoleId) ||
+      hasRolePermission(role, 'supply_invoices', db.settings, auth.customRoleId);
     if (!canEditOps) {
       return NextResponse.json(
         { error: 'عزل الأدوار: هذا الدور غير مصرح له بتعديل البيانات التشغيلية (403)' },

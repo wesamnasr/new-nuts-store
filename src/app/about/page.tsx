@@ -50,50 +50,39 @@ export default function AboutPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-16">
+    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-24 lg:pb-16">
       {/* Calm Light Page Header with Official Hafsa Logo */}
-      <div className="bg-white border-b border-[#E8E0D5] py-10 px-4">
-        <div className="max-w-4xl mx-auto text-center space-y-3">
+      <div className="bg-white border-b border-[#E8E0D5] py-5 sm:py-10 px-3 sm:px-4">
+        <div className="max-w-4xl mx-auto text-center space-y-2.5 sm:space-y-3">
           <img
             src="/images/brand/hafsa-sticker-gold.webp"
             alt={storeName}
             width={88}
             height={88}
             decoding="async"
-            className="w-20 h-20 sm:w-24 sm:h-24 mx-auto rounded-full object-contain shadow-sm ring-2 ring-[#D4AF37]/40"
+            className="w-16 h-16 sm:w-24 sm:h-24 mx-auto rounded-full object-contain shadow-sm ring-2 ring-[#D4AF37]/40"
           />
-          <span className="text-xs font-bold text-[#9A6836] block">
-            عن محمصة حفصة • {cityName}، المنيا • Hafsa Roastery &amp; Nuts
-          </span>
-          <h1 className="font-cairo text-2xl sm:text-3xl font-bold text-[#231710]">
-            طازة كل يوم.. محمّصة قدام عينك في قلب {cityName} بالمنيا
+          <h1 className="font-cairo text-xl sm:text-3xl font-bold text-[#231710]">
+            {storeName} — {cityName}
           </h1>
-          <p className="text-sm text-[#5C4A3D] max-w-xl mx-auto">
-            أمام مسجد ومجمع الزراعيين مباشرة — نجمع بين فخامة المكسرات المحمصة يومياً (بندق، فستق، كاجو، لوز) والكاندي والهدايا مع ركن القهوة والبن الطازج وعسل النحل الطبيعي ونظام ولاء 5% كاش باك.
-          </p>
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 space-y-10">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-5 sm:pt-10 space-y-6 sm:space-y-10">
         {/* Visual Store Tour (Real Hafsa Design Showcase) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
           <div className="bg-white rounded-2xl overflow-hidden border border-[#E8E0D5] shadow-sm">
             <img
               src="/images/branch/store-exterior.webp"
               alt="الواجهة الخارجية لمحمصة حفصة — بني مزار أمام مسجد الزراعيين"
               loading="lazy"
               decoding="async"
-              className="w-full h-60 sm:h-72 object-cover"
+              className="w-full h-44 sm:h-72 object-cover"
             />
-            <div className="p-4 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="font-cairo font-extrabold text-sm text-[#231710]">
-                  الواجهة الرئيسية — أمام مسجد الزراعيين مباشرة
-                </h3>
-                <p className="text-xs text-[#6E5D4F]">
-                  بندر بني مزار • سهولة الوصول وخدمة الاستلام الفوري من الفرع
-                </p>
-              </div>
+            <div className="p-3 sm:p-4">
+              <h3 className="font-cairo font-extrabold text-xs sm:text-sm text-[#231710]">
+                الواجهة الرئيسية — أمام مسجد الزراعيين مباشرة
+              </h3>
             </div>
           </div>
 
@@ -103,36 +92,30 @@ export default function AboutPage() {
               alt="التصميم الداخلي لركن القهوة والبار وبنك المكسرات بمحمصة حفصة"
               loading="lazy"
               decoding="async"
-              className="w-full h-60 sm:h-72 object-cover"
+              className="w-full h-44 sm:h-72 object-cover"
             />
-            <div className="p-4 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="font-cairo font-extrabold text-sm text-[#231710]">
-                  بنك المكسرات (36 عين) + ركن القهوة والإسبريسو + خلية العسل
-                </h3>
-                <p className="text-xs text-[#6E5D4F]">
-                  تحميص وطحن فوري قدام عينك وتغليف حراري يحفظ القرمشة
-                </p>
-              </div>
+            <div className="p-3 sm:p-4">
+              <h3 className="font-cairo font-extrabold text-xs sm:text-sm text-[#231710]">
+                بنك المكسرات (36 عين) + ركن القهوة والإسبريسو + خلية العسل
+              </h3>
             </div>
           </div>
         </div>
         {/* 4 Store Pillars */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-5">
           {storeZones.map((zone, idx) => {
             const IconComp = zone.Icon;
             return (
               <div
                 key={idx}
-                className="bg-white rounded-2xl p-6 border border-[#E8E0D5] space-y-3"
+                className="bg-white rounded-xl sm:rounded-2xl p-3.5 sm:p-6 border border-[#E8E0D5] space-y-2 sm:space-y-3"
               >
-                <div className="w-10 h-10 rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] flex items-center justify-center text-[#231710]">
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] flex items-center justify-center text-[#231710]">
                   <IconComp className="w-4 h-4 stroke-[1.75]" />
                 </div>
-                <h3 className="font-cairo text-base font-bold text-[#231710]">
+                <h3 className="font-cairo text-xs sm:text-base font-bold text-[#231710]">
                   {zone.title}
                 </h3>
-                <p className="text-xs text-[#5C4A3D] leading-relaxed">{zone.desc}</p>
               </div>
             );
           })}

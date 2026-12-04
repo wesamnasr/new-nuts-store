@@ -3,6 +3,7 @@
 import React from 'react';
 import { Order, PosShift, ReceiptConfig, StoreSettings } from '@/types/store';
 import { getCurrencySymbol, getResolvedReceiptConfig } from '@/lib/defaults';
+import { formatThermalReceiptItemDetail } from '@/features/pos/pos-invoice-item-display';
 import { Code128BarcodeSvg, QrCodeSvg } from '@/lib/barcode-svg';
 import { buildTaxReceiptQrValue } from '@/lib/tax';
 
@@ -696,6 +697,9 @@ export function ThermalReceiptOrderContent({
               verticalAlign: 'top',
               borderBottom: isLast ? 'none' : '1px dotted #bbbbbb',
             };
+            const receiptDetail = cfg.showItemDetails
+              ? formatThermalReceiptItemDetail(it, isCompactHalf)
+              : null;
             return (
               <tr key={idx}>
                 <td style={cellStyle}>
@@ -703,49 +707,14 @@ export function ThermalReceiptOrderContent({
                     {it.productName}
                     {cfg.showItemWeight && it.weightLabel ? ` (${it.weightLabel})` : ''}
                   </div>
-                  {cfg.showItemDetails && it.roastOption && (
+                  {receiptDetail && (
                     <div
                       className="sr-sub"
                       style={{ fontSize: `${metrics.subFontPx}px`, marginTop: '1px' }}
                     >
-                      {it.roastOption}
-                      {it.workerNotes ? ` - ${it.workerNotes}` : ''}
+                      {receiptDetail}
                     </div>
                   )}
-                  {cfg.showItemDetails && it.isPartitionedBox && it.partitionedSlots && (
-                    <div
-                      className="sr-sub"
-                      style={{ fontSize: `${metrics.subFontPx}px`, marginTop: '1px' }}
-                    >
-                      {it.partitionedSlots
-                        .map((s) => `${s.productName} (${s.slotGrams || s.weightGrams || 0}جم)`)
-                        .join(' + ')}
-                    </div>
-                  )}
-                  {cfg.showItemDetails && it.isCoffeeBlend && it.coffeeBlendSpec && (
-                    <div
-                      className="sr-sub"
-                      style={{ fontSize: `${metrics.subFontPx}px`, marginTop: '1px' }}
-                    >
-                      {it.coffeeBlendSpec.baristaLabel}
-                    </div>
-                  )}
-                  {cfg.showItemDetails &&
-                    it.isCustomMix &&
-                    it.customBreakdown &&
-                    it.customBreakdown.length > 0 && (
-                      <div
-                        className="sr-sub"
-                        style={{ fontSize: `${metrics.subFontPx}px`, marginTop: '1px' }}
-                      >
-                        {it.customBreakdown
-                          .map(
-                            (b) =>
-                              `${b.productName} (${b.roastOption} • ${b.percentage}% • ${b.weightGrams}جم)`
-                          )
-                          .join(' + ')}
-                      </div>
-                    )}
                 </td>
                 {cfg.showQuantityColumn && (
                   <td style={{ ...cellStyle, textAlign: 'center', fontWeight: 700 }} className="sr-bold">

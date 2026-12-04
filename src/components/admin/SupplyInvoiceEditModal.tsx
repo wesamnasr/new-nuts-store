@@ -2,12 +2,13 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Plus, Trash2, Save, Truck, Package, AlertTriangle } from 'lucide-react';
-import { Product, SupplyInvoice, SupplyInvoiceItem } from '@/types/store';
+import { Product, SupplierRecord, SupplyInvoice, SupplyInvoiceItem } from '@/types/store';
 import { productMatchesBarcodeQuery } from '@/lib/pricing';
 
 interface SupplyInvoiceEditModalProps {
   invoice: SupplyInvoice | null;
   products: Product[];
+  suppliers?: SupplierRecord[];
   onClose: () => void;
   onSaved: (updated: SupplyInvoice, message: string) => void;
 }
@@ -33,10 +34,12 @@ function toDatetimeLocalValue(iso?: string): string {
 export default function SupplyInvoiceEditModal({
   invoice,
   products,
+  suppliers = [],
   onClose,
   onSaved,
 }: SupplyInvoiceEditModalProps) {
   const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [supplierId, setSupplierId] = useState('');
   const [supplierName, setSupplierName] = useState('');
   const [createdAtLocal, setCreatedAtLocal] = useState('');
   const [dueDate, setDueDate] = useState('');
@@ -51,7 +54,13 @@ export default function SupplyInvoiceEditModal({
   useEffect(() => {
     if (!invoice) return;
     setInvoiceNumber(invoice.invoiceNumber || '');
-    setSupplierName(invoice.supplierName || '');
+    const matchedSup =
+      suppliers.find((s) => s.id === invoice.supplierId) ||
+      suppliers.find(
+        (s) => s.name.trim().toLowerCase() === (invoice.supplierName || '').trim().toLowerCase()
+      );
+    setSupplierId(matchedSup?.id || invoice.supplierId || '');
+    setSupplierName(matchedSup?.name || invoice.supplierName || '');
     setCreatedAtLocal(toDatetimeLocalValue(invoice.createdAt));
     setDueDate(invoice.dueDate ? invoice.dueDate.slice(0, 10) : '');
     setNotes(invoice.notes || '');
@@ -177,6 +186,7 @@ export default function SupplyInvoiceEditModal({
           invoiceId: invoice.id,
           action: 'edit_invoice',
           invoiceNumber: invoiceNumber.trim() || invoice.invoiceNumber,
+          ...(supplierId ? { supplierId } : {}),
           supplierName: supplierName.trim() || invoice.supplierName,
           createdAt: createdAtLocal ? new Date(createdAtLocal).toISOString() : invoice.createdAt,
           dueDate: dueDate || undefined,
@@ -264,13 +274,42 @@ export default function SupplyInvoiceEditModal({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-[#6B5644] mb-1">اسم المورد</label>
-              <input
-                type="text"
-                value={supplierName}
-                onChange={(e) => setSupplierName(e.target.value)}
-                className="w-full min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-1.5 text-xs font-bold text-[#231710]"
-              />
+              <label className="block text-[11px] font-bold text-[#6B5644] mb-1">
+                المورد (من جدول الموردين)
+              </label>
+              {suppliers.length > 0 ? (
+                <select
+                  value={supplierId || supplierName}
+                  onChange={(e) => {
+                    const matched = suppliers.find((s) => s.id === e.target.value);
+                    if (matched) {
+                      setSupplierId(matched.id);
+                      setSupplierName(matched.name);
+                    } else {
+                      setSupplierId('');
+                      setSupplierName(e.target.value);
+                    }
+                  }}
+                  className="w-full min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-1.5 text-xs font-bold text-[#231710]"
+                >
+                  {!suppliers.some((s) => s.id === supplierId) && supplierName && (
+                    <option value={supplierId || supplierName}>{supplierName}</option>
+                  )}
+                  {suppliers.map((sup) => (
+                    <option key={sup.id} value={sup.id}>
+                      {sup.name}
+                      {sup.specialty ? ` — ${sup.specialty}` : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={supplierName}
+                  onChange={(e) => setSupplierName(e.target.value)}
+                  className="w-full min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-1.5 text-xs font-bold text-[#231710]"
+                />
+              )}
             </div>
             <div>
               <label className="block text-[11px] font-bold text-[#6B5644] mb-1">تاريخ الفاتورة</label>

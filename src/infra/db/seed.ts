@@ -265,6 +265,26 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
   if (!Array.isArray(parsed.deliveryCompanies)) {
     parsed.deliveryCompanies = [{ id: 'dc-1', name: 'توصيل الفرع المباشر', commissionPercent: 0, active: true }];
   }
+  if (!Array.isArray(parsed.suppliers)) {
+    const derived = new Map<string, { id: string; code: string; name: string; active: boolean; createdAt: string }>();
+    let seq = 1;
+    for (const inv of Array.isArray(parsed.supplyInvoices) ? parsed.supplyInvoices : []) {
+      const name = (inv.supplierName || '').trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (!derived.has(key)) {
+        derived.set(key, {
+          id: (inv.supplierId || '').trim() || `sup-${seq}`,
+          code: `SUP-${String(seq).padStart(3, '0')}`,
+          name,
+          active: true,
+          createdAt: inv.createdAt || new Date().toISOString(),
+        });
+        seq += 1;
+      }
+    }
+    parsed.suppliers = Array.from(derived.values());
+  }
   if (!Array.isArray(parsed.employees)) parsed.employees = [];
   if (!Array.isArray(parsed.diningHalls) || parsed.diningHalls.length === 0) {
     parsed.diningHalls = [

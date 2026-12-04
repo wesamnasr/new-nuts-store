@@ -11,7 +11,6 @@ import {
   User,
   Lock,
   Wallet,
-  ShieldCheck,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import { calculateVipCashback } from '@/lib/pricing';
@@ -156,26 +155,23 @@ export default function VipWalletPage() {
   const simulatedCashback = calculateVipCashback(simOrderAmount, 150, 5);
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-16">
+    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-24 lg:pb-16">
       {/* Calm Light Page Header */}
-      <div className="bg-white border-b border-[#E8E0D5] py-8 sm:py-10 px-4">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-7 space-y-4">
+      <div className="bg-white border-b border-[#E8E0D5] py-5 sm:py-10 px-3 sm:px-4">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-start">
+          <div className="lg:col-span-7 space-y-3 sm:space-y-4">
             <div className="inline-flex items-center gap-2 text-xs font-bold text-[#9A6836]">
               <Wallet className="w-4 h-4" />
               <span>نادي ومكافآت {storeData?.settings?.storeName || 'VIP'}</span>
             </div>
-            <h1 className="font-cairo text-2xl sm:text-3xl font-bold text-[#231710] leading-snug">
+            <h1 className="font-cairo text-xl sm:text-3xl font-bold text-[#231710] leading-snug">
               اكسب 5% كاش باك تلقائي برقم هاتفك مع كل طلب
             </h1>
-            <p className="text-sm text-[#5C4A3D] max-w-xl leading-relaxed">
-              أدخل رقم هاتفك للاستعلام عن رصيد نقاطك الحالي أو لتفعيل محفظتك مجاناً واستخدام الرصيد عند الدفع أونلاين أو في الفرع.
-            </p>
 
             {/* Phone Lookup / Free Registration Form */}
             <form
               onSubmit={handleLookupOrJoin}
-              className="bg-[#FAF6F0] p-3.5 rounded-2xl border border-[#E8E0D5] flex flex-col sm:flex-row gap-2.5 max-w-xl"
+              className="bg-[#FAF6F0] p-3 sm:p-3.5 rounded-2xl border border-[#E8E0D5] flex flex-col sm:flex-row gap-2 sm:gap-2.5 max-w-xl"
             >
               <div className="relative sm:w-44">
                 <input
@@ -183,9 +179,9 @@ export default function VipWalletPage() {
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
                   placeholder="الاسم (للعضو الجديد)"
-                  className="w-full min-h-[44px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl py-2.5 pr-8 pl-3 text-xs text-[#231710] placeholder-[#8A7968] focus:outline-none"
+                  className="w-full min-h-[40px] sm:min-h-[44px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl py-2 sm:py-2.5 pr-8 pl-3 text-xs text-[#231710] placeholder-[#8A7968] focus:outline-none"
                 />
-                <User className="w-4 h-4 text-[#8A7968] absolute right-2.5 top-3.5" />
+                <User className="w-4 h-4 text-[#8A7968] absolute right-2.5 top-3" />
               </div>
 
               <div className="relative flex-1">
@@ -195,26 +191,19 @@ export default function VipWalletPage() {
                   value={phoneInput}
                   onChange={(e) => setPhoneInput(e.target.value)}
                   placeholder="رقم الموبايل (11 رقم)"
-                  className="w-full min-h-[44px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl py-2.5 pr-8 pl-3 text-xs text-[#231710] placeholder-[#8A7968] focus:outline-none text-right tabular-nums"
+                  className="w-full min-h-[40px] sm:min-h-[44px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl py-2 sm:py-2.5 pr-8 pl-3 text-xs text-[#231710] placeholder-[#8A7968] focus:outline-none text-right tabular-nums"
                 />
-                <Phone className="w-4 h-4 text-[#8A7968] absolute right-2.5 top-3.5" />
+                <Phone className="w-4 h-4 text-[#8A7968] absolute right-2.5 top-3" />
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="min-h-[46px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black text-sm px-6 py-2.5 rounded-control cursor-pointer transition shrink-0 shadow-subtle"
+                className="min-h-[40px] sm:min-h-[46px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black text-xs sm:text-sm px-5 sm:px-6 py-2 sm:py-2.5 rounded-control cursor-pointer transition shrink-0 shadow-subtle"
               >
                 {loading ? 'جاري التحقق...' : 'فتح المحفظة'}
               </button>
             </form>
-
-            <p className="flex items-center gap-1.5 text-xs text-[#2F5D46] font-medium max-w-xl">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>
-                رقم موبايلك بيُستخدم فقط لحفظ رصيد الكاش باك ومتابعة طلباتك ومش بيتشارك مع أي جهة تانية إطلاقاً.
-              </span>
-            </p>
 
             {feedback && (
               <div

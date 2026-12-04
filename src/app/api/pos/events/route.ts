@@ -1,14 +1,18 @@
 import { NextRequest } from 'next/server';
 import { getDbAsync } from '@/lib/db';
 import { verifyAdminRequest } from '@/lib/auth';
+import { computeLiveEventsSnapshot } from '@/core/queries/live-events.query';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
+const MAX_SSE_STREAM_MS = 50_000;
+
 /**
  * GET /api/pos/events
  * Lightweight Server-Sent Events (SSE) push stream for POS terminals & Admin dashboards.
- * Streams real-time online order counts and catalog change hashes with zero leaked timers.
+ * Streams real-time online order arrivals and order updates, closing cleanly before
+ * Vercel serverless timeout so EventSource auto-reconnects smoothly with zero 504 errors.
  */
 export async function GET(request: NextRequest) {
   await getDbAsync();
@@ -22,64 +26,77 @@ export async function GET(request: NextRequest) {
 
   const encoder = new TextEncoder();
   let intervalId: ReturnType<typeof setInterval> | null = null;
+  let maxLifetimeTimer: ReturnType<typeof setTimeout> | null = null;
   let closed = false;
+
+  const cleanup = () => {
+    closed = true;
+    if (intervalId) {
+      clearInterval(intervalId);
+      intervalId = null;
+    }
+    if (maxLifetimeTimer) {
+      clearTimeout(maxLifetimeTimer);
+      maxLifetimeTimer = null;
+    }
+  };
 
   const stream = new ReadableStream({
     async start(controller) {
       let lastPendingOnlineId = '';
-      let lastOrdersCount = -1;
+      let lastOrdersSignature = '';
 
-      const sendEvent = (event: string, data: unknown) => {
+      const sendRaw = (chunk: string) => {
         if (closed) return;
         try {
-          controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+          controller.enqueue(encoder.encode(chunk));
         } catch {
-          closed = true;
+          cleanup();
         }
       };
+
+      const sendEvent = (event: string, data: unknown) => {
+        sendRaw(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      };
+
+      sendRaw('retry: 5000\n\n');
 
       const pollOnce = async () => {
         if (closed) return;
         try {
           const liveDb = await getDbAsync();
-          const orders = Array.isArray(liveDb.orders) ? liveDb.orders : [];
-          const pendingOnline = orders.filter(
-            (o) =>
-              o.orderSource !== 'pos' &&
-              !o.orderNumber?.startsWith('POS-') &&
-              (o.status === 'pending' || o.status === 'confirmed')
-          );
-          const newestPending = pendingOnline[0];
-          const newestId = newestPending?.id || '';
+          const snap = computeLiveEventsSnapshot(liveDb);
+          const newestId = snap.newestPending?.id || '';
 
-          if (lastOrdersCount === -1) {
-            lastOrdersCount = orders.length;
+          if (!lastOrdersSignature) {
+            lastOrdersSignature = snap.signature;
             lastPendingOnlineId = newestId;
             sendEvent('connected', {
               ts: Date.now(),
-              pendingOnlineCount: pendingOnline.length,
-              totalOrders: orders.length,
+              pendingOnlineCount: snap.pendingOnlineCount,
+              totalOrders: snap.totalOrders,
             });
             return;
           }
 
-          if (newestId && newestId !== lastPendingOnlineId) {
+          if (snap.newestPending && newestId !== lastPendingOnlineId) {
             lastPendingOnlineId = newestId;
+            lastOrdersSignature = snap.signature;
             sendEvent('new_online_order', {
-              orderId: newestPending.id,
-              orderNumber: newestPending.orderNumber,
-              customerName: newestPending.customerName,
-              total: newestPending.total,
-              pendingOnlineCount: pendingOnline.length,
+              orderId: snap.newestPending.id,
+              orderNumber: snap.newestPending.orderNumber,
+              customerName: snap.newestPending.customerName,
+              total: snap.newestPending.total,
+              pendingOnlineCount: snap.pendingOnlineCount,
             });
-          } else if (orders.length !== lastOrdersCount) {
-            lastOrdersCount = orders.length;
+          } else if (snap.signature !== lastOrdersSignature) {
+            lastOrdersSignature = snap.signature;
             sendEvent('orders_updated', {
-              totalOrders: orders.length,
-              pendingOnlineCount: pendingOnline.length,
+              totalOrders: snap.totalOrders,
+              pendingOnlineCount: snap.pendingOnlineCount,
             });
           } else {
-            sendEvent('heartbeat', { ts: Date.now(), pendingOnlineCount: pendingOnline.length });
+            sendEvent('heartbeat', { ts: Date.now(), pendingOnlineCount: snap.pendingOnlineCount });
           }
         } catch {
           // Transient poll error; keep SSE alive
@@ -89,32 +106,31 @@ export async function GET(request: NextRequest) {
       await pollOnce();
       intervalId = setInterval(() => {
         void pollOnce();
-      }, 6000);
+      }, 5000);
+
+      maxLifetimeTimer = setTimeout(() => {
+        cleanup();
+        try {
+          controller.close();
+        } catch {}
+      }, MAX_SSE_STREAM_MS);
 
       request.signal.addEventListener('abort', () => {
-        closed = true;
-        if (intervalId) {
-          clearInterval(intervalId);
-          intervalId = null;
-        }
+        cleanup();
         try {
           controller.close();
         } catch {}
       });
     },
     cancel() {
-      closed = true;
-      if (intervalId) {
-        clearInterval(intervalId);
-        intervalId = null;
-      }
+      cleanup();
     },
   });
 
   return new Response(stream, {
     headers: {
       'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache, no-transform',
+      'Cache-Control': 'no-cache, no-store, no-transform',
       Connection: 'keep-alive',
     },
   });

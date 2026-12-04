@@ -207,7 +207,13 @@ export default function PosOnlineOrdersPage({
           ? 'فودافون كاش'
           : ord.paymentMethod === 'instapay'
             ? 'إنستاباي'
-            : 'محفظة VIP';
+            : ord.paymentMethod === 'card'
+              ? 'فيزا / بطاقة'
+              : ord.paymentMethod === 'split'
+                ? 'دفع مقسم'
+                : ord.paymentMethod === 'credit'
+                  ? 'بيع آجل'
+                  : 'محفظة VIP';
 
     return (
       <div

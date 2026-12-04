@@ -1,15 +1,54 @@
-import type { SupplyInvoice, TreasuryAccountId, TreasuryTransaction } from '@/types/store';
+import type {
+  SupplierRecord,
+  SupplyInvoice,
+  TreasuryAccountId,
+  TreasuryTransaction,
+} from '@/types/store';
 import { getTokenHeader, SupplierStatementRow } from './treasury.constants';
 
-export function buildSuppliersStatement(supplyInvoices: SupplyInvoice[]): SupplierStatementRow[] {
+export function buildSuppliersStatement(
+  supplyInvoices: SupplyInvoice[],
+  suppliers: SupplierRecord[] = []
+): SupplierStatementRow[] {
+  const byId = new Map<string, SupplierRecord>();
+  const byName = new Map<string, SupplierRecord>();
+  for (const sup of suppliers) {
+    byId.set(sup.id, sup);
+    if (sup.name?.trim()) byName.set(sup.name.trim().toLowerCase(), sup);
+  }
+
   const map = new Map<string, SupplierStatementRow>();
+  for (const sup of suppliers) {
+    map.set(sup.id, {
+      supplierId: sup.id,
+      supplierName: sup.name,
+      phone: sup.phone,
+      specialty: sup.specialty,
+      paymentTerms: sup.paymentTerms,
+      contactPerson: sup.contactPerson,
+      invoicesCount: 0,
+      totalApproved: 0,
+      totalPaid: 0,
+      totalReturned: 0,
+      remainingPayable: 0,
+    });
+  }
+
   for (const inv of supplyInvoices) {
     if (inv.status !== 'approved') continue;
-    const key = inv.supplierId || inv.supplierName || 'supplier';
+    const matchedSup =
+      (inv.supplierId && byId.get(inv.supplierId)) ||
+      (inv.supplierName && byName.get(inv.supplierName.trim().toLowerCase())) ||
+      undefined;
+    const key = matchedSup?.id || inv.supplierId || inv.supplierName || 'supplier';
     if (!map.has(key)) {
       map.set(key, {
         supplierId: key,
-        supplierName: inv.supplierName || key,
+        supplierName: matchedSup?.name || inv.supplierName || key,
+        phone: matchedSup?.phone,
+        specialty: matchedSup?.specialty,
+        paymentTerms: matchedSup?.paymentTerms,
+        contactPerson: matchedSup?.contactPerson,
         invoicesCount: 0,
         totalApproved: 0,
         totalPaid: 0,
@@ -30,7 +69,9 @@ export function buildSuppliersStatement(supplyInvoices: SupplyInvoice[]): Suppli
     row.totalReturned += ret;
     row.remainingPayable += rem;
   }
-  return Array.from(map.values()).sort((a, b) => b.remainingPayable - a.remainingPayable);
+  return Array.from(map.values()).sort(
+    (a, b) => b.remainingPayable - a.remainingPayable || b.totalApproved - a.totalApproved
+  );
 }
 
 export async function postTreasuryJson(
@@ -93,4 +134,10 @@ export function buildVoucherPayload(params: {
     title: params.title,
     notes: params.notes,
   };
+}
+
+export function buildSupplyInvoicesSignature(supplyInvoices: SupplyInvoice[]): string {
+  return supplyInvoices
+    .map((i) => `${i.id}:${i.status}:${i.totalAmount}:${i.paidAmount || 0}:${i.returnedAmount || 0}`)
+    .join('|');
 }

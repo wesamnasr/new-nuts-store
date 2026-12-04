@@ -6,16 +6,17 @@ import {
   Trash2,
   Scale,
   AlertTriangle,
+  Building2,
   CheckCircle2,
-  MessageCircle,
-  Printer,
   Clock,
   Package,
   X,
 } from 'lucide-react';
-import { Order, Product, SupplyInvoice } from '@/types/store';
+import { Order, Product, SupplierRecord, SupplyInvoice } from '@/types/store';
 import { getProductStockUnitLabel, isUnitProduct } from '@/lib/pricing';
-import { formatWhatsAppPhone } from '@/lib/validation';
+import ShortagePurchaseOrderPanel from '@/features/procurement/ShortagePurchaseOrderPanel';
+import SuppliersDirectoryPanel from '@/features/procurement/SuppliersDirectoryPanel';
+import type { TrafficProductRow } from '@/features/procurement/shortage-po-export';
 
 interface DraftLine {
   productId: string;
@@ -28,36 +29,71 @@ interface InternalProcurementStudioProps {
   products: Product[];
   orders?: Order[];
   supplyInvoices: SupplyInvoice[];
+  suppliers?: SupplierRecord[];
   storeName?: string;
   currency?: string;
   canCreate?: boolean;
   onCreated: () => void;
+  onSuppliersUpdated?: () => void;
 }
 
 export default function InternalProcurementStudio({
   products,
   orders = [],
   supplyInvoices,
+  suppliers: suppliersProp = [],
   storeName = 'محمصة حفصة للبن والمكسرات',
   currency = 'ج.م',
   canCreate = true,
   onCreated,
+  onSuppliersUpdated,
 }: InternalProcurementStudioProps) {
   const [showReceiptForm, setShowReceiptForm] = useState(false);
   const [showTrafficMonitor, setShowTrafficMonitor] = useState(false);
+  const [showSuppliersPanel, setShowSuppliersPanel] = useState(false);
 
-  // Known suppliers from historical invoices
-  const knownSuppliers = useMemo(() => {
-    const names = new Set<string>(['عرفات لتجارة المكسرات والبن', 'مورد محمصة حفصة الرئيسي']);
-    for (const inv of supplyInvoices) {
-      if (inv.supplierName?.trim()) names.add(inv.supplierName.trim());
+  // Live dynamic Suppliers table (100% from DB, zero hardcoded company names)
+  const [localSuppliers, setLocalSuppliers] = useState<SupplierRecord[]>(suppliersProp);
+  useEffect(() => {
+    setLocalSuppliers(suppliersProp);
+  }, [suppliersProp]);
+
+  const activeSuppliers = useMemo(
+    () => localSuppliers.filter((s) => s.active !== false),
+    [localSuppliers]
+  );
+
+  const [selectedSupplierId, setSelectedSupplierId] = useState<string>(
+    () => activeSuppliers[0]?.id || ''
+  );
+  const [supplierName, setSupplierName] = useState<string>(
+    () => activeSuppliers[0]?.name || ''
+  );
+  const [newSupplierMode, setNewSupplierMode] = useState<boolean>(
+    () => activeSuppliers.length === 0
+  );
+
+  // Keep selected supplier synced when suppliers load or update dynamically
+  useEffect(() => {
+    if (newSupplierMode) return;
+    if (activeSuppliers.length === 0) {
+      setSelectedSupplierId('');
+      setSupplierName('');
+      return;
     }
-    return Array.from(names);
-  }, [supplyInvoices]);
+    const existing = activeSuppliers.find((s) => s.id === selectedSupplierId);
+    if (existing) {
+      if (supplierName !== existing.name) setSupplierName(existing.name);
+    } else {
+      setSelectedSupplierId(activeSuppliers[0].id);
+      setSupplierName(activeSuppliers[0].name);
+    }
+  }, [activeSuppliers, selectedSupplierId, newSupplierMode, supplierName]);
 
-  const [supplierName, setSupplierName] = useState(knownSuppliers[0] || '');
-  const [newSupplierMode, setNewSupplierMode] = useState(false);
-  const [supplierWhatsapp, setSupplierWhatsapp] = useState('');
+  const selectedSupplierRecord = useMemo(
+    () => activeSuppliers.find((s) => s.id === selectedSupplierId) || null,
+    [activeSuppliers, selectedSupplierId]
+  );
   const [autoApprove, setAutoApprove] = useState(true);
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<DraftLine[]>(() => {
@@ -134,7 +170,12 @@ export default function InternalProcurementStudio({
         ? Math.max(5, Math.ceil(dailyRate * 14 - stock))
         : Math.max(5, Math.ceil((dailyRate * 14 - stock) * 2) / 2);
 
-      return {
+      const lastCost =
+        prod.lastPurchaseCostPerKg ??
+        (unit ? prod.unitCost ?? prod.costPerKg : prod.costPerKg) ??
+        0;
+
+      const row: TrafficProductRow = {
         prod,
         unitLabel,
         stock,
@@ -143,7 +184,9 @@ export default function InternalProcurementStudio({
         daysSinceRestock,
         freshnessStatus,
         suggestedOrderQty,
+        lastCost,
       };
+      return row;
     });
   }, [products, orders]);
 
@@ -209,6 +252,12 @@ export default function InternalProcurementStudio({
     try {
       const token =
         typeof window !== 'undefined' ? sessionStorage.getItem('admin_token') || '' : '';
+      const resolvedSupplierName = newSupplierMode
+        ? supplierName.trim()
+        : (selectedSupplierRecord?.name || supplierName).trim();
+      const resolvedSupplierId = newSupplierMode
+        ? undefined
+        : selectedSupplierRecord?.id || undefined;
       const res = await fetch('/api/supply-invoices', {
         method: 'POST',
         headers: {
@@ -216,8 +265,8 @@ export default function InternalProcurementStudio({
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          supplierName: supplierName.trim(),
-          supplierId: supplierName.trim().toLowerCase().replace(/\s+/g, '-'),
+          supplierName: resolvedSupplierName,
+          ...(resolvedSupplierId ? { supplierId: resolvedSupplierId } : {}),
           autoApprove,
           notes: notes.trim(),
           items: analyzedLines.map((ln) => ({
@@ -249,48 +298,12 @@ export default function InternalProcurementStudio({
       setNotes('');
       setShowReceiptForm(false);
       onCreated();
+      onSuppliersUpdated?.();
     } catch {
       setFeedback({ type: 'error', text: 'تعذر الاتصال بالخادم أثناء تسجيل فاتورة التوريد' });
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const buildShortagePoText = () => {
-    const shortageList = [...criticalItems, ...warningItems];
-    if (shortageList.length === 0) return '';
-    const dateStr = new Date().toLocaleDateString('ar-EG');
-    const header = `أمر توريد أصناف ناقصة — ${storeName}\nالتاريخ: ${dateStr}\n------------------------`;
-    const body = shortageList
-      .map(
-        (r, i) =>
-          `${i + 1}. ${r.prod.name}: مطلوب ${r.suggestedOrderQty} ${r.unitLabel} (الرصيد الحالي: ${r.stock} ${r.unitLabel})`
-      )
-      .join('\n');
-    return `${header}\n${body}\n------------------------\nيرجى تأكيد التوريد وموعد التسليم.`;
-  };
-
-  const handleOpenWhatsAppPo = () => {
-    const text = buildShortagePoText();
-    if (!text) return;
-    const phone = supplierWhatsapp.trim() ? formatWhatsAppPhone(supplierWhatsapp.trim()) : '';
-    const url = phone
-      ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
-      : `https://wa.me/?text=${encodeURIComponent(text)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
-  const handlePrintShortagePo = () => {
-    const text = buildShortagePoText();
-    if (!text) return;
-    const win = window.open('', '_blank', 'width=720,height=680');
-    if (!win) return;
-    win.document.write(
-      `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>أمر توريد نواقص</title><style>body{font-family:Cairo,Tahoma,sans-serif;padding:24px;white-space:pre-wrap;line-height:1.8;color:#231710}</style></head><body>${text}</body></html>`
-    );
-    win.document.close();
-    win.focus();
-    setTimeout(() => win.print(), 200);
   };
 
   return (
@@ -317,14 +330,31 @@ export default function InternalProcurementStudio({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setShowSuppliersPanel((v) => !v)}
+            className={`min-h-[40px] px-3.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+              showSuppliersPanel
+                ? 'bg-[#231710] text-white border-[#231710]'
+                : 'bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] border-[#E8E0D5]'
+            }`}
+          >
+            <Building2 className="w-3.5 h-3.5 text-[#C88A4B]" />
+            <span>
+              {showSuppliersPanel
+                ? 'إخفاء جدول الموردين'
+                : `جدول الموردين (${localSuppliers.length})`}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowTrafficMonitor((v) => !v)}
             className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] border border-[#E8E0D5] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
           >
             <Package className="w-3.5 h-3.5 text-[#9A6836]" />
             <span>
               {showTrafficMonitor
-                ? 'إخفاء إشارات المخزون والطزاجة'
-                : 'إشارات المرور وأمر التوريد بالواتساب'}
+                ? 'إخفاء قائمة النواقص وأمر التوريد'
+                : 'قائمة النواقص وأمر التوريد (PDF / إكسل)'}
             </span>
           </button>
 
@@ -343,6 +373,18 @@ export default function InternalProcurementStudio({
           )}
         </div>
       </div>
+
+      {/* Dynamic Suppliers Master Directory Panel */}
+      {showSuppliersPanel && (
+        <SuppliersDirectoryPanel
+          suppliers={localSuppliers}
+          canMutate={canCreate}
+          onSaved={(nextList) => {
+            setLocalSuppliers(nextList);
+            onSuppliersUpdated?.();
+          }}
+        />
+      )}
 
       {feedback && (
         <div
@@ -391,40 +433,77 @@ export default function InternalProcurementStudio({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-bold text-[#231710]">اسم المورد:</label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewSupplierMode((v) => !v);
-                    if (!newSupplierMode) setSupplierName('');
-                    else setSupplierName(knownSuppliers[0] || '');
-                  }}
-                  className="text-[11px] font-bold text-[#9A6836] hover:underline cursor-pointer"
-                >
-                  {newSupplierMode ? 'اختيار من المسجلين' : '+ إضافة مورد جديد'}
-                </button>
+                <label className="text-xs font-bold text-[#231710]">المورد (من جدول الموردين):</label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowSuppliersPanel(true)}
+                    className="text-[11px] font-bold text-blue-700 hover:underline cursor-pointer"
+                  >
+                    إدارة الجدول
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextMode = !newSupplierMode;
+                      setNewSupplierMode(nextMode);
+                      if (nextMode) {
+                        setSupplierName('');
+                      } else if (activeSuppliers[0]) {
+                        setSelectedSupplierId(activeSuppliers[0].id);
+                        setSupplierName(activeSuppliers[0].name);
+                      }
+                    }}
+                    className="text-[11px] font-bold text-[#9A6836] hover:underline cursor-pointer"
+                  >
+                    {newSupplierMode ? 'اختيار من الجدول' : '+ مورد جديد سريع'}
+                  </button>
+                </div>
               </div>
-              {newSupplierMode ? (
+              {newSupplierMode || activeSuppliers.length === 0 ? (
                 <input
                   type="text"
                   required
                   value={supplierName}
                   onChange={(e) => setSupplierName(e.target.value)}
-                  placeholder="اكتب اسم المورد الجديد..."
+                  placeholder="اكتب اسم المورد (يُحفظ تلقائياً في جدول الموردين)..."
                   className="w-full min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold outline-none"
                 />
               ) : (
-                <select
-                  value={supplierName}
-                  onChange={(e) => setSupplierName(e.target.value)}
-                  className="w-full min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold outline-none"
-                >
-                  {knownSuppliers.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
+                <div className="space-y-1">
+                  <select
+                    value={selectedSupplierId}
+                    onChange={(e) => {
+                      const chosen = activeSuppliers.find((s) => s.id === e.target.value);
+                      setSelectedSupplierId(e.target.value);
+                      setSupplierName(chosen?.name || '');
+                    }}
+                    className="w-full min-h-[40px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-2 text-xs font-bold outline-none"
+                  >
+                    {activeSuppliers.map((sup) => (
+                      <option key={sup.id} value={sup.id}>
+                        {sup.name}
+                        {sup.specialty ? ` — ${sup.specialty}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {selectedSupplierRecord &&
+                    (selectedSupplierRecord.phone ||
+                      selectedSupplierRecord.paymentTerms ||
+                      selectedSupplierRecord.contactPerson) && (
+                      <div className="text-[10px] font-medium text-[#6B5B4E] px-1 flex flex-wrap gap-1.5">
+                        {selectedSupplierRecord.phone && (
+                          <span className="font-mono">{selectedSupplierRecord.phone}</span>
+                        )}
+                        {selectedSupplierRecord.contactPerson && (
+                          <span>• {selectedSupplierRecord.contactPerson}</span>
+                        )}
+                        {selectedSupplierRecord.paymentTerms && (
+                          <span>• {selectedSupplierRecord.paymentTerms}</span>
+                        )}
+                      </div>
+                    )}
+                </div>
               )}
             </div>
 
@@ -665,115 +744,15 @@ export default function InternalProcurementStudio({
         </form>
       )}
 
-      {/* B. Traffic-Light Inventory (<4 days) & 10-Day Freshness + 1-Click WhatsApp Shortage PO */}
+      {/* B. Traffic-Light Inventory + Interactive Product Checklist & PDF/Excel Purchase Order */}
       {showTrafficMonitor && (
-        <div className="bg-white rounded-2xl border border-[#E8E0D5] p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8E0D5] pb-3">
-            <div>
-              <h3 className="font-cairo font-bold text-sm sm:text-base text-[#231710]">
-                نظام إشارات المرور للمخزون والطزاجة + أمر توريد النواقص عبر واتساب
-              </h3>
-              <p className="text-[11px] text-[#6B5B4E]">
-                مراقبة أيام التغطية لكل صنف وتاريخ آخر تعبئة (10 أيام للتدوير) وتجهيز أمر توريد فوري للمورد
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="tel"
-                value={supplierWhatsapp}
-                onChange={(e) => setSupplierWhatsapp(e.target.value)}
-                placeholder="رقم واتساب المورد (اختياري)..."
-                className="min-h-[38px] w-44 bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3 py-1.5 text-xs font-bold tabular-nums outline-none"
-              />
-              <button
-                type="button"
-                disabled={criticalItems.length + warningItems.length === 0}
-                onClick={handleOpenWhatsAppPo}
-                className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#166534] hover:bg-[#14532d] disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
-              >
-                <MessageCircle className="w-4 h-4" />
-                <span>
-                  أمر توريد للنواقص واتساب ({criticalItems.length + warningItems.length})
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={criticalItems.length + warningItems.length === 0}
-                onClick={handlePrintShortagePo}
-                className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#FAF6F0] hover:bg-[#F3ECE1] disabled:opacity-40 text-[#231710] border border-[#E8E0D5] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>طباعة أمر التوريد</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto max-h-96 rounded-xl border border-[#E8E0D5]">
-            <table className="w-full text-right text-xs tabular-nums">
-              <thead className="sticky top-0 bg-[#FAF6F0] border-b border-[#E8E0D5] font-bold text-[#231710]">
-                <tr>
-                  <th className="py-2.5 px-3">الصنف</th>
-                  <th className="py-2.5 px-3">الرصيد الحالي</th>
-                  <th className="py-2.5 px-3">حالة الكمية (إشارة المرور)</th>
-                  <th className="py-2.5 px-3">حالة الطزاجة (10 أيام)</th>
-                  <th className="py-2.5 px-3">الكمية المقترحة للطلب</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F0E9DF] bg-white">
-                {trafficRows
-                  .sort((a, b) => a.daysRemaining - b.daysRemaining)
-                  .map((r) => (
-                    <tr key={r.prod.id} className="hover:bg-[#FAF6F0]/60">
-                      <td className="py-2 px-3 font-bold text-[#231710]">{r.prod.name}</td>
-                      <td className="py-2 px-3 font-bold">
-                        {r.stock} {r.unitLabel}
-                      </td>
-                      <td className="py-2 px-3">
-                        {r.stockStatus === 'critical' ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#B91C1C] text-white text-[11px] font-bold">
-                            <AlertTriangle className="w-3 h-3" />
-                            <span>ينفد خلال أقل من 4 أيام — اطلب الآن</span>
-                          </span>
-                        ) : r.stockStatus === 'warning' ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#B45309] text-white text-[11px] font-bold">
-                            <Clock className="w-3 h-3" />
-                            <span>قرب حد الطلب</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#166534] text-white text-[11px] font-bold">
-                            <CheckCircle2 className="w-3 h-3" />
-                            <span>رصيد آمن</span>
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2 px-3">
-                        {r.freshnessStatus === 'rotate' ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#B45309] text-white text-[11px] font-bold">
-                            <Clock className="w-3 h-3" />
-                            <span>مر {r.daysSinceRestock} أيام على التعبئة — يُنصح بالتدوير</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-[#166534] border border-emerald-200 text-[11px] font-bold">
-                            <CheckCircle2 className="w-3 h-3" />
-                            <span>
-                              طازج
-                              {r.daysSinceRestock !== null ? ` (${r.daysSinceRestock} يوم)` : ''}
-                            </span>
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2 px-3 font-black text-[#9A6836]">
-                        {r.stockStatus !== 'safe'
-                          ? `${r.suggestedOrderQty} ${r.unitLabel}`
-                          : '—'}
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <ShortagePurchaseOrderPanel
+          trafficRows={trafficRows}
+          suppliers={localSuppliers}
+          storeName={storeName}
+          currency={currency}
+          defaultSupplierId={selectedSupplierId}
+        />
       )}
     </div>
   );

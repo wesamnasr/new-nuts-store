@@ -16,6 +16,7 @@ import {
   sanitizeStoreDataForRole,
 } from '@/lib/auth';
 import {
+  getResolvedFeatureFlags,
   getResolvedPageContent,
   getResolvedReceiptConfig,
   getResolvedThemeConfig,
@@ -23,7 +24,11 @@ import {
 import { getProductCostForWeight } from '@/lib/pricing';
 import { appendAuditLog } from '@/lib/audit-log';
 import { CommandActor, CommandError } from './pipeline';
-import { syncCatalogProductsStockInTx } from './stock-catalog-sync.helper';
+import { applyPrimaryRoleCredentialsInTx } from './store-role-creds.helper';
+import {
+  syncCatalogImportBatchInTx,
+  syncCatalogProductsStockInTx,
+} from './stock-catalog-sync.helper';
 
 const MIN_SAFE_PROMO_MARGIN_PCT = 18;
 
@@ -100,14 +105,19 @@ export function runStoreConfigUpdateInTx(
   const hasSettingsPerm =
     role === 'super_admin' ||
     hasRolePermission(role, 'settings', db.settings, actor.customRoleId);
+  const hasOffersPerm =
+    role === 'super_admin' ||
+    hasRolePermission(role, 'offers', db.settings, actor.customRoleId);
   const hasStorefrontCmsPerm =
     role === 'super_admin' ||
     hasRolePermission(role, 'storefront_cms', db.settings, actor.customRoleId);
 
   let supplierOnlyProductApplied = false;
+  let scopedProductApplied = false;
+  let scopedCategoryApplied = false;
 
   if (role !== 'super_admin' || actor.customRoleId) {
-    if (body.settings && !hasSettingsPerm && !hasStorefrontCmsPerm) {
+    if (body.settings && !hasSettingsPerm && !hasStorefrontCmsPerm && !hasOffersPerm) {
       throw new CommandError(
         'عزل الأدوار: هذا الدور غير مصرح له بتعديل إعدادات المتجر (403 Forbidden)',
         403
@@ -119,19 +129,42 @@ export function runStoreConfigUpdateInTx(
         403
       );
     }
-    if (body.categories && !hasRolePermission(role, 'categories', db.settings, actor.customRoleId)) {
-      throw new CommandError(
-        'عزل الأدوار: هذا الدور غير مصرح له بتعديل الأقسام (403 Forbidden)',
-        403
-      );
+    if (body.categories) {
+      const hasFullCategoriesPerm = hasRolePermission(role, 'categories', db.settings, actor.customRoleId);
+      if (!hasFullCategoriesPerm && !hasStorefrontCmsPerm) {
+        throw new CommandError(
+          'عزل الأدوار: هذا الدور غير مصرح له بتعديل الأقسام (403 Forbidden)',
+          403
+        );
+      }
+      if (!hasFullCategoriesPerm && hasStorefrontCmsPerm) {
+        const incomingCats = Array.isArray(body.categories) ? body.categories : [];
+        db.categories = db.categories.map((existing) => {
+          const updated = incomingCats.find((c: { id?: string; showOnline?: boolean }) => c?.id === existing.id);
+          if (!updated) return existing;
+          return {
+            ...existing,
+            showOnline: typeof updated.showOnline === 'boolean' ? updated.showOnline : existing.showOnline,
+          };
+        });
+        scopedCategoryApplied = true;
+      }
     }
-    if (body.shippingRates && !hasRolePermission(role, 'shipping', db.settings, actor.customRoleId)) {
+    if (
+      body.shippingRates &&
+      !hasStorefrontCmsPerm &&
+      !hasRolePermission(role, 'shipping', db.settings, actor.customRoleId)
+    ) {
       throw new CommandError(
         'عزل الأدوار: هذا الدور غير مصرح له بتعديل أسعار الشحن (403 Forbidden)',
         403
       );
     }
-    if (body.coupons && !hasRolePermission(role, 'coupons', db.settings, actor.customRoleId)) {
+    if (
+      body.coupons &&
+      !hasOffersPerm &&
+      !hasRolePermission(role, 'coupons', db.settings, actor.customRoleId)
+    ) {
       throw new CommandError(
         'عزل الأدوار: هذا الدور غير مصرح له بتعديل الكوبونات (403 Forbidden)',
         403
@@ -139,6 +172,7 @@ export function runStoreConfigUpdateInTx(
     }
     if (
       (body.promotions || body.flashPromotions) &&
+      !hasOffersPerm &&
       !hasRolePermission(role, 'operations', db.settings, actor.customRoleId)
     ) {
       throw new CommandError(
@@ -147,14 +181,63 @@ export function runStoreConfigUpdateInTx(
       );
     }
 
+    if (body.catalogImportBatch) {
+      const hasFullProductsPerm = hasRolePermission(role, 'products', db.settings, actor.customRoleId);
+      if (!hasFullProductsPerm) {
+        throw new CommandError(
+          'عزل الأدوار: هذا الدور غير مصرح له باستيراد أو تعديل كتالوج المنتجات (403 Forbidden)',
+          403
+        );
+      }
+    }
+
     if (body.products) {
       const hasFullProductsPerm = hasRolePermission(role, 'products', db.settings, actor.customRoleId);
       const hasSupplyPerm = hasRolePermission(role, 'supply_portal', db.settings, actor.customRoleId);
-      if (!hasFullProductsPerm && !hasSupplyPerm) {
+      if (!hasFullProductsPerm && !hasSupplyPerm && !hasOffersPerm && !hasStorefrontCmsPerm) {
         throw new CommandError(
           'عزل الأدوار: هذا الدور غير مصرح له بتعديل بيانات المتجر أو الكتالوج (403 Forbidden)',
           403
         );
+      }
+      if (!hasFullProductsPerm && (hasOffersPerm || hasStorefrontCmsPerm) && !hasSupplyPerm) {
+        const incomingProducts: Product[] = Array.isArray(body.products) ? body.products : [];
+        db.products = db.products.map((existing) => {
+          const updated = incomingProducts.find((p) => p.id === existing.id);
+          if (!updated) return existing;
+          const nextWeights = hasOffersPerm && Array.isArray(existing.weights)
+            ? existing.weights.map((ew) => {
+                const uw = Array.isArray(updated.weights)
+                  ? updated.weights.find((w) => w.id === ew.id)
+                  : undefined;
+                return uw ? { ...ew, originalPrice: uw.originalPrice } : ew;
+              })
+            : existing.weights;
+          return {
+            ...existing,
+            ...(hasStorefrontCmsPerm
+              ? {
+                  showOnline: typeof updated.showOnline === 'boolean' ? updated.showOnline : existing.showOnline,
+                  slug: typeof updated.slug === 'string' && updated.slug.trim() ? updated.slug.trim() : existing.slug,
+                }
+              : {}),
+            ...(hasOffersPerm
+              ? {
+                  featured: typeof updated.featured === 'boolean' ? updated.featured : existing.featured,
+                  badge: typeof updated.badge === 'string' ? updated.badge : existing.badge,
+                  videoUrl: typeof updated.videoUrl === 'string' ? updated.videoUrl : existing.videoUrl,
+                  adHeadline: typeof updated.adHeadline === 'string' ? updated.adHeadline : existing.adHeadline,
+                  adHighlights: Array.isArray(updated.adHighlights) ? updated.adHighlights : existing.adHighlights,
+                  proofImages: Array.isArray(updated.proofImages) ? updated.proofImages : existing.proofImages,
+                  reviews: Array.isArray(updated.reviews) ? updated.reviews : existing.reviews,
+                  rating: typeof updated.rating === 'number' ? updated.rating : existing.rating,
+                  reviewsCount: typeof updated.reviewsCount === 'number' ? updated.reviewsCount : existing.reviewsCount,
+                  weights: nextWeights,
+                }
+              : {}),
+          };
+        });
+        scopedProductApplied = true;
       }
       if (!hasFullProductsPerm && hasSupplyPerm) {
         const incomingProducts: Product[] = Array.isArray(body.products) ? body.products : [];
@@ -197,44 +280,63 @@ export function runStoreConfigUpdateInTx(
     };
   }
 
-  if (body.settings && !hasSettingsPerm && hasStorefrontCmsPerm) {
+  if (body.settings && !hasSettingsPerm && (hasStorefrontCmsPerm || hasOffersPerm)) {
     const STOREFRONT_CMS_KEYS = [
-      'announcementText',
-      'allowOutOfStockSale',
-      'storefrontShowOutOfStock',
-      'storefrontDefaultSort',
-      'storefrontRequireAltPhone',
-      'storefrontRequireAddress',
-      'storefrontMinOnlineOrder',
-      'storefrontCheckoutSuccessNote',
-      'freeShippingThreshold',
-      'governoratesFreeShippingThreshold',
-      'whatsappNumber',
-      'enableInstapay',
-      'instapayAccount',
-      'enableVodafoneCash',
-      'vodafoneCashNumber',
+      'announcementText', 'storefrontShowOutOfStock', 'storefrontDefaultSort',
+      'storefrontRequireAltPhone', 'storefrontRequireAddress', 'storefrontMinOnlineOrder',
+      'storefrontCheckoutSuccessNote', 'freeShippingThreshold', 'governoratesFreeShippingThreshold',
+      'cityName', 'bandarShippingCost', 'villagesShippingCost', 'minOrderVillages',
+      'villageMinOrderAmount', 'bandarZones', 'villageZones', 'deliveryBatches',
+      'whatsappNumber', 'enableInstapay', 'instapayAddress', 'instapayAccount',
+      'enableVodafoneCash', 'vodafoneCashNumber',
     ] as const;
+    const OFFERS_SETTINGS_KEYS = [
+      'metaPixelId', 'metaCapiAccessToken', 'metaCapiTestEventCode', 'tiktokPixelId',
+      'vipCashbackPercent', 'vipCashbackPercentage', 'vipMinOrderForCashback',
+    ] as const;
+    const allowedKeys: readonly string[] = [
+      ...(hasStorefrontCmsPerm ? STOREFRONT_CMS_KEYS : []),
+      ...(hasOffersPerm ? OFFERS_SETTINGS_KEYS : []),
+    ];
     const safePatch: Record<string, unknown> = {};
-    for (const k of STOREFRONT_CMS_KEYS) {
+    for (const k of allowedKeys) {
       if (Object.prototype.hasOwnProperty.call(body.settings, k)) {
         safePatch[k] = body.settings[k];
       }
     }
-    if (body.settings.pageContent) {
-      safePatch.pageContent = {
-        ...getResolvedPageContent(db.settings),
-        ...body.settings.pageContent,
+    if (hasStorefrontCmsPerm && body.settings.pageContent) {
+      safePatch.pageContent = { ...getResolvedPageContent(db.settings), ...body.settings.pageContent };
+    }
+    if (hasStorefrontCmsPerm && body.settings.themeConfig) {
+      safePatch.themeConfig = { ...getResolvedThemeConfig(db.settings), ...body.settings.themeConfig };
+    }
+    if (
+      hasStorefrontCmsPerm &&
+      body.settings.featureFlags &&
+      typeof body.settings.featureFlags.enableVillageBatches === 'boolean'
+    ) {
+      safePatch.featureFlags = {
+        ...getResolvedFeatureFlags(db.settings),
+        enableVillageBatches: body.settings.featureFlags.enableVillageBatches,
+      };
+    }
+    if (hasOffersPerm && body.settings.receiptConfig) {
+      safePatch.receiptConfig = {
+        ...(db.settings.receiptConfig || {}),
+        showPromoLine: body.settings.receiptConfig.showPromoLine,
+        promoLine: body.settings.receiptConfig.promoLine,
       };
     }
     db.settings = { ...db.settings, ...safePatch };
     appendAuditLog(db, {
       action: 'settings_update',
       actorUsername: actor.username || 'staff',
-      actorDisplayName: actor.displayName || 'إدارة المتجر',
+      actorDisplayName: actor.displayName || (hasStorefrontCmsPerm ? 'إدارة المتجر' : 'إدارة العروض'),
       actorRole: role,
       targetType: 'settings',
-      summary: `تحديث إعدادات المتجر الإلكتروني (${db.settings.storeName})`,
+      summary: hasStorefrontCmsPerm
+        ? `تحديث إعدادات المتجر الإلكتروني (${db.settings.storeName})`
+        : `تحديث إعدادات العروض والدعاية (${db.settings.storeName})`,
     });
   } else if (body.settings && hasSettingsPerm) {
     const incomingPageContent = body.settings.pageContent
@@ -298,23 +400,23 @@ export function runStoreConfigUpdateInTx(
     const prevEnableTax = db.settings.enableTax;
     const prevEnableCredit = db.settings.enableCreditSales;
 
+    const updatedRoleCredLabels = applyPrimaryRoleCredentialsInTx(
+      role,
+      actor,
+      body.settings as Record<string, unknown>,
+      preservedStaffAccounts,
+      db.settings as unknown as Record<string, unknown>
+    );
+
+    const SECRET_KEYS = [
+      'adminPassword', 'supplierPassword', 'cashierPassword', 'accountantPassword',
+      'riderPassword', 'customerPassword', 'managerPassword', 'promoPartnerPassword', 'wesamAdminPassword',
+    ];
     const cleanIncomingSettings = { ...body.settings } as Record<string, unknown>;
-    for (const secretKey of [
-      'adminPassword',
-      'supplierPassword',
-      'cashierPassword',
-      'accountantPassword',
-      'riderPassword',
-      'customerPassword',
-      'managerPassword',
-      'promoPartnerPassword',
-      'wesamAdminPassword',
-    ]) {
-      delete cleanIncomingSettings[secretKey];
-    }
+    for (const k of SECRET_KEYS) delete cleanIncomingSettings[k];
 
     const pickRoleUser = (key: string, fallback: string) =>
-      role === 'super_admin' && typeof body.settings[key] === 'string' && body.settings[key].trim()
+      role === 'super_admin' && !actor.customRoleId && typeof body.settings[key] === 'string' && body.settings[key].trim()
         ? body.settings[key].trim()
         : (db.settings as any)[key] || fallback;
 
@@ -334,11 +436,7 @@ export function runStoreConfigUpdateInTx(
       rolePermissions: incomingRolePermissions,
       customRoles: incomingCustomRoles,
     } as Record<string, unknown>;
-    delete nextSettings.adminPassword;
-    delete nextSettings.supplierPassword;
-    delete nextSettings.cashierPassword;
-    delete nextSettings.accountantPassword;
-    delete nextSettings.riderPassword;
+    for (const k of SECRET_KEYS.slice(0, 5)) delete nextSettings[k];
     db.settings = nextSettings as unknown as typeof db.settings;
 
     appendAuditLog(db, {
@@ -347,7 +445,10 @@ export function runStoreConfigUpdateInTx(
       actorDisplayName: actor.displayName || 'الإدارة',
       actorRole: role,
       targetType: 'settings',
-      summary: `تحديث إعدادات المتجر (${db.settings.storeName})`,
+      summary:
+        updatedRoleCredLabels.length > 0
+          ? `تحديث إعدادات المتجر وبيانات الدخول (${updatedRoleCredLabels.join('، ')})`
+          : `تحديث إعدادات المتجر (${db.settings.storeName})`,
       beforeValue: {
         storeName: prevStoreName,
         enableTax: prevEnableTax,
@@ -357,12 +458,16 @@ export function runStoreConfigUpdateInTx(
         storeName: db.settings.storeName,
         enableTax: db.settings.enableTax,
         enableCreditSales: db.settings.enableCreditSales,
+        ...(updatedRoleCredLabels.length > 0 ? { updatedRoleCreds: updatedRoleCredLabels } : {}),
       },
     });
   }
 
-  if (body.categories) db.categories = body.categories;
-  if (body.products && !supplierOnlyProductApplied) {
+  if (body.categories && !scopedCategoryApplied) db.categories = body.categories;
+  if (body.catalogImportBatch && Array.isArray(body.catalogImportBatch.products)) {
+    syncCatalogImportBatchInTx(db, actor, body.catalogImportBatch);
+  }
+  if (body.products && !supplierOnlyProductApplied && !scopedProductApplied) {
     const incomingProds: Product[] = Array.isArray(body.products) ? body.products : [];
     syncCatalogProductsStockInTx(db, actor, incomingProds);
   }

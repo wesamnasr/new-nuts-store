@@ -89,7 +89,6 @@ const ALL_LINE_TOGGLE_KEYS: Array<keyof Required<ReceiptConfig>> = [
   'showReturnPolicy',
   'showBarcode',
   'showQrCode',
-  'showPromoLine',
   'showFooterMessage',
 ];
 
@@ -432,11 +431,16 @@ export default function ReceiptSettingsStudio({
 
   const handleResetDefaults = () => {
     setDraft({ ...DEFAULT_RECEIPT_CONFIG });
+    onNotify?.('تمت استعادة إعدادات الفاتورة الافتراضية في المعاينة — اضغط «حفظ الإعدادات» لاعتمادها');
   };
 
   const handleSave = async () => {
     await onSaveReceiptSettings({
-      receiptConfig: draft,
+      receiptConfig: {
+        ...draft,
+        showPromoLine: resolvedSaved.showPromoLine,
+        promoLine: resolvedSaved.promoLine,
+      },
       thermalPaperWidthMm: draft.paperWidthMm,
       enableDirectEscPosPrint: escPosEnabled,
       autoOpenCashDrawer: autoDrawerEnabled,
@@ -1002,12 +1006,6 @@ export default function ReceiptSettingsStudio({
                           extraTextPlaceholder: 'النص أسفل رمز QR (مثال: امسح الكود للطلب الأونلاين)',
                         })}
                       </div>
-                      {renderLineControl({
-                        toggleKey: 'showPromoLine',
-                        title: 'سطر الرسالة الترويجية',
-                        textKey: 'promoLine',
-                        textPlaceholder: 'اطلب أونلاين من hafsahnuts.com وخد 5% كاش باك في محفظتك!',
-                      })}
                       {renderLineControl({
                         toggleKey: 'showFooterMessage',
                         title: 'سطر رسالة الشكر الختامية',

@@ -14,6 +14,7 @@ export interface SupplierPaymentRecord {
   reference?: string;
   notes?: string;
   recordedBy: string;
+  recordedByUsername?: string;
   createdAt: string;
 }
 
@@ -39,6 +40,7 @@ export interface SupplyReturnRecord {
   totalReturnAmount: number;
   reason?: string;
   recordedBy: string;
+  recordedByUsername?: string;
   createdAt: string;
 }
 
@@ -76,10 +78,13 @@ export interface SupplyInvoice {
   supplyReturns?: SupplyReturnRecord[];
   status: 'pending' | 'approved' | 'rejected';
   createdAt: string;
+  createdByUsername?: string;
+  createdByDisplayName?: string;
   notes?: string;
   adminNotes?: string;
   reviewedAt?: string;
   reviewedBy?: string;
+  reviewedByUsername?: string;
 }
 
 export interface RoastingBatch {
@@ -166,6 +171,20 @@ export interface DeliveryCompany {
   commissionPercent: number;
   notes?: string;
   active: boolean;
+}
+
+export interface SupplierRecord {
+  id: string;
+  code: string;
+  name: string;
+  phone?: string;
+  contactPerson?: string;
+  specialty?: string;
+  address?: string;
+  paymentTerms?: string;
+  notes?: string;
+  active: boolean;
+  createdAt?: string;
 }
 
 export interface EmployeeRecord {

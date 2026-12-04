@@ -37,6 +37,7 @@ interface NewProductAndCsvTabProps {
   autoCostPreview: number | null;
   sessionTab2Log: SessionTab2LogEntry[];
   onExportTemplateCsv: () => void;
+  onDownloadImportTemplate: () => void;
   onImportCsvFile: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onLookupBarcode: (rawCode: string, options?: { focusNext?: boolean }) => void;
   onStageItem: (e: React.FormEvent) => void;
@@ -73,6 +74,7 @@ export default function NewProductAndCsvTab({
   autoCostPreview,
   sessionTab2Log,
   onExportTemplateCsv,
+  onDownloadImportTemplate,
   onImportCsvFile,
   onLookupBarcode,
   onStageItem,
@@ -80,29 +82,37 @@ export default function NewProductAndCsvTab({
 }: NewProductAndCsvTabProps) {
   return (
     <div className="space-y-4">
-      {/* Bulk CSV Bar */}
+      {/* Bulk Excel / CSV Bar (Step 1: Template -> Step 2: Fill -> Step 3: Import) */}
       <div className="bg-[var(--theme-bg)] border border-[var(--theme-border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-bold text-[var(--theme-text)]">
           <FileSpreadsheet className="w-4 h-4 text-[var(--theme-accent)] shrink-0" />
           <span>
-            استيراد أو تصدير جميع أصناف المحل دفعة واحدة (Excel CSV — يدعم UTF-8 وويندوز العربي)
+            استيراد وتصدير Excel متعدد الأعمدة (.xlsx / .csv) — نزّل التمبلت، املأ المنتجات بالباركود الأصلي والكمية، ثم ارفعه للحفظ والمزامنة
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onDownloadImportTemplate}
+            className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>1. تحميل تمبلت منتجات جديدة (Excel)</span>
+          </button>
           <button
             type="button"
             onClick={onExportTemplateCsv}
             className="px-3 py-1.5 rounded-xl bg-[var(--theme-surface)] hover:opacity-90 border border-[var(--theme-border)] text-xs font-bold text-[var(--theme-text)] flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-[var(--theme-accent)]" />
-            <span>تصدير الكتالوج (CSV)</span>
+            <span>تصدير الكتالوج الحالي (Excel)</span>
           </button>
           <label className="px-3 py-1.5 rounded-xl bg-[#231710] hover:bg-[#3A271C] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer">
             <Upload className="w-3.5 h-3.5" />
-            <span>استيراد ملف CSV</span>
+            <span>2. استيراد ملف Excel / CSV</span>
             <input
               type="file"
-              accept=".csv,text/csv"
+              accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
               onChange={onImportCsvFile}
               className="hidden"
             />
@@ -225,7 +235,7 @@ export default function NewProductAndCsvTab({
               className="w-full bg-[var(--theme-input)] border border-[var(--theme-border)] focus:border-[var(--theme-accent)] rounded-xl px-3 py-2 text-sm font-mono font-bold text-[var(--theme-text)] outline-none"
             />
             {!costPrice.trim() && autoCostPreview !== null && !matchedExisting && (
-              <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
+              <div className="text-[10px] font-bold text-emerald-800 mt-0.5">
                 سيُحسب تلقائياً: {autoCostPreview} ج.م
               </div>
             )}
@@ -384,7 +394,7 @@ export default function NewProductAndCsvTab({
                     <td className="px-3 py-2 font-mono font-bold text-[var(--theme-text)]">
                       {entry.retailPrice} ج.م
                     </td>
-                    <td className="px-3 py-2 font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                    <td className="px-3 py-2 font-mono font-bold text-emerald-800">
                       {entry.costPrice} ج.م
                     </td>
                     <td className="px-3 py-2 font-mono font-bold text-[var(--theme-text)]">
@@ -394,8 +404,8 @@ export default function NewProductAndCsvTab({
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           entry.isUpdate
-                            ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                            : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            ? 'bg-blue-100 text-blue-900'
+                            : 'bg-emerald-100 text-emerald-900'
                         }`}
                       >
                         {entry.isUpdate ? 'تحديث' : 'جديد'}

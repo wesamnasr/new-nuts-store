@@ -45,18 +45,23 @@ interface PosShiftSummaryPageProps {
     cupsActualRemaining?: number,
     floatCarriedForward?: number,
     packagingActualCounts?: Record<string, number>
-  ) => Promise<void>;
+  ) => Promise<boolean | void>;
   onAddExpense: (
     title: string,
     amount: number,
     category: string
-  ) => Promise<void>;
+  ) => Promise<{ ok: boolean; error?: string } | void>;
   onCashMovement?: (payload: {
     movementType: 'cash_drop' | 'cash_topup';
     amount: number;
     reason: string;
   }) => Promise<void>;
   onPrintShiftZReport: (shift: PosShift) => void;
+}
+
+function defaultShiftPeriodByHour(): 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل' {
+  const hour = new Date().getHours();
+  return hour >= 15 ? 'الوردية المسائية' : 'الوردية الصباحية';
 }
 
 export default function PosShiftSummaryPage({
@@ -86,9 +91,10 @@ export default function PosShiftSummaryPage({
   const lockedCashierName = (defaultCashierName || defaultCashierUsername || 'الموظف الحالي').trim();
   const lockedCashierUsername = (defaultCashierUsername || '').trim();
   const [newShiftEmpPassword, setNewShiftEmpPassword] = useState<string>('');
+  const [openShiftError, setOpenShiftError] = useState<string>('');
   const [newShiftPeriod, setNewShiftPeriod] = useState<
     'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل'
-  >('الوردية المسائية');
+  >(defaultShiftPeriodByHour);
   const [newShiftOpeningCash, setNewShiftOpeningCash] = useState<number>(
     suggestedOpeningFloat > 0 ? suggestedOpeningFloat : 1000
   );
@@ -111,9 +117,14 @@ export default function PosShiftSummaryPage({
     gift_box: '',
   });
 
-  const [closingActualCash, setClosingActualCash] = useState<number>(
-    isBlindCloseActive ? 0 : (activeShift?.expectedCashInDrawer ?? 1000)
+  const [closingActualCashInput, setClosingActualCashInput] = useState<string>(
+    isBlindCloseActive ? '' : String(activeShift?.expectedCashInDrawer ?? 1000)
   );
+  const closingActualCash =
+    closingActualCashInput.trim() === '' ? 0 : Math.max(0, Number(closingActualCashInput) || 0);
+  const setClosingActualCash = (val: number) => {
+    setClosingActualCashInput(val === 0 && isBlindCloseActive ? '' : String(val));
+  };
   const [closingFloatCarryForward, setClosingFloatCarryForward] = useState<number>(0);
   const [movementType, setMovementType] = useState<'cash_drop' | 'cash_topup'>('cash_drop');
   const [movementAmount, setMovementAmount] = useState<number>(500);
@@ -151,6 +162,14 @@ export default function PosShiftSummaryPage({
   const [expenseTitle, setExpenseTitle] = useState<string>('');
   const [expenseAmount, setExpenseAmount] = useState<number>(50);
   const [expenseCategory, setExpenseCategory] = useState<string>('packaging');
+  const prevExpensesCountRef = React.useRef<number>(posExpenses.length);
+  React.useEffect(() => {
+    if (posExpenses.length > prevExpensesCountRef.current) {
+      setExpenseTitle('');
+      setExpenseAmount(50);
+    }
+    prevExpensesCountRef.current = posExpenses.length;
+  }, [posExpenses.length]);
 
   React.useEffect(() => {
     if (activeShift) {
@@ -464,23 +483,26 @@ export default function PosShiftSummaryPage({
                     (parsedPkgActual.snacks_cup || 0)
                   : undefined;
 
-            await onCloseShift(
+            const closedOk = await onCloseShift(
               closingActualCash,
               closingNotes,
               derivedActualCups,
               Math.max(0, Math.min(closingActualCash, closingFloatCarryForward)),
               hasAnyPkgActual ? parsedPkgActual : undefined
             );
-            setClosingNotes('');
-            setClosingActualCash(0);
-            setClosingActualCups('');
-            setClosingFloatCarryForward(0);
-            setClosingPkgActual({
-              turkish_cup: '',
-              espresso_cold_cup: '',
-              snacks_cup: '',
-              gift_box: '',
-            });
+            if (closedOk !== false) {
+              setClosingNotes('');
+              setClosingActualCashInput('');
+              setClosingActualCups('');
+              setClosingFloatCarryForward(0);
+              setDenomCounts({ 200: 0, 100: 0, 50: 0, 20: 0, 10: 0, 5: 0, 1: 0 });
+              setClosingPkgActual({
+                turkish_cup: '',
+                espresso_cold_cup: '',
+                snacks_cup: '',
+                gift_box: '',
+              });
+            }
           }}
           className="bg-white rounded-2xl p-5 border border-[#E8E0D5] flex flex-col justify-between space-y-3"
         >
@@ -609,10 +631,16 @@ export default function PosShiftSummaryPage({
                 </button>
               </div>
               <input
-                type="number"
-                value={closingActualCash}
-                onChange={(e) => setClosingActualCash(Number(e.target.value))}
-                className="w-full min-h-[44px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-base font-black tabular-nums outline-none"
+                type="text"
+                inputMode="decimal"
+                dir="ltr"
+                value={closingActualCashInput}
+                onChange={(e) => {
+                  const cleaned = e.target.value.replace(/[^0-9.]/g, '');
+                  setClosingActualCashInput(cleaned);
+                }}
+                placeholder={isBlindCloseActive ? 'عدّ الدرج وأدخل المبلغ الفعلي...' : '0'}
+                className="w-full min-h-[44px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2 text-base font-black tabular-nums text-right outline-none"
               />
 
               {showDenomHelper && (
@@ -724,13 +752,14 @@ export default function PosShiftSummaryPage({
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            setOpenShiftError('');
             const hasPkgOpening = Object.values(newShiftPkgOpening).some((v) => v > 0);
             const sumPkgCups =
               (newShiftPkgOpening.turkish_cup || 0) +
               (newShiftPkgOpening.espresso_cold_cup || 0) +
               (newShiftPkgOpening.snacks_cup || 0);
             const effectiveCups = Math.max(newShiftCupsOpening, sumPkgCups);
-            await onOpenNewShift(
+            const openRes = await onOpenNewShift(
               lockedCashierName,
               newShiftPeriod,
               newShiftOpeningCash,
@@ -741,6 +770,11 @@ export default function PosShiftSummaryPage({
                 employeePassword: newShiftEmpPassword,
               }
             );
+            if (openRes && openRes.ok === false) {
+              setOpenShiftError(openRes.error || 'تعذر فتح الوردية — تحقق من كلمة المرور والمبلغ الافتتاحي');
+              return;
+            }
+            setOpenShiftError('');
             setNewShiftEmpPassword('');
             setNewShiftCupsOpening(0);
             setNewShiftPkgOpening({
@@ -849,6 +883,12 @@ export default function PosShiftSummaryPage({
             </div>
           </div>
 
+          {openShiftError && (
+            <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-3 py-2 text-[11px] font-bold">
+              {openShiftError}
+            </div>
+          )}
+
           {activeShift?.status === 'open' && (
             <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3 py-2 text-[11px] font-bold">
               الوردية {activeShift.shiftNumber} مفتوحة حالياً — يجب تقفيلها وجرد الدرج أولاً قبل فتح وردية جديدة.
@@ -869,9 +909,11 @@ export default function PosShiftSummaryPage({
           onSubmit={async (e) => {
             e.preventDefault();
             if (!expenseTitle.trim()) return;
-            await onAddExpense(expenseTitle, expenseAmount, expenseCategory);
-            setExpenseTitle('');
-            setExpenseAmount(50);
+            const expRes = await onAddExpense(expenseTitle, expenseAmount, expenseCategory);
+            if (!expRes || expRes.ok) {
+              setExpenseTitle('');
+              setExpenseAmount(50);
+            }
           }}
           className="bg-white rounded-2xl p-5 border border-[#E8E0D5] flex flex-col justify-between space-y-3"
         >

@@ -1,6 +1,15 @@
-import type { Order, PosExpense, PosShift, Product, SupplyInvoice } from '@/types/store';
-import { roundCurrency } from '@/lib/financials';
-import { EXPENSE_CATEGORY_LABELS } from './accounting.constants';
+import type { CustomExpenseCategory, InventoryAdjustment, Order, PosExpense, PosShift, Product, SupplyInvoice, TreasuryTransaction } from '@/types/store';
+import {
+  calculateNetOrderTax,
+  calculateOrderCogs,
+  calculateRestockedReturnsCogs,
+  isPosOrder,
+  isRealizedRevenueOrder,
+  roundCurrency,
+} from '@/lib/financials';
+import { getCairoTodaySlug, toCairoDateSlug } from '@/lib/cairo-time';
+import { isUnitProduct } from '@/lib/pricing';
+import { resolveExpenseCategoryLabel } from './accounting.constants';
 
 export interface DailyIncomeCardItem {
   dateKey: string;
@@ -12,7 +21,10 @@ export interface DailyIncomeCardItem {
   digitalRevenue: number;
   cogs: number;
   expenses: number;
+  inventoryAdjustmentImpact: number;
   supplyApproved: number;
+  supplyReturned: number;
+  returnsTotal: number;
   ordersCount: number;
   onlineCount: number;
   posCount: number;
@@ -66,6 +78,7 @@ export interface InventoryValuation {
   totalWholesaleValue: number;
   totalRetailValue: number;
   expectedInventoryProfit: number;
+  avgMarginPercent: number;
   lowStockCount: number;
   outOfStockCount: number;
 }
@@ -81,15 +94,18 @@ export interface ProductMarginItem extends Product {
 export function computeDailyIncomeCards(
   filteredOrders: Order[],
   filteredExpenses: PosExpense[],
-  filteredSupplyInvoices: SupplyInvoice[]
+  filteredSupplyInvoices: SupplyInvoice[],
+  products: Product[] = [],
+  filteredTreasuryTx: TreasuryTransaction[] = [],
+  filteredAdjustments: InventoryAdjustment[] = []
 ): DailyIncomeCardItem[] {
   const dayMap = new Map<string, Omit<DailyIncomeCardItem, 'grossProfit' | 'netProfit'>>();
 
   const ensureDay = (isoStr: string) => {
-    const d = new Date(isoStr);
-    const safeDate = Number.isNaN(d.getTime()) ? new Date() : d;
-    const dateKey = safeDate.toISOString().slice(0, 10);
+    const dateKey = toCairoDateSlug(isoStr) || getCairoTodaySlug();
     if (!dayMap.has(dateKey)) {
+      const [yy, mm, dd] = dateKey.split('-').map(Number);
+      const safeDate = new Date(Date.UTC(yy || 2026, (mm || 1) - 1, dd || 1, 12, 0, 0));
       dayMap.set(dateKey, {
         dateKey,
         dateLabel: safeDate.toLocaleDateString('ar-EG', {
@@ -105,7 +121,10 @@ export function computeDailyIncomeCards(
         digitalRevenue: 0,
         cogs: 0,
         expenses: 0,
+        inventoryAdjustmentImpact: 0,
         supplyApproved: 0,
+        supplyReturned: 0,
+        returnsTotal: 0,
         ordersCount: 0,
         onlineCount: 0,
         posCount: 0,
@@ -115,23 +134,29 @@ export function computeDailyIncomeCards(
   };
 
   for (const ord of filteredOrders) {
-    if (ord.status === 'cancelled') continue;
+    if (!isRealizedRevenueOrder(ord)) continue;
     const grossAmt = Math.max(0, Number(ord.total) || 0);
-    const netAmt = Math.max(0, grossAmt - (Number(ord.returnedAmountTotal) || 0));
-    if (netAmt <= 0.01) continue;
+    const returnedAmt = Math.max(0, Number(ord.returnedAmountTotal) || 0);
+    const netCollected = Math.max(0, grossAmt - returnedAmt);
+    const netTax = calculateNetOrderTax(ord);
+    const netRevenueExclTax = roundCurrency(Math.max(0, netCollected - netTax));
+    const rawCogs = calculateOrderCogs(ord, products);
+    const restockedCogs = calculateRestockedReturnsCogs(ord, products);
+    const netCogs = roundCurrency(Math.max(0, rawCogs - restockedCogs));
+
     const bucket = ensureDay(ord.createdAt);
-    const isPos = ord.orderSource === 'pos' || ord.orderNumber?.startsWith('POS-');
-    const retainedRatio = grossAmt > 0 ? Math.min(1, netAmt / grossAmt) : 0;
-    const fullCost = Number(ord.rawCostTotal) || Math.round(grossAmt * 0.68);
-    const cost = Math.round(fullCost * retainedRatio * 100) / 100;
-    bucket.totalRevenue += netAmt;
-    bucket.cogs += cost;
+    bucket.returnsTotal = roundCurrency(bucket.returnsTotal + returnedAmt);
+    if (netRevenueExclTax <= 0.01 && netCogs <= 0.01) continue;
+
+    const isPos = isPosOrder(ord);
+    bucket.totalRevenue = roundCurrency(bucket.totalRevenue + netRevenueExclTax);
+    bucket.cogs = roundCurrency(bucket.cogs + netCogs);
     bucket.ordersCount += 1;
     if (isPos) {
-      bucket.posRevenue += netAmt;
+      bucket.posRevenue = roundCurrency(bucket.posRevenue + netRevenueExclTax);
       bucket.posCount += 1;
     } else {
-      bucket.onlineRevenue += netAmt;
+      bucket.onlineRevenue = roundCurrency(bucket.onlineRevenue + netRevenueExclTax);
       bucket.onlineCount += 1;
     }
     if (
@@ -139,42 +164,60 @@ export function computeDailyIncomeCards(
       ord.paymentMethod === 'vodafone_cash' ||
       ord.paymentMethod === 'card'
     ) {
-      bucket.digitalRevenue += netAmt;
+      bucket.digitalRevenue = roundCurrency(bucket.digitalRevenue + netCollected);
     } else if (ord.paymentMethod === 'split' && Array.isArray(ord.paymentSplits)) {
-      const gross = Number(ord.total) || 1;
-      const ratio = netAmt / gross;
+      const ratio = grossAmt > 0 ? netCollected / grossAmt : 0;
       for (const sp of ord.paymentSplits) {
-        const spNet = (Number(sp.amount) || 0) * ratio;
-        if (sp.method === 'cod') bucket.cashRevenue += spNet;
+        const spNet = roundCurrency((Number(sp.amount) || 0) * ratio);
+        if (sp.method === 'cod') bucket.cashRevenue = roundCurrency(bucket.cashRevenue + spNet);
         else if (
           sp.method === 'card' ||
           sp.method === 'instapay' ||
           sp.method === 'vodafone_cash'
         ) {
-          bucket.digitalRevenue += spNet;
+          bucket.digitalRevenue = roundCurrency(bucket.digitalRevenue + spNet);
         }
       }
     } else if (ord.paymentMethod === 'cod') {
-      bucket.cashRevenue += netAmt;
+      bucket.cashRevenue = roundCurrency(bucket.cashRevenue + netCollected);
     }
   }
 
   for (const exp of filteredExpenses) {
     const bucket = ensureDay(exp.createdAt);
-    bucket.expenses += Number(exp.amount) || 0;
+    bucket.expenses = roundCurrency(bucket.expenses + (Number(exp.amount) || 0));
+  }
+
+  for (const tx of filteredTreasuryTx) {
+    if (tx.direction === 'out' && tx.category === 'general_expense') {
+      const bucket = ensureDay(tx.createdAt);
+      bucket.expenses = roundCurrency(bucket.expenses + (Number(tx.amount) || 0));
+    }
+  }
+
+  for (const adj of filteredAdjustments) {
+    if (adj.reason === 'roasting_shrinkage') continue;
+    const impact = Number(adj.totalCostImpact) || 0;
+    if (Math.abs(impact) < 0.01) continue;
+    const bucket = ensureDay(adj.createdAt);
+    bucket.inventoryAdjustmentImpact = roundCurrency(bucket.inventoryAdjustmentImpact + impact);
+    bucket.expenses = roundCurrency(bucket.expenses - impact);
   }
 
   for (const inv of filteredSupplyInvoices) {
     if (inv.status === 'approved') {
       const bucket = ensureDay(inv.createdAt);
-      bucket.supplyApproved += Number(inv.totalAmount) || 0;
+      const invTotal = Math.max(0, Number(inv.totalAmount) || 0);
+      const invRet = Math.max(0, Number(inv.returnedAmount) || 0);
+      bucket.supplyApproved = roundCurrency(bucket.supplyApproved + Math.max(0, invTotal - invRet));
+      bucket.supplyReturned = roundCurrency(bucket.supplyReturned + invRet);
     }
   }
 
   return Array.from(dayMap.values())
     .map((d) => {
-      const grossProfit = d.totalRevenue - d.cogs;
-      const netProfit = grossProfit - d.expenses;
+      const grossProfit = roundCurrency(d.totalRevenue - d.cogs);
+      const netProfit = roundCurrency(grossProfit - d.expenses);
       return { ...d, grossProfit, netProfit };
     })
     .sort((a, b) => b.dateKey.localeCompare(a.dateKey));
@@ -184,7 +227,7 @@ export function computeTodaySnapshot(
   dailyIncomeCards: DailyIncomeCardItem[],
   posShifts: PosShift[]
 ): TodaySnapshot {
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = getCairoTodaySlug();
   const todayCard = dailyIncomeCards.find((d) => d.dateKey === todayKey);
   const openShift = posShifts.find((s) => s.status === 'open') || null;
   return {
@@ -251,7 +294,7 @@ export function computePaymentBreakdown(filteredOrders: Order[]): PaymentBreakdo
   let creditCount = 0;
 
   for (const o of filteredOrders) {
-    if (o.status === 'cancelled') continue;
+    if (!isRealizedRevenueOrder(o)) continue;
     const grossAmt = o.total || 0;
     const netAmt = Math.max(0, grossAmt - (o.returnedAmountTotal || 0));
     if (o.paymentMethod === 'split' && Array.isArray(o.paymentSplits) && o.paymentSplits.length > 0) {
@@ -315,14 +358,17 @@ export function computePaymentBreakdown(filteredOrders: Order[]): PaymentBreakdo
   };
 }
 
-export function computeExpenseCategoryCards(filteredExpenses: PosExpense[]): ExpenseCategoryCard[] {
+export function computeExpenseCategoryCards(
+  filteredExpenses: PosExpense[],
+  customCategories?: CustomExpenseCategory[]
+): ExpenseCategoryCard[] {
   const map: Record<string, ExpenseCategoryCard> = {};
   for (const exp of filteredExpenses) {
     const cat = exp.category || 'other';
     if (!map[cat]) {
       map[cat] = {
         category: cat,
-        label: EXPENSE_CATEGORY_LABELS[cat] || cat,
+        label: resolveExpenseCategoryLabel(cat, customCategories),
         total: 0,
         count: 0,
       };
@@ -337,25 +383,42 @@ export function computeInventoryValuation(products: Product[]): InventoryValuati
   let totalStockKg = 0;
   let totalWholesaleValue = 0;
   let totalRetailValue = 0;
+  let marginSum = 0;
+  let marginCount = 0;
   let lowStockCount = 0;
   let outOfStockCount = 0;
 
   for (const p of products) {
     const stock = typeof p.stockKg === 'number' ? Math.max(0, p.stockKg) : 0;
-    const wCost =
-      typeof p.costPerKg === 'number' && p.costPerKg > 0
-        ? p.costPerKg
-        : roundCurrency((p.pricePerKg || 0) * 0.72);
-    const rPrice =
-      typeof p.pricePerKg === 'number' && p.pricePerKg > 0
+    const unitMode = isUnitProduct(p);
+    const rPrice = unitMode
+      ? typeof p.unitPrice === 'number' && p.unitPrice > 0
+        ? p.unitPrice
+        : typeof p.pricePerKg === 'number' && p.pricePerKg > 0
+          ? p.pricePerKg
+          : p.weights?.[0]?.price || 0
+      : typeof p.pricePerKg === 'number' && p.pricePerKg > 0
         ? p.pricePerKg
         : p.weights?.[0]?.price
           ? roundCurrency((p.weights[0].price / (p.weights[0].weightGrams || 250)) * 1000)
           : 0;
+    const wCost = unitMode
+      ? typeof p.unitCost === 'number' && p.unitCost > 0
+        ? p.unitCost
+        : typeof p.costPerKg === 'number' && p.costPerKg > 0
+          ? p.costPerKg
+          : roundCurrency(rPrice * 0.72)
+      : typeof p.costPerKg === 'number' && p.costPerKg > 0
+        ? p.costPerKg
+        : roundCurrency(rPrice * 0.72);
 
     totalStockKg += stock;
     totalWholesaleValue += stock * wCost;
     totalRetailValue += stock * rPrice;
+    if (rPrice > 0) {
+      marginSum += ((rPrice - wCost) / rPrice) * 100;
+      marginCount += 1;
+    }
 
     if (!p.inStock || stock <= 0) {
       outOfStockCount++;
@@ -369,6 +432,7 @@ export function computeInventoryValuation(products: Product[]): InventoryValuati
     totalWholesaleValue: roundCurrency(totalWholesaleValue),
     totalRetailValue: roundCurrency(totalRetailValue),
     expectedInventoryProfit: roundCurrency(totalRetailValue - totalWholesaleValue),
+    avgMarginPercent: marginCount > 0 ? Math.round((marginSum / marginCount) * 10) / 10 : 0,
     lowStockCount,
     outOfStockCount,
   };
@@ -383,14 +447,25 @@ export function computeProductMarginAnalytics(
   const q = searchQuery.trim().toLowerCase();
   return products
     .map((p) => {
-      const retail =
-        typeof p.pricePerKg === 'number' && p.pricePerKg > 0
+      const unitMode = isUnitProduct(p);
+      const retail = unitMode
+        ? typeof p.unitPrice === 'number' && p.unitPrice > 0
+          ? p.unitPrice
+          : typeof p.pricePerKg === 'number' && p.pricePerKg > 0
+            ? p.pricePerKg
+            : p.weights?.[0]?.price || 0
+        : typeof p.pricePerKg === 'number' && p.pricePerKg > 0
           ? p.pricePerKg
           : p.weights?.[0]?.price
             ? roundCurrency((p.weights[0].price / (p.weights[0].weightGrams || 250)) * 1000)
             : 0;
-      const cost =
-        typeof p.costPerKg === 'number' && p.costPerKg > 0
+      const cost = unitMode
+        ? typeof p.unitCost === 'number' && p.unitCost > 0
+          ? p.unitCost
+          : typeof p.costPerKg === 'number' && p.costPerKg > 0
+            ? p.costPerKg
+            : roundCurrency(retail * 0.72)
+        : typeof p.costPerKg === 'number' && p.costPerKg > 0
           ? p.costPerKg
           : roundCurrency(retail * 0.72);
       const pkg = p.packagingCost || 0;

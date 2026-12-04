@@ -185,12 +185,21 @@
   color: #fcd34d !important;
 }
 
-/* Honest 16px root across all storefront screens so 44px touch targets & typography never silently shrink on mobile */
+/* 16px root on desktop; 30% compact scale (11.2px) strictly on mobile (<= 767px) */
 html {
   font-size: 16px;
-  scroll-behavior: smooth;
   overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --bottom-nav-h: 52px;
+  }
+
+  html:not([data-ops-density="compact"]) {
+    font-size: 11.2px;
+  }
 }
 
 /* ==========================================================================
@@ -864,10 +873,15 @@ html[data-ops-density="compact"] .hover\:bg-\[\#231710\]:hover {
   color: #FFFFFF !important;
 }
 
-/* Harmonize Stray Metallic Gold Fills into Executive Royal Blue (except explicit VIP gold badges) */
-html[data-ops-density="compact"] .bg-\[\#D4AF37\]:not(.pos-vip-gold) {
-  background-color: #1D4ED8 !important;
-  color: #FFFFFF !important;
+/* UX Constitution §5: Royal Gold (#D4AF37) ALWAYS keeps authentic Gold fill + Deep Espresso (#231710) text */
+html[data-ops-density="compact"] .bg-\[\#D4AF37\] {
+  background-color: #D4AF37 !important;
+  color: #231710 !important;
+}
+
+html[data-ops-density="compact"] .bg-\[\#D4AF37\]:hover {
+  background-color: #C39A24 !important;
+  color: #231710 !important;
 }
 
 /* Preserve Authentic Amber Warning (#B45309) — NEVER remap warnings to Royal Blue! */
@@ -903,6 +917,12 @@ html[data-ops-density="compact"] .text-\[\#3A271C\],
 html[data-ops-density="compact"] .text-brand-950,
 html[data-ops-density="compact"] .text-brand-900 {
   color: #0F172A !important;
+}
+
+/* Re-assert Deep Espresso (#231710) text on Royal Gold (#D4AF37) buttons per UX Constitution §5 */
+html[data-ops-density="compact"] .bg-\[\#D4AF37\].text-\[\#231710\],
+html[data-ops-density="compact"] .bg-\[\#D4AF37\] .text-\[\#231710\] {
+  color: #231710 !important;
 }
 
 html[data-ops-density="compact"] .text-\[\#5C493C\],

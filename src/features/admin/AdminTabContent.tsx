@@ -18,20 +18,18 @@ import type {
   SupplyInvoice,
 } from '@/types/store';
 import SupplierIsolationPortal from '@/components/admin/SupplierIsolationPortal';
-import AccountantIsolationPortal from '@/components/admin/AccountantIsolationPortal';
 import AccountsAndPermissionsWorkspace from '@/components/admin/AccountsAndPermissionsWorkspace';
-import SupplyInvoicesApprovalModule from '@/components/admin/SupplyInvoicesApprovalModule';
-import StorefrontCmsWorkspace from '@/components/admin/StorefrontCmsWorkspace';
 import HafsaOperationsStudio from '@/components/admin/HafsaOperationsStudio';
-import type { AdminTab } from './admin.constants';
+import StorefrontCmsWorkspace from '@/components/admin/StorefrontCmsWorkspace';
+import AccountingHubWorkspace from '@/features/accounting/AccountingHubWorkspace';
+import DeliveryAndEmployeesWorkspace from '@/features/hr-delivery/DeliveryAndEmployeesWorkspace';
+import AdminOffersHub from '@/features/offers/AdminOffersHub';
+import { LEGACY_OFFERS_TABS, LEGACY_STOREFRONT_TABS, type AdminTab } from './admin.constants';
 import type { useAdminSession } from './useAdminSession';
 import AdminOverviewTab from './overview/AdminOverviewTab';
 import AdminOrdersTab from '@/features/orders/AdminOrdersTab';
 import AdminProductsTab from '@/features/catalog/AdminProductsTab';
 import AdminCategoriesTab from '@/features/catalog/AdminCategoriesTab';
-import AdminReviewsTab from '@/features/catalog/AdminReviewsTab';
-import AdminShippingTab from '@/features/settings/AdminShippingTab';
-import AdminCouponsTab from '@/features/settings/AdminCouponsTab';
 import AdminSettingsTab, { type SettingsSubTab } from '@/features/settings/AdminSettingsTab';
 
 const HafsaPosCashierPage = dynamic(() => import('@/app/pos/page'), { ssr: false });
@@ -85,7 +83,7 @@ export interface AdminTabContentProps {
   onExportAllOrdersCsv: () => void;
   onPrintInvoice: (ord: Order) => void;
   onPreviewReceipt: (ord: Order) => void;
-  onOpenRapidBarcode: () => void;
+  onOpenRapidBarcode: (mode?: 'bind_existing' | 'new_and_csv') => void;
   onOpenInventoryAdjustment: () => void;
   refreshStore: (opts?: { force?: boolean }) => Promise<void>;
   showToast: (msg: string, type?: 'success' | 'error') => void;
@@ -164,49 +162,77 @@ export default function AdminTabContent(props: AdminTabContentProps) {
         />
       )}
 
-      {activeTab === 'supply_invoices' && canAccessTab('supply_invoices') && (
-        <SupplyInvoicesApprovalModule
-          effectiveSupplyInvoices={effectiveSupplyInvoices}
-          pendingSupplyInvoicesCount={pendingSupplyInvoicesCount}
-          loadingSupplyInvoices={session.loadingSupplyInvoices}
-          supplyInvoiceFilter={supplyInvoiceFilter}
-          setSupplyInvoiceFilter={setSupplyInvoiceFilter}
-          filteredSupplyInvoices={filteredSupplyInvoices}
-          expandedAdminInvoiceId={expandedAdminInvoiceId}
-          setExpandedAdminInvoiceId={setExpandedAdminInvoiceId}
-          actionLoadingInvoiceId={session.actionLoadingInvoiceId}
-          products={products}
-          orders={orders}
-          storeName={settings.storeName}
-          invoiceReviewNotes={session.invoiceReviewNotes}
-          setInvoiceReviewNotes={session.setInvoiceReviewNotes}
-          fetchSupplyInvoices={() => session.fetchSupplyInvoices()}
-          handleReviewSupplyInvoice={session.handleReviewSupplyInvoice}
-          canApprove={isFullAdmin || currentRole === 'supplier'}
-        />
-      )}
+      {(activeTab === 'accounting_portal' || activeTab === 'supply_invoices') &&
+        (canAccessTab('accounting_portal') || canAccessTab('supply_invoices')) && (
+          <AccountingHubWorkspace
+            activeTab={activeTab}
+            canAccessTab={canAccessTab}
+            storeData={storeData}
+            settings={settings}
+            orders={orders}
+            products={products}
+            categories={categories}
+            coupons={coupons}
+            currencySymbol={currencySymbol}
+            isFullAdmin={isFullAdmin}
+            currentRole={currentRole}
+            session={session}
+            effectiveSupplyInvoices={effectiveSupplyInvoices}
+            pendingSupplyInvoicesCount={pendingSupplyInvoicesCount}
+            filteredSupplyInvoices={filteredSupplyInvoices}
+            supplyInvoiceFilter={supplyInvoiceFilter}
+            setSupplyInvoiceFilter={setSupplyInvoiceFilter}
+            expandedAdminInvoiceId={expandedAdminInvoiceId}
+            setExpandedAdminInvoiceId={setExpandedAdminInvoiceId}
+            onSelectTab={onSelectTab}
+            onExportAllOrdersCsv={onExportAllOrdersCsv}
+            refreshStore={refreshStore}
+            showToast={showToast}
+          />
+        )}
 
-      {activeTab === 'accounting_portal' && canAccessTab('accounting_portal') && (
-        <AccountantIsolationPortal
-          orders={orders}
-          products={products}
-          categories={categories}
-          posShifts={storeData.posShifts || []}
-          posExpenses={storeData.posExpenses || []}
-          vipMembers={storeData.vipMembers || []}
-          coupons={coupons}
-          supplyInvoices={effectiveSupplyInvoices}
-          partnerWithdrawals={storeData.partnerWithdrawals || []}
-          auditLogs={storeData.auditLogs || []}
-          adminToken={session.adminToken}
-          settings={settings}
+      {(activeTab === 'offers' || LEGACY_OFFERS_TABS.includes(activeTab)) &&
+        canAccessTab('offers') && (
+          <AdminOffersHub
+            activeTab={activeTab}
+            storeData={storeData}
+            settings={settings}
+            products={products}
+            categories={categories}
+            coupons={coupons}
+            currencySymbol={currencySymbol}
+            canMutate={isFullAdmin || canAccessTab('offers')}
+            saving={session.saving}
+            updateStorePayload={session.updateStorePayload}
+            showToast={showToast}
+          />
+        )}
+
+      {(activeTab === 'storefront_cms' || LEGACY_STOREFRONT_TABS.includes(activeTab)) &&
+        canAccessTab('storefront_cms') && (
+          <StorefrontCmsWorkspace
+            activeTab={activeTab}
+            settings={settings}
+            products={products}
+            categories={categories}
+            shippingRates={shippingRates}
+            orders={orders}
+            setThemeOverride={setThemeOverride}
+            saving={session.saving}
+            onUpdateStorePayload={async (payload, msg) => {
+              await session.updateStorePayload(payload, msg);
+            }}
+          />
+        )}
+
+      {activeTab === 'hr_delivery' && canAccessTab('hr_delivery') && (
+        <DeliveryAndEmployeesWorkspace
+          currency={currencySymbol}
           canMutate={isFullAdmin}
-          onRefreshStore={refreshStore}
-          onExportOrdersCsv={onExportAllOrdersCsv}
-          onOpenOrdersTab={() => onSelectTab('orders')}
-          onOpenSupplyInvoicesTab={() => onSelectTab('supply_invoices')}
-          onOpenOperationsTab={() => onSelectTab('operations')}
-          onOpenProductsTab={() => onSelectTab('products')}
+          onRefreshStore={() => void refreshStore({ force: true })}
+          showToast={(title, sub) =>
+            showToast(sub ? `${title}: ${sub}` : title, sub === 'error' ? 'error' : 'success')
+          }
         />
       )}
 
@@ -219,7 +245,7 @@ export default function AdminTabContent(props: AdminTabContentProps) {
       {activeTab === 'operations' && canAccessTab('operations') && (
         <HafsaOperationsStudio
           adminToken={session.adminToken}
-          onUpdateStorePayload={async (payload, msg) => { await session.updateStorePayload(payload, msg); }}
+          onUpdateStorePayload={(payload, msg) => session.updateStorePayload(payload, msg)}
           canMutate={isFullAdmin}
           currentRole={currentRole}
         />
@@ -264,6 +290,7 @@ export default function AdminTabContent(props: AdminTabContentProps) {
           staffAccounts={storeData.staffAccounts || []}
           settings={settings}
           adminToken={session.adminToken}
+          currentUsername={session.currentUsername}
           isFullAdmin={isFullAdmin}
           currentRole={currentRole}
           orderSearch={orderSearch}
@@ -304,6 +331,9 @@ export default function AdminTabContent(props: AdminTabContentProps) {
           onOpenInventoryAdjustment={onOpenInventoryAdjustment}
           onToggleProductStock={onToggleProductStock}
           updateStorePayload={session.updateStorePayload}
+          saveCatalogImportBatch={session.saveCatalogImportBatch}
+          adminToken={session.adminToken}
+          refreshStore={refreshStore}
           showToast={showToast}
         />
       )}
@@ -320,38 +350,6 @@ export default function AdminTabContent(props: AdminTabContentProps) {
             setProductCategoryFilter(catId);
             onSetActiveTabDirect(currentRole === 'supplier' ? 'supply_portal' : 'products');
           }}
-        />
-      )}
-
-      {activeTab === 'shipping' && (
-        <AdminShippingTab
-          settings={settings}
-          shippingRates={shippingRates}
-          orders={orders}
-          saving={session.saving}
-          updateStorePayload={session.updateStorePayload}
-        />
-      )}
-
-      {activeTab === 'coupons' && (
-        <AdminCouponsTab
-          coupons={coupons}
-          isFullAdmin={isFullAdmin}
-          updateStorePayload={session.updateStorePayload}
-        />
-      )}
-
-      {activeTab === 'reviews' && (
-        <AdminReviewsTab products={products} updateStorePayload={session.updateStorePayload} />
-      )}
-
-      {activeTab === 'storefront_cms' && (
-        <StorefrontCmsWorkspace
-          settings={settings}
-          products={products}
-          categories={categories}
-          saving={session.saving}
-          onUpdateStorePayload={async (payload, msg) => { await session.updateStorePayload(payload, msg); }}
         />
       )}
 
@@ -382,7 +380,6 @@ export default function AdminTabContent(props: AdminTabContentProps) {
           isFullAdmin={isFullAdmin}
           saving={session.saving}
           savingRef={session.savingRef}
-          setThemeOverride={setThemeOverride}
           updateStorePayload={session.updateStorePayload}
           refreshStore={refreshStore}
           showToast={showToast}

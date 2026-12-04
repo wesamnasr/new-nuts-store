@@ -24,6 +24,7 @@ interface PosLoginScreenProps {
   username: string;
   password: string;
   error: string;
+  pendingOfflineCount?: number;
   onUsernameChange: (v: string) => void;
   onPasswordChange: (v: string) => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -34,6 +35,7 @@ export function PosLoginScreen({
   username,
   password,
   error,
+  pendingOfflineCount = 0,
   onUsernameChange,
   onPasswordChange,
   onSubmit,
@@ -52,6 +54,12 @@ export function PosLoginScreen({
             تسجيل دخول الكاشير ونقطة البيع المباشرة
           </p>
         </div>
+
+        {pendingOfflineCount > 0 && (
+          <div className="bg-amber-50 border border-amber-300 text-amber-950 text-xs font-bold p-3 rounded-xl leading-relaxed">
+            يوجد {pendingOfflineCount} عملية محفوظة بأمان على الجهاز من فترة انقطاع الإنترنت — سجّل الدخول الآن لرفعها ودمجها تلقائياً مع السحابة فوراً.
+          </div>
+        )}
 
         <form onSubmit={onSubmit} noValidate className="space-y-4">
           <div>

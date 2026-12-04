@@ -53,6 +53,8 @@ export function runOrderStatusTransitionInTx(
         );
       }
       reverseOrderEffects(db, order);
+      order.cancelledByUsername = actor.username || 'staff';
+      order.cancelledByDisplayName = actor.displayName || actor.username || 'إدارة النظام';
       appendAuditLog(db, {
         action: 'order_cancel',
         actorUsername: actor.username || 'staff',

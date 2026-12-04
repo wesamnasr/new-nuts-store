@@ -1,8 +1,14 @@
-import type { SupplyInvoice, TreasuryAccountId, TreasuryTransaction } from '@/types/store';
+import type {
+  SupplierRecord,
+  SupplyInvoice,
+  TreasuryAccountId,
+  TreasuryTransaction,
+} from '@/types/store';
 
 export interface TreasuryAndLedgersModuleProps {
   readOnly?: boolean;
   supplyInvoices?: SupplyInvoice[];
+  suppliers?: SupplierRecord[];
   onOpenSupplyTab?: () => void;
   onRefreshStore?: () => void;
 }
@@ -10,6 +16,10 @@ export interface TreasuryAndLedgersModuleProps {
 export interface SupplierStatementRow {
   supplierId: string;
   supplierName: string;
+  phone?: string;
+  specialty?: string;
+  paymentTerms?: string;
+  contactPerson?: string;
   invoicesCount: number;
   totalApproved: number;
   totalPaid: number;

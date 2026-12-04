@@ -407,14 +407,9 @@ export default function ProductDetailClient({
                 <h1 className="font-cairo text-lg sm:text-2xl lg:text-[26px] font-extrabold text-[#261A13] leading-snug">
                   {adHeadline}
                 </h1>
-                {product.subtitle && (
-                  <p className="text-[11px] sm:text-sm font-medium text-[#9A6836]">
-                    {product.subtitle}
-                  </p>
-                )}
               </div>
 
-              {/* 3 Compact Scannable Bullets */}
+              {/* 3 Compact Scannable Bullets (Titles Only — Zero Explanatory Blurbs) */}
               <div className="grid grid-cols-1 gap-1.5">
                 {highlightBullets.map((bullet, idx) => {
                   const IconComp =
@@ -428,20 +423,13 @@ export default function ProductDetailClient({
                   return (
                     <div
                       key={idx}
-                      className="flex items-start gap-2 rounded-xl bg-[#FAF7F2] border border-[#EDE5D9] px-2.5 py-2"
+                      className="flex items-center gap-2 rounded-xl bg-[#FAF7F2] border border-[#EDE5D9] px-2.5 py-1.5 sm:py-2"
                     >
-                      <span className="w-6 h-6 rounded-lg bg-white border border-[#E8DFD3] flex items-center justify-center shrink-0 mt-0.5">
+                      <span className="w-6 h-6 rounded-lg bg-white border border-[#E8DFD3] flex items-center justify-center shrink-0">
                         <IconComp className="w-3.5 h-3.5 text-[#15803D]" />
                       </span>
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="text-xs font-cairo font-extrabold text-[#261A13]">
-                          {bullet.title}
-                        </div>
-                        {bullet.subtitle && (
-                          <div className="text-[10px] sm:text-[11px] text-[#5E4D40] leading-snug">
-                            {bullet.subtitle}
-                          </div>
-                        )}
+                      <div className="min-w-0 text-xs font-cairo font-extrabold text-[#261A13]">
+                        {bullet.title}
                       </div>
                     </div>
                   );
@@ -592,24 +580,42 @@ export default function ProductDetailClient({
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center bg-[#FAF7F2] p-3 sm:p-4 rounded-2xl border border-[#E8DFD3]">
             <div className="md:col-span-4 text-center md:border-l md:border-[#E8DFD3] md:pl-4 space-y-1">
-              <div className="font-cairo text-2xl sm:text-3xl font-extrabold text-[#261A13] tabular-nums">
-                {averageRating.toFixed(1)}
-              </div>
-              <div className="flex items-center justify-center gap-1">
-                {[1, 2, 3, 4, 5].map((s) => (
-                  <Star
-                    key={s}
-                    className={`w-4 h-4 ${
-                      s <= Math.round(averageRating)
-                        ? 'fill-[#D99B26] text-[#D99B26]'
-                        : 'text-[#D8CFC3]'
-                    }`}
-                  />
-                ))}
-              </div>
-              <div className="text-[11px] font-medium text-[#6E5D4F] tabular-nums">
-                استناداً إلى {reviewsCount} تقييماً
-              </div>
+              {reviewsCount > 0 ? (
+                <>
+                  <div className="font-cairo text-2xl sm:text-3xl font-extrabold text-[#261A13] tabular-nums">
+                    {averageRating.toFixed(1)}
+                  </div>
+                  <div className="flex items-center justify-center gap-1">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star
+                        key={s}
+                        className={`w-4 h-4 ${
+                          s <= Math.round(averageRating)
+                            ? 'fill-[#D99B26] text-[#D99B26]'
+                            : 'text-[#D8CFC3]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <div className="text-[11px] font-medium text-[#6E5D4F] tabular-nums">
+                    استناداً إلى {reviewsCount} تقييماً
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="font-cairo text-base sm:text-lg font-extrabold text-[#261A13]">
+                    منتج طازج
+                  </div>
+                  <div className="flex items-center justify-center gap-1">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star key={s} className="w-4 h-4 text-[#D8CFC3]" />
+                    ))}
+                  </div>
+                  <div className="text-[11px] font-bold text-[#9A6836]">
+                    كن أول من يقيّم هذا الصنف
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="md:col-span-8 space-y-1">
@@ -815,7 +821,7 @@ export default function ProductDetailClient({
       </div>
 
       {/* Unobstructed Flush-Bottom Royal Gold Sticky CTA Bar (MobileBottomNav auto-hides on /product/*) */}
-      {!isOrderBoxVisible && product.inStock && (
+      {!isOrderBoxVisible && canBuyProduct && (
         <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF9]/95 backdrop-blur-md border-t border-[#E6DDD0] px-3 py-2.5 pb-safe-bottom shadow-[0_-6px_22px_-8px_rgba(35,23,16,0.14)]">
           <div className="flex items-center justify-between gap-2.5 max-w-lg mx-auto">
             <div className="min-w-0">

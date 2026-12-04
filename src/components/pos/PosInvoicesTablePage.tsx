@@ -26,6 +26,12 @@ import {
   PosShift,
 } from '@/types/store';
 import { formatWhatsAppPhone } from '@/lib/validation';
+import {
+  getOrderCreatorActor,
+  getOrderReturnOrCancelActor,
+  getReturnRecordActor,
+} from '@/lib/actor-label';
+import { downloadExcelWorkbook } from '@/lib/excel-export';
 import { useStore } from '@/context/StoreContext';
 import ManagerPinModal from '@/components/pos/ManagerPinModal';
 import SalesInvoiceEditModal from '@/components/admin/SalesInvoiceEditModal';
@@ -229,7 +235,19 @@ export default function PosInvoicesTablePage({
         const matchItem = ord.items.some((it) =>
           it.productName.toLowerCase().includes(q)
         );
-        return matchOrderNum || matchName || matchPhone || matchItem;
+        const matchActor =
+          (ord.createdByUsername || '').toLowerCase().includes(q) ||
+          (ord.createdByDisplayName || '').toLowerCase().includes(q) ||
+          (ord.cashierId || '').toLowerCase().includes(q) ||
+          (ord.cashierName || '').toLowerCase().includes(q) ||
+          (ord.lastReturnedByUsername || '').toLowerCase().includes(q) ||
+          (ord.lastReturnedByDisplayName || '').toLowerCase().includes(q) ||
+          (ord.returnRecords || []).some(
+            (r) =>
+              (r.processedBy || '').toLowerCase().includes(q) ||
+              (r.processedByUsername || '').toLowerCase().includes(q)
+          );
+        return matchOrderNum || matchName || matchPhone || matchItem || matchActor;
       }
 
       return true;
@@ -277,6 +295,8 @@ export default function PosInvoicesTablePage({
       'رقم الفاتورة',
       'التاريخ والوقت',
       'نوع الطلب',
+      'المستخدم القائم بالفاتورة',
+      'المستخدم القائم بالاسترجاع',
       'اسم العميل',
       'رقم الهاتف',
       'عدد الأصناف',
@@ -308,35 +328,42 @@ export default function PosInvoicesTablePage({
               ? 'إنستاباي'
               : o.paymentMethod === 'card'
                 ? 'فيزا الفرع'
-                : 'محفظة VIP';
+                : o.paymentMethod === 'split'
+                  ? 'دفع مقسم'
+                  : o.paymentMethod === 'credit'
+                    ? 'بيع آجل'
+                    : 'محفظة VIP';
+
+      const creatorText = getOrderCreatorActor(o).formatted;
+      const returnActor = getOrderReturnOrCancelActor(o);
 
       return [
         o.orderNumber,
         new Date(o.createdAt).toLocaleString('ar-EG'),
         orderTypeLabel,
-        `"${(o.customerName || '').replace(/"/g, '""')}"`,
-        o.customerPhone,
+        creatorText,
+        returnActor ? returnActor.formatted : '',
+        o.customerName || '',
+        o.customerPhone || '',
         o.items.reduce((s, i) => s + i.quantity, 0),
         o.subtotal,
         o.discountAmount || 0,
         o.total,
         pmLabel,
         ...(canSeeProfits ? [o.rawCostTotal ?? 0, o.netProfitEgp ?? 0] : []),
-      ].join(',');
+      ];
     });
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute(
-      'download',
-      `hafsa-pos-invoices-${new Date().toISOString().slice(0, 10)}.csv`
+    downloadExcelWorkbook(
+      [
+        {
+          name: 'فواتير الكاشير',
+          rows: [headers, ...rows],
+          textColumnIndices: [0, 6],
+        },
+      ],
+      `hafsa-pos-invoices-${new Date().toISOString().slice(0, 10)}.xlsx`
     );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   };
 
   return (
@@ -661,7 +688,9 @@ export default function PosInvoicesTablePage({
                       </td>
                       <td className="py-2.5 px-3 text-[11px] text-[#6B5B4E]">
                         <div>{new Date(ret.createdAt).toLocaleString('ar-EG')}</div>
-                        <div>{ret.processedBy}</div>
+                        <div className="font-bold text-[#231710]">
+                          {getReturnRecordActor(ret).formatted}
+                        </div>
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         {onPrintReturnReceipt && (
@@ -702,6 +731,7 @@ export default function PosInvoicesTablePage({
                   <th className="py-3 px-4">رقم الفاتورة</th>
                   <th className="py-3 px-3">التاريخ والوقت</th>
                   <th className="py-3 px-3">نوع الطلب</th>
+                  <th className="py-3 px-3">المستخدم</th>
                   <th className="py-3 px-3">العميل</th>
                   <th className="py-3 px-3 text-center">الأصناف</th>
                   <th className="py-3 px-3">المجموع / الخصم</th>
@@ -715,6 +745,8 @@ export default function PosInvoicesTablePage({
                 {filteredOrders.map((ord) => {
                   const isExpanded = expandedOrderId === ord.id;
                   const totalUnits = ord.items.reduce((s, i) => s + i.quantity, 0);
+                  const creatorActor = getOrderCreatorActor(ord);
+                  const returnOrCancelActor = getOrderReturnOrCancelActor(ord);
                   const isPos =
                     ord.orderSource === 'pos' || ord.orderNumber.startsWith('POS-');
 
@@ -787,6 +819,22 @@ export default function PosInvoicesTablePage({
                           <span className="inline-block bg-[#FAF6F0] border border-[#E8E0D5] px-2.5 py-1 rounded-lg font-medium text-[11px] text-[#231710]">
                             {orderTypeBadge}
                           </span>
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="font-bold text-[#231710] text-[11px]">
+                            {creatorActor.displayName}
+                          </div>
+                          {creatorActor.username && (
+                            <div className="text-[10px] font-mono text-[#6B5B4E]" dir="ltr">
+                              @{creatorActor.username}
+                            </div>
+                          )}
+                          {returnOrCancelActor && (
+                            <div className="mt-1 text-[10px] font-bold text-[#B83B2B]">
+                              {returnOrCancelActor.kind === 'cancel' ? 'إلغاء:' : 'استرجاع:'}{' '}
+                              {returnOrCancelActor.formatted}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-3">
                           <div className="font-bold text-[#231710]">
@@ -915,7 +963,9 @@ export default function PosInvoicesTablePage({
                                     setSwitchNewMethod(
                                       ord.paymentMethod === 'cod' ? 'card' : 'cod'
                                     );
-                                    setSwitchPaymentRef(ord.paymentReference || '');
+                                    setSwitchPaymentRef(
+                                      ord.paymentMethod === 'cod' ? '' : ord.paymentReference || ''
+                                    );
                                   }}
                                   title="تصحيح طريقة الدفع (كاش ↔ فيزا / إنستاباي / فودافون كاش)"
                                   className="min-h-[40px] bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] border border-[#E8E0D5] px-2.5 py-1.5 rounded-xl text-[11px] font-cairo font-bold flex items-center gap-1 cursor-pointer transition"
@@ -961,20 +1011,34 @@ export default function PosInvoicesTablePage({
                       {isExpanded && (
                         <tr className="bg-[#FAF6F0]/60">
                           <td
-                            colSpan={canSeeProfits ? 10 : 9}
+                            colSpan={canSeeProfits ? 11 : 10}
                             className="p-4 border-b border-[#E8E0D5]"
                           >
                             <div className="bg-white rounded-2xl p-3.5 border border-[#E8E0D5] space-y-2.5">
                               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E0D5] pb-2">
                                 <span className="font-cairo font-bold text-xs text-[#231710]">
-                                  تفصيل أصناف الفاتورة #{ord.orderNumber} • الكاشير:{' '}
-                                  {ord.cashierName || 'كاشير الفرع'}
+                                  تفصيل أصناف الفاتورة #{ord.orderNumber} • المستخدم:{' '}
+                                  {creatorActor.formatted}
                                   {ord.registerName ? ` • ${ord.registerName}` : ''}
                                 </span>
                                 <span className="text-[11px] text-[#6B5B4E]">
                                   {ord.address}
                                 </span>
                               </div>
+                              {Array.isArray(ord.returnRecords) && ord.returnRecords.length > 0 && (
+                                <div className="bg-rose-50/70 border border-rose-200 rounded-xl p-2.5 space-y-1 text-[11px] text-rose-900">
+                                  {ord.returnRecords.map((rr) => (
+                                    <div key={rr.id} className="flex flex-wrap items-center justify-between gap-2">
+                                      <span>
+                                        <strong className="font-mono ml-1">{rr.returnNumber}</strong>
+                                        • القائم بالاسترجاع: <strong>{getReturnRecordActor(rr).formatted}</strong>
+                                        {rr.reason ? ` • السبب: ${rr.reason}` : ''}
+                                      </span>
+                                      <span className="font-bold">-{rr.totalRefundAmount} ج.م</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
 
                               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
                                 {ord.items.map((item, idx) => (

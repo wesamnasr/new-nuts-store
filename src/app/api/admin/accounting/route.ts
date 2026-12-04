@@ -4,6 +4,7 @@ import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import { CHART_OF_ACCOUNTS } from '@/lib/accounting-coa';
 import { queryAccountingReportDirect } from '@/core/queries';
 import { escapeCsvField } from '@/lib/csv';
+import { createXlsxHttpResponse, csvTextToXlsxUint8Array } from '@/lib/excel-export';
 import { getTrustedClientIp } from '@/lib/security';
 import {
   buildCommandActor,
@@ -48,7 +49,7 @@ export async function GET(request: NextRequest) {
     });
     const { statements } = report;
 
-    if (format === 'csv') {
+    if (format === 'csv' || format === 'xlsx') {
       const tb = statements.trialBalance;
       const headers = [
         'كود الحساب',
@@ -82,6 +83,12 @@ export async function GET(request: NextRequest) {
         ].join(',')
       );
       const csv = '\uFEFF' + [headers.map(escapeCsvField).join(','), ...rows].join('\r\n');
+      if (format === 'xlsx') {
+        return createXlsxHttpResponse(
+          csvTextToXlsxUint8Array(csv, 'ميزان المراجعة', [0]),
+          `trial-balance-${preset || 'all'}.xlsx`
+        );
+      }
       return new Response(csv, {
         status: 200,
         headers: {

@@ -13,6 +13,10 @@ const h = createTestHarness('Suite 03: Unified 6-Command Engine E2E & Governance
 try {
   const inventoryLedger = h.loadSrc('lib/inventory-ledger.ts');
   const journalEngine = h.loadSrc('lib/journal-engine.ts');
+  const financials = h.loadSrc('lib/financials.ts');
+  const accountingMetrics = h.loadSrc('features/accounting/accounting.metrics.ts');
+  const accQueries = h.loadSrc('core/queries/accounting.queries.ts');
+  const invQueries = h.loadSrc('core/queries/inventory.queries.ts');
   const shiftHelpers = h.loadSrc('services/pos/shift-helpers.service.ts');
   const dbStore = h.loadSrc('infra/db/store.ts');
   const commands = h.loadSrc('core/commands/index.ts');
@@ -394,6 +398,267 @@ try {
     assert.equal(statements.trialBalance.isBalanced, true);
     assert.equal(statements.balanceSheet.isBalanced, true);
   });
+
+  await h.runCheck(
+    'ENG-06: Live Reports Integrity across Sales, Returns, Stocktake, Supply, Supply Returns & Manual Stock +/-',
+    async () => {
+      seedZeroStockCycleDb();
+
+      // Open shift for POS sale & return
+      const openRes = await commands.executeShift({
+        mode: 'open_shift',
+        actor: adminActor,
+        body: { registerId: 'reg-1', openingCash: 500, cupsOpeningCount: 20, employeePassword: 'Owner#E2E2026!' },
+      });
+      assert.equal(openRes.status, 200);
+      const shiftId = openRes.payload.activeShift.id;
+
+      // 1. Supply Invoice Create & Auto-Approve (10 kg pistachio @ 400 EGP = 4,000 EGP)
+      const supRes = await commands.executeSupply({
+        mode: 'create_supply',
+        actor: adminActor,
+        body: {
+          supplierName: 'مورد الاختبار الفوري',
+          autoApprove: true,
+          items: [{ productId: 'prod-pistachio', quantityKg: 10, costPerKg: 400 }],
+        },
+      });
+      assert.equal(supRes.status, 201);
+      const supInvId = supRes.payload.invoice.id;
+
+      const snapAfterSupply = dbStore.getDb();
+      const repSupply = financials.calculateFinancialSummary({
+        orders: snapAfterSupply.orders,
+        products: snapAfterSupply.products,
+        posShifts: snapAfterSupply.posShifts,
+        posExpenses: snapAfterSupply.posExpenses,
+        posReturns: snapAfterSupply.posReturns,
+        supplyInvoices: snapAfterSupply.supplyInvoices,
+        treasuryTransactions: snapAfterSupply.treasuryTransactions,
+        inventoryAdjustments: snapAfterSupply.inventoryAdjustments,
+        vipMembers: snapAfterSupply.vipMembers,
+      });
+      assert.equal(repSupply.supplyFinancials.approvedTotal, 4000);
+      assert.equal(repSupply.supplyFinancials.netApprovedTotal, 4000);
+      assert.equal(repSupply.supplierPayablesTotal, 4000);
+      assert.equal(accountingMetrics.computeInventoryValuation(snapAfterSupply.products).totalStockKg, 10);
+
+      // 2. Supply Return (return 2 kg @ 400 EGP = 800 EGP -> stock becomes 8 kg, net supply 3,200, AP 3,200)
+      const supRetRes = await commands.executeSupply({
+        mode: 'patch_supply',
+        actor: adminActor,
+        body: {
+          invoiceId: supInvId,
+          action: 'create_supply_return',
+          items: [{ productId: 'prod-pistachio', returnQty: 2 }],
+          reason: 'فرز غير مطابق',
+        },
+      });
+      assert.equal(supRetRes.status, 200);
+
+      const snapAfterSupRet = dbStore.getDb();
+      const repSupRet = financials.calculateFinancialSummary({
+        orders: snapAfterSupRet.orders,
+        products: snapAfterSupRet.products,
+        posShifts: snapAfterSupRet.posShifts,
+        posExpenses: snapAfterSupRet.posExpenses,
+        posReturns: snapAfterSupRet.posReturns,
+        supplyInvoices: snapAfterSupRet.supplyInvoices,
+        treasuryTransactions: snapAfterSupRet.treasuryTransactions,
+        inventoryAdjustments: snapAfterSupRet.inventoryAdjustments,
+        vipMembers: snapAfterSupRet.vipMembers,
+      });
+      assert.equal(repSupRet.supplyFinancials.returnedTotal, 800);
+      assert.equal(repSupRet.supplyFinancials.netApprovedTotal, 3200);
+      assert.equal(repSupRet.supplierPayablesTotal, 3200);
+      assert.equal(accountingMetrics.computeInventoryValuation(snapAfterSupRet.products).totalStockKg, 8);
+      const dailyAfterSupRet = accountingMetrics.computeDailyIncomeCards(
+        snapAfterSupRet.orders,
+        snapAfterSupRet.posExpenses,
+        snapAfterSupRet.supplyInvoices,
+        snapAfterSupRet.products,
+        snapAfterSupRet.treasuryTransactions,
+        snapAfterSupRet.inventoryAdjustments
+      );
+      assert.equal(dailyAfterSupRet[0].supplyApproved, 3200);
+      assert.equal(dailyAfterSupRet[0].supplyReturned, 800);
+
+      // 3. POS Sale (2 × 500g = 1 kg @ 450 EGP each = 900 EGP, COGS = 400 EGP, Gross Profit = 500 EGP)
+      const saleRes = await commands.executeSale({
+        channel: 'pos_checkout',
+        actor: adminActor,
+        body: {
+          clientOrderId: 'eng06-sale-1',
+          registerId: 'reg-1',
+          shiftId,
+          paymentMethod: 'cod',
+          cashTendered: 900,
+          items: [
+            {
+              productId: 'prod-pistachio',
+              productName: 'فستق أمريكي جامبو',
+              weightId: 'w-500',
+              weightLabel: '500 جم',
+              customWeightGrams: 500,
+              roastOption: 'محمص مملح',
+              unitPrice: 450,
+              quantity: 2,
+            },
+          ],
+        },
+      });
+      assert.equal(saleRes.status, 201);
+      const saleOrderId = saleRes.payload.order.id;
+
+      // 4. POS Partial Return (1 × 500g restock = 450 EGP refund; default 14% inclusive VAT:
+      //    Net retained paid = 450 EGP -> Net Revenue excl. VAT = 394.74 EGP, VAT = 55.26 EGP, Net COGS = 200 EGP, Gross Profit = 194.74 EGP, Stock = 7.5 kg)
+      const retRes = await commands.executeReturn({
+        mode: 'pos_return',
+        actor: adminActor,
+        body: {
+          orderId: saleOrderId,
+          registerId: 'reg-1',
+          shiftId,
+          refundMethod: 'cash',
+          reason: 'استرجاع نصف الكمية',
+          items: [{ productId: 'prod-pistachio', returnQty: 1, condition: 'restock' }],
+        },
+      });
+      assert.equal(retRes.status, 201);
+
+      const snapAfterRet = dbStore.getDb();
+      const repAfterRet = financials.calculateFinancialSummary({
+        orders: snapAfterRet.orders,
+        products: snapAfterRet.products,
+        posShifts: snapAfterRet.posShifts,
+        posExpenses: snapAfterRet.posExpenses,
+        posReturns: snapAfterRet.posReturns,
+        supplyInvoices: snapAfterRet.supplyInvoices,
+        treasuryTransactions: snapAfterRet.treasuryTransactions,
+        inventoryAdjustments: snapAfterRet.inventoryAdjustments,
+        vipMembers: snapAfterRet.vipMembers,
+      });
+      assert.equal(repAfterRet.totalRevenue, 394.74);
+      assert.equal(repAfterRet.taxCollectedTotal, 55.26);
+      assert.equal(repAfterRet.posReturnsTotal, 450);
+      assert.equal(repAfterRet.grossProfit, 194.74);
+      assert.equal(snapAfterRet.products.find((p) => p.id === 'prod-pistachio').stockKg, 7.5);
+
+      const dailyAfterRet = accountingMetrics.computeDailyIncomeCards(
+        snapAfterRet.orders,
+        snapAfterRet.posExpenses,
+        snapAfterRet.supplyInvoices,
+        snapAfterRet.products,
+        snapAfterRet.treasuryTransactions,
+        snapAfterRet.inventoryAdjustments
+      );
+      assert.equal(dailyAfterRet[0].totalRevenue, 394.74);
+      assert.equal(dailyAfterRet[0].netProfit, repAfterRet.netOperatingProfit);
+
+      // 5. Stocktake Adjustment (physical count 7.0 kg -> -0.5 kg shortage = -200 EGP cost impact -> Net Operating Profit = 194.74 - 200 = -5.26)
+      const adjRes = await commands.executeStockOps({
+        mode: 'single_adjustment',
+        actor: adminActor,
+        body: {
+          productId: 'prod-pistachio',
+          newStockKg: 7.0,
+          reason: 'physical_count_discrepancy',
+          notes: 'جرد دوري فوري',
+        },
+      });
+      assert.equal(adjRes.status, 201);
+
+      const snapAfterAdj = dbStore.getDb();
+      const repAfterAdj = financials.calculateFinancialSummary({
+        orders: snapAfterAdj.orders,
+        products: snapAfterAdj.products,
+        posShifts: snapAfterAdj.posShifts,
+        posExpenses: snapAfterAdj.posExpenses,
+        posReturns: snapAfterAdj.posReturns,
+        supplyInvoices: snapAfterAdj.supplyInvoices,
+        treasuryTransactions: snapAfterAdj.treasuryTransactions,
+        inventoryAdjustments: snapAfterAdj.inventoryAdjustments,
+        vipMembers: snapAfterAdj.vipMembers,
+      });
+      assert.equal(repAfterAdj.inventoryAdjustmentsNetImpact, -200);
+      assert.equal(repAfterAdj.operatingExpenses, 200);
+      assert.equal(repAfterAdj.netOperatingProfit, -5.26);
+
+      // 6. Manual Product Stock Deduction (-1.0 kg via catalog save -> stock 6.0 kg, -400 EGP impact -> operatingExpenses 600, netProfit -405.26)
+      const deductedProds = dbStore
+        .getDb()
+        .products.map((p) => (p.id === 'prod-pistachio' ? { ...p, stockKg: 6.0 } : p));
+      const deductRes = await commands.executeStockOps({
+        mode: 'store_config_update',
+        actor: adminActor,
+        body: { products: deductedProds },
+      });
+      assert.equal(deductRes.status, 200);
+      const snapAfterDeduct = dbStore.getDb();
+      assert.equal(snapAfterDeduct.products.find((p) => p.id === 'prod-pistachio').stockKg, 6.0);
+      assert.ok(
+        snapAfterDeduct.auditLogs.some(
+          (l) => l.action === 'inventory_adjustment' && l.summary.includes('خصم مخزون يدوياً')
+        )
+      );
+
+      // 7. Manual Product Stock Increase (+1.0 kg back to 7.0 kg -> offsets the -400 deduction cleanly back to netProfit = -5.26!)
+      const increasedProds = dbStore
+        .getDb()
+        .products.map((p) => (p.id === 'prod-pistachio' ? { ...p, stockKg: 7.0 } : p));
+      const incRes = await commands.executeStockOps({
+        mode: 'store_config_update',
+        actor: adminActor,
+        body: { products: increasedProds },
+      });
+      assert.equal(incRes.status, 200);
+
+      const finalSnap = dbStore.getDb();
+      const finalRep = financials.calculateFinancialSummary({
+        orders: finalSnap.orders,
+        products: finalSnap.products,
+        posShifts: finalSnap.posShifts,
+        posExpenses: finalSnap.posExpenses,
+        posReturns: finalSnap.posReturns,
+        supplyInvoices: finalSnap.supplyInvoices,
+        treasuryTransactions: finalSnap.treasuryTransactions,
+        inventoryAdjustments: finalSnap.inventoryAdjustments,
+        vipMembers: finalSnap.vipMembers,
+      });
+      assert.equal(finalRep.inventoryAdjustmentsNetImpact, -200);
+      assert.equal(finalRep.netOperatingProfit, -5.26);
+      assert.ok(
+        finalSnap.auditLogs.some(
+          (l) => l.action === 'inventory_adjustment' && l.summary.includes('زيادة مخزون يدوياً')
+        )
+      );
+
+      const finalDaily = accountingMetrics.computeDailyIncomeCards(
+        finalSnap.orders,
+        finalSnap.posExpenses,
+        finalSnap.supplyInvoices,
+        finalSnap.products,
+        finalSnap.treasuryTransactions,
+        finalSnap.inventoryAdjustments
+      );
+      assert.equal(finalDaily[0].netProfit, finalRep.netOperatingProfit);
+
+      // Direct SQL/Query report verification: Trial Balance + Balance Sheet + Stock Card Parity
+      const accReport = await accQueries.queryAccountingReportDirect({ dateFilter: { preset: 'all' } });
+      assert.equal(accReport.statements.trialBalance.isBalanced, true);
+      assert.equal(accReport.statements.balanceSheet.isBalanced, true);
+
+      const stockCard = await invQueries.queryStockCardDirect({ productId: 'prod-pistachio' });
+      assert.equal(stockCard.parity.ok, true);
+      assert.equal(stockCard.product.stockKg, 7.0);
+      const mvTypes = new Set(stockCard.movements.map((m) => m.movementType));
+      assert.ok(mvTypes.has('supply_in'));
+      assert.ok(mvTypes.has('supply_return_out'));
+      assert.ok(mvTypes.has('pos_sale_out'));
+      assert.ok(mvTypes.has('sale_return_in'));
+      assert.ok(mvTypes.has('stock_adjustment'));
+    }
+  );
 } finally {
   h.finish();
 }

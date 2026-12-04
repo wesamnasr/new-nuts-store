@@ -28,6 +28,7 @@ interface AdminGlobalModalsProps {
   isInventoryAdjustmentModalOpen: boolean;
   onCloseInventoryAdjustment: () => void;
   isRapidBarcodeModalOpen: boolean;
+  rapidBarcodeInitialMode?: 'bind_existing' | 'new_and_csv';
   onCloseRapidBarcode: () => void;
   quickRestockProduct: Product | null;
   quickRestockQty: string;
@@ -42,7 +43,14 @@ interface AdminGlobalModalsProps {
   onJumpToOrder: (orderNumber: string) => void;
   onJumpToProduct: (productName: string) => void;
   updateStorePayload: (payload: Record<string, unknown>, successMsg: string) => Promise<boolean>;
-  refreshStore: () => Promise<void>;
+  saveCatalogImportBatch?: (
+    allMergedProducts: Product[],
+    touchedProducts: Product[],
+    categories: Category[],
+    successMsg: string,
+    source?: 'excel_import' | 'rapid_barcode' | 'product_edit'
+  ) => Promise<boolean>;
+  refreshStore: (opts?: { force?: boolean }) => Promise<void>;
 }
 
 export default function AdminGlobalModals({
@@ -61,6 +69,7 @@ export default function AdminGlobalModals({
   isInventoryAdjustmentModalOpen,
   onCloseInventoryAdjustment,
   isRapidBarcodeModalOpen,
+  rapidBarcodeInitialMode = 'bind_existing',
   onCloseRapidBarcode,
   quickRestockProduct,
   quickRestockQty,
@@ -75,7 +84,8 @@ export default function AdminGlobalModals({
   onJumpToOrder,
   onJumpToProduct,
   updateStorePayload,
-  refreshStore,
+  saveCatalogImportBatch,
+  refreshStore: _refreshStore,
 }: AdminGlobalModalsProps) {
   return (
     <>
@@ -97,9 +107,6 @@ export default function AdminGlobalModals({
         onClose={onCloseInventoryAdjustment}
         products={products}
         currentRole={currentRole}
-        onStockUpdated={() => {
-          void refreshStore();
-        }}
       />
 
       <RapidBarcodeCatalogModal
@@ -108,7 +115,17 @@ export default function AdminGlobalModals({
         products={products}
         categories={categories}
         saving={saving}
-        onSaveCatalog={async (nextProducts, toastMsg) => {
+        initialMode={rapidBarcodeInitialMode}
+        onSaveCatalog={async (nextProducts, toastMsg, touchedProducts) => {
+          if (saveCatalogImportBatch && touchedProducts && touchedProducts.length > 0) {
+            return await saveCatalogImportBatch(
+              nextProducts,
+              touchedProducts,
+              categories,
+              toastMsg,
+              rapidBarcodeInitialMode === 'new_and_csv' ? 'excel_import' : 'rapid_barcode'
+            );
+          }
           return await updateStorePayload({ products: nextProducts }, toastMsg);
         }}
       />

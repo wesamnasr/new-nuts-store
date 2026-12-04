@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CartItem, Coupon, Order, PaymentMethod, PosOrderType, PosPaymentSplit, PosRegisterConfig, PosShift, Product, StoreSettings, VipMember } from '@/types/store';
+import type { CartItem, Coupon, PaymentMethod, PosOrderType, Product, StoreSettings, VipMember } from '@/types/store';
 import {
   DEFAULT_POS_CART_WIDTH,
   MAX_POS_CART_WIDTH,
@@ -340,83 +340,4 @@ export function usePosCustomerDisplay(params: {
   ]);
 
   return { broadcastCustomerDisplay };
-}
-
-export function buildOfflinePosOrder(params: {
-  clientOrderId: string;
-  clientOrderNumber: string;
-  posOrderType: PosOrderType;
-  chairNumber: 1 | 2 | 3 | 4;
-  selectedRegisterId: string;
-  selectedRegObj?: PosRegisterConfig;
-  activeShift: PosShift | null;
-  posStaffDisplayName: string;
-  customerName: string;
-  customerPhone: string;
-  cityName: string;
-  deliveryAddress: string;
-  invoiceNotes: string;
-  posItems: CartItem[];
-  posSubtotal: number;
-  posShipping: number;
-  safeDiscount: number;
-  couponCode: string;
-  couponIsValid: boolean;
-  posVipCashbackEarned: number;
-  taxBreakdown: { taxEnabled: boolean; taxAmount: number; taxRatePercent: number; taxInclusive: boolean };
-  posNetTotal: number;
-  chosenPaymentMethod: PaymentMethod;
-  effectiveCashTendered: number;
-  changeDue: number;
-  paymentSplits: PosPaymentSplit[];
-  paymentReference: string;
-}): Order {
-  const isWhatsappOrder = params.posOrderType === 'whatsapp_online';
-  return {
-    id: params.clientOrderId,
-    orderNumber: params.clientOrderNumber,
-    orderSource: isWhatsappOrder ? 'online' : 'pos',
-    posOrderType: params.posOrderType,
-    chairNumber: params.posOrderType === 'glass_bar_dine_in' ? params.chairNumber : undefined,
-    registerId: params.selectedRegisterId,
-    registerName: params.selectedRegObj?.name,
-    shiftId: params.activeShift?.id,
-    cashierId: params.posStaffDisplayName || 'pos-cashier',
-    cashierName: params.posStaffDisplayName || 'كاشير الفرع',
-    customerName: params.customerName.trim() || 'عميل الفرع المباشر',
-    customerPhone: params.customerPhone.trim() || '01000000000',
-    governorate: `${params.cityName} — الفرع الرئيسي`,
-    address:
-      params.deliveryAddress.trim() ||
-      (isWhatsappOrder
-        ? `طلب واتساب / سوشيال أونلاين — ${params.cityName}`
-        : 'استلام فوري من كاشير المحل'),
-    notes: params.invoiceNotes.trim() ? `[أوفلاين] ${params.invoiceNotes.trim()}` : '[أوفلاين]',
-    deliveryMethod:
-      params.posOrderType === 'phone_delivery' || isWhatsappOrder ? 'bandar_fast' : 'store_pickup',
-    items: [...params.posItems],
-    subtotal: params.posSubtotal,
-    shippingCost: params.posShipping,
-    discountAmount: params.safeDiscount,
-    couponCode: params.couponIsValid ? params.couponCode.trim().toUpperCase() : undefined,
-    vipRedeemedAmount: 0,
-    vipWalletRedeemed: 0,
-    vipCashbackEarned: params.posVipCashbackEarned,
-    ...(params.taxBreakdown.taxEnabled
-      ? {
-          taxAmount: params.taxBreakdown.taxAmount,
-          taxRatePercent: params.taxBreakdown.taxRatePercent,
-          taxInclusive: params.taxBreakdown.taxInclusive,
-        }
-      : {}),
-    total: params.posNetTotal,
-    cashTendered: params.chosenPaymentMethod === 'cod' ? params.effectiveCashTendered : undefined,
-    changeDue: params.chosenPaymentMethod === 'cod' ? params.changeDue : 0,
-    paymentMethod: params.chosenPaymentMethod,
-    ...(params.chosenPaymentMethod === 'split' ? { paymentSplits: params.paymentSplits } : {}),
-    paymentReference: params.paymentReference.trim() || undefined,
-    clientIdempotencyKey: params.clientOrderId,
-    status: params.posOrderType === 'phone_delivery' || isWhatsappOrder ? 'confirmed' : 'delivered',
-    createdAt: new Date().toISOString(),
-  };
 }

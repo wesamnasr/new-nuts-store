@@ -112,7 +112,7 @@ export default function AdminOrdersChannelAndFilters({
       <FilterToolbar
         searchValue={orderSearch}
         onSearchChange={onOrderSearchChange}
-        searchPlaceholder="ابحث برقم الطلب، اسم العميل، الهاتف، العنوان..."
+        searchPlaceholder="ابحث برقم الطلب، العميل، الهاتف، أو اسم المستخدم..."
         activeFiltersCount={
           (orderChannelFilter !== 'all' ? 1 : 0) +
           (orderStatusFilter !== 'all' ? 1 : 0) +

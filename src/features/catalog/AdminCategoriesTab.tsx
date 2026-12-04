@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Edit3, Filter, Search, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, Edit3, Filter, Search, Trash2, Upload } from 'lucide-react';
 import type { AdminRole, Category, Product } from '@/types/store';
 import { formatCategoryName, getSafeImageUrl } from '@/lib/defaults';
+import { matchesArabicQuery } from '@/lib/arabic-search';
 import { preventEnterFormSubmit } from '@/lib/form-guards';
 import {
   LOCAL_PRODUCT_IMAGES,
@@ -29,8 +30,11 @@ export default function AdminCategoriesTab({
   onOpenCategoryProducts,
 }: AdminCategoriesTabProps) {
   const [categorySearch, setCategorySearch] = useState('');
-  const [categoryCountFilter, setCategoryCountFilter] = useState<'all' | 'with_products' | 'empty'>('all');
+  const [categoryCountFilter, setCategoryCountFilter] = useState<
+    'all' | 'with_products' | 'empty'
+  >('all');
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [pendingDeleteCategory, setPendingDeleteCategory] = useState<Category | null>(null);
   const [catName, setCatName] = useState('');
   const [catSlug, setCatSlug] = useState('');
   const [catDesc, setCatDesc] = useState('');
@@ -43,12 +47,7 @@ export default function AdminCategoriesTab({
       if (categoryCountFilter === 'with_products' && prodCount === 0) return false;
       if (categoryCountFilter === 'empty' && prodCount > 0) return false;
       if (categorySearch.trim()) {
-        const q = categorySearch.trim().toLowerCase();
-        return (
-          c.name.toLowerCase().includes(q) ||
-          c.description.toLowerCase().includes(q) ||
-          c.slug.toLowerCase().includes(q)
-        );
+        return matchesArabicQuery(categorySearch, c.name, c.description, c.slug);
       }
       return true;
     });
@@ -83,9 +82,13 @@ export default function AdminCategoriesTab({
     setCatDesc('');
   };
 
-  const handleDeleteCategory = async (catId: string) => {
+  const handleConfirmDeleteCategory = async (catId: string) => {
     const updated = categories.filter((c) => c.id !== catId);
     await updateStorePayload({ categories: updated }, 'تم حذف القسم');
+    setPendingDeleteCategory(null);
+    if (editingCategory?.id === catId) {
+      setEditingCategory(null);
+    }
   };
 
   return (
@@ -220,7 +223,7 @@ export default function AdminCategoriesTab({
             disabled={saving}
             className="w-full bg-[#231710] hover:bg-[#3A271C] text-white font-bold py-2.5 rounded-xl text-xs cursor-pointer"
           >
-            {editingCategory ? 'حفظ تعديلات القسم' : 'إضافة القسم للمتجر'}
+            {editingCategory ? 'حفظ تعديلات القسم' : 'إضافة القسم للكتالوج'}
           </button>
         </form>
       )}
@@ -264,7 +267,9 @@ export default function AdminCategoriesTab({
           <select
             value={categoryCountFilter}
             onChange={(e) =>
-              setCategoryCountFilter(e.target.value as 'all' | 'with_products' | 'empty')
+              setCategoryCountFilter(
+                e.target.value as 'all' | 'with_products' | 'empty'
+              )
             }
             className="bg-white border border-[#E8E0D5] rounded-xl px-3 py-1.5 text-xs font-bold text-[#231710] outline-none focus:border-[#231710]"
           >
@@ -274,12 +279,56 @@ export default function AdminCategoriesTab({
           </select>
         </div>
 
+        {pendingDeleteCategory && (
+          <div className="rounded-xl border border-red-200 bg-red-50/90 p-3.5 space-y-2.5">
+            {(() => {
+              const linkedCount = products.filter(
+                (p) => p.categoryId === pendingDeleteCategory.id
+              ).length;
+              return (
+                <>
+                  <div className="flex items-start gap-2 text-xs text-red-900">
+                    <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <p className="font-bold">
+                        تأكيد حذف قسم «{formatCategoryName(pendingDeleteCategory.name)}»
+                      </p>
+                      <p className="text-[11px] text-red-800 leading-relaxed">
+                        {linkedCount > 0
+                          ? `تنبيه: يوجد ${linkedCount} صنف مرتبط بهذا القسم حالياً. حذفه نهائياً سيترك هذه الأصناف بدون قسم ظاهر، يمكنك إخفاؤه من قسم «المتجر الإلكتروني ← المنتجات والأقسام» كبديل آمن.`
+                          : 'هذا القسم لا يحتوي على منتجات حالياً ويمكن حذفه بأمان.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleConfirmDeleteCategory(pendingDeleteCategory.id)}
+                      className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      تأكيد الحذف نهائياً
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteCategory(null)}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer"
+                    >
+                      إلغاء
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        )}
+
         <div className="overflow-x-auto rounded-xl border border-[#E8E0D5]">
           <table className="w-full text-right border-collapse text-xs">
             <thead>
               <tr className="bg-[#FAF6F0] text-[#231710] font-bold border-b border-[#E8E0D5]">
                 <th className="p-2.5 whitespace-nowrap">الصورة</th>
-                <th className="p-2.5 whitespace-nowrap">اسم القسم والرابط</th>
+                <th className="p-2.5 whitespace-nowrap">اسم القسم</th>
                 <th className="p-2.5">الوصف</th>
                 <th className="p-2.5 whitespace-nowrap text-center">عدد المنتجات</th>
                 {isFullAdmin && (
@@ -300,8 +349,9 @@ export default function AdminCategoriesTab({
                       />
                     </td>
                     <td className="p-2.5 whitespace-nowrap">
-                      <div className="font-bold text-[#231710]">{formatCategoryName(cat.name)}</div>
-                      <div className="text-[11px] font-mono text-[#6B5A4E]">{cat.slug}</div>
+                      <div className="font-bold text-[#231710]">
+                        {formatCategoryName(cat.name)}
+                      </div>
                     </td>
                     <td className="p-2.5 text-[11px] text-brand-700 max-w-xs">
                       {cat.description}
@@ -322,15 +372,15 @@ export default function AdminCategoriesTab({
                           <button
                             type="button"
                             onClick={() => setEditingCategory(cat)}
-                            className="p-1.5 bg-amber-100 hover:bg-amber-200 text-brand-950 rounded-lg"
+                            className="p-1.5 bg-amber-100 hover:bg-amber-200 text-brand-950 rounded-lg cursor-pointer"
                             title="تعديل القسم"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeleteCategory(cat.id)}
-                            className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
+                            onClick={() => setPendingDeleteCategory(cat)}
+                            className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg cursor-pointer"
                             title="حذف القسم"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

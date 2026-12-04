@@ -21,6 +21,10 @@ import { CommandActor, executeAtomicCommand } from './pipeline';
 import { runOnlineCheckoutInTx, type OnlineCheckoutOutcome } from './sale-online.helper';
 import { runOnlineUpsellInTx } from './sale-upsell.helper';
 import { processOfflineInvoiceSyncBatch } from './sale-offline-sync.helper';
+import {
+  processOfflineTimelineBatch,
+  type OfflineTimelineEvent,
+} from './offline-timeline-sync.helper';
 import { validateAndPreparePosSale } from './sale-pos-checkout.helper';
 import { persistPosSaleAndShift } from './sale-pos-persist.helper';
 
@@ -44,6 +48,11 @@ export type SaleCommand =
     }
   | {
       channel: 'offline_sync';
+      actor: CommandActor;
+      body: Record<string, any>;
+    }
+  | {
+      channel: 'offline_timeline_sync';
       actor: CommandActor;
       body: Record<string, any>;
     };
@@ -119,6 +128,71 @@ export async function executeSale(command: SaleCommand): Promise<any> {
         addedItem: outcome.addedItem,
         upsellPrice: outcome.upsellPrice,
         originalPrice: outcome.originalPrice,
+      },
+    };
+  }
+
+  if (command.channel === 'offline_timeline_sync') {
+    const incomingEvents: OfflineTimelineEvent[] = Array.isArray(command.body.events)
+      ? command.body.events
+      : [];
+    if (incomingEvents.length === 0) {
+      return {
+        status: 200,
+        payload: {
+          success: true,
+          syncedCount: 0,
+          syncedReturnsCount: 0,
+          syncedOpsCount: 0,
+          duplicateCount: 0,
+          syncedOrders: [],
+          syncedInvoiceKeys: [],
+          syncedReturnKeys: [],
+          syncedOpKeys: [],
+        },
+      };
+    }
+    const { actor, body } = command;
+    const txOut = await executeAtomicCommand({}, (db) => {
+      const outcome = processOfflineTimelineBatch(db, actor, incomingEvents, {
+        registerId: body.registerId,
+        shiftId: body.shiftId,
+      });
+      const isBlindCloseEnabled = db.settings?.featureFlags?.enableBlindShiftClose !== false;
+      const canSeeProfits = actor.role === 'super_admin' || actor.role === 'admin';
+      return {
+        outcome,
+        settingsSnapshot: db.settings,
+        canSeeProfits,
+        maskedShift: canSeeProfits
+          ? outcome.activeShift || null
+          : sanitizeShiftForCashier(outcome.activeShift || null, isBlindCloseEnabled),
+      };
+    });
+
+    if (txOut.outcome.crossedLowStockAlerts.length > 0) {
+      sendStoreTelegramAlert(txOut.settingsSnapshot, 'low_stock', {
+        items: txOut.outcome.crossedLowStockAlerts,
+        sourceLabel: `مزامنة كاشير أوفلاين متراكمة (${txOut.outcome.syncedOrders.length} فاتورة)`,
+      }).catch((e) => console.error('Telegram offline timeline low_stock alert error:', e));
+    }
+
+    return {
+      status: 200,
+      payload: {
+        success: true,
+        syncedCount: txOut.outcome.syncedOrders.length,
+        syncedReturnsCount: txOut.outcome.syncedReturnsCount,
+        syncedOpsCount: txOut.outcome.syncedOpsCount,
+        duplicateCount: txOut.outcome.duplicateCount,
+        priceDiscrepanciesLogged: txOut.outcome.priceDiscrepanciesLogged,
+        syncedOrders: txOut.canSeeProfits
+          ? txOut.outcome.syncedOrders
+          : txOut.outcome.syncedOrders.map(sanitizeOrderForCashier),
+        syncedInvoiceKeys: txOut.outcome.syncedInvoiceKeys,
+        syncedReturnKeys: txOut.outcome.syncedReturnKeys,
+        syncedOpKeys: txOut.outcome.syncedOpKeys,
+        activeShift: txOut.maskedShift,
       },
     };
   }

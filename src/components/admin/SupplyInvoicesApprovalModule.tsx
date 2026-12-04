@@ -24,6 +24,9 @@ import { generateSupplyLedgerCsv, triggerCsvDownload } from '@/lib/financials';
 import InternalProcurementStudio from '@/components/admin/InternalProcurementStudio';
 import SupplyInvoiceEditModal from '@/components/admin/SupplyInvoiceEditModal';
 import { useStore } from '@/context/StoreContext';
+import { broadcastLiveSync } from '@/lib/live-sync';
+import { getAdminAuthHeaders } from '@/features/accounting/accounting.constants';
+import { getSupplyInvoiceCreatorActor, getSupplyInvoiceReviewerActor } from '@/lib/actor-label';
 
 export interface SupplyInvoicesApprovalModuleProps {
   effectiveSupplyInvoices: SupplyInvoice[];
@@ -64,7 +67,8 @@ export default function SupplyInvoicesApprovalModule({
   handleReviewSupplyInvoice,
   canApprove = true,
 }: SupplyInvoicesApprovalModuleProps) {
-  const { refreshStore } = useStore();
+  const { storeData, refreshStore } = useStore();
+  const dynamicSuppliers = storeData?.suppliers || [];
   const [editingInvoice, setEditingInvoice] = useState<SupplyInvoice | null>(null);
   const [deletingInvoiceId, setDeletingInvoiceId] = useState<string | null>(null);
 
@@ -143,7 +147,8 @@ export default function SupplyInvoicesApprovalModule({
         });
       } else {
         fetchSupplyInvoices();
-        refreshStore();
+        await refreshStore({ force: true });
+        broadcastLiveSync('supply');
       }
     } catch {
       setApActionFeedback({
@@ -162,13 +167,12 @@ export default function SupplyInvoicesApprovalModule({
     setSubmittingPayId(inv.id);
     setApActionFeedback(null);
     try {
-      const token =
-        typeof window !== 'undefined' ? sessionStorage.getItem('admin_token') || '' : '';
       const res = await fetch('/api/supply-invoices', {
         method: 'PATCH',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...getAdminAuthHeaders(),
         },
         body: JSON.stringify({
           invoiceId: inv.id,
@@ -195,6 +199,8 @@ export default function SupplyInvoicesApprovalModule({
         setPayNotesInput('');
         setActivePayPanelId(null);
         fetchSupplyInvoices();
+        await refreshStore({ force: true });
+        broadcastLiveSync('supply');
       }
     } catch {
       setApActionFeedback({
@@ -227,13 +233,12 @@ export default function SupplyInvoicesApprovalModule({
     setSubmittingReturnId(inv.id);
     setApActionFeedback(null);
     try {
-      const token =
-        typeof window !== 'undefined' ? sessionStorage.getItem('admin_token') || '' : '';
       const res = await fetch('/api/supply-invoices', {
         method: 'PATCH',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...getAdminAuthHeaders(),
         },
         body: JSON.stringify({
           invoiceId: inv.id,
@@ -259,6 +264,8 @@ export default function SupplyInvoicesApprovalModule({
         setReturnReasonInput('');
         setActiveReturnPanelId(null);
         fetchSupplyInvoices();
+        await refreshStore({ force: true });
+        broadcastLiveSync('supply_return');
       }
     } catch {
       setApActionFeedback({
@@ -321,57 +328,40 @@ export default function SupplyInvoicesApprovalModule({
           </div>
         </div>
 
-        {/* KPI Metrics */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[#E8E0D5]">
-          <div className="bg-[#FAF6F0] p-3 rounded-xl border border-[#E8E0D5]">
-            <span className="text-[11px] font-medium text-[#6B5644] block">إجمالي الفواتير المسجلة</span>
-            <div className="flex items-baseline justify-between gap-2 mt-1">
-              <span className="text-sm font-bold text-[#231710]">{effectiveSupplyInvoices.length} فاتورة</span>
-              <span className="text-xs font-bold text-[#4A3728]">
-                {totalAllAmount.toLocaleString('ar-EG')} ج.م
-              </span>
-            </div>
-          </div>
-          <div className="bg-[#FAF6F0] p-3 rounded-xl border border-[#E8E0D5]">
-            <span className="text-[11px] font-medium text-[#6B5644] block">فواتير قيد المراجعة</span>
-            <div className="flex items-baseline justify-between gap-2 mt-1">
-              <span className="text-sm font-bold text-amber-800">{pendingSupplyInvoicesCount} فاتورة</span>
-              <span className="text-xs font-bold text-[#231710]">
-                {totalPendingAmount.toLocaleString('ar-EG')} ج.م
-              </span>
-            </div>
-          </div>
-          <div className="bg-[#FAF6F0] p-3 rounded-xl border border-[#E8E0D5]">
-            <span className="text-[11px] font-medium text-[#6B5644] block">فواتير معتمدة بالمخزون</span>
-            <div className="flex items-baseline justify-between gap-2 mt-1">
-              <span className="text-sm font-bold text-emerald-700">
-                {effectiveSupplyInvoices.filter((i) => i.status === 'approved').length} فاتورة
-              </span>
-              <span className="text-xs font-bold text-[#231710]">
-                {totalApprovedAmount.toLocaleString('ar-EG')} ج.م
-              </span>
-            </div>
-          </div>
-          <div className="bg-amber-50/70 p-3 rounded-xl border border-amber-200">
-            <span className="text-[11px] font-bold text-amber-900 block">مديونية الموردين المتبقية (AP)</span>
-            <div className="flex items-baseline justify-between gap-2 mt-1">
-              <span className="text-sm font-black text-amber-900">
-                {Math.round(totalRemainingPayable * 100) / 100} ج.م
-              </span>
-              <span className="text-[11px] font-bold text-amber-700">مستحق سداد</span>
-            </div>
-          </div>
+        {/* Single-Row Summary Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1.5 pt-2.5 border-t border-[#E8E0D5] text-xs tabular-nums">
+          <span className="text-[#6B5644]">
+            الإجمالي: <strong className="text-[#231710]">{effectiveSupplyInvoices.length} فاتورة ({totalAllAmount.toLocaleString('ar-EG')} ج.م)</strong>
+          </span>
+          <span className="text-[#6B5644]">
+            قيد المراجعة: <strong className="text-amber-800">{pendingSupplyInvoicesCount} ({totalPendingAmount.toLocaleString('ar-EG')} ج.م)</strong>
+          </span>
+          <span className="text-[#6B5644]">
+            معتمدة: <strong className="text-emerald-700">{effectiveSupplyInvoices.filter((i) => i.status === 'approved').length} ({totalApprovedAmount.toLocaleString('ar-EG')} ج.م)</strong>
+          </span>
+          <span className="text-[#6B5644]">
+            مديونية الموردين: <strong className="text-rose-700">{Math.round(totalRemainingPayable * 100) / 100} ج.م</strong>
+          </span>
         </div>
       </div>
 
-      {/* Internal Procurement Studio: Direct Receipt + Scale Variance + >5% Hike + Traffic Lights + WhatsApp PO */}
+      {/* Internal Procurement Studio: Direct Receipt + Scale Variance + >5% Hike + Suppliers Table + PDF/Excel PO */}
       <InternalProcurementStudio
         products={products}
         orders={orders}
         supplyInvoices={effectiveSupplyInvoices}
+        suppliers={dynamicSuppliers}
         storeName={storeName}
         canCreate={canApprove}
-        onCreated={() => fetchSupplyInvoices()}
+        onCreated={() => {
+          fetchSupplyInvoices();
+          void refreshStore({ force: true });
+          broadcastLiveSync('supply');
+        }}
+        onSuppliersUpdated={() => {
+          void refreshStore({ force: true });
+          broadcastLiveSync('supply');
+        }}
       />
 
       {/* Status Filter Tabs */}
@@ -484,7 +474,13 @@ export default function SupplyInvoicesApprovalModule({
                         )}
                       </div>
                       <div className="text-[11px] text-brand-500 mt-0.5">
-                        المورد: <span className="font-extrabold text-brand-900">{inv.supplierName || inv.supplierId}</span> • تاريخ الإنشاء:{' '}
+                        المورد: <span className="font-extrabold text-brand-900">{inv.supplierName || inv.supplierId}</span> • تسجيل:{' '}
+                        <span className="font-bold text-brand-800">{getSupplyInvoiceCreatorActor(inv).formatted}</span>
+                        {(() => {
+                          const rev = getSupplyInvoiceReviewerActor(inv);
+                          return rev ? ` • اعتماد: ${rev.formatted}` : '';
+                        })()}{' '}
+                        • تاريخ الإنشاء:{' '}
                         {new Date(inv.createdAt).toLocaleString('ar-EG')} • {inv.items.length} أصناف
                         {paidAmt > 0 ? ` • مسدد: ${paidAmt} ج.م` : ''}
                         {returnedAmt > 0 ? ` • مرتجع: ${returnedAmt} ج.م` : ''}
@@ -919,6 +915,7 @@ export default function SupplyInvoicesApprovalModule({
       <SupplyInvoiceEditModal
         invoice={editingInvoice}
         products={products}
+        suppliers={dynamicSuppliers}
         onClose={() => setEditingInvoice(null)}
         onSaved={(updated, message) => {
           setEditingInvoice(null);
@@ -928,7 +925,8 @@ export default function SupplyInvoicesApprovalModule({
             message,
           });
           fetchSupplyInvoices();
-          refreshStore();
+          void refreshStore({ force: true });
+          broadcastLiveSync('supply');
         }}
       />
     </div>

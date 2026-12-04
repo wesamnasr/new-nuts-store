@@ -135,7 +135,8 @@ export function resolvePosPaymentVipAndCreditInTx(params: {
     body.cashTendered !== undefined &&
     body.cashTendered !== null &&
     String(body.cashTendered).trim() !== '' &&
-    Number(body.cashTendered) > 0;
+    Number.isFinite(Number(body.cashTendered)) &&
+    Number(body.cashTendered) >= 0;
 
   if (hasCashTenderedInput && posOrderType !== 'phone_delivery') {
     const tenderedNum = Math.round(Number(body.cashTendered) * 100) / 100;

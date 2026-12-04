@@ -70,8 +70,13 @@ export default function CustomMixBoxStudio({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [justAdded, setJustAdded] = useState(false);
 
-  // Strictly loose weighable nuts, seeds, crackers, and dry snacks (exclude unit jars, cups, coffee, drinks & preset boxes)
+  // Strictly loose weighable nuts, seeds, crackers, and dry snacks (exclude unit jars, cups, coffee, drinks, preset boxes & hidden categories)
   const availableNuts = useMemo(() => {
+    const hiddenCatIds = new Set(
+      (storeData?.categories || [])
+        .filter((c) => c.showOnline === false)
+        .map((c) => c.id)
+    );
     const excludedCategoryIds = [
       'cat-coffee-espresso',
       'cat-coffee-bar',
@@ -83,11 +88,12 @@ export default function CustomMixBoxStudio({
     return (storeData?.products || []).filter(
       (p) =>
         p.showOnline !== false &&
+        !hiddenCatIds.has(p.categoryId) &&
         !isUnitProduct(p) &&
         !excludedCategoryIds.includes(p.categoryId) &&
         (p.stockKg ?? 50) > 0
     );
-  }, [storeData?.products]);
+  }, [storeData?.products, storeData?.categories]);
 
   // Initial popular combo seeding when available
   useEffect(() => {
@@ -286,7 +292,7 @@ export default function CustomMixBoxStudio({
           <span>الخطوة الأولى: اختر سعة العلبة المشكلة</span>
         </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-4">
           {BOX_CAPACITIES.map((cap) => {
             const isSelected = boxSizeGrams === cap.grams;
             return (
@@ -297,41 +303,32 @@ export default function CustomMixBoxStudio({
                   setBoxSizeGrams(cap.grams);
                   updateUrlQueryParams({ size: String(cap.grams) });
                 }}
-                className={`text-right p-5 rounded-2xl border transition cursor-pointer flex items-center justify-between gap-3 ${
+                className={`text-right p-2.5 sm:p-5 rounded-xl sm:rounded-2xl border transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 ${
                   isSelected
                     ? 'bg-[#231710] text-[#FAF6F0] border-[#231710]'
                     : 'bg-white text-[#231710] border-[#E8E0D5] hover:border-[#231710]/30'
                 }`}
               >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-cairo text-sm sm:text-base font-bold">
-                      {cap.label}
+                <div className="space-y-0.5">
+                  <span className="font-cairo text-xs sm:text-base font-bold block leading-tight">
+                    {cap.label}
+                  </span>
+                  {cap.badge && (
+                    <span
+                      className={`inline-block text-[10px] sm:text-xs font-bold px-1.5 sm:px-2 py-0.5 rounded-md sm:rounded-lg ${
+                        isSelected
+                          ? 'bg-white/15 text-white'
+                          : 'bg-[#FAF6F0] text-[#6E5D4F] border border-[#E8E0D5]'
+                      }`}
+                    >
+                      {cap.badge}
                     </span>
-                    {cap.badge && (
-                      <span
-                        className={`text-xs font-bold px-2 py-0.5 rounded-lg ${
-                          isSelected
-                            ? 'bg-white/15 text-white'
-                            : 'bg-[#FAF6F0] text-[#6E5D4F] border border-[#E8E0D5]'
-                        }`}
-                      >
-                        {cap.badge}
-                      </span>
-                    )}
-                  </div>
-                  <p
-                    className={`text-xs ${
-                      isSelected ? 'text-[#E8E0D5]/80' : 'text-[#6E5D4F]'
-                    }`}
-                  >
-                    {cap.desc}
-                  </p>
+                  )}
                 </div>
-                <div className="text-left shrink-0 tabular-nums">
+                <div className="sm:text-left shrink-0 tabular-nums">
                   <span
-                    className={`font-cairo text-lg font-bold block ${
-                      isSelected ? 'text-white' : 'text-[#231710]'
+                    className={`font-cairo text-sm sm:text-lg font-bold block ${
+                      isSelected ? 'text-[#F4D393] sm:text-white' : 'text-[#231710]'
                     }`}
                   >
                     {cap.grams >= 1000 ? `${cap.grams / 1000} كجم` : `${cap.grams} جم`}

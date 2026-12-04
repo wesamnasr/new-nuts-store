@@ -10,7 +10,8 @@
  * Zero mutation of input arrays/objects; 100% deterministic and unit-testable.
  */
 
-import type { Order, PosReturnRecord, PosShift } from '@/types/store';
+import type { Order, PosExpense, PosReturnRecord, PosShift } from '@/types/store';
+import type { PosOfflineOpRecord } from './pos-offline-ops';
 
 function round2(n: number): number {
   return Math.round((Number(n) || 0) * 100) / 100;
@@ -223,4 +224,250 @@ export function applyOfflineDeltasToShift(
   next.expectedCash = expected;
   next.expectedCashInDrawer = expected;
   return next;
+}
+
+function recalcShiftExpectedCash(shift: PosShift): void {
+  const opening = Number(shift.openingCash ?? shift.startingCash ?? 0);
+  const cashSales = Number(shift.cashSalesTotal ?? shift.cashSales ?? 0);
+  const debtCash = Number(shift.debtCollectionsCashTotal ?? 0);
+  const riderCod = Number(shift.riderCodSettledTotal ?? 0);
+  const topup = Number(shift.cashTopupTotal ?? 0);
+  const expenses = Number(shift.expensesTotal ?? shift.expenses ?? 0);
+  const cashReturns = Number(shift.cashReturnsTotal ?? 0);
+  const drop = Number(shift.cashDropTotal ?? 0);
+  const expected = round2(opening + cashSales + debtCash + riderCod + topup - expenses - cashReturns - drop);
+  shift.expectedCash = expected;
+  shift.expectedCashInDrawer = expected;
+}
+
+/**
+ * Full Multi-Day / 30+ Day Offline State Projection (`projectOfflineOperationsState`)
+ * Replays queued `open_shift`, `add_expense`, `cash_movement`, `close_shift`,
+ * offline invoices, and offline returns onto live POS state in chronological order.
+ */
+export function projectOfflineOperationsState(params: {
+  baseActiveShift: PosShift | null;
+  baseShifts: PosShift[];
+  baseExpenses: PosExpense[];
+  baseOrders: Order[];
+  baseReturns: PosReturnRecord[];
+  selectedRegisterId: string;
+  offlineOps: PosOfflineOpRecord[];
+  offlineInvoices: Order[];
+  offlineReturns: PosReturnRecord[];
+}): {
+  effectiveActiveShift: PosShift | null;
+  effectivePosShifts: PosShift[];
+  effectivePosExpenses: PosExpense[];
+  effectiveRecentPosOrders: Order[];
+  effectivePosReturns: PosReturnRecord[];
+  effectiveSuggestedOpeningFloat: number;
+} {
+  const effectiveRecentPosOrders = mergeOrdersWithOfflineOutbox(
+    params.baseOrders,
+    params.offlineInvoices,
+    params.offlineReturns
+  );
+  const effectivePosReturns = mergeReturnsWithOfflineOutbox(
+    params.baseReturns,
+    params.offlineReturns
+  );
+
+  const syncedOrderKeys = new Set<string>();
+  for (const o of params.baseOrders || []) {
+    syncedOrderKeys.add(o.id);
+    if (o.orderNumber) syncedOrderKeys.add(o.orderNumber);
+    if (o.clientIdempotencyKey) syncedOrderKeys.add(o.clientIdempotencyKey);
+  }
+
+  const shiftMap = new Map<string, PosShift>();
+  for (const s of params.baseShifts || []) {
+    if (!s?.id) continue;
+    shiftMap.set(s.id, {
+      ...s,
+      cashMovements: Array.isArray(s.cashMovements) ? [...s.cashMovements] : [],
+    });
+  }
+  if (params.baseActiveShift?.id && !shiftMap.has(params.baseActiveShift.id)) {
+    shiftMap.set(params.baseActiveShift.id, {
+      ...params.baseActiveShift,
+      cashMovements: Array.isArray(params.baseActiveShift.cashMovements)
+        ? [...params.baseActiveShift.cashMovements]
+        : [],
+    });
+  }
+
+  const expensesList: PosExpense[] = [...(params.baseExpenses || [])];
+  const seenExpenseIds = new Set(expensesList.map((e) => e.id));
+  const pendingCloseOps = new Map<string, PosOfflineOpRecord>();
+
+  const sortedOps = [...(params.offlineOps || [])].sort(
+    (a, b) => new Date(a.createdAt || a.queuedAt).getTime() - new Date(b.createdAt || b.queuedAt).getTime()
+  );
+
+  for (const op of sortedOps) {
+    const p = op.payload || {};
+    if (op.opType === 'open_shift') {
+      const sid = op.clientShiftId || op.id;
+      if (!sid || shiftMap.has(sid)) continue;
+      const opening = Math.max(0, round2(p.openingCash ?? 0));
+      const cupsOpening = Math.max(0, Math.round(Number(p.cupsOpeningCount) || 0));
+      shiftMap.set(sid, {
+        id: sid,
+        shiftNumber: op.shiftNumber || `SHIFT-OFF-${sid.slice(-4).toUpperCase()}`,
+        registerId: op.registerId || params.selectedRegisterId || 'reg-1',
+        registerName: op.registerName || 'ماكينة كاشير 1 (الرئيسية)',
+        cashierId: String(p.cashierId || op.actorUsername || 'cashier'),
+        cashierName: String(p.cashierName || op.actorDisplayName || 'كاشير الفرع'),
+        shiftPeriod: p.shiftPeriod || 'الوردية الصباحية',
+        status: 'open',
+        startingCash: opening,
+        openingCash: opening,
+        cashSales: 0,
+        cashSalesTotal: 0,
+        cashReturnsTotal: 0,
+        creditSalesTotal: 0,
+        debtCollectionsCashTotal: 0,
+        riderCodSettledTotal: 0,
+        cashDropTotal: 0,
+        cashTopupTotal: 0,
+        cashMovements: [],
+        cardSales: 0,
+        cardSalesTotal: 0,
+        vodafoneCashTotal: 0,
+        instapayTotal: 0,
+        vipRedeemedTotal: 0,
+        vipCashbackIssuedTotal: 0,
+        expenses: 0,
+        expensesTotal: 0,
+        expectedCash: opening,
+        expectedCashInDrawer: opening,
+        ordersCount: 0,
+        totalRevenue: 0,
+        totalRawCost: 0,
+        totalNetProfit: 0,
+        cupsOpeningCount: cupsOpening,
+        cupsSoldCount: 0,
+        cupsExpectedRemaining: cupsOpening,
+        startTime: op.createdAt,
+        openedAt: op.createdAt,
+      });
+    } else if (op.opType === 'add_expense') {
+      const expId = String(p.expenseId || op.id);
+      if (seenExpenseIds.has(expId)) continue;
+      seenExpenseIds.add(expId);
+      const amt = Math.max(0, round2(p.amount ?? 0));
+      expensesList.unshift({
+        id: expId,
+        shiftId: op.clientShiftId || undefined,
+        registerId: op.registerId || params.selectedRegisterId || 'reg-1',
+        title: String(p.title || 'مصروف أوفلاين'),
+        amount: amt,
+        category: String(p.category || 'other'),
+        createdBy: op.actorDisplayName || op.actorUsername || 'كاشير الفرع',
+        notes: '[أوفلاين — بانتظار المزامنة]',
+        createdAt: op.createdAt,
+      });
+      if (op.clientShiftId && shiftMap.has(op.clientShiftId)) {
+        const sh = shiftMap.get(op.clientShiftId)!;
+        sh.expenses = round2((sh.expenses || 0) + amt);
+        sh.expensesTotal = round2((sh.expensesTotal || 0) + amt);
+        recalcShiftExpectedCash(sh);
+      }
+    } else if (op.opType === 'cash_movement') {
+      if (!op.clientShiftId || !shiftMap.has(op.clientShiftId)) continue;
+      const sh = shiftMap.get(op.clientShiftId)!;
+      const mvId = String(p.movementId || op.id);
+      if ((sh.cashMovements || []).some((m) => m.id === mvId)) continue;
+      const amt = Math.max(0, round2(p.amount ?? 0));
+      const mvType: 'cash_drop' | 'cash_topup' =
+        p.movementType === 'cash_topup' ? 'cash_topup' : 'cash_drop';
+      if (mvType === 'cash_drop') {
+        sh.cashDropTotal = round2((sh.cashDropTotal || 0) + amt);
+      } else {
+        sh.cashTopupTotal = round2((sh.cashTopupTotal || 0) + amt);
+      }
+      sh.cashMovements = [
+        {
+          id: mvId,
+          type: mvType,
+          amount: amt,
+          reason: String(p.reason || 'حركة نقدية أوفلاين'),
+          approvedBy: op.actorDisplayName || op.actorUsername || 'تحقق أوفلاين',
+          createdAt: op.createdAt,
+        },
+        ...(sh.cashMovements || []),
+      ];
+      recalcShiftExpectedCash(sh);
+    } else if (op.opType === 'close_shift' && op.clientShiftId) {
+      pendingCloseOps.set(op.clientShiftId, op);
+    }
+  }
+
+  // Project offline invoices & returns onto each matching shift BEFORE closing shifts
+  for (const [sid, sh] of Array.from(shiftMap.entries())) {
+    const matchedInvs = (params.offlineInvoices || []).filter(
+      (inv) => inv.shiftId === sid || (!inv.shiftId && sh.status === 'open' && !pendingCloseOps.has(sid))
+    );
+    const matchedRets = (params.offlineReturns || []).filter(
+      (ret) => ret.shiftId === sid || (!ret.shiftId && sh.status === 'open' && !pendingCloseOps.has(sid))
+    );
+    const updated = applyOfflineDeltasToShift(sh, matchedInvs, matchedRets, syncedOrderKeys);
+    if (updated) shiftMap.set(sid, updated);
+  }
+
+  // Apply offline close_shift ops so closed shifts immediately lock and show exact variance/float
+  for (const [sid, closeOp] of Array.from(pendingCloseOps.entries())) {
+    const sh = shiftMap.get(sid);
+    if (!sh || sh.status === 'closed') continue;
+    const p = closeOp.payload || {};
+    recalcShiftExpectedCash(sh);
+    const expected = Number(sh.expectedCashInDrawer ?? sh.expectedCash ?? 0);
+    const actual = Math.max(0, round2(p.actualCash ?? p.actualClosingCash ?? expected));
+    const floatCarried = Math.max(0, Math.min(actual, round2(p.floatCarriedForward ?? 0)));
+    const variance = round2(actual - expected);
+    sh.status = 'closed';
+    sh.endTime = closeOp.createdAt;
+    sh.closedAt = closeOp.createdAt;
+    sh.actualCash = actual;
+    sh.actualClosingCash = actual;
+    sh.floatCarriedForward = floatCarried;
+    sh.variance = variance;
+    sh.cashDifference = variance;
+    if (p.cupsActualRemaining !== undefined && p.cupsActualRemaining !== null) {
+      const cupsActual = Math.max(0, Math.round(Number(p.cupsActualRemaining) || 0));
+      const cupsExp = Math.max(0, (sh.cupsOpeningCount || 0) - (sh.cupsSoldCount || 0));
+      sh.cupsExpectedRemaining = cupsExp;
+      sh.cupsActualRemaining = cupsActual;
+      sh.cupsDifference = cupsActual - cupsExp;
+    }
+    if (p.notes) sh.notes = String(p.notes);
+  }
+
+  const effectivePosShifts = Array.from(shiftMap.values()).sort(
+    (a, b) =>
+      new Date(b.openedAt || b.startTime || 0).getTime() -
+      new Date(a.openedAt || a.startTime || 0).getTime()
+  );
+  const regId = params.selectedRegisterId || 'reg-1';
+  const effectiveActiveShift =
+    effectivePosShifts.find((s) => s.status === 'open' && (s.registerId || 'reg-1') === regId) ||
+    null;
+  const latestClosedOnReg = effectivePosShifts.find(
+    (s) => s.status === 'closed' && (s.registerId || 'reg-1') === regId
+  );
+  const effectiveSuggestedOpeningFloat = latestClosedOnReg?.floatCarriedForward ?? 0;
+
+  const effectivePosExpenses = expensesList.sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+
+  return {
+    effectiveActiveShift,
+    effectivePosShifts,
+    effectivePosExpenses,
+    effectiveRecentPosOrders,
+    effectivePosReturns,
+    effectiveSuggestedOpeningFloat,
+  };
 }

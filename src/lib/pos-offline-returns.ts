@@ -134,6 +134,7 @@ export function buildOfflineReturnRecord(params: {
   refundMethod: PosReturnRecord['refundMethod'];
   reason: string;
   processedBy: string;
+  processedByUsername?: string;
   shiftId?: string;
   registerId?: string;
   customerPhone?: string;
@@ -159,6 +160,7 @@ export function buildOfflineReturnRecord(params: {
     items: params.items,
     reason: params.reason.trim(),
     processedBy: params.processedBy || 'كاشير الفرع',
+    processedByUsername: params.processedByUsername || undefined,
     createdAt: nowIso,
     queuedAt: nowIso,
     clientIdempotencyKey: key,

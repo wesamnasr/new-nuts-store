@@ -14,6 +14,7 @@ import {
 } from '@/lib/auth';
 import { AdminPermissionId, AdminRole, StaffAccount, SystemRole } from '@/types/store';
 import { appendAuditLog } from '@/lib/audit-log';
+import { computeOfflineStaffPasswordVerifier } from '@/lib/manager-pin';
 import {
   countRecentAuditFailures,
   getTrustedClientIp,
@@ -29,6 +30,14 @@ const loginFailuresMap = new Map<string, { count: number; resetAt: number }>();
 
 function getClientIp(request: NextRequest): string {
   return getTrustedClientIp(request);
+}
+
+function isHttpsRequest(request: NextRequest): boolean {
+  const forwardedProto = request.headers.get('x-forwarded-proto') || '';
+  return (
+    request.nextUrl.protocol === 'https:' ||
+    forwardedProto.split(',')[0].trim().toLowerCase() === 'https'
+  );
 }
 
 function getRateLimitKey(ip: string, username: string): string {
@@ -166,7 +175,7 @@ export async function GET(request: NextRequest) {
       name: 'admin_session',
       value: refreshedToken,
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isHttpsRequest(request),
       sameSite: 'lax',
       path: '/',
       maxAge: 24 * 60 * 60,
@@ -325,6 +334,11 @@ export async function POST(request: NextRequest) {
         ? getEffectiveRolePermissions(adminRole, db.settings, customRole.id)
         : getPermissionsForRole(adminRole, rolePermissions);
 
+      const offlineStaffVerifier =
+        adminRole !== 'delivery_rider'
+          ? computeOfflineStaffPasswordVerifier(matchedStaffAccount.username, password)
+          : undefined;
+
       const response = NextResponse.json({
         success: true,
         token: session.token,
@@ -340,13 +354,14 @@ export async function POST(request: NextRequest) {
         unifiedDashboard: '/admin',
         permissions: effectivePermissions,
         rolePermissions,
+        ...(offlineStaffVerifier ? { offlineStaffVerifier } : {}),
       });
 
       response.cookies.set({
         name: 'admin_session',
         value: session.token,
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: isHttpsRequest(request),
         sameSite: 'lax',
         path: '/',
         maxAge: 24 * 60 * 60,

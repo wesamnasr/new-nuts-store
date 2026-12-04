@@ -19,7 +19,7 @@ export default function DesktopBackupKeyCard({ adminToken }: DesktopBackupKeyCar
 
   const authHeaders: HeadersInit = {
     'Content-Type': 'application/json',
-    ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
+    ...(adminToken ? { Authorization: `Bearer ${adminToken}`, 'x-admin-token': adminToken } : {}),
   };
 
   const loadStatus = async () => {
@@ -27,6 +27,7 @@ export default function DesktopBackupKeyCard({ adminToken }: DesktopBackupKeyCar
       const res = await fetch('/api/admin/backup', {
         method: 'PATCH',
         headers: authHeaders,
+        credentials: 'include',
         body: JSON.stringify({ action: 'get_secret_status' }),
       });
       const data = await res.json().catch(() => ({}));
@@ -52,6 +53,7 @@ export default function DesktopBackupKeyCard({ adminToken }: DesktopBackupKeyCar
       const res = await fetch('/api/admin/backup', {
         method: 'PATCH',
         headers: authHeaders,
+        credentials: 'include',
         body: JSON.stringify({ action: 'rotate_secret' }),
       });
       const data = await res.json().catch(() => ({}));
@@ -75,6 +77,7 @@ export default function DesktopBackupKeyCard({ adminToken }: DesktopBackupKeyCar
       const res = await fetch('/api/admin/backup', {
         method: 'PATCH',
         headers: authHeaders,
+        credentials: 'include',
         body: JSON.stringify({ action: 'revoke_secret' }),
       });
       const data = await res.json().catch(() => ({}));

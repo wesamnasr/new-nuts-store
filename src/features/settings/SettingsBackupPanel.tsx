@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import DesktopBackupKeyCard from '@/components/admin/DesktopBackupKeyCard';
 import AuditLogsViewer from '@/components/admin/AuditLogsViewer';
@@ -11,6 +11,7 @@ interface SettingsBackupPanelProps {
   storeData: DatabaseSchema;
   adminToken: string;
   currentRole: AdminRole;
+  isFullAdmin: boolean;
   updateStorePayload: (payload: Record<string, unknown>, successMsg: string) => Promise<boolean>;
   refreshStore: (opts?: { force?: boolean }) => Promise<void>;
   showToast: (msg: string, type?: 'success' | 'error') => void;
@@ -20,54 +21,88 @@ export default function SettingsBackupPanel({
   storeData,
   adminToken,
   currentRole,
-  updateStorePayload,
+  isFullAdmin,
   refreshStore,
   showToast,
 }: SettingsBackupPanelProps) {
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const canManageSensitiveBackup =
+    isFullAdmin || currentRole === 'super_admin' || currentRole === 'admin';
+
   const handleExportBackupJson = async () => {
+    if (exporting) return;
+    setExporting(true);
     const dateStr = new Date().toISOString().split('T')[0];
     try {
       const headers: Record<string, string> = {};
       if (adminToken) headers['Authorization'] = `Bearer ${adminToken}`;
-      const res = await fetch('/api/admin/backup', { headers, cache: 'no-store' });
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.setAttribute('href', url);
-        link.setAttribute('download', `hafsa-roastery-backup-${dateStr}.json`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        showToast('تم تحميل النسخة الاحتياطية الكاملة والشاملة للنظام');
-        return;
+      let jsonText = '';
+      try {
+        const res = await fetch('/api/admin/backup', {
+          headers,
+          credentials: 'include',
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          jsonText = await res.text();
+        }
+      } catch {
+        // Fallback to client snapshot below
       }
+      if (!jsonText) {
+        jsonText = JSON.stringify(storeData, null, 2);
+      }
+
+      const desktopApi = (
+        window as unknown as {
+          mizanDesktop?: {
+            isDesktop?: boolean;
+            saveLocalBackup?: (
+              json: string
+            ) => Promise<{ ok: boolean; canceled?: boolean; filePath?: string }>;
+          };
+        }
+      ).mizanDesktop;
+
+      if (desktopApi?.isDesktop && typeof desktopApi.saveLocalBackup === 'function') {
+        const saved = await desktopApi.saveLocalBackup(jsonText);
+        if (saved?.canceled) return;
+        if (saved?.ok) {
+          showToast(`تم حفظ النسخة الاحتياطية الكاملة في: ${saved.filePath || 'الجهاز'}`);
+          return;
+        }
+      }
+
+      const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `hafsa-roastery-backup-${dateStr}.json`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('تم تحميل النسخة الاحتياطية الكاملة والشاملة للنظام');
     } catch {
-      // Fallback to client snapshot
+      showToast('تعذر تحميل النسخة الاحتياطية، يرجى المحاولة مرة أخرى', 'error');
+    } finally {
+      setExporting(false);
     }
-    const blob = new Blob([JSON.stringify(storeData, null, 2)], { type: 'application/json;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `store-backup-${dateStr}.json`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast('تم تحميل النسخة الاحتياطية الكاملة للنظام');
   };
 
   const handleImportBackupJson = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = async (ev) => {
+      setImporting(true);
       try {
         const parsed = JSON.parse(String(ev.target?.result || '{}'));
         const candidate = parsed?.data && typeof parsed.data === 'object' ? parsed.data : parsed;
         if (!candidate.products || !candidate.categories || !candidate.settings) {
-          showToast('ملف النسخة الاحتياطية غير صالح');
+          showToast('ملف النسخة الاحتياطية غير صالح (ينقصه المنتجات أو الأقسام أو الإعدادات)', 'error');
           return;
         }
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -75,25 +110,21 @@ export default function SettingsBackupPanel({
         const res = await fetch('/api/admin/backup', {
           method: 'POST',
           headers,
+          credentials: 'include',
           body: JSON.stringify(parsed),
         });
-        if (res.ok) {
-          await refreshStore();
-          showToast('تمت استعادة النسخة الاحتياطية الكاملة للنظام بنجاح');
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast(data?.error || 'تعذر استعادة النسخة الاحتياطية من الخادم', 'error');
           return;
         }
-        await updateStorePayload(
-          {
-            settings: candidate.settings,
-            categories: candidate.categories,
-            products: candidate.products,
-            shippingRates: candidate.shippingRates || storeData.shippingRates || [],
-            coupons: candidate.coupons || storeData.coupons || [],
-          },
-          'تمت استعادة النسخة الاحتياطية للنظام بنجاح'
-        );
+        await refreshStore({ force: true });
+        showToast(data?.message || 'تمت استعادة النسخة الاحتياطية الكاملة للنظام بنجاح');
       } catch {
-        showToast('تعذر قراءة ملف JSON');
+        showToast('تعذر قراءة ملف JSON — تأكد من اختيار ملف نسخة احتياطية سليم', 'error');
+      } finally {
+        setImporting(false);
+        inputEl.value = '';
       }
     };
     reader.readAsText(file);
@@ -114,22 +145,33 @@ export default function SettingsBackupPanel({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button
             type="button"
-            onClick={handleExportBackupJson}
-            className="w-full bg-[#231710] hover:bg-[#3A271C] text-white text-xs font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer"
+            disabled={exporting}
+            onClick={() => void handleExportBackupJson()}
+            className="w-full bg-[#231710] hover:bg-[#3A271C] disabled:opacity-50 text-white text-xs font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            <span>تحميل نسخة احتياطية كاملة</span>
+            <span>{exporting ? 'جاري تجهيز النسخة الاحتياطية...' : 'تحميل نسخة احتياطية كاملة'}</span>
           </button>
 
-          <label className="w-full bg-white hover:bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710] text-xs font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer">
+          <label
+            className={`w-full bg-white hover:bg-[#FAF6F0] border border-[#E8E0D5] text-[#231710] text-xs font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition cursor-pointer ${
+              importing ? 'opacity-50 pointer-events-none' : ''
+            }`}
+          >
             <Upload className="w-4 h-4 text-[#6B5644]" />
-            <span>استيراد واستعادة نسخة احتياطية</span>
-            <input type="file" accept=".json,application/json" onChange={handleImportBackupJson} className="hidden" />
+            <span>{importing ? 'جاري الاستعادة...' : 'استيراد واستعادة نسخة احتياطية'}</span>
+            <input
+              type="file"
+              accept=".json,application/json"
+              disabled={importing}
+              onChange={handleImportBackupJson}
+              className="hidden"
+            />
           </label>
         </div>
       </div>
 
-      {currentRole === 'super_admin' && (
+      {canManageSensitiveBackup && (
         <PreLaunchResetSafeguard
           adminToken={adminToken}
           isSuperAdmin={true}
@@ -139,7 +181,7 @@ export default function SettingsBackupPanel({
         />
       )}
 
-      {currentRole === 'super_admin' && <DesktopBackupKeyCard adminToken={adminToken} />}
+      {canManageSensitiveBackup && <DesktopBackupKeyCard adminToken={adminToken} />}
 
       <AuditLogsViewer adminToken={adminToken} initialLogs={storeData?.auditLogs || []} />
     </div>

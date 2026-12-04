@@ -72,13 +72,15 @@ export function depletePosItemsStock(
   for (const item of verifiedItems) {
     const qty = item.quantity || 1;
     if (item.isPartitionedBox && Array.isArray(item.partitionedSlots)) {
+      const boxTierId = (item.partitionedBoxSize || item.partitionedBoxTierId || 'roqan_4') as PartitionedBoxSize;
+      const defaultSlotGrams = boxTierId === 'vip_6' ? 150 : boxTierId === 'family_6' ? 135 : 110;
       for (const slot of item.partitionedSlots) {
         const slotProd = db.products.find((p) => p.id === slot.productId);
         if (slotProd) {
           const slotGrams =
             slot.slotGrams ||
             slot.weightGrams ||
-            (item.partitionedBoxSize === 'roqan_4' ? 100 : 125);
+            defaultSlotGrams;
           applyDelta(slotProd, (slotGrams * qty) / 1000);
         }
       }
@@ -102,11 +104,13 @@ export function depletePosItemsStock(
       }
     } else if (
       (item.isFlashPromo && item.flashPromoId) ||
-      (typeof item.productId === 'string' && item.productId.startsWith('flash-promo-'))
+      (typeof item.productId === 'string' && item.productId.startsWith('flash-promo-')) ||
+      (typeof item.productId === 'string' &&
+        (db.flashPromotions || db.promotions || []).some((fp) => fp.id === item.productId))
     ) {
       const promoId =
         item.flashPromoId ||
-        (typeof item.productId === 'string' ? item.productId.replace('flash-promo-', '') : '');
+        (typeof item.productId === 'string' ? item.productId.replace(/^flash-promo-/, '') : '');
       const promoPool = db.flashPromotions || db.promotions || [];
       const promo = promoPool.find((fp) => fp.id === promoId);
       if (promo && Array.isArray(promo.items) && promo.items.length > 0) {
@@ -157,6 +161,14 @@ export function resolvePosItemServerValuation(
       addonsCost += Math.max(0, Number(dbAddon?.extraCost) || 0);
     }
   }
+  if (item.roastOption) {
+    const matchedPrep = (db.prepMethods || []).find(
+      (m) => m.active !== false && m.name === item.roastOption
+    );
+    if (matchedPrep && Number(matchedPrep.extraPrice) > 0) {
+      addonsPrice += Math.max(0, Number(matchedPrep.extraPrice) || 0);
+    }
+  }
 
   let serverBasePrice = 0;
   let unitRawCost = 0;
@@ -166,7 +178,8 @@ export function resolvePosItemServerValuation(
     Array.isArray(item.partitionedSlots) &&
     item.partitionedSlots.length > 0
   ) {
-    const boxSize = (item.partitionedBoxSize || 'roqan_4') as PartitionedBoxSize;
+    const boxSize = (item.partitionedBoxSize || item.partitionedBoxTierId || 'roqan_4') as PartitionedBoxSize;
+    const defaultSlotGrams = boxSize === 'vip_6' ? 150 : boxSize === 'family_6' ? 135 : 110;
     const verifiedSlots: BoxSlotSelection[] = item.partitionedSlots.map((s, idx) => {
       const slotProd = db.products.find((p) => p.id === s.productId);
       const pricePerKg =
@@ -180,7 +193,7 @@ export function resolvePosItemServerValuation(
         slotIndex: s.slotIndex || idx + 1,
         productId: slotProd?.id || s.productId,
         productName: slotProd?.name || s.productName,
-        slotGrams: s.slotGrams || s.weightGrams || (boxSize === 'roqan_4' ? 100 : 125),
+        slotGrams: s.slotGrams || s.weightGrams || defaultSlotGrams,
         pricePerKg,
         costPerKg,
         isSuperVipItem: Boolean(slotProd?.isSuperVipItem || s.isSuperVipItem),
@@ -265,17 +278,19 @@ export function resolvePosItemServerValuation(
     }
   } else if (
     (item.isFlashPromo && item.flashPromoId) ||
-    (typeof item.productId === 'string' && item.productId.startsWith('flash-promo-'))
+    (typeof item.productId === 'string' && item.productId.startsWith('flash-promo-')) ||
+    (typeof item.productId === 'string' &&
+      (db.flashPromotions || db.promotions || []).some((p) => p.id === item.productId))
   ) {
     const promoId =
       item.flashPromoId ||
-      (typeof item.productId === 'string' ? item.productId.replace('flash-promo-', '') : '');
+      (typeof item.productId === 'string' ? item.productId.replace(/^flash-promo-/, '') : '');
     const promoPool = db.flashPromotions || db.promotions || [];
     const matchedPromo = promoPool.find((p) => p.id === promoId);
     if (!matchedPromo) {
       return { unitPrice: 0, unitRawCost: 0, error: 'العرض المختار غير موجود أو تم إيقافه' };
     }
-    serverBasePrice = matchedPromo.promoPrice;
+    serverBasePrice = matchedPromo.discountedPrice ?? matchedPromo.promoPrice;
     if (typeof matchedPromo.totalRawCost === 'number' && matchedPromo.totalRawCost > 0) {
       unitRawCost = matchedPromo.totalRawCost;
     } else if (Array.isArray(matchedPromo.items)) {

@@ -1,7 +1,20 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Order, PosExpense, PosShift, Product, SupplyInvoice, VipMember } from '@/types/store';
+import type {
+  AuditLogEntry,
+  CustomExpenseCategory,
+  InventoryAdjustment,
+  Order,
+  PosExpense,
+  PosReturnRecord,
+  PosShift,
+  Product,
+  SupplyInvoice,
+  SupplyReturnRecord,
+  TreasuryTransaction,
+  VipMember,
+} from '@/types/store';
 import {
   calculateFinancialSummary,
   DateRangePreset,
@@ -12,11 +25,20 @@ import { updateUrlQueryParams, useBrowserUrlSync } from '@/lib/url-sync';
 import {
   AccountantDisplayMode,
   AccountantReportSubTab,
+  AccountantReportView,
   AccountantTableDensity,
-  buildReportNavItems,
-  TABLE_PAGE_SIZE,
   VALID_SUBTABS,
 } from './accounting.constants';
+import {
+  buildAccountantNavItemsWithMetrics,
+  filterAccountantExpenses,
+  filterAccountantOrders,
+  filterAccountantShifts,
+  filterAccountantSupplyInvoices,
+  formatPeriodScopeLabel,
+  paginateSlice,
+  parseAccountantUrlParams,
+} from './accountant-analytics.helpers';
 import {
   computeDailyIncomeCards,
   computeExpenseCategoryCards,
@@ -32,6 +54,13 @@ interface UseAccountantAnalyticsParams {
   orders: Order[];
   posShifts: PosShift[];
   posExpenses: PosExpense[];
+  posReturns?: PosReturnRecord[];
+  inventoryAdjustments?: InventoryAdjustment[];
+  journalEntriesCount?: number;
+  treasuryTransactions?: TreasuryTransaction[];
+  supplyReturns?: SupplyReturnRecord[];
+  auditLogs?: AuditLogEntry[];
+  expenseCategories?: CustomExpenseCategory[];
   vipMembers: VipMember[];
   supplyInvoices: SupplyInvoice[];
   settings?: any;
@@ -42,11 +71,24 @@ export function useAccountantAnalytics({
   orders,
   posShifts,
   posExpenses,
+  posReturns = [],
+  inventoryAdjustments = [],
+  journalEntriesCount = 0,
+  treasuryTransactions = [],
+  supplyReturns = [],
+  auditLogs = [],
+  expenseCategories,
   vipMembers,
   supplyInvoices,
   settings,
 }: UseAccountantAnalyticsParams) {
-  const [activeSubTab, setActiveSubTab] = useState<AccountantReportSubTab>('daily_income');
+  const [activeSubTab, setActiveSubTab] = useState<AccountantReportView>(() => {
+    if (typeof window !== 'undefined') {
+      const sub = new URLSearchParams(window.location.search).get('subtab') as AccountantReportSubTab | null;
+      if (sub && VALID_SUBTABS.includes(sub)) return sub;
+    }
+    return 'hub';
+  });
   const [displayMode, setDisplayMode] = useState<AccountantDisplayMode>('table');
   const [tableDensity, setTableDensity] = useState<AccountantTableDensity>('normal');
   const [directoryOpen, setDirectoryOpen] = useState<boolean>(false);
@@ -61,9 +103,7 @@ export function useAccountantAnalytics({
   const [paymentFilter, setPaymentFilter] = useState<
     'all' | 'cod' | 'instapay' | 'vodafone_cash' | 'vip_wallet'
   >('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending' | 'cancelled'>(
-    'all'
-  );
+  const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending' | 'cancelled'>('all');
   const [marginTierFilter, setMarginTierFilter] = useState<'all' | 'high' | 'low'>('all');
   const [marginStockFilter, setMarginStockFilter] = useState<'all' | 'low' | 'out'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -73,7 +113,6 @@ export function useAccountantAnalytics({
   const [supplyPage, setSupplyPage] = useState<number>(1);
   const [expensesPage, setExpensesPage] = useState<number>(1);
   const [marginsPage, setMarginsPage] = useState<number>(1);
-
   const [selectedShiftForZReport, setSelectedShiftForZReport] = useState<PosShift | null>(null);
   const [selectedInvoiceOrder, setSelectedInvoiceOrder] = useState<Order | null>(null);
 
@@ -86,41 +125,13 @@ export function useAccountantAnalytics({
   };
 
   useBrowserUrlSync((params) => {
-    const sub = params.get('subtab') as AccountantReportSubTab | null;
-    if (sub && VALID_SUBTABS.includes(sub)) {
-      setActiveSubTab(sub);
-    } else if (!sub) {
-      setActiveSubTab('executive_pnl');
-    }
-
-    const rng = params.get('range');
-    if (rng && ['all', 'today', 'this_week', 'this_month', 'custom'].includes(rng)) {
-      setDatePreset(rng as DateRangePreset);
-    } else if (!rng) {
-      setDatePreset('all');
-    }
-
-    const ch = params.get('channel');
-    if (ch && ['all', 'pos', 'online'].includes(ch)) {
-      setChannelFilter(ch as 'all' | 'pos' | 'online');
-    } else if (!ch) {
-      setChannelFilter('all');
-    }
-
-    const pm = params.get('pay');
-    if (pm && ['all', 'cod', 'instapay', 'vodafone_cash', 'vip_wallet'].includes(pm)) {
-      setPaymentFilter(pm as any);
-    } else if (!pm) {
-      setPaymentFilter('all');
-    }
-
-    const zParam = params.get('zreport');
-    if (zParam && posShifts.length > 0) {
-      const found = posShifts.find((s) => s.id === zParam || s.shiftNumber === zParam);
-      if (found) setSelectedShiftForZReport(found);
-    } else if (!zParam) {
-      setSelectedShiftForZReport(null);
-    }
+    const parsed = parseAccountantUrlParams(params, posShifts);
+    setActiveSubTab(parsed.activeSubTab);
+    setDatePreset(parsed.datePreset);
+    setChannelFilter(parsed.channelFilter);
+    setPaymentFilter(parsed.paymentFilter);
+    if (parsed.selectedShift) setSelectedShiftForZReport(parsed.selectedShift);
+    else if (!parsed.hasZParam) setSelectedShiftForZReport(null);
   });
 
   const dateFilter: FinancialDateRangeFilter = useMemo(
@@ -132,104 +143,40 @@ export function useAccountantAnalytics({
     [datePreset, customStart, customEnd]
   );
 
-  const dateFilteredOrders = useMemo(
-    () => filterItemsByDateRange(orders, dateFilter),
-    [orders, dateFilter]
+  const dateFilteredOrders = useMemo(() => filterItemsByDateRange(orders, dateFilter), [orders, dateFilter]);
+  const dateFilteredShifts = useMemo(() => filterItemsByDateRange(posShifts, dateFilter), [posShifts, dateFilter]);
+  const dateFilteredExpenses = useMemo(() => filterItemsByDateRange(posExpenses, dateFilter), [posExpenses, dateFilter]);
+  const dateFilteredSupplyInvoices = useMemo(() => filterItemsByDateRange(supplyInvoices, dateFilter), [supplyInvoices, dateFilter]);
+  const dateFilteredPosReturns = useMemo(() => filterItemsByDateRange(posReturns, dateFilter), [posReturns, dateFilter]);
+  const dateFilteredAdjustments = useMemo(() => filterItemsByDateRange(inventoryAdjustments, dateFilter), [inventoryAdjustments, dateFilter]);
+  const dateFilteredTreasuryTx = useMemo(() => filterItemsByDateRange(treasuryTransactions, dateFilter), [treasuryTransactions, dateFilter]);
+  const dateFilteredSupplyReturns = useMemo(() => filterItemsByDateRange(supplyReturns, dateFilter), [supplyReturns, dateFilter]);
+
+  const filteredOrders = useMemo(
+    () =>
+      filterAccountantOrders(dateFilteredOrders, {
+        channelFilter,
+        paymentFilter,
+        statusFilter,
+        searchQuery,
+      }),
+    [dateFilteredOrders, channelFilter, paymentFilter, statusFilter, searchQuery]
   );
-  const dateFilteredShifts = useMemo(
-    () => filterItemsByDateRange(posShifts, dateFilter),
-    [posShifts, dateFilter]
-  );
-  const dateFilteredExpenses = useMemo(
-    () => filterItemsByDateRange(posExpenses, dateFilter),
-    [posExpenses, dateFilter]
-  );
-  const dateFilteredSupplyInvoices = useMemo(
-    () => filterItemsByDateRange(supplyInvoices, dateFilter),
-    [supplyInvoices, dateFilter]
+
+  const filteredShifts = useMemo(
+    () => filterAccountantShifts(dateFilteredShifts, statusFilter, searchQuery),
+    [dateFilteredShifts, statusFilter, searchQuery]
   );
 
-  const filteredOrders = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return dateFilteredOrders.filter((ord) => {
-      const isPos = ord.orderSource === 'pos' || ord.orderNumber?.startsWith('POS-');
-      if (channelFilter === 'pos' && !isPos) return false;
-      if (channelFilter === 'online' && isPos) return false;
+  const filteredExpenses = useMemo(
+    () => filterAccountantExpenses(dateFilteredExpenses, searchQuery),
+    [dateFilteredExpenses, searchQuery]
+  );
 
-      if (paymentFilter !== 'all') {
-        const pm = (ord.paymentMethod as string) === 'cash' ? 'cod' : ord.paymentMethod;
-        if (pm !== paymentFilter) return false;
-      }
-
-      if (statusFilter === 'completed' && ord.status !== 'delivered' && !isPos) return false;
-      if (
-        statusFilter === 'pending' &&
-        (ord.status === 'delivered' || ord.status === 'cancelled')
-      ) {
-        return false;
-      }
-      if (statusFilter === 'cancelled' && ord.status !== 'cancelled') return false;
-
-      if (q) {
-        const match =
-          (ord.orderNumber || '').toLowerCase().includes(q) ||
-          (ord.customerName || '').toLowerCase().includes(q) ||
-          (ord.customerPhone || '').includes(q) ||
-          (ord.governorate || '').toLowerCase().includes(q);
-        if (!match) return false;
-      }
-      return true;
-    });
-  }, [dateFilteredOrders, channelFilter, paymentFilter, statusFilter, searchQuery]);
-
-  const filteredShifts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return dateFilteredShifts.filter((sh) => {
-      if (statusFilter === 'completed' && sh.status !== 'closed') return false;
-      if (statusFilter === 'pending' && sh.status !== 'open') return false;
-      if (q) {
-        const match =
-          (sh.shiftNumber || '').toLowerCase().includes(q) ||
-          (sh.cashierName || '').toLowerCase().includes(q) ||
-          (sh.shiftPeriod || '').toLowerCase().includes(q);
-        if (!match) return false;
-      }
-      return true;
-    });
-  }, [dateFilteredShifts, statusFilter, searchQuery]);
-
-  const filteredExpenses = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return dateFilteredExpenses.filter((exp) => {
-      if (q) {
-        const match =
-          (exp.title || '').toLowerCase().includes(q) ||
-          (exp.category || '').toLowerCase().includes(q) ||
-          (exp.notes || '').toLowerCase().includes(q) ||
-          (exp.shiftId || '').toLowerCase().includes(q);
-        if (!match) return false;
-      }
-      return true;
-    });
-  }, [dateFilteredExpenses, searchQuery]);
-
-  const filteredSupplyInvoices = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return dateFilteredSupplyInvoices.filter((inv) => {
-      if (statusFilter === 'completed' && inv.status !== 'approved') return false;
-      if (statusFilter === 'pending' && inv.status !== 'pending') return false;
-      if (statusFilter === 'cancelled' && inv.status !== 'rejected') return false;
-      if (q) {
-        const match =
-          (inv.invoiceNumber || '').toLowerCase().includes(q) ||
-          (inv.supplierName || '').toLowerCase().includes(q) ||
-          (inv.notes || '').toLowerCase().includes(q) ||
-          inv.items.some((it) => it.productName.toLowerCase().includes(q));
-        if (!match) return false;
-      }
-      return true;
-    });
-  }, [dateFilteredSupplyInvoices, statusFilter, searchQuery]);
+  const filteredSupplyInvoices = useMemo(
+    () => filterAccountantSupplyInvoices(dateFilteredSupplyInvoices, statusFilter, searchQuery),
+    [dateFilteredSupplyInvoices, statusFilter, searchQuery]
+  );
 
   const report = useMemo(() => {
     return calculateFinancialSummary({
@@ -237,7 +184,10 @@ export function useAccountantAnalytics({
       products,
       posShifts: filteredShifts,
       posExpenses: filteredExpenses,
+      posReturns: dateFilteredPosReturns,
       supplyInvoices: filteredSupplyInvoices,
+      treasuryTransactions: dateFilteredTreasuryTx,
+      inventoryAdjustments: dateFilteredAdjustments,
       vipMembers,
       dateFilter: { preset: 'all' },
     });
@@ -246,13 +196,56 @@ export function useAccountantAnalytics({
     products,
     filteredShifts,
     filteredExpenses,
+    dateFilteredPosReturns,
     filteredSupplyInvoices,
+    dateFilteredTreasuryTx,
+    dateFilteredAdjustments,
     vipMembers,
   ]);
 
+  // All-time treasury liquidity (matches live safe/wallet/bank balances even when period filter is active)
+  const liveAllTimeSummary = useMemo(() => {
+    return calculateFinancialSummary({
+      orders: [],
+      products,
+      posShifts: [],
+      posExpenses: [],
+      posReturns: [],
+      supplyInvoices,
+      treasuryTransactions,
+      inventoryAdjustments: [],
+      vipMembers,
+      dateFilter: { preset: 'all' },
+    });
+  }, [products, supplyInvoices, treasuryTransactions, vipMembers]);
+
+  const effectiveReport = useMemo(
+    () => ({
+      ...report,
+      treasuryLiquidity: liveAllTimeSummary.treasuryLiquidity,
+      supplierPayablesTotal: liveAllTimeSummary.supplierPayablesTotal,
+    }),
+    [report, liveAllTimeSummary.treasuryLiquidity, liveAllTimeSummary.supplierPayablesTotal]
+  );
+
   const dailyIncomeCards = useMemo(
-    () => computeDailyIncomeCards(filteredOrders, filteredExpenses, filteredSupplyInvoices),
-    [filteredOrders, filteredExpenses, filteredSupplyInvoices]
+    () =>
+      computeDailyIncomeCards(
+        filteredOrders,
+        filteredExpenses,
+        filteredSupplyInvoices,
+        products,
+        dateFilteredTreasuryTx,
+        dateFilteredAdjustments
+      ),
+    [
+      filteredOrders,
+      filteredExpenses,
+      filteredSupplyInvoices,
+      products,
+      dateFilteredTreasuryTx,
+      dateFilteredAdjustments,
+    ]
   );
 
   const todaySnapshot = useMemo(
@@ -268,8 +261,8 @@ export function useAccountantAnalytics({
   const paymentBreakdown = useMemo(() => computePaymentBreakdown(filteredOrders), [filteredOrders]);
 
   const expenseCategoryCards = useMemo(
-    () => computeExpenseCategoryCards(filteredExpenses),
-    [filteredExpenses]
+    () => computeExpenseCategoryCards(filteredExpenses, expenseCategories),
+    [filteredExpenses, expenseCategories]
   );
 
   const inventoryValuation = useMemo(() => computeInventoryValuation(products), [products]);
@@ -303,85 +296,83 @@ export function useAccountantAnalytics({
     marginStockFilter !== 'all',
   ].filter(Boolean).length;
 
-  const channelsTotalPages = Math.max(1, Math.ceil(filteredOrders.length / TABLE_PAGE_SIZE));
-  const channelsSafePage = Math.min(channelsPage, channelsTotalPages);
-  const paginatedOrders = filteredOrders.slice(
-    (channelsSafePage - 1) * TABLE_PAGE_SIZE,
-    channelsSafePage * TABLE_PAGE_SIZE
+  const { safePage: channelsSafePage, slice: paginatedOrders } = paginateSlice(
+    filteredOrders,
+    channelsPage
   );
-
-  const shiftsTotalPages = Math.max(1, Math.ceil(report.shiftAudits.length / TABLE_PAGE_SIZE));
-  const shiftsSafePage = Math.min(shiftsPage, shiftsTotalPages);
-  const paginatedShiftAudits = report.shiftAudits.slice(
-    (shiftsSafePage - 1) * TABLE_PAGE_SIZE,
-    shiftsSafePage * TABLE_PAGE_SIZE
+  const { safePage: shiftsSafePage, slice: paginatedShiftAudits } = paginateSlice(
+    effectiveReport.shiftAudits,
+    shiftsPage
   );
-
-  const supplyTotalPages = Math.max(1, Math.ceil(filteredSupplyInvoices.length / TABLE_PAGE_SIZE));
-  const supplySafePage = Math.min(supplyPage, supplyTotalPages);
-  const paginatedSupplyInvoices = filteredSupplyInvoices.slice(
-    (supplySafePage - 1) * TABLE_PAGE_SIZE,
-    supplySafePage * TABLE_PAGE_SIZE
+  const { safePage: supplySafePage, slice: paginatedSupplyInvoices } = paginateSlice(
+    filteredSupplyInvoices,
+    supplyPage
   );
-
-  const expensesTotalPages = Math.max(1, Math.ceil(filteredExpenses.length / TABLE_PAGE_SIZE));
-  const expensesSafePage = Math.min(expensesPage, expensesTotalPages);
-  const paginatedExpenses = filteredExpenses.slice(
-    (expensesSafePage - 1) * TABLE_PAGE_SIZE,
-    expensesSafePage * TABLE_PAGE_SIZE
+  const { safePage: expensesSafePage, slice: paginatedExpenses } = paginateSlice(
+    filteredExpenses,
+    expensesPage
   );
-
-  const marginsTotalPages = Math.max(1, Math.ceil(productMarginAnalytics.length / TABLE_PAGE_SIZE));
-  const marginsSafePage = Math.min(marginsPage, marginsTotalPages);
-  const paginatedProductMargins = productMarginAnalytics.slice(
-    (marginsSafePage - 1) * TABLE_PAGE_SIZE,
-    marginsSafePage * TABLE_PAGE_SIZE
+  const { safePage: marginsSafePage, slice: paginatedProductMargins } = paginateSlice(
+    productMarginAnalytics,
+    marginsPage
   );
 
   const showCards = displayMode === 'both' || displayMode === 'cards';
   const showTables = displayMode === 'both' || displayMode === 'table';
-
-  const periodScopeLabel =
-    datePreset === 'today'
-      ? 'اليوم الحالي'
-      : datePreset === 'this_week'
-        ? 'آخر 7 أيام'
-        : datePreset === 'this_month'
-          ? 'هذا الشهر'
-          : datePreset === 'custom'
-            ? customStart || customEnd
-              ? `من ${customStart || 'البداية'} إلى ${customEnd || 'اليوم'}`
-              : 'فترة مخصصة'
-            : 'كل الفترات';
-
+  const periodScopeLabel = formatPeriodScopeLabel(datePreset, customStart, customEnd);
   const currency = settings?.currencySymbol || 'ج.م';
   const storeName = settings?.storeName || 'النظام المالي';
   const fmtMoney = (val: number) =>
     `${Math.round(Number(val) || 0).toLocaleString('en-US')} ${currency}`;
 
-  const posOrdersCount = filteredOrders.filter(
-    (o) => o.orderSource === 'pos' || o.orderNumber?.startsWith('POS-')
-  ).length;
-  const onlineOrdersCount = filteredOrders.filter(
-    (o) => o.orderSource !== 'pos' && !o.orderNumber?.startsWith('POS-')
-  ).length;
-
-  const reportNavItems = buildReportNavItems({
+  const reportNavItems = buildAccountantNavItemsWithMetrics({
+    filteredOrders,
+    filteredSupplyInvoices,
+    filteredExpensesCount: filteredExpenses.length,
     dailyIncomeCount: dailyIncomeCards.length,
-    posOrdersCount,
-    onlineOrdersCount,
-    shiftAuditsCount: report.shiftAudits.length,
-    expensesCount: filteredExpenses.length,
     marginsCount: productMarginAnalytics.length,
-    supplyCount: filteredSupplyInvoices.length,
+    auditLogsCount: auditLogs.length,
+    adjustmentsCount: dateFilteredAdjustments.length,
+    journalEntriesCount,
+    supplyReturnsCount: dateFilteredSupplyReturns.length,
+    report: effectiveReport,
+    todaySnapshot,
+    inventoryValuation,
+    fmtMoney,
   });
 
-  const currentTabInfo = reportNavItems.find((t) => t.id === activeSubTab) || reportNavItems[0];
+  const currentTabInfo =
+    reportNavItems.find((t) => t.id === activeSubTab) || reportNavItems[0];
 
-  const selectReportTab = (tabId: AccountantReportSubTab) => {
+  const selectReportTab = (tabId: AccountantReportView) => {
     setActiveSubTab(tabId);
-    updateUrlQueryParams({ subtab: tabId === 'executive_pnl' ? null : tabId });
+    updateUrlQueryParams({ subtab: tabId === 'hub' ? null : tabId });
   };
+
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>(() =>
+    new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  );
+
+  useEffect(() => {
+    setLastSyncedAt(
+      new Date().toLocaleTimeString('ar-EG', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    );
+  }, [
+    orders,
+    products,
+    posShifts,
+    posExpenses,
+    posReturns,
+    inventoryAdjustments,
+    treasuryTransactions,
+    supplyInvoices,
+    supplyReturns,
+    auditLogs,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -442,7 +433,9 @@ export function useAccountantAnalytics({
     filteredShifts,
     filteredExpenses,
     filteredSupplyInvoices,
-    report,
+    filteredAdjustments: dateFilteredAdjustments,
+    filteredSupplyReturns: dateFilteredSupplyReturns,
+    report: effectiveReport,
     dailyIncomeCards,
     todaySnapshot,
     riderCodCustodyAudit,
@@ -475,14 +468,16 @@ export function useAccountantAnalytics({
     showCards,
     showTables,
     periodScopeLabel,
-    hasPeriodSales: report.totalRevenue > 0,
-    hasShiftAudits: report.shiftAudits.length > 0,
-    totalOrdersCount: report.onlineMetrics.orderCount + report.posMetrics.orderCount,
+    hasPeriodSales: effectiveReport.totalRevenue > 0,
+    hasShiftAudits: effectiveReport.shiftAudits.length > 0,
+    totalOrdersCount:
+      effectiveReport.onlineMetrics.orderCount + effectiveReport.posMetrics.orderCount,
     currency,
     storeName,
     fmtMoney,
     reportNavItems,
     currentTabInfo,
     selectReportTab,
+    lastSyncedAt,
   };
 }

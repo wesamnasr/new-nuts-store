@@ -27,10 +27,11 @@ function formatCompactWeightLabel(
     return w.label || unitLabel || 'قطعة';
   }
   const g = w.weightGrams || w.grams || 0;
-  if (g === 125) return 'ثمن 125ج';
-  if (g === 250) return 'ربع 250ج';
-  if (g === 500) return 'نصف 500ج';
-  if (g === 1000) return 'كيلو 1كج';
+  if (g === 125) return '125 جم';
+  if (g === 250) return '250 جم';
+  if (g === 500) return '500 جم';
+  if (g === 1000) return '1 كجم';
+  if (g === 2000) return '2 كجم';
   return getShortWeightLabel(w);
 }
 
@@ -75,6 +76,27 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
     setImgSrc(getSafeImageUrl(product.image));
   }, [product.image]);
 
+  React.useEffect(() => {
+    if (!resolvedWeights.length) return;
+    const matched =
+      resolvedWeights.find((w) => w.id === selectedWeight?.id) ||
+      resolvedWeights.find(
+        (w) =>
+          (w.weightGrams || w.grams) &&
+          (w.weightGrams || w.grams) ===
+            (selectedWeight?.weightGrams || selectedWeight?.grams)
+      ) ||
+      defaultWeight;
+    if (
+      matched &&
+      (matched.id !== selectedWeight?.id ||
+        matched.price !== selectedWeight?.price ||
+        matched.originalPrice !== selectedWeight?.originalPrice)
+    ) {
+      setSelectedWeight(matched);
+    }
+  }, [resolvedWeights, defaultWeight, selectedWeight]);
+
   const handleAdd = () => {
     if (!canBuyNow) return;
     addToCart(product, selectedWeight, defaultRoast, 1);
@@ -104,20 +126,14 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
       ? getSafeImageUrl(product.gallery[0])
       : null;
 
-  const weightGrams = selectedWeight?.weightGrams || selectedWeight?.grams || 0;
-  const pricePer100g =
-    !unitMode && selectedWeight && weightGrams > 0
-      ? Math.round((selectedWeight.price / weightGrams) * 100)
-      : null;
-
   return (
     <article
-      className={`theme-product-card group bg-[#FFFDF9] rounded-card border border-[#E6DDD0] flex flex-col overflow-hidden ${
+      className={`theme-product-card group bg-[#FFFDF9] rounded-xl sm:rounded-card border border-[#E6DDD0] flex flex-col overflow-hidden ${
         !canBuyNow ? 'opacity-75' : ''
       }`}
     >
-      {/* Unified 1:1 Editorial Product Frame across Mobile & Desktop */}
-      <div className="relative aspect-square w-full overflow-hidden bg-[#F3ECE1]">
+      {/* Compact 4:3 on mobile, Editorial 1:1 on desktop */}
+      <div className="relative aspect-[4/3] sm:aspect-square w-full overflow-hidden bg-[#F3ECE1]">
         <Link
           href={productDetailHref}
           className="block w-full h-full overflow-hidden relative"
@@ -153,29 +169,26 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
         </Link>
 
         {/* RTL-Safe Discount & Stock Badges */}
-        <div className="absolute top-2.5 right-2.5 z-10 flex flex-col items-end gap-1.5 pointer-events-none">
+        <div className="absolute top-1.5 right-1.5 sm:top-2.5 sm:right-2.5 z-10 flex flex-col items-end gap-1 pointer-events-none">
           {discountPercent && <DiscountBadge percent={discountPercent} />}
           {!canBuyNow && (
-            <span className="bg-[#231710]/90 text-[#FAF6F0] font-cairo text-[11px] font-extrabold px-2.5 py-1 rounded-full shadow-sm">
+            <span className="bg-[#231710]/90 text-[#FAF6F0] font-cairo text-[10px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full shadow-sm">
               نفد المخزون
             </span>
           )}
         </div>
       </div>
 
-      {/* Balanced Card Body */}
-      <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between gap-3">
-        <h3 className="font-cairo text-[13.5px] sm:text-[15.5px] font-extrabold text-[#231710] hover:text-[#9A6836] text-center line-clamp-2 leading-[1.38] transition-colors duration-200 min-h-[2.76em] flex items-center justify-center">
+      {/* Compact Mobile / Generous Desktop Card Body */}
+      <div className="p-2 sm:p-4 flex-1 flex flex-col justify-between gap-1.5 sm:gap-3">
+        <h3 className="font-cairo text-xs sm:text-[15.5px] font-extrabold text-[#231710] hover:text-[#9A6836] text-center line-clamp-2 leading-[1.32] transition-colors duration-200 min-h-[2.64em] flex items-center justify-center">
           <Link href={productDetailHref}>{product.name}</Link>
         </h3>
 
-        <div className="space-y-3">
-          {/* Zero-Clip 2x2 Grid Weight Selector (44px mobile touch targets, zero horizontal cut-off) */}
+        <div className="space-y-1.5 sm:space-y-3">
+          {/* Zero-Clip 2x2 Grid Weight Selector (never truncates at 173px mobile width) */}
           {resolvedWeights.length <= 1 ? (
-            <div className="bg-[#F3ECE1]/80 min-h-[44px] sm:min-h-[40px] px-2.5 py-1.5 rounded-control border border-[#E6DDD0] flex items-center justify-center gap-1.5 text-xs">
-              <span className="text-[#5C493C] font-medium shrink-0">
-                {unitMode ? 'العبوة:' : 'الوزن:'}
-              </span>
+            <div className="bg-[#F3ECE1]/80 min-h-[28px] sm:min-h-[40px] px-2 py-1 rounded-lg sm:rounded-control border border-[#E6DDD0] flex items-center justify-center gap-1 text-xs">
               <span className="font-cairo font-extrabold text-[#231710] truncate">
                 {selectedWeight
                   ? formatCompactWeightLabel(selectedWeight, unitMode, product.unitLabel)
@@ -186,7 +199,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
             <div
               role="group"
               aria-label={`اختر الوزن لـ ${product.name}`}
-              className="grid grid-cols-2 gap-1.5 bg-[#F3ECE1]/75 p-1.5 rounded-control border border-[#E6DDD0]"
+              className="grid grid-cols-2 gap-1 sm:gap-1.5 bg-[#F3ECE1]/75 p-1 sm:p-1.5 rounded-lg sm:rounded-control border border-[#E6DDD0]"
             >
               {resolvedWeights.map((w) => {
                 const isSelected = selectedWeight?.id === w.id;
@@ -195,13 +208,13 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
                     key={w.id}
                     type="button"
                     onClick={() => setSelectedWeight(w)}
-                    className={`min-h-[44px] sm:min-h-[40px] px-1.5 py-1 rounded-lg font-cairo text-[11px] sm:text-xs transition-all duration-200 flex items-center justify-center text-center leading-tight cursor-pointer tabular-nums overflow-hidden ${
+                    className={`min-h-[28px] sm:min-h-[40px] px-1 sm:px-1.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg font-cairo text-xs transition-all duration-200 flex items-center justify-center text-center leading-none cursor-pointer tabular-nums ${
                       isSelected
                         ? 'bg-[#231710] text-[#FAF6F0] font-extrabold shadow-subtle'
                         : 'bg-[#FFFDF9] text-[#5C493C] hover:text-[#231710] hover:border-[#C88A4B] border border-[#E6DDD0]/80 font-bold'
                     }`}
                   >
-                    <span className="truncate">
+                    <span className="whitespace-nowrap">
                       {formatCompactWeightLabel(w, unitMode, product.unitLabel)}
                     </span>
                   </button>
@@ -210,33 +223,28 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
             </div>
           )}
 
-          {/* Crisp Price Row + 100g Transparency (UX Constitution §4.1) */}
-          <div className="text-center space-y-0.5 tabular-nums">
-            <div className="flex items-baseline justify-center gap-1.5">
+          {/* Crisp Price Row */}
+          <div className="text-center tabular-nums">
+            <div className="flex items-baseline justify-center gap-1 sm:gap-1.5">
               {selectedWeight?.originalPrice &&
                 selectedWeight.originalPrice > selectedWeight.price && (
                   <span className="text-xs text-[#7A6859] line-through font-medium">
                     {selectedWeight.originalPrice} {currency}
                   </span>
                 )}
-              <span className="font-cairo text-lg sm:text-xl font-black text-[#231710] leading-none">
+              <span className="font-cairo text-base sm:text-xl font-black text-[#231710] leading-none">
                 {selectedWeight?.price}
               </span>
               <span className="font-cairo text-xs font-extrabold text-[#9A6836]">
                 {currency}
               </span>
             </div>
-            {pricePer100g !== null && (
-              <div className="text-[11.5px] sm:text-xs font-medium text-[#5C493C]">
-                ({pricePer100g} {currency} لكل 100 جم)
-              </div>
-            )}
           </div>
 
-          {/* Primary Royal Gold Add-to-Cart CTA or Live In-Cart Stepper (+ 1 -) + Mobile-Visible Details Link */}
-          <div className="flex items-center gap-1.5">
+          {/* Primary Royal Gold Add-to-Cart CTA or Zero-Overflow In-Cart Stepper + Details Arrow */}
+          <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
             {existingCartItem && canBuyNow ? (
-              <div className="flex-1 min-h-[46px] rounded-control bg-[#231710] text-[#FAF6F0] flex items-center justify-between px-1 shadow-subtle">
+              <div className="flex-1 min-w-0 min-h-[34px] sm:min-h-[46px] rounded-lg sm:rounded-control bg-[#231710] text-[#FAF6F0] flex items-center justify-between p-0.5 sm:px-1 shadow-subtle">
                 <button
                   type="button"
                   onClick={() =>
@@ -246,12 +254,13 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
                     )
                   }
                   aria-label={`زيادة كمية ${product.name}`}
-                  className="min-h-[40px] min-w-[38px] flex items-center justify-center rounded-lg bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] transition cursor-pointer"
+                  className="w-7 h-7 sm:min-h-[40px] sm:min-w-[38px] flex items-center justify-center rounded-md sm:rounded-lg bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] transition cursor-pointer shrink-0"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </button>
-                <span className="font-cairo font-black text-xs sm:text-sm tabular-nums px-1.5">
-                  {existingCartItem.quantity} بالسلة
+                <span className="font-cairo font-black text-xs sm:text-sm tabular-nums px-1 truncate">
+                  {existingCartItem.quantity}
+                  <span className="hidden sm:inline"> بالسلة</span>
                 </span>
                 <button
                   type="button"
@@ -262,9 +271,9 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
                     )
                   }
                   aria-label={`تقليل كمية ${product.name}`}
-                  className="min-h-[40px] min-w-[38px] flex items-center justify-center rounded-lg bg-white/15 hover:bg-white/25 text-[#FAF6F0] transition cursor-pointer"
+                  className="w-7 h-7 sm:min-h-[40px] sm:min-w-[38px] flex items-center justify-center rounded-md sm:rounded-lg bg-white/15 hover:bg-white/25 text-[#FAF6F0] transition cursor-pointer shrink-0"
                 >
-                  <Minus className="w-4 h-4" />
+                  <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </button>
               </div>
             ) : (
@@ -272,7 +281,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
                 type="button"
                 disabled={!canBuyNow}
                 onClick={handleAdd}
-                className={`flex-1 min-h-[46px] px-2.5 sm:px-3.5 py-2 rounded-control font-cairo font-black text-xs sm:text-[13px] flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-[0.98] cursor-pointer whitespace-nowrap ${
+                className={`flex-1 min-w-0 min-h-[34px] sm:min-h-[46px] px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-lg sm:rounded-control font-cairo font-black text-xs sm:text-[13px] flex items-center justify-center gap-1 sm:gap-1.5 transition-all duration-200 active:scale-[0.98] cursor-pointer whitespace-nowrap ${
                   !canBuyNow
                     ? 'bg-[#F3ECE1] text-[#7A6859] border border-[#E6DDD0] cursor-not-allowed'
                     : justAdded
@@ -281,15 +290,15 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
                 }`}
               >
                 {!canBuyNow ? (
-                  <span>نفد المخزون</span>
+                  <span>نفد</span>
                 ) : justAdded ? (
                   <>
-                    <Check className="w-4 h-4 shrink-0" />
-                    <span>تمت الإضافة</span>
+                    <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                    <span>تمت</span>
                   </>
                 ) : (
                   <>
-                    <ShoppingBag className="w-4 h-4 shrink-0" />
+                    <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                     <span>أضف للسلة</span>
                   </>
                 )}
@@ -300,9 +309,9 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
               href={productDetailHref}
               title="التفاصيل ودرجة التحميص"
               aria-label={`التفاصيل والطلب السريع لـ ${product.name}`}
-              className="flex min-h-[46px] min-w-[42px] sm:min-w-[44px] px-2 rounded-control bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] hover:border-[#C88A4B] items-center justify-center transition-colors shrink-0"
+              className="flex w-8 h-[34px] sm:w-auto sm:min-h-[46px] sm:min-w-[44px] sm:px-2 rounded-lg sm:rounded-control bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] hover:border-[#C88A4B] items-center justify-center transition-colors shrink-0"
             >
-              <ArrowLeft className="w-4 h-4 shrink-0" />
+              <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
             </Link>
           </div>
         </div>
