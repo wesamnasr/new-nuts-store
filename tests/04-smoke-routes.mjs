@@ -1884,9 +1884,10 @@ try {
     assert.equal(opsStudioSrc.includes('التعديل الجماعي'), false, 'Bulk edit copy must not remain in HafsaOperationsStudio');
     assert.ok(opsStudioSrc.includes('KiloPriceUpdaterPanel'), 'HafsaOperationsStudio must delegate kilo_updater tab to KiloPriceUpdaterPanel');
 
-    // 2. Button in KiloPriceUpdaterPanel must be disabled unless row is dirty & valid
+    // 2. Button in KiloPriceUpdaterPanel must be disabled unless row is dirty & valid, and ALL weighted products must display at once
     assert.ok(kiloPanelSrc.includes('disabled={isButtonDisabled}'), 'Update 4 weights button must be gated by disabled={isButtonDisabled}');
     assert.ok(kiloPanelSrc.includes('const isButtonDisabled = !rowState.canUpdate || savingProductId !== null;'), 'Button must be disabled by default and re-disabled after save');
+    assert.equal(kiloPanelSrc.includes('weightProducts.slice('), false, 'KiloPriceUpdaterPanel must show all weighted products at once without arbitrary slicing');
 
     // 3. Unit behavior of resolveKiloRowState & updateKiloDraftsMap
     const sampleProd = seedDb.products.find((p) => p.sellingMode !== 'unit' && p.pricePerKg > 0);
