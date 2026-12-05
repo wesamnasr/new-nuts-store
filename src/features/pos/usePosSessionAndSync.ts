@@ -72,7 +72,7 @@ export function usePosSessionAndSync({
 
   // Server POS State & Multi-Register Support (Mandatory Shift Mode locked permanently)
   const [posWorkMode, setPosWorkMode] = useState<'daily' | 'shift'>('shift');
-  const [allowOutOfStockSale, setAllowOutOfStockSale] = useState(false);
+  const [allowOutOfStockSale, setAllowOutOfStockSale] = useState(true);
   const [selectedRegisterId, setSelectedRegisterId] = useState('reg-1');
   const [posRegisters, setPosRegisters] = useState<PosRegisterConfig[]>(DEFAULT_POS_REGISTERS);
   const [activeShift, setActiveShift] = useState<PosShift | null>(null);

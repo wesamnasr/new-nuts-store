@@ -7,7 +7,12 @@ import type { CustomExpenseCategory, PosExpense } from '@/types/store';
 import { DateRangePreset, generateExpensesLedgerCsv } from '@/lib/financials';
 import { broadcastLiveSync } from '@/lib/live-sync';
 import { isAppOfflineNow, isLikelyOfflineError, markNetworkConnectivityState } from '@/lib/offline-data-cache';
-import { enqueueAdminOfflineMutation } from '@/lib/admin-offline-outbox';
+import {
+  enqueueAdminOfflineMutation,
+  removePendingOfflineAdminMutationByTempId,
+  updatePendingOfflineAdminMutationByTempId,
+} from '@/lib/admin-offline-outbox';
+import { OFFLINE_EXPENSE_ID_PREFIX } from '@/lib/admin-offline-projection';
 import {
   downloadBlobCsv,
   EXPENSE_CATEGORY_LABELS,
@@ -103,13 +108,42 @@ export default function ExpensesLedgerTab({
               category: expCategoryInput,
               notes: expNotesInput.trim(),
             };
-      const queueOffline = () => {
-        enqueueAdminOfflineMutation({ endpoint: '/api/pos', method: 'POST', body: payload as Record<string, unknown>, label: expenseModalMode === 'edit' ? 'تعديل مصروف' : 'تسجيل مصروف' });
+      const isEditingUnsyncedOffline =
+        expenseModalMode === 'edit' &&
+        Boolean(editingExpenseTarget?.id?.startsWith(OFFLINE_EXPENSE_ID_PREFIX));
+
+      const applyOfflineSave = () => {
+        if (isEditingUnsyncedOffline && editingExpenseTarget) {
+          updatePendingOfflineAdminMutationByTempId(editingExpenseTarget.id, (prev) => ({
+            ...prev,
+            title: expTitleInput.trim(),
+            amount,
+            category: expCategoryInput,
+            notes: expNotesInput.trim(),
+          }));
+        } else {
+          enqueueAdminOfflineMutation({
+            endpoint: '/api/pos',
+            method: 'POST',
+            body: payload as Record<string, unknown>,
+            label: expenseModalMode === 'edit' ? 'تعديل مصروف' : 'تسجيل مصروف',
+          });
+        }
         setExpenseModalMode(null);
         setEditingExpenseTarget(null);
-        setExpFeedback({ type: 'success', text: 'تم حفظ المصروف محلياً (أوفلاين) — سيُرفع تلقائياً فور عودة الاتصال' });
+        setExpFeedback({
+          type: 'success',
+          text:
+            expenseModalMode === 'edit'
+              ? 'تم حفظ تعديل المصروف محلياً (أوفلاين) — سيُرفع تلقائياً فور عودة الاتصال'
+              : 'تم حفظ المصروف محلياً (أوفلاين) — سيُرفع تلقائياً فور عودة الاتصال',
+        });
       };
-      if (isAppOfflineNow()) { queueOffline(); return; }
+
+      if (isEditingUnsyncedOffline || isAppOfflineNow()) {
+        applyOfflineSave();
+        return;
+      }
       const res = await fetch('/api/pos', {
         method: 'POST',
         credentials: 'include',
@@ -132,7 +166,42 @@ export default function ExpensesLedgerTab({
     } catch (err) {
       if (isLikelyOfflineError(err)) {
         markNetworkConnectivityState(false);
-        enqueueAdminOfflineMutation({ endpoint: '/api/pos', method: 'POST', body: { action: 'add_expense', title: expTitleInput.trim(), amount: Number(expAmountInput) || 0, category: expCategoryInput, notes: expNotesInput.trim() }, label: 'تسجيل مصروف' });
+        const isEditingUnsyncedOffline =
+          expenseModalMode === 'edit' &&
+          Boolean(editingExpenseTarget?.id?.startsWith(OFFLINE_EXPENSE_ID_PREFIX));
+        if (isEditingUnsyncedOffline && editingExpenseTarget) {
+          updatePendingOfflineAdminMutationByTempId(editingExpenseTarget.id, (prev) => ({
+            ...prev,
+            title: expTitleInput.trim(),
+            amount,
+            category: expCategoryInput,
+            notes: expNotesInput.trim(),
+          }));
+        } else {
+          const fallbackPayload =
+            expenseModalMode === 'edit' && editingExpenseTarget
+              ? {
+                  action: 'edit_expense',
+                  expenseId: editingExpenseTarget.id,
+                  title: expTitleInput.trim(),
+                  amount,
+                  category: expCategoryInput,
+                  notes: expNotesInput.trim(),
+                }
+              : {
+                  action: 'add_expense',
+                  title: expTitleInput.trim(),
+                  amount,
+                  category: expCategoryInput,
+                  notes: expNotesInput.trim(),
+                };
+          enqueueAdminOfflineMutation({
+            endpoint: '/api/pos',
+            method: 'POST',
+            body: fallbackPayload as Record<string, unknown>,
+            label: expenseModalMode === 'edit' ? 'تعديل مصروف' : 'تسجيل مصروف',
+          });
+        }
         setExpenseModalMode(null);
         setEditingExpenseTarget(null);
         setExpFeedback({ type: 'success', text: 'تم حفظ المصروف محلياً (أوفلاين) — سيُرفع تلقائياً فور عودة الاتصال' });
@@ -152,11 +221,16 @@ export default function ExpensesLedgerTab({
       return;
     }
     setExpFeedback(null);
+    const isUnsyncedOffline = exp.id.startsWith(OFFLINE_EXPENSE_ID_PREFIX);
     const queueDelOffline = () => {
+      if (isUnsyncedOffline && removePendingOfflineAdminMutationByTempId(exp.id)) {
+        setExpFeedback({ type: 'success', text: 'تم إلغاء وحذف المصروف المحلي غير المرفوع' });
+        return;
+      }
       enqueueAdminOfflineMutation({ endpoint: '/api/pos', method: 'POST', body: { action: 'delete_expense', expenseId: exp.id }, label: 'حذف مصروف' });
       setExpFeedback({ type: 'success', text: 'تم تسجيل حذف المصروف محلياً — سيُرفع تلقائياً فور عودة الاتصال' });
     };
-    if (isAppOfflineNow()) { queueDelOffline(); return; }
+    if (isUnsyncedOffline || isAppOfflineNow()) { queueDelOffline(); return; }
     try {
       const res = await fetch('/api/pos', {
         method: 'POST',
@@ -261,7 +335,14 @@ export default function ExpensesLedgerTab({
                 {paginatedExpenses.map((exp) => (
                   <tr key={exp.id} className="hover:bg-[#FAF6F0]/60 transition">
                     <td className="p-2.5 font-mono text-[11px] text-[#6B5A4E]">{exp.shiftId || 'عام'}</td>
-                    <td className="p-2.5 font-black text-[#231710]">{exp.title}</td>
+                    <td className="p-2.5 font-black text-[#231710]">
+                      <span>{exp.title}</span>
+                      {exp.offlinePendingSync && (
+                        <span className="mr-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                          أوفلاين • بانتظار الرفع
+                        </span>
+                      )}
+                    </td>
                     <td className="p-2.5">
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
                         {resolveExpenseCategoryLabel(exp.category, expenseCategories)}

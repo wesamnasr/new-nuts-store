@@ -5,6 +5,7 @@
 
 import type { CartItem, DatabaseSchema, Order } from '@/types/store';
 import { getResolvedProductWeights, isUnitProduct } from '@/lib/pricing';
+import { resolveCoffeeBlendDeductions } from '@/lib/pos-coffee-catalog';
 import type { LowStockAlertItem } from '@/lib/telegram';
 import { depleteOnlineProductStock } from './sale-items.helper';
 
@@ -74,21 +75,18 @@ export function depleteOnlineOrderItemsInTx(
           );
         }
       }
-    } else if (item.isCoffeeBlend && item.coffeeBlendSpec) {
-      const totalGrams = item.coffeeBlendSpec.weightGrams || 250;
-      const prod = db.products.find(
-        (p) => p.id === item.productId || p.categoryId === 'cat-coffee-espresso'
-      );
-      if (prod) {
+    } else if (item.isCoffeeBlend) {
+      const deductions = resolveCoffeeBlendDeductions(db, item, qty);
+      for (const { product: coffeeProd, grams: totalGrams } of deductions) {
         depleteOnlineProductStock(
           db,
-          prod,
-          (totalGrams * qty) / 1000,
+          coffeeProd,
+          totalGrams / 1000,
           orderWhId,
           newOrder.orderNumber,
           crossedLowStockAlerts
         );
-        depleteBomOnline(prod.id, qty);
+        depleteBomOnline(coffeeProd.id, qty);
       }
     } else if (typeof item.productId === 'string' && item.productId.startsWith('flash-promo-')) {
       const promoId = item.productId.replace('flash-promo-', '');

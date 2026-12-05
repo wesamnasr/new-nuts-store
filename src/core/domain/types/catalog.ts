@@ -224,6 +224,8 @@ export interface CustomCoffeeBlendSpec {
   baristaLabel: string;   // Printable barista spec sticker text
   customBlendName?: string;
   notes?: string;
+  components?: Array<{ productId: string; productName: string; grams: number }>;
+  extraSpicingPerKg?: number;
 }
 
 export interface ReviewSubmissionPayload {

@@ -16,6 +16,60 @@ export interface HeroStatItem {
   label: string;
 }
 
+export interface DynamicBoxPresetConfig {
+  id: 'roqan_4' | 'family_6' | 'vip_6';
+  title: string;
+  subtitle: string;
+  badge: string;
+  slotsCount: 4 | 6;
+  gramsPerSlot: number;
+  basePrice: number;
+  packagingCost: number;
+  minMarginPercent: number;
+}
+
+export interface DynamicCoffeeOriginConfig {
+  id: 'brazilian' | 'colombian' | 'ethiopian' | 'indian';
+  name: string;
+  notes: string;
+  badge: string;
+  pricePerKg: number;
+  costPerKg: number;
+}
+
+export interface DynamicCoffeeSpicingExtra {
+  plain: number;
+  light_cardamom: number;
+  special_spiced: number;
+  royal_saffron: number;
+}
+
+export interface DynamicCoffeeBlenderConfig {
+  origins: DynamicCoffeeOriginConfig[];
+  spicingExtra: DynamicCoffeeSpicingExtra;
+}
+
+export interface HeroReelClipConfig {
+  id: string;
+  label: string;
+  videoSrc: string;
+  posterSrc: string;
+  durationSec: number;
+}
+
+export interface StoreFaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface AboutStoreZoneItem {
+  id: string;
+  icon: string;
+  title: string;
+  desc: string;
+}
+
 export interface StorePageContent {
   // Header & Announcement Bar
   showAnnouncementBar: boolean;
@@ -95,6 +149,16 @@ export interface StorePageContent {
   showCoffeeBlenderBanner?: boolean;
   coffeeBlenderBannerTitle?: string;
   coffeeBlenderBannerDescription?: string;
+
+  // Dynamic Boxes, Coffee Blender, Hero Reel, FAQ, Branch Media & About Pillars
+  partitionedBoxPresets?: DynamicBoxPresetConfig[];
+  coffeeBlenderConfig?: DynamicCoffeeBlenderConfig;
+  heroReelClips?: HeroReelClipConfig[];
+  faqItems?: StoreFaqItem[];
+  branchBadgeLabel?: string;
+  branchExteriorImage?: string;
+  branchInteriorImage?: string;
+  aboutZones?: AboutStoreZoneItem[];
 }
 
 export type StoreThemeId =
@@ -210,6 +274,42 @@ export interface ReceiptConfig {
   footerMessage?: string;
 }
 
+export type BarcodeLabelPresetSize = '38x25' | '40x30' | '50x25' | '50x30' | '58x40' | 'custom';
+export type BarcodeLabelTheme = 'hafsa_royal' | 'classic_thermal' | 'modern_minimal' | 'gold_border';
+export type BarcodeLabelOutputMode = 'thermal_roll' | 'a4_grid';
+export type BarcodeLabelBorderStyle = 'solid' | 'dashed' | 'double';
+
+export interface BarcodeLabelConfig {
+  sizePreset?: BarcodeLabelPresetSize;
+  widthMm?: number;
+  heightMm?: number;
+  theme?: BarcodeLabelTheme;
+  defaultOutputMode?: BarcodeLabelOutputMode;
+  defaultCopies?: number;
+  a4Columns?: number;
+  a4GapMm?: number;
+  showStoreName?: boolean;
+  customStoreName?: string;
+  showStoreTagline?: boolean;
+  storeTagline?: string;
+  showProductName?: boolean;
+  showCategory?: boolean;
+  showPrice?: boolean;
+  showUnitOrWeight?: boolean;
+  showBarcodeNumber?: boolean;
+  showPluBadge?: boolean;
+  showProductionDate?: boolean;
+  showExpiryDate?: boolean;
+  defaultShelfLifeDays?: number;
+  showBorder?: boolean;
+  borderStyle?: BarcodeLabelBorderStyle;
+  barcodeHeightMm?: number;
+  fontScale?: number;
+  showFooterNote?: boolean;
+  footerNote?: string;
+  showQrCode?: boolean;
+}
+
 export interface StoreSettings {
   storeName: string;
   tagline: string;
@@ -280,6 +380,7 @@ export interface StoreSettings {
   thermalPaperWidthMm?: 58 | 80;
   requireElectronicPaymentRef?: boolean;
   receiptConfig?: ReceiptConfig;
+  barcodeLabelConfig?: BarcodeLabelConfig;
 
   // Online Desktop Auto-Update Manifest (managed from Admin Settings)
   desktopUpdateVersion?: string;

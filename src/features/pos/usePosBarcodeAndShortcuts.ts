@@ -111,7 +111,8 @@ export function usePosBarcodeAndShortcuts({
         return false;
       }
 
-      const { product, calc, barcodeKind, matchedVariant } = parsed;
+      const { product, calc, barcodeKind, matchedVariant, quantity: scannedQty } = parsed;
+      const resolvedQty = Math.max(1, Math.floor(Number(scannedQty) || 1));
       const isDeterministicSku = barcodeKind === 'sku' || isUnitProduct(product);
       const weightId =
         matchedVariant?.id || (isUnitProduct(product) ? 'u-1' : `scale-${calc.weightGrams}`);
@@ -129,21 +130,22 @@ export function usePosBarcodeAndShortcuts({
         weightLabel: calc.weightLabel,
         roastOption: product.roastOptions?.[0] || '',
         unitPrice: calc.unitPrice,
-        quantity: 1,
+        quantity: resolvedQty,
         rawCostEgp: calc.rawCostEgp,
         customWeightGrams: calc.weightGrams,
         barcodeLabel: calc.barcodeLabel,
       });
+      const scanSubtitle =
+        resolvedQty > 1
+          ? `${resolvedQty} × ${calc.weightLabel} • ${calc.unitPrice * resolvedQty} ${currency}`
+          : `${calc.weightLabel} • ${calc.unitPrice} ${currency}`;
       flashScanNotice({
         ok: true,
         title: `تم مسح: ${product.name}`,
-        subtitle: `${calc.weightLabel} • ${calc.unitPrice} ${currency}`,
+        subtitle: scanSubtitle,
       });
       if (source === 'hid') {
-        showToast(
-          `تمت إضافة "${product.name}" بالماسح`,
-          `${calc.weightLabel} • ${calc.unitPrice} ${currency}`
-        );
+        showToast(`تمت إضافة "${product.name}" بالماسح`, scanSubtitle);
       }
       return true;
     },

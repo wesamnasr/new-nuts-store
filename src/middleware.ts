@@ -11,6 +11,7 @@ const NOINDEX_PREFIXES = [
   '/checkout',
   '/track',
   '/track-order',
+  '/storefront-preview',
   '/api',
 ];
 

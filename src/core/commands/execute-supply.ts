@@ -17,6 +17,7 @@ import {
   postSupplyApprovalJournal,
   reverseJournalEntriesForReference,
 } from '@/lib/journal-engine';
+import { computeSupplyInvoiceTotals } from '@/core/domain/supply-pricing';
 import {
   CommandActor,
   CommandError,
@@ -51,12 +52,49 @@ export type SupplyCommand =
 
 export async function executeSupply(command: SupplyCommand): Promise<any> {
   if (command.mode === 'create_supply') {
-    const txOut = await executeAtomicCommand({}, (db) =>
-      runCreateSupplyInTx(db, command.actor, command.body)
+    const clientKey =
+      typeof command.body?.clientIdempotencyKey === 'string'
+        ? command.body.clientIdempotencyKey.trim()
+        : '';
+    const txOut = await executeAtomicCommand<
+      ReturnType<typeof runCreateSupplyInTx> & { duplicate?: boolean }
+    >(
+      clientKey
+        ? {
+            idempotency: {
+              key: clientKey,
+              scope: 'supply_create',
+              resolveDuplicate: (db, prior) => {
+                const existing = (db.supplyInvoices || []).find(
+                  (inv) => inv.id === prior.referenceId
+                );
+                if (!existing) return undefined;
+                return {
+                  newInvoice: existing,
+                  priceHikeAlerts: [],
+                  createdProducts: [],
+                  canAutoApprove: existing.status === 'approved',
+                  settingsSnapshot: db.settings,
+                  duplicate: true,
+                };
+              },
+              extractRegistration: (out: { newInvoice?: { id?: string; invoiceNumber?: string } }) =>
+                out?.newInvoice?.id
+                  ? {
+                      referenceId: out.newInvoice.id,
+                      referenceNumber: out.newInvoice.invoiceNumber,
+                    }
+                  : undefined,
+            },
+          }
+        : {},
+      (db) => runCreateSupplyInTx(db, command.actor, command.body)
     );
-    sendStoreTelegramAlert(txOut.settingsSnapshot, 'supply_invoice', txOut.newInvoice).catch((e) =>
-      console.error('Telegram supply notification error:', e)
-    );
+    if (!txOut.duplicate) {
+      sendStoreTelegramAlert(txOut.settingsSnapshot, 'supply_invoice', txOut.newInvoice).catch((e) =>
+        console.error('Telegram supply notification error:', e)
+      );
+    }
     const createdCount = txOut.createdProducts?.length || 0;
     return {
       status: 201,
@@ -132,6 +170,16 @@ export async function executeSupply(command: SupplyCommand): Promise<any> {
         const targetWh = body.warehouseId || 'wh-pos';
         const materializedByTempId = new Map<string, Product>();
         const createdProducts: Array<{ id: string; name: string }> = [];
+        const approvalSubtotal =
+          typeof invoice.subtotalAmount === 'number'
+            ? invoice.subtotalAmount
+            : (invoice.items || []).reduce((s, it) => s + (Number(it.totalCost) || 0), 0);
+        const approvalPricing = computeSupplyInvoiceTotals({
+          subtotalAmount: approvalSubtotal,
+          discountType: invoice.discountType,
+          discountValue: invoice.discountValue ?? invoice.discountAmount,
+          taxRatePercent: invoice.taxRatePercent,
+        });
 
         for (const item of invoice.items) {
           const { createdProduct } = applySupplyInboundItemInTx(db, item, {
@@ -142,6 +190,7 @@ export async function executeSupply(command: SupplyCommand): Promise<any> {
             targetWh,
             notesPrefix: 'اعتماد توريد فاتورة',
             materializedByTempId,
+            landedCostFactor: approvalPricing.landedCostFactor,
           });
           if (createdProduct) {
             createdProducts.push({ id: createdProduct.id, name: createdProduct.name });

@@ -1,11 +1,11 @@
 import { Product } from '@/types/store';
 import { escapeCsvField } from '@/lib/csv';
 import { downloadCsvAsExcelXlsx } from '@/lib/excel-export';
-import { getProductBarcode } from '@/lib/pricing';
+import { getProductBarcode, isUnitProduct } from '@/lib/pricing';
 
 /**
  * Standard headers for retail electronic barcode scales
- * (e.g. Rongta, Cas, Aclas, Bizerba, DIGI)
+ * (e.g. U-POS, Rongta, Cas, Aclas, Bizerba, DIGI)
  */
 export const SCALE_PLU_HEADERS = [
   'PLU',
@@ -20,7 +20,7 @@ export const SCALE_PLU_HEADERS = [
 ] as const;
 
 /**
- * Resolves a deterministic, stable numeric PLU code for a weighted product
+ * Resolves a deterministic, stable numeric PLU code for a scale-enabled product
  * (never shifts when other products are added, removed, or reordered).
  */
 export function resolveStablePluNumber(product: Product, fallbackIdx = 0): number {
@@ -28,7 +28,7 @@ export function resolveStablePluNumber(product: Product, fallbackIdx = 0): numbe
     return Math.round(product.pluCode);
   }
   const digits = String(product.barcode || '').replace(/\D/g, '');
-  if (/^(20|21|22)\d{4,5}$/.test(digits)) {
+  if (/^2\d\d{4,5}$/.test(digits)) {
     const parsed = parseInt(digits.slice(2), 10);
     if (Number.isFinite(parsed) && parsed > 0) return parsed;
   }
@@ -40,30 +40,54 @@ export function resolveStablePluNumber(product: Product, fallbackIdx = 0): numbe
 }
 
 /**
+ * True when a unit product is explicitly configured for scale piece-mode printing (prefix 29, e.g., honey jars).
+ */
+function isScalePieceUnitProduct(product: Product): boolean {
+  if (!isUnitProduct(product) || product.showInPos === false) return false;
+  if (typeof product.pluCode !== 'number' || product.pluCode <= 0) return false;
+  const digits = String(product.barcode || '').replace(/\D/g, '');
+  return /^29\d{4,5}$/.test(digits);
+}
+
+/**
  * Generates an Electronic Scale PLU CSV file with UTF-8 BOM (\uFEFF)
- * compatible with Cas, Rongta, Aclas, and Arabic Excel scale sync software.
+ * compatible with U-POS, Cas, Rongta, Aclas, and Arabic Excel scale sync software.
+ * Includes weighted POS products (prefix 20) + scale-configured unit items (prefix 29), sorted by PLU.
  */
 export function generateScalePluCsv(products: Product[]): string {
   const BOM = '\uFEFF';
 
-  // Include products that are sold by weight and enabled in POS
-  const weightedProducts = (products || []).filter(
-    (p) => p.showInPos !== false && p.sellingMode !== 'unit'
+  const scaleProducts = (products || []).filter(
+    (p) =>
+      p.showInPos !== false &&
+      (p.sellingMode !== 'unit' || isScalePieceUnitProduct(p))
   );
 
   const usedPlus = new Set<number>();
-  const rows = weightedProducts.map((p, idx) => {
-    let pluNumber = resolveStablePluNumber(p, idx);
+  const enriched = scaleProducts
+    .map((p, idx) => ({
+      product: p,
+      origIdx: idx,
+      preferredPlu: resolveStablePluNumber(p, idx),
+    }))
+    .sort((a, b) => a.preferredPlu - b.preferredPlu);
+
+  const rows = enriched.map(({ product: p, origIdx, preferredPlu }) => {
+    let pluNumber = preferredPlu;
     while (usedPlus.has(pluNumber)) {
       pluNumber += 1;
     }
     usedPlus.add(pluNumber);
-    const barcode = getProductBarcode(p, idx);
-    const pricePerKg = p.pricePerKg || (p.weights && p.weights[0] ? p.weights[0].price : 0);
+
+    const unitMode = isUnitProduct(p);
+    const barcode = getProductBarcode(p, origIdx);
+    const unitOrKiloPrice = unitMode
+      ? p.unitPrice || p.pricePerKg || p.weights?.[0]?.price || 0
+      : p.pricePerKg || (p.weights && p.weights[0] ? p.weights[0].price : 0);
     const department = p.subCategoryName || p.categoryId || 'عام';
-    const itemType = 'وزن'; // Sold by weight
-    const barcodePrefix = '20'; // Standard retail weight barcode prefix
-    const shelfLifeDays = 90;
+    const itemType = unitMode ? 'قطعة' : 'وزن';
+    const barcodePrefix = unitMode ? '29' : '20';
+    const shelfLifeDays = unitMode ? 365 : 90;
     const hotKey = pluNumber <= 112 ? pluNumber : '';
 
     return [
@@ -71,7 +95,7 @@ export function generateScalePluCsv(products: Product[]): string {
       escapeCsvField(barcode),
       escapeCsvField(p.name),
       escapeCsvField(department),
-      escapeCsvField(pricePerKg),
+      escapeCsvField(unitOrKiloPrice),
       escapeCsvField(itemType),
       escapeCsvField(barcodePrefix),
       escapeCsvField(shelfLifeDays),

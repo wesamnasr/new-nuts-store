@@ -5,7 +5,8 @@ import { useStore } from '@/context/StoreContext';
 import { isAudioMuted, playOrderAlertChime, toggleAudioMuted } from '@/lib/audio-chime';
 import { usePosRealtimeSse } from '@/lib/use-pos-realtime-sse';
 import { isAppOfflineNow } from '@/lib/offline-data-cache';
-import { HYBRID_SYNC_CONFIG } from '@/lib/admin-offline-outbox';
+import { HYBRID_SYNC_CONFIG, getAdminOfflineOutbox } from '@/lib/admin-offline-outbox';
+import { mergeSupplyInvoicesWithOfflineOutbox } from '@/lib/admin-offline-projection';
 import { updateOrderStatusOnlineOrOffline } from '@/features/admin/admin-offline.helpers';
 import { broadcastLiveSync } from '@/lib/live-sync';
 import { getCurrencySymbol } from '@/lib/defaults';
@@ -238,7 +239,7 @@ export default function AdminDashboardPage() {
     if (Array.isArray(storeInvoices)) {
       return storeInvoices;
     }
-    return session.supplyInvoices;
+    return mergeSupplyInvoicesWithOfflineOutbox(session.supplyInvoices, getAdminOfflineOutbox()).supplyInvoices;
   }, [session.supplyInvoices, storeData]);
 
   const pendingSupplyInvoicesCount = useMemo(

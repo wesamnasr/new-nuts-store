@@ -173,6 +173,48 @@ export function enqueueAdminOfflineMutation(params: {
   return entry;
 }
 
+const TEMP_ID_PREFIXES = ['off-exp-', 'off-sup-', 'off-tx-'] as const;
+
+function extractKeyFromTempId(tempId: string): string | null {
+  for (const prefix of TEMP_ID_PREFIXES) {
+    if (tempId.startsWith(prefix)) {
+      const key = tempId.slice(prefix.length).trim();
+      return key || null;
+    }
+  }
+  return null;
+}
+
+export function updatePendingOfflineAdminMutationByTempId(
+  tempId: string,
+  updater: (body: Record<string, unknown>) => Record<string, unknown>
+): boolean {
+  const key = extractKeyFromTempId(tempId);
+  if (!key) return false;
+  const current = getAdminOfflineOutbox();
+  const idx = current.findIndex((m) => m.clientIdempotencyKey === key);
+  if (idx < 0) return false;
+  const existing = current[idx];
+  const updatedBody = stripSecretsDeep({
+    ...updater(existing.body || {}),
+    clientIdempotencyKey: key,
+  }) as Record<string, unknown>;
+  const next = [...current];
+  next[idx] = { ...existing, body: updatedBody };
+  saveAdminOfflineOutbox(next);
+  return true;
+}
+
+export function removePendingOfflineAdminMutationByTempId(tempId: string): boolean {
+  const key = extractKeyFromTempId(tempId);
+  if (!key) return false;
+  const current = getAdminOfflineOutbox();
+  const next = current.filter((m) => m.clientIdempotencyKey !== key);
+  if (next.length === current.length) return false;
+  saveAdminOfflineOutbox(next);
+  return true;
+}
+
 export function getCombinedOfflinePendingCount(): {
   posInvoices: number;
   posReturns: number;
@@ -249,15 +291,18 @@ export async function syncPendingAdminMutations(
     while (remaining.length > 0) {
       const next = remaining[0];
       try {
-        const res = await fetch(next.endpoint, {
+        const fetchInit: RequestInit = {
           method: next.method,
           credentials: 'include',
           headers: {
             ...headers,
             'x-idempotency-key': next.clientIdempotencyKey,
           },
-          body: JSON.stringify(next.body),
-        });
+        };
+        if (next.method !== 'DELETE') {
+          fetchInit.body = JSON.stringify(next.body);
+        }
+        const res = await fetch(next.endpoint, fetchInit);
 
         markNetworkConnectivityState(true);
 

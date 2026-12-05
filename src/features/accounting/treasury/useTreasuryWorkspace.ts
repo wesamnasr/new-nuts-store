@@ -13,6 +13,7 @@ import type {
 import type { TreasuryAccountBalance } from '@/lib/treasury';
 import { useStore } from '@/context/StoreContext';
 import { broadcastLiveSync, subscribeLiveSync } from '@/lib/live-sync';
+import { OFFLINE_OUTBOX_CHANGED_EVENT } from '@/lib/pos-offline-returns';
 import {
   buildEditTxPayload,
   buildSuppliersStatement,
@@ -20,6 +21,7 @@ import {
   buildVoucherPayload,
   fetchTreasuryAndCreditSnapshot,
   postTreasuryJson,
+  resolveTreasuryMutationFeedback,
 } from './treasury.api';
 
 interface UseTreasuryWorkspaceParams {
@@ -136,6 +138,13 @@ export function useTreasuryWorkspace({
   }, [fetchAllFinancialData, supplySignature]);
 
   useEffect(() => subscribeLiveSync(() => void fetchAllFinancialData()), [fetchAllFinancialData]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOutboxChanged = () => void fetchAllFinancialData();
+    window.addEventListener(OFFLINE_OUTBOX_CHANGED_EVENT, onOutboxChanged);
+    return () => window.removeEventListener(OFFLINE_OUTBOX_CHANGED_EVENT, onOutboxChanged);
+  }, [fetchAllFinancialData]);
 
   const openEditTxModal = (tx: TreasuryTransaction) => {
     setEditingTx(tx);
@@ -264,10 +273,15 @@ export function useTreasuryWorkspace({
           notes: voucherNotes,
         })
       );
-      if (!ok) {
-        setFeedback({ type: 'error', message: data.error || 'فشل حفظ السند المالي' });
-      } else {
-        setFeedback({ type: 'success', message: 'تم تسجيل السند المالي وتحديث رصيد الخزينة بنجاح' });
+      setFeedback(
+        resolveTreasuryMutationFeedback(
+          ok,
+          data,
+          'تم تسجيل السند المالي وتحديث رصيد الخزينة بنجاح',
+          'فشل حفظ السند المالي'
+        )
+      );
+      if (ok) {
         setVoucherAmount('');
         setVoucherTitle('');
         setVoucherNotes('');
@@ -293,13 +307,15 @@ export function useTreasuryWorkspace({
         amount: Number(transferAmount),
         notes: transferNotes,
       });
-      if (!ok) {
-        setFeedback({ type: 'error', message: data.error || 'تعذر تنفيذ التحويل المالي' });
-      } else {
-        setFeedback({
-          type: 'success',
-          message: 'تم تنفيذ التحويل بين الحسابات وتوثيقه بسجل الرقابة بنجاح',
-        });
+      setFeedback(
+        resolveTreasuryMutationFeedback(
+          ok,
+          data,
+          'تم تنفيذ التحويل بين الحسابات وتوثيقه بسجل الرقابة بنجاح',
+          'تعذر تنفيذ التحويل المالي'
+        )
+      );
+      if (ok) {
         setTransferAmount('');
         setTransferNotes('');
         await syncAfterMutation();
@@ -324,19 +340,23 @@ export function useTreasuryWorkspace({
         enableCreditSales: nextEnable,
         creditSalesRequireApproval: nextRequireApproval,
       });
-      if (!ok) {
-        setFeedback({ type: 'error', message: data.error || 'تعذر تحديث إعداد البيع الآجل' });
-      } else {
-        setEnableCreditSales(Boolean(data.enableCreditSales));
-        setCreditSalesRequireApproval(Boolean(data.creditSalesRequireApproval));
-        setFeedback({
-          type: 'success',
-          message: data.enableCreditSales
-            ? 'تم فتح وتفعيل البيع الآجل على الكاشير وفق السياسة المحددة'
-            : 'تم قفل وإيقاف البيع الآجل بالكامل على جميع شاشات الكاشير',
-        });
+      const resolvedEnable = data?.queuedOffline ? nextEnable : Boolean(data?.enableCreditSales);
+      const resolvedApproval = data?.queuedOffline ? nextRequireApproval : Boolean(data?.creditSalesRequireApproval);
+      if (ok) {
+        setEnableCreditSales(resolvedEnable);
+        setCreditSalesRequireApproval(resolvedApproval);
         onRefreshStore?.();
       }
+      setFeedback(
+        resolveTreasuryMutationFeedback(
+          ok,
+          data,
+          resolvedEnable
+            ? 'تم فتح وتفعيل البيع الآجل على الكاشير وفق السياسة المحددة'
+            : 'تم قفل وإيقاف البيع الآجل بالكامل على جميع شاشات الكاشير',
+          'تعذر تحديث إعداد البيع الآجل'
+        )
+      );
     } catch {
       setFeedback({ type: 'error', message: 'خطأ في الاتصال بالخادم' });
     } finally {
@@ -357,13 +377,15 @@ export function useTreasuryWorkspace({
         creditLimit: Number(custLimit),
         allowCredit: custAllow,
       });
-      if (!ok) {
-        setFeedback({ type: 'error', message: data.error || 'تعذر تحديث حد ائتمان العميل' });
-      } else {
-        setFeedback({
-          type: 'success',
-          message: `تم تحديث اعتماد العميل (${data.customer?.customerName || custPhone}) بنجاح`,
-        });
+      setFeedback(
+        resolveTreasuryMutationFeedback(
+          ok,
+          data,
+          `تم تحديث اعتماد العميل (${data?.customer?.customerName || custPhone}) بنجاح`,
+          'تعذر تحديث حد ائتمان العميل'
+        )
+      );
+      if (ok) {
         setCustPhone('');
         setCustName('');
         await syncAfterMutation();
@@ -387,13 +409,15 @@ export function useTreasuryWorkspace({
         accountId: collectAccount,
         notes: collectNotes,
       });
-      if (!ok) {
-        setFeedback({ type: 'error', message: data.error || 'تعذر تحصيل الدفعة' });
-      } else {
-        setFeedback({
-          type: 'success',
-          message: `تم تحصيل ${data.paidAmount} ج.م من العميل وإيداعها في الخزينة (المتبقي: ${data.remainingDebt} ج.م)`,
-        });
+      setFeedback(
+        resolveTreasuryMutationFeedback(
+          ok,
+          data,
+          `تم تحصيل ${data?.paidAmount} ج.م من العميل وإيداعها في الخزينة (المتبقي: ${data?.remainingDebt} ج.م)`,
+          'تعذر تحصيل الدفعة'
+        )
+      );
+      if (ok) {
         setCollectingCustomer(null);
         setCollectAmount('');
         setCollectNotes('');
@@ -407,92 +431,22 @@ export function useTreasuryWorkspace({
   };
 
   return {
-    subTab,
-    setSubTab,
-    loading,
-    editingTx,
-    setEditingTx,
-    editTxTitle,
-    setEditTxTitle,
-    editTxAmount,
-    setEditTxAmount,
-    editTxAccount,
-    setEditTxAccount,
-    editTxDirection,
-    setEditTxDirection,
-    editTxNotes,
-    setEditTxNotes,
-    savingTxEdit,
-    accountingLockDate,
-    lockDateInput,
-    setLockDateInput,
-    savingLockDate,
-    reversingTxId,
-    feedback,
-    setFeedback,
-    accounts,
-    totalLiquidity,
-    totalSupplierPayables,
-    filteredTransactions,
-    supplierPayments,
-    suppliersStatement,
-    txAccountFilter,
-    setTxAccountFilter,
-    voucherAccount,
-    setVoucherAccount,
-    voucherDirection,
-    setVoucherDirection,
-    voucherCategory,
-    setVoucherCategory,
-    voucherAmount,
-    setVoucherAmount,
-    voucherTitle,
-    setVoucherTitle,
-    voucherNotes,
-    setVoucherNotes,
-    submittingVoucher,
-    fromAccount,
-    setFromAccount,
-    toAccount,
-    setToAccount,
-    transferAmount,
-    setTransferAmount,
-    transferNotes,
-    setTransferNotes,
-    submittingTransfer,
-    enableCreditSales,
-    creditSalesRequireApproval,
-    totalReceivables,
-    creditCustomers,
-    creditOrders,
-    togglingCreditLock,
-    custPhone,
-    setCustPhone,
-    custName,
-    setCustName,
-    custLimit,
-    setCustLimit,
-    custAllow,
-    setCustAllow,
-    savingCustomerCredit,
-    collectingCustomer,
-    setCollectingCustomer,
-    collectAmount,
-    setCollectAmount,
-    collectAccount,
-    setCollectAccount,
-    collectNotes,
-    setCollectNotes,
-    submittingCollect,
-    fetchAllFinancialData,
-    openEditTxModal,
-    handleSaveTxEdit,
-    handleSaveAccountingLock,
-    handleReverseTx,
-    handleCreateVoucher,
-    handleTransferFunds,
-    handleToggleMasterCredit,
-    handleSaveCustomerCredit,
-    handleCollectDebtSubmit,
+    subTab, setSubTab, loading, editingTx, setEditingTx, editTxTitle, setEditTxTitle,
+    editTxAmount, setEditTxAmount, editTxAccount, setEditTxAccount, editTxDirection,
+    setEditTxDirection, editTxNotes, setEditTxNotes, savingTxEdit, accountingLockDate,
+    lockDateInput, setLockDateInput, savingLockDate, reversingTxId, feedback, setFeedback,
+    accounts, totalLiquidity, totalSupplierPayables, filteredTransactions, supplierPayments,
+    suppliersStatement, txAccountFilter, setTxAccountFilter, voucherAccount, setVoucherAccount,
+    voucherDirection, setVoucherDirection, voucherCategory, setVoucherCategory, voucherAmount,
+    setVoucherAmount, voucherTitle, setVoucherTitle, voucherNotes, setVoucherNotes,
+    submittingVoucher, fromAccount, setFromAccount, toAccount, setToAccount, transferAmount,
+    setTransferAmount, transferNotes, setTransferNotes, submittingTransfer, enableCreditSales,
+    creditSalesRequireApproval, totalReceivables, creditCustomers, creditOrders,
+    togglingCreditLock, custPhone, setCustPhone, custName, setCustName, custLimit, setCustLimit,
+    custAllow, setCustAllow, savingCustomerCredit, collectingCustomer, setCollectingCustomer,
+    collectAmount, setCollectAmount, collectAccount, setCollectAccount, collectNotes,
+    setCollectNotes, submittingCollect, fetchAllFinancialData, openEditTxModal, handleSaveTxEdit,
+    handleSaveAccountingLock, handleReverseTx, handleCreateVoucher, handleTransferFunds,
+    handleToggleMasterCredit, handleSaveCustomerCredit, handleCollectDebtSubmit,
   };
 }

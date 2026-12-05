@@ -14,40 +14,34 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
+import { getSafeImageUrl } from '@/lib/defaults';
+import { getResolvedAboutZones, getResolvedBranchMedia } from '@/lib/dynamic-storefront';
 import { formatWhatsAppPhone } from '@/lib/validation';
+
+function renderAboutZoneIcon(iconName: string) {
+  switch (iconName) {
+    case 'Coffee':
+      return Coffee;
+    case 'Leaf':
+      return Leaf;
+    case 'Gift':
+      return Gift;
+    default:
+      return Award;
+  }
+}
 
 export default function AboutPage() {
   const { storeData } = useStore();
   const settings = storeData?.settings;
   const storeName = settings?.storeName || 'محمصة حفصة للبن والمكسرات';
   const cityName = settings?.cityName || 'بني مزار';
+  const branchMedia = getResolvedBranchMedia(settings);
+  const storeZones = getResolvedAboutZones(settings);
   const whatsappNumber = formatWhatsAppPhone(settings?.whatsappNumber);
   const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
     `مرحباً ${storeName} (بني مزار)، أود الاستفسار عن موقع الفرع والطلبات.`
   )}`;
-
-  const storeZones = [
-    {
-      Icon: Award,
-      title: 'بنك المكسرات والتسالي (36 عين)',
-      desc: 'أجود تشكيلة من المكسرات واللب والتسالي المحمّصة يومياً بالهواء الساخن عشان توصلك مقرمشة وطازة.',
-    },
-    {
-      Icon: Coffee,
-      title: 'ركن القهوة والبار والصوامع الـ 4',
-      desc: 'طحن فوري أمام عينك مع مشروبات القهوة التركي والإسبريسو واللاتيه والآيس كوفي طازجة يومياً.',
-    },
-    {
-      Icon: Leaf,
-      title: 'خلية النحل والعسل والتمور',
-      desc: 'عسل نحل طبيعي بالمكسرات وتمور مجدولة محشوة وتوابل استاند العطار النقية.',
-    },
-    {
-      Icon: Gift,
-      title: 'بوكسات السهرة وهدايا المناسبات',
-      desc: 'بوكسات مقسمة 4 و6 خانات وكوبايات التسلية السريعة وتغليف هدايا فاخر بنفس اليوم.',
-    },
-  ];
 
   return (
     <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-24 lg:pb-16">
@@ -73,7 +67,7 @@ export default function AboutPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
           <div className="bg-white rounded-2xl overflow-hidden border border-[#E8E0D5] shadow-sm">
             <img
-              src="/images/branch/store-exterior.webp"
+              src={getSafeImageUrl(branchMedia.exteriorImage)}
               alt="الواجهة الخارجية لمحمصة حفصة — بني مزار أمام مسجد الزراعيين"
               loading="lazy"
               decoding="async"
@@ -81,14 +75,14 @@ export default function AboutPage() {
             />
             <div className="p-3 sm:p-4">
               <h3 className="font-cairo font-extrabold text-xs sm:text-sm text-[#231710]">
-                الواجهة الرئيسية — أمام مسجد الزراعيين مباشرة
+                {branchMedia.branchBadgeLabel}
               </h3>
             </div>
           </div>
 
           <div className="bg-white rounded-2xl overflow-hidden border border-[#E8E0D5] shadow-sm">
             <img
-              src="/images/branch/store-interior.webp"
+              src={getSafeImageUrl(branchMedia.interiorImage)}
               alt="التصميم الداخلي لركن القهوة والبار وبنك المكسرات بمحمصة حفصة"
               loading="lazy"
               decoding="async"
@@ -96,18 +90,18 @@ export default function AboutPage() {
             />
             <div className="p-3 sm:p-4">
               <h3 className="font-cairo font-extrabold text-xs sm:text-sm text-[#231710]">
-                بنك المكسرات (36 عين) + ركن القهوة والإسبريسو + خلية العسل
+                {storeZones[0]?.title || 'بنك المكسرات + ركن القهوة + خلية العسل'}
               </h3>
             </div>
           </div>
         </div>
         {/* 4 Store Pillars */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-5">
-          {storeZones.map((zone, idx) => {
-            const IconComp = zone.Icon;
+          {storeZones.map((zone) => {
+            const IconComp = renderAboutZoneIcon(zone.icon);
             return (
               <div
-                key={idx}
+                key={zone.id}
                 className="bg-white rounded-xl sm:rounded-2xl p-3.5 sm:p-6 border border-[#E8E0D5] space-y-2 sm:space-y-3"
               >
                 <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] flex items-center justify-center text-[#231710]">

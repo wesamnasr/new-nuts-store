@@ -90,7 +90,7 @@ export default function ProductDetailClient({
 
   const [product, setProduct] = useState<Product>(initialProduct);
   const canBuyProduct =
-    Boolean(product.inStock) || storeData?.settings?.allowOutOfStockSale === true;
+    Boolean(product.inStock) || storeData?.settings?.allowOutOfStockSale !== false;
   const unitMode = isUnitProduct(product);
   const showNutritionSection =
     !unitMode || Boolean(product.caloriesPer100g && product.caloriesPer100g > 0);

@@ -137,7 +137,7 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
     // Mandatory shift mode is permanently locked for all POS roles (Cashier / Admin / Accountant)
     parsed.settings.posWorkMode = 'shift';
     if (typeof parsed.settings.allowOutOfStockSale !== 'boolean') {
-      parsed.settings.allowOutOfStockSale = false;
+      parsed.settings.allowOutOfStockSale = true;
     }
     if (!Array.isArray(parsed.settings.posRegisters) || parsed.settings.posRegisters.length === 0) {
       parsed.settings.posRegisters = [

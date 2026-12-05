@@ -1,140 +1,66 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { Clock, MapPin, Save, Truck } from 'lucide-react';
+import React from 'react';
+import { Clock, MapPin, RotateCcw, Save, Truck } from 'lucide-react';
 import type { StoreSettings } from '@/types/store';
+import { getCurrencySymbol } from '@/lib/defaults';
 import {
-  getCityName,
-  getCurrencySymbol,
-  getResolvedBandarZones,
-  getResolvedDeliveryBatches,
-  getResolvedFeatureFlags,
-  getResolvedVillageZones,
-} from '@/lib/defaults';
-import {
-  parseNonNegNum,
   preventEnterFormSubmit,
   sanitizeDecimalInput,
 } from '@/lib/form-guards';
 
 interface StorefrontLocalDeliveryTabProps {
   settings: StoreSettings;
+  enableVillageBatchesDraft: boolean;
+  setEnableVillageBatchesDraft: (val: boolean) => void;
+  cityNameDraft: string;
+  setCityNameDraft: (val: string) => void;
+  bandarShippingCostDraft: string;
+  setBandarShippingCostDraft: (val: string) => void;
+  villagesShippingCostDraft: string;
+  setVillagesShippingCostDraft: (val: string) => void;
+  minOrderVillagesDraft: string;
+  setMinOrderVillagesDraft: (val: string) => void;
+  bandarZonesText: string;
+  setBandarZonesText: (val: string) => void;
+  villageZonesText: string;
+  setVillageZonesText: (val: string) => void;
+  deliveryBatchesText: string;
+  setDeliveryBatchesText: (val: string) => void;
+  isDirty?: boolean;
+  onReset?: () => void;
   saving?: boolean;
-  onUpdateStorePayload: (
-    partial: Record<string, unknown>,
-    successMessage: string
-  ) => Promise<void | boolean>;
+  onSubmit: (e: React.FormEvent) => void;
 }
 
 export default function StorefrontLocalDeliveryTab({
   settings,
+  enableVillageBatchesDraft,
+  setEnableVillageBatchesDraft,
+  cityNameDraft,
+  setCityNameDraft,
+  bandarShippingCostDraft,
+  setBandarShippingCostDraft,
+  villagesShippingCostDraft,
+  setVillagesShippingCostDraft,
+  minOrderVillagesDraft,
+  setMinOrderVillagesDraft,
+  bandarZonesText,
+  setBandarZonesText,
+  villageZonesText,
+  setVillageZonesText,
+  deliveryBatchesText,
+  setDeliveryBatchesText,
+  isDirty = false,
+  onReset,
   saving = false,
-  onUpdateStorePayload,
+  onSubmit,
 }: StorefrontLocalDeliveryTabProps) {
   const currency = getCurrencySymbol(settings);
-  const [enableVillageBatchesDraft, setEnableVillageBatchesDraft] = useState<boolean>(
-    () => getResolvedFeatureFlags(settings).enableVillageBatches !== false
-  );
-  const [cityNameDraft, setCityNameDraft] = useState<string>(() => getCityName(settings));
-  const [bandarShippingCostDraft, setBandarShippingCostDraft] = useState<string>(() =>
-    String(settings.bandarShippingCost ?? 15)
-  );
-  const [villagesShippingCostDraft, setVillagesShippingCostDraft] = useState<string>(() =>
-    String(settings.villagesShippingCost ?? 30)
-  );
-  const [minOrderVillagesDraft, setMinOrderVillagesDraft] = useState<string>(() =>
-    String(settings.minOrderVillages ?? settings.villageMinOrderAmount ?? 250)
-  );
-  const [bandarZonesText, setBandarZonesText] = useState<string>(() =>
-    getResolvedBandarZones(settings).join('\n')
-  );
-  const [villageZonesText, setVillageZonesText] = useState<string>(() =>
-    getResolvedVillageZones(settings).join('\n')
-  );
-  const [deliveryBatchesText, setDeliveryBatchesText] = useState<string>(() =>
-    getResolvedDeliveryBatches(settings).join('\n')
-  );
-
-  const lastSyncedSigRef = useRef<string>('');
-  useEffect(() => {
-    const resolvedFlags = getResolvedFeatureFlags(settings);
-    const sig = JSON.stringify({
-      enableVillageBatches: resolvedFlags.enableVillageBatches,
-      cityName: settings.cityName,
-      bandarShippingCost: settings.bandarShippingCost,
-      villagesShippingCost: settings.villagesShippingCost,
-      minOrderVillages: settings.minOrderVillages,
-      villageMinOrderAmount: settings.villageMinOrderAmount,
-      bandarZones: settings.bandarZones,
-      villageZones: settings.villageZones,
-      deliveryBatches: settings.deliveryBatches,
-    });
-    if (sig === lastSyncedSigRef.current) return;
-    lastSyncedSigRef.current = sig;
-    setEnableVillageBatchesDraft(resolvedFlags.enableVillageBatches !== false);
-    setCityNameDraft(getCityName(settings));
-    setBandarShippingCostDraft(String(settings.bandarShippingCost ?? 15));
-    setVillagesShippingCostDraft(String(settings.villagesShippingCost ?? 30));
-    setMinOrderVillagesDraft(
-      String(settings.minOrderVillages ?? settings.villageMinOrderAmount ?? 250)
-    );
-    setBandarZonesText(getResolvedBandarZones(settings).join('\n'));
-    setVillageZonesText(getResolvedVillageZones(settings).join('\n'));
-    setDeliveryBatchesText(getResolvedDeliveryBatches(settings).join('\n'));
-  }, [settings]);
-
-  const handleSaveLocalDelivery = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const bandarShippingCost = parseNonNegNum(
-      bandarShippingCostDraft,
-      settings.bandarShippingCost ?? 15,
-      { emptyAsZero: true }
-    );
-    const villagesShippingCost = parseNonNegNum(
-      villagesShippingCostDraft,
-      settings.villagesShippingCost ?? 30,
-      { emptyAsZero: true }
-    );
-    const minOrderVillages = parseNonNegNum(
-      minOrderVillagesDraft,
-      settings.minOrderVillages ?? settings.villageMinOrderAmount ?? 250,
-      { emptyAsZero: true }
-    );
-
-    await onUpdateStorePayload(
-      {
-        settings: {
-          ...settings,
-          featureFlags: {
-            ...getResolvedFeatureFlags(settings),
-            enableVillageBatches: enableVillageBatchesDraft,
-          },
-          cityName: cityNameDraft.trim() || 'الفرع الرئيسي',
-          bandarShippingCost,
-          villagesShippingCost,
-          minOrderVillages,
-          villageMinOrderAmount: minOrderVillages,
-          bandarZones: bandarZonesText
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean),
-          villageZones: villageZonesText
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean),
-          deliveryBatches: deliveryBatchesText
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean),
-        },
-      },
-      'تم حفظ إعدادات التوصيل المحلي وأحياء المدينة والقرى ومواعيد الدورات بنجاح'
-    );
-  };
 
   return (
     <form
-      onSubmit={handleSaveLocalDelivery}
+      onSubmit={onSubmit}
       onKeyDown={preventEnterFormSubmit}
       className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5"
     >
@@ -148,13 +74,13 @@ export default function StorefrontLocalDeliveryTab({
               التوصيل المحلي • المدينة والأحياء • الضواحي والقرى ومواعيد الدورات
             </h3>
             <p className="text-[11px] text-slate-500">
-              اضبط رسوم التوصيل السريع داخل المدينة ورسوم والحد الأدنى للضواحي والقرى وقوائم المناطق ومواعيد خروج المناديب.
+              اضبط رسوم التوصيل السريع داخل المدينة والحد الأدنى للقرى واختبر النتيجة مباشرة في المعاينة الحية قبل النشر.
             </p>
           </div>
         </div>
       </div>
 
-      {/* Scheduled Village Batches Master Switch (Moved from Settings) */}
+      {/* Scheduled Village Batches Master Switch */}
       <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
         <div>
           <div className="text-xs font-extrabold text-emerald-950">
@@ -277,17 +203,36 @@ export default function StorefrontLocalDeliveryTab({
       </div>
 
       <div className="flex items-center justify-between gap-3 flex-wrap pt-2 border-t border-slate-100">
-        <span className="text-[11px] text-slate-500">
-          تظهر هذه الأحياء والقرى ومواعيد الدورات مباشرة للعميل في صفحة إتمام الطلب بالمتجر الإلكتروني.
-        </span>
-        <button
-          type="submit"
-          disabled={saving}
-          className="min-h-[42px] px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer transition disabled:opacity-50"
-        >
-          <Save className="w-4 h-4" />
-          <span>{saving ? 'جاري الحفظ...' : 'حفظ إعدادات التوصيل المحلي والقرى'}</span>
-        </button>
+        {isDirty ? (
+          <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl">
+            تعديلات التوصيل معروضة في المعاينة الحية قبل النشر
+          </span>
+        ) : (
+          <span className="text-[11px] text-slate-500">
+            تظهر هذه الأحياء والقرى ومواعيد الدورات مباشرة للعميل في صفحة إتمام الطلب بالمتجر الإلكتروني.
+          </span>
+        )}
+        <div className="flex items-center gap-2">
+          {isDirty && onReset && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onReset}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition disabled:opacity-50"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>تراجع</span>
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={saving}
+            className="min-h-[42px] px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer transition disabled:opacity-50"
+          >
+            <Save className="w-4 h-4" />
+            <span>{saving ? 'جاري النشر...' : 'حفظ ونشر إعدادات التوصيل على اللايف'}</span>
+          </button>
+        </div>
       </div>
     </form>
   );

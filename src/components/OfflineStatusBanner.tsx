@@ -186,8 +186,8 @@ export default function OfflineStatusBanner({
   }, [isDesktop, isOffline, refreshLocalCounts, runSync, refreshStore]);
 
   // Inside Electron, `DesktopStatusBar` is already the single sticky top status strip.
-  // On public customer storefront pages, stay hidden so shopping UI stays clean.
-  if (isDesktop || !isStaffRoute) return null;
+  // On public customer storefront pages (and preview), stay hidden so shopping UI stays clean.
+  if (isDesktop || !isStaffRoute || pathname.startsWith('/storefront-preview')) return null;
   if (!isOffline && pendingTotal === 0 && justSyncedCount === 0) return null;
 
   const formattedLastSync = lastSyncedAt

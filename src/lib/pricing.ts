@@ -14,6 +14,10 @@ import {
 } from '@/types/store';
 import { getSafeImageUrl } from '@/lib/defaults';
 import {
+  resolveReadyBoxProducts,
+  resolveStorefrontDefaultBoxTargets,
+} from '@/lib/box-presets-resolver';
+import {
   findMatchingWeightVariantByBarcode,
   findProductBarcodeCollision,
   getAllProductBarcodes,
@@ -345,7 +349,8 @@ export function calculatePartitionedBoxValuation(
   slotsInput: any[]
 ) {
   const presetId = typeof presetOrId === 'string' ? presetOrId : presetOrId.id;
-  const res = calculatePartitionedBox(presetId, slotsInput);
+  const presetOverride = typeof presetOrId === 'string' ? undefined : presetOrId;
+  const res = calculatePartitionedBox(presetId, slotsInput, presetOverride);
   return {
     ...res,
     finalBoxPriceEgp: res.finalPrice,
@@ -393,10 +398,18 @@ export function calculatePartitionedBox(
         costPerKg?: number;
         isSuperVipItem?: boolean;
       }
-  >
+  >,
+  presetOverride?: Partial<PartitionedBoxPresetConfig>
 ): PartitionedBoxResult {
-  const preset =
+  const basePreset =
     PARTITIONED_BOX_PRESETS[presetId] || PARTITIONED_BOX_PRESETS.roqan_4;
+  const preset: PartitionedBoxPresetConfig = presetOverride
+    ? {
+        ...basePreset,
+        ...presetOverride,
+        defaultSlots: presetOverride.defaultSlots || basePreset.defaultSlots,
+      }
+    : basePreset;
 
   const slots: BoxSlotSelection[] = [];
   let rawIngredientsCost = 0;
@@ -623,20 +636,44 @@ export interface CoffeeBlendPriceResult {
   error?: string;
 }
 
-export function calculateCoffeeBlendPrice(input: {
-  originId?: string;
-  beanOrigin?: string;
-  brazilianPercent?: number;
-  indianPercent?: number;
-  colombianPercent?: number;
-  habashiPercent?: number;
-  roastLevel: string;
-  spicing: string;
-  grindType: string;
-  weightGrams: WeightGrams;
-  customBlendName?: string;
-  notes?: string;
-}): CoffeeBlendPriceResult {
+export interface CoffeeBlendPricingOverrides {
+  origins?: Array<{ id: string; name: string; pricePerKg: number; costPerKg?: number }>;
+  spicingExtra?: {
+    plain?: number;
+    light_cardamom?: number;
+    special_spiced?: number;
+    royal_saffron?: number;
+  };
+}
+
+export function calculateCoffeeBlendPrice(
+  input: {
+    originId?: string;
+    beanOrigin?: string;
+    brazilianPercent?: number;
+    indianPercent?: number;
+    colombianPercent?: number;
+    habashiPercent?: number;
+    roastLevel: string;
+    spicing: string;
+    grindType: string;
+    weightGrams: WeightGrams;
+    customBlendName?: string;
+    notes?: string;
+  },
+  pricingOverrides?: CoffeeBlendPricingOverrides
+): CoffeeBlendPriceResult {
+  const effectiveOrigins = COFFEE_ORIGINS.map((base) => {
+    const custom = pricingOverrides?.origins?.find((o) => o.id === base.id);
+    if (!custom) return base;
+    return {
+      ...base,
+      name: custom.name?.trim() || base.name,
+      pricePerKg: Math.max(0, Number(custom.pricePerKg) || base.pricePerKg),
+      costPerKg: Math.max(0, Number(custom.costPerKg) || base.costPerKg),
+    };
+  });
+  const originPriceById = new Map(effectiveOrigins.map((o) => [o.id, o.pricePerKg]));
   const hasPercentages =
     typeof input.brazilianPercent === 'number' ||
     typeof input.colombianPercent === 'number' ||
@@ -655,8 +692,12 @@ export function calculateCoffeeBlendPrice(input: {
   let beanOriginSummary = input.beanOrigin || 'توليفة المتجر الخاصة';
 
   if (hasPercentages) {
+    const bPrice = originPriceById.get('brazilian') ?? 520;
+    const cPrice = originPriceById.get('colombian') ?? 640;
+    const hPrice = originPriceById.get('ethiopian') ?? 620;
+    const iPrice = originPriceById.get('indian') ?? 480;
     baseKiloPrice = Math.round(
-      (bPct * 520 + cPct * 640 + hPct * 620 + iPct * 480) /
+      (bPct * bPrice + cPct * cPrice + hPct * hPrice + iPct * iPrice) /
         Math.max(1, totalPercentage)
     );
     const parts: string[] = [];
@@ -667,8 +708,8 @@ export function calculateCoffeeBlendPrice(input: {
     beanOriginSummary = parts.join(' + ') || 'توليفة بن خاصة';
   } else {
     const originObj =
-      COFFEE_ORIGINS.find((o) => o.id === input.originId || o.name === input.beanOrigin) ||
-      COFFEE_ORIGINS[0];
+      effectiveOrigins.find((o) => o.id === input.originId || o.name === input.beanOrigin) ||
+      effectiveOrigins[0];
     baseKiloPrice = originObj.pricePerKg;
     beanOriginSummary = originObj.name;
   }
@@ -682,7 +723,16 @@ export function calculateCoffeeBlendPrice(input: {
         (s.id === 'royal_saffron' && typeof input.spicing === 'string' && input.spicing.includes('بالزعفران'))
     ) || COFFEE_SPICING_OPTIONS[0];
 
-  const kiloRate = baseKiloPrice + spicingObj.extraPerKg;
+  const customExtra =
+    pricingOverrides?.spicingExtra?.[
+      spicingObj.id as keyof NonNullable<CoffeeBlendPricingOverrides['spicingExtra']>
+    ];
+  const spicingExtraPerKg =
+    typeof customExtra === 'number' && Number.isFinite(customExtra) && customExtra >= 0
+      ? customExtra
+      : spicingObj.extraPerKg;
+
+  const kiloRate = baseKiloPrice + spicingExtraPerKg;
   const validWeights = [125, 250, 500, 1000];
   const weightGrams = validWeights.includes(Number(input.weightGrams))
     ? Number(input.weightGrams)
@@ -1051,23 +1101,32 @@ export function computeEan13CheckDigit(twelveDigits: string): string {
   return String(mod === 0 ? 0 : 10 - mod);
 }
 
-function resolvePlu4Digits(product: Product, productIndex = 0): string {
+function resolvePlu5Digits(product: Product, productIndex = 0): string {
+  if (typeof product.pluCode === 'number' && Number.isFinite(product.pluCode) && product.pluCode > 0) {
+    return String(Math.round(product.pluCode)).padStart(5, '0').slice(-5);
+  }
   const raw = (product.barcode || '').replace(/\D/g, '');
-  if (/^(20|21|22)\d{4}$/.test(raw)) {
-    return raw.slice(2, 6);
+  if (/^2\d\d{4,5}$/.test(raw)) {
+    return raw.slice(2).padStart(5, '0').slice(-5);
   }
-  if (/^\d{4}$/.test(raw)) {
-    return raw;
+  if (/^\d{1,5}$/.test(raw)) {
+    return raw.padStart(5, '0').slice(-5);
   }
-  return String(Math.max(1, productIndex + 1)).padStart(4, '0').slice(-4);
+  return String(Math.max(1, productIndex + 1)).padStart(5, '0').slice(-5);
 }
 
 function findProductByScalePlu(
   pluCodeRaw: string,
   products: Product[],
-  options?: { allowIndexFallback?: boolean }
+  options?: {
+    allowIndexFallback?: boolean;
+    preferMode?: 'weight' | 'unit';
+    expectedPrefix?: string;
+  }
 ): { product: Product; index: number } | null {
   const allowIndexFallback = options?.allowIndexFallback !== false;
+  const preferMode = options?.preferMode;
+  const expectedPrefix = options?.expectedPrefix;
   const cleanDigits = normalizeBarcodeScanInput(pluCodeRaw).replace(/\D/g, '');
   if (!cleanDigits) return null;
   const pluNum = parseInt(cleanDigits, 10);
@@ -1077,10 +1136,17 @@ function findProductByScalePlu(
   const pluPad4 = pluStrNoZeros.padStart(4, '0');
   const pluPad5 = pluStrNoZeros.padStart(5, '0');
 
-  const explicitIdx = products.findIndex((p) => {
-    if (typeof p.pluCode === 'number' && p.pluCode === pluNum) {
+  const matchesProductPlu = (p: Product): boolean => {
+    const unitProd = isUnitProduct(p);
+    // Do not let a piece-prefix ('29') scan match a weight product's PLU or vice versa when prefix is explicit
+    if (expectedPrefix === '29' && !unitProd && typeof p.pluCode === 'number') {
+      // Only match via explicit 29xxxx barcode if any
+    } else if (expectedPrefix && expectedPrefix !== '29' && unitProd && typeof p.pluCode === 'number') {
+      // Do not match unit product's pluCode on a 20..28 weight ticket
+    } else if (typeof p.pluCode === 'number' && p.pluCode === pluNum) {
       return true;
     }
+
     const candidateCodes = [
       p.barcode,
       ...(Array.isArray(p.additionalBarcodes) ? p.additionalBarcodes : []),
@@ -1097,8 +1163,11 @@ function findProductByScalePlu(
       ) {
         return true;
       }
-      // 6-digit or 7-digit scale prefix + PLU (e.g. "200015", "270015", "290015", "2000015")
+      // 6-digit or 7-digit scale prefix + PLU (e.g. "200015", "270015", "290034", "2000015")
       if (/^2\d/.test(raw) && raw.length >= 6 && raw.length <= 7) {
+        const storedPrefix = raw.slice(0, 2);
+        if (expectedPrefix === '29' && storedPrefix !== '29') continue;
+        if (expectedPrefix && expectedPrefix !== '29' && storedPrefix === '29') continue;
         const storedPluPart = raw.slice(2);
         if (
           storedPluPart === cleanDigits ||
@@ -1111,14 +1180,27 @@ function findProductByScalePlu(
       }
       // User scanned an entire 12-13 digit scale sticker into the barcode field: match its PLU prefix!
       if (/^2\d\d{10,11}$/.test(raw)) {
+        const storedPrefix = raw.slice(0, 2);
+        if (expectedPrefix === '29' && storedPrefix !== '29') continue;
+        if (expectedPrefix && expectedPrefix !== '29' && storedPrefix === '29') continue;
         const p4 = parseInt(raw.slice(2, 6), 10);
         const p5 = parseInt(raw.slice(2, 7), 10);
         if (p4 === pluNum || p5 === pluNum) return true;
       }
     }
     return false;
-  });
+  };
 
+  if (preferMode) {
+    const preferredIdx = products.findIndex(
+      (p) => (preferMode === 'unit' ? isUnitProduct(p) : !isUnitProduct(p)) && matchesProductPlu(p)
+    );
+    if (preferredIdx !== -1) {
+      return { product: products[preferredIdx], index: preferredIdx };
+    }
+  }
+
+  const explicitIdx = products.findIndex((p) => matchesProductPlu(p));
   if (explicitIdx !== -1) {
     return { product: products[explicitIdx], index: explicitIdx };
   }
@@ -1154,11 +1236,9 @@ export function calculatePosItemByGrams(
   else if (safeGrams === 1000) weightLabel = 'كيلو كامل (1000 جم)';
   else if (safeGrams === 2000) weightLabel = '2 كجم (2000 جم)';
 
-  const plu4 = resolvePlu4Digits(product, productIndex);
+  const plu5 = resolvePlu5Digits(product, productIndex);
   const gramsStr = String(Math.min(99999, safeGrams)).padStart(5, '0');
-  const body12 = `20${plu4}${gramsStr}0`.slice(0, 12);
-  const payload12 = `20${plu4}${gramsStr}`.padEnd(12, '0').slice(0, 12);
-  void body12;
+  const payload12 = `20${plu5}${gramsStr}`.slice(0, 12);
   const barcodeLabel = `${payload12}${computeEan13CheckDigit(payload12)}`;
 
   return {
@@ -1194,14 +1274,14 @@ export function calculatePosItemByAmountEgp(
   const marginPercent =
     safeAmount > 0 ? Math.round((netProfitEgp / safeAmount) * 1000) / 10 : 0;
 
-  const plu4 = resolvePlu4Digits(product, productIndex);
+  const plu5 = resolvePlu5Digits(product, productIndex);
   let payload12: string;
   if (hasPiastres && safeAmount * 100 <= 99999) {
     const piastresStr = String(Math.round(safeAmount * 100)).padStart(5, '0');
-    payload12 = `21${plu4}${piastresStr}`.padEnd(12, '0').slice(0, 12);
+    payload12 = `21${plu5}${piastresStr}`.slice(0, 12);
   } else {
     const egpStr = String(Math.min(99999, Math.round(safeAmount))).padStart(5, '0');
-    payload12 = `22${plu4}${egpStr}`.padEnd(12, '0').slice(0, 12);
+    payload12 = `22${plu5}${egpStr}`.slice(0, 12);
   }
   const barcodeLabel = `${payload12}${computeEan13CheckDigit(payload12)}`;
 
@@ -1233,6 +1313,7 @@ export function parseScaleBarcode(
   calc: PosScaleItemResult;
   barcodeKind?: 'scale_weight' | 'scale_price' | 'plu' | 'sku';
   matchedVariant?: WeightVariant;
+  quantity?: number;
 } | null {
   const rawTrimmed = (code || '').trim();
   const clean = normalizeBarcodeScanInput(rawTrimmed);
@@ -1535,13 +1616,16 @@ export function parseScaleBarcode(
     }
   }
 
-  // 1B. Universal 12-13 digit Egyptian Electronic Scale Barcode (Rongta RLS1000 / CAS / Digi / Aclas):
+  // 1B. Universal 12-13 digit Egyptian Electronic Scale Barcode (Rongta RLS1000 / U·POS / CAS / Digi / Aclas):
   //     Supports BOTH 5-digit PLU (FF PPPPP WWWWW C) AND 4-digit PLU (FF PPPP WWWWW [0] C)
-  //     Weight prefixes: 20, 23, 24, 25, 27, 28, 29 (grams)
+  //     Weight prefixes: 20, 23, 24, 25, 27, 28 (grams)
+  //     Piece/Unit prefix: 29 (count — e.g. Honey jars PLU 34..39)
   //     Price prefixes:  21, 26 (piastres ÷ 100) | 22 (whole EGP)
   if (/^2\d\d{10,11}$/.test(scaleClean)) {
     const prefix = scaleClean.slice(0, 2);
     const isPricePrefix = prefix === '21' || prefix === '22' || prefix === '26';
+    const isPiecePrefix = prefix === '29';
+    const preferMode: 'weight' | 'unit' = isPiecePrefix ? 'unit' : 'weight';
 
     const plu5 = scaleClean.slice(2, 7);
     const val5 = parseInt(scaleClean.slice(7, 12), 10) || 0;
@@ -1549,14 +1633,33 @@ export function parseScaleBarcode(
     const plu4 = scaleClean.slice(2, 6);
     const val4 = parseInt(scaleClean.slice(6, 11), 10) || 0;
 
-    // 1) Try explicit product barcode/PLU match on 5-digit PLU first, then 4-digit PLU
-    const explicit5 = findProductByScalePlu(plu5, products, { allowIndexFallback: false });
-    const explicit4 = !explicit5
-      ? findProductByScalePlu(plu4, products, { allowIndexFallback: false })
-      : null;
+    // 1) Try explicit product barcode/PLU match on 5-digit PLU vs 4-digit PLU
+    const explicit5 =
+      scaleClean.length >= 13
+        ? findProductByScalePlu(plu5, products, {
+            allowIndexFallback: false,
+            preferMode,
+            expectedPrefix: prefix,
+          })
+        : null;
+    const explicit4 = findProductByScalePlu(plu4, products, {
+      allowIndexFallback: false,
+      preferMode,
+      expectedPrefix: prefix,
+    });
 
-    let resolvedFound = explicit5 || explicit4;
-    let use5DigitLayout = Boolean(explicit5);
+    // Detect legacy 4-digit padded sticker (20PPPPWWWWW0C) where position 11 is a trailing pad '0',
+    // position 6 is the leading '0' of WWWWW (causing plu5 to accidentally read PPPP0 and val5 = val4 * 10).
+    const looksLikeLegacy4DigitPadded =
+      scaleClean.length === 13 &&
+      scaleClean[11] === '0' &&
+      scaleClean[6] === '0' &&
+      Boolean(explicit4) &&
+      val4 > 0 &&
+      (isPiecePrefix ? val4 <= 99 && val5 === val4 * 10 : val4 >= 50 && val5 === val4 * 10);
+
+    let resolvedFound = looksLikeLegacy4DigitPadded ? explicit4 : explicit5 || explicit4;
+    let use5DigitLayout = looksLikeLegacy4DigitPadded ? false : Boolean(explicit5);
 
     // 2) If no explicit PLU match, detect 5-digit vs 4-digit layout cleanly:
     //    Our internal 4-digit barcodes pad position 11 with '0' (20PPPPWWWWW0C).
@@ -1564,21 +1667,37 @@ export function parseScaleBarcode(
     if (!resolvedFound) {
       const looksLike5Digit = scaleClean.length >= 13 && scaleClean[11] !== '0';
       if (looksLike5Digit) {
-        const f5 = findProductByScalePlu(plu5, products, { allowIndexFallback: true });
+        const f5 = findProductByScalePlu(plu5, products, {
+          allowIndexFallback: true,
+          preferMode,
+          expectedPrefix: prefix,
+        });
         if (f5) {
           resolvedFound = f5;
           use5DigitLayout = true;
         } else {
-          resolvedFound = findProductByScalePlu(plu4, products, { allowIndexFallback: true });
+          resolvedFound = findProductByScalePlu(plu4, products, {
+            allowIndexFallback: true,
+            preferMode,
+            expectedPrefix: prefix,
+          });
           use5DigitLayout = false;
         }
       } else {
-        const f4 = findProductByScalePlu(plu4, products, { allowIndexFallback: true });
+        const f4 = findProductByScalePlu(plu4, products, {
+          allowIndexFallback: true,
+          preferMode,
+          expectedPrefix: prefix,
+        });
         if (f4) {
           resolvedFound = f4;
           use5DigitLayout = false;
         } else {
-          resolvedFound = findProductByScalePlu(plu5, products, { allowIndexFallback: true });
+          resolvedFound = findProductByScalePlu(plu5, products, {
+            allowIndexFallback: true,
+            preferMode,
+            expectedPrefix: prefix,
+          });
           use5DigitLayout = true;
         }
       }
@@ -1586,6 +1705,25 @@ export function parseScaleBarcode(
 
     if (resolvedFound) {
       const rawValue = use5DigitLayout ? val5 : val4;
+      if (isPiecePrefix || isUnitProduct(resolvedFound.product)) {
+        const pcs =
+          rawValue >= 1000 && rawValue % 1000 === 0
+            ? Math.max(1, Math.min(99, Math.round(rawValue / 1000)))
+            : rawValue >= 1 && rawValue <= 99
+              ? rawValue
+              : 1;
+        const unitScan = buildProductScanResult(
+          resolvedFound.product,
+          resolvedFound.index,
+          undefined,
+          undefined,
+          scaleClean
+        );
+        return {
+          ...unitScan,
+          quantity: pcs,
+        };
+      }
       if (isPricePrefix) {
         const targetAmountEgp =
           prefix === '21' || prefix === '26'
@@ -1631,12 +1769,16 @@ export function parseScaleBarcode(
     return buildProductScanResult(products[exactCustomIdx], exactCustomIdx, undefined, undefined, clean);
   }
 
-  // 3. Check 6-7 digit scale PLU code (e.g. 200001..299999 or 2000001)
+  // 3. Check 6-7 digit scale PLU code (e.g. 200001..289999 weight, 290034..290039 piece)
   if (/^2\d\d{4,5}$/.test(clean)) {
-    const found = findProductByScalePlu(clean.slice(2), products);
+    const shortPrefix = clean.slice(0, 2);
+    const found = findProductByScalePlu(clean.slice(2), products, {
+      preferMode: shortPrefix === '29' ? 'unit' : 'weight',
+      expectedPrefix: shortPrefix,
+    });
     if (found) {
       return isUnitProduct(found.product)
-        ? buildProductScanResult(found.product, found.index)
+        ? buildProductScanResult(found.product, found.index, undefined, undefined, clean)
         : {
             product: found.product,
             weightGrams: 250,
@@ -1803,36 +1945,12 @@ export function buildDefaultPartitionedBoxSlots(
   products: Product[]
 ): BoxSlotSelection[] {
   const preset = PARTITIONED_BOX_PRESETS[size];
-  const defaultProductIds =
-    size === 'roqan_4'
-      ? [
-          'prod-super-seed-1',
-          'prod-white-seed-1',
-          'prod-aswani-peanut-1',
-          'prod-cheese-crackers-1',
-        ]
-      : size === 'family_6'
-        ? [
-            'prod-super-seed-1',
-            'prod-watermelon-seed-1',
-            'prod-aswani-peanut-1',
-            'prod-syrian-mix-1',
-            'prod-cashew-1',
-            'prod-almond-1',
-          ]
-        : [
-            'prod-pistachio-1',
-            'prod-cashew-1',
-            'prod-hazelnut-1',
-            'prod-almond-1',
-            'prod-walnut-1',
-            'prod-royal-mix-1',
-          ];
+  const resolvedProducts = resolveReadyBoxProducts(
+    products,
+    resolveStorefrontDefaultBoxTargets(size)
+  );
 
-  return defaultProductIds.map((pid, idx) => {
-    const prod =
-      products.find((p) => p.id === pid) ||
-      products[idx % Math.max(1, products.length)];
+  return resolvedProducts.map((prod, idx) => {
     const pricePerKg =
       prod?.pricePerKg ||
       prod?.weights.find((w) => (w.grams || w.weightGrams) === 1000)?.price ||

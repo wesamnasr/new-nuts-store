@@ -72,6 +72,10 @@ export interface ApplyStockMovementInput {
   actorUsername: string;
   /** When receiving stock (supply / roasting output), pass incoming unit cost to recompute WAC cleanly */
   inboundUnitCost?: number;
+  /** When returning stock to a supplier, pass the invoice unit cost so inventory valuation deducts the exact returned monetary amount */
+  outboundUnitCost?: number;
+  /** Optional batch source reference (e.g. supply invoiceNumber) to deduct first before general FEFO */
+  preferredBatchSourceRef?: string;
   batchId?: string;
   notes?: string;
   createdAt?: string;
@@ -142,12 +146,13 @@ export function applyStockMovement(
     product.warehouseStocks[warehouseId] = round3(prevWh + cleanDelta);
   }
 
-  // Certified WAC recalculation on inbound receipts (supply / roasting output)
+  // Certified WAC recalculation on inbound receipts (supply / roasting output / free gift bonuses)
   let effectiveUnitCost = prevWac;
   if (
     cleanDelta > 0 &&
     typeof input.inboundUnitCost === 'number' &&
-    input.inboundUnitCost > 0
+    Number.isFinite(input.inboundUnitCost) &&
+    input.inboundUnitCost >= 0
   ) {
     const incomingCost = round2(input.inboundUnitCost);
     effectiveUnitCost = incomingCost;
@@ -162,14 +167,42 @@ export function applyStockMovement(
       product.costPerKg = incomingCost;
       if (product.sellingMode === 'unit') product.unitCost = incomingCost;
     }
-    product.lastPurchaseCostPerKg = incomingCost;
+    if (incomingCost > 0) {
+      product.lastPurchaseCostPerKg = incomingCost;
+    }
     product.lastRestockedAt = nowIso;
+  } else if (
+    cleanDelta < 0 &&
+    input.movementType === 'supply_return_out' &&
+    typeof input.outboundUnitCost === 'number' &&
+    input.outboundUnitCost > 0
+  ) {
+    // Re-align WAC so remaining inventory value drops by the EXACT returned invoice amount (0.00 EGP drift vs GL 1140)
+    const returnedUnitCost = round2(input.outboundUnitCost);
+    effectiveUnitCost = returnedUnitCost;
+    const returnedQty = Math.abs(cleanDelta);
+    const returnedVal = round2(returnedQty * returnedUnitCost);
+    if (nextStock > 0.0005 && prevStock > 0 && prevWac > 0) {
+      const prevInventoryVal = round2(prevStock * prevWac);
+      const nextInventoryVal = Math.max(0, round2(prevInventoryVal - returnedVal));
+      const nextWac = round2(nextInventoryVal / nextStock);
+      if (nextWac > 0) {
+        product.costPerKg = nextWac;
+        if (product.sellingMode === 'unit') product.unitCost = nextWac;
+      }
+    }
   }
 
-  // Consume active FEFO lots automatically on outbound stock movements
+  // Consume active FEFO lots automatically on outbound stock movements (preferring the exact returned supply invoice lot when given)
   let resolvedBatchId = input.batchId;
   if (cleanDelta < 0 && Array.isArray(db.inventoryBatches) && db.inventoryBatches.length > 0) {
-    const consumedLots = consumeBatchesFefo(db, product.id, Math.abs(cleanDelta), warehouseId);
+    const consumedLots = consumeBatchesFefo(
+      db,
+      product.id,
+      Math.abs(cleanDelta),
+      warehouseId,
+      input.preferredBatchSourceRef
+    );
     if (!resolvedBatchId && consumedLots.length > 0) {
       resolvedBatchId = consumedLots[0].batchId;
     }

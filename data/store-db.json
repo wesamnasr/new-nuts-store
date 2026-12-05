@@ -31,6 +31,2404 @@
   ],
   "products": [
     {
+      "id": "prod-b2-01",
+      "slug": "b2-peeled-pumpkin-seeds",
+      "name": "لب قرع مقشر",
+      "subtitle": "لب قرع أبيض مقشر فرز أول جاهز للأكل والضيافة",
+      "categoryId": "cat-snacks",
+      "subCategoryName": "لب وتسالي",
+      "subCategory": "لب وتسالي",
+      "description": "لب قرع أبيض مقشر نخب أول بقرمشة متوازنة وطعم طبيعي غني.",
+      "image": "/images/products/purchase-2026-12/01-peeled-pumpkin-seeds.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 320,
+      "costPerKg": 225,
+      "packagingCost": 10,
+      "stockKg": 15,
+      "warehouseStocks": {
+        "wh-pos": 15
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 40,
+          "originalPrice": 44
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 80,
+          "originalPrice": 88
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 160,
+          "originalPrice": 175
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 320,
+          "originalPrice": 350
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 26,
+      "barcode": "200026",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 225,
+      "badge": "طازج"
+    },
+    {
+      "id": "prod-b2-02",
+      "slug": "b2-lemon-cashew",
+      "name": "كاجو ليمون",
+      "subtitle": "كاجو فاخر محمص بنكهة الليمون المنعشة",
+      "categoryId": "cat-luxury-nuts",
+      "subCategoryName": "كاجو",
+      "subCategory": "كاجو",
+      "description": "حبات كاجو كاملة محمصة بتتبيلة الليمون المنعشة وقرمشة مثالية.",
+      "image": "/images/products/purchase-2026-12/02-lemon-cashew.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 820,
+      "costPerKg": 615,
+      "packagingCost": 10,
+      "stockKg": 22.4,
+      "warehouseStocks": {
+        "wh-pos": 22.4
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 103,
+          "originalPrice": 113
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 205,
+          "originalPrice": 225
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 410,
+          "originalPrice": 450
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 820,
+          "originalPrice": 900
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": true,
+      "isSuperVipItem": true,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 8,
+      "barcode": "200008",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 615,
+      "badge": "نكهات خاصة"
+    },
+    {
+      "id": "prod-b2-03",
+      "slug": "b2-smoked-cashew",
+      "name": "كاجو مدخن",
+      "subtitle": "كاجو فاخر محمص بتتبيلة التدخين الغنية",
+      "categoryId": "cat-luxury-nuts",
+      "subCategoryName": "كاجو",
+      "subCategory": "كاجو",
+      "description": "كاجو جامبو فاخر بنكهة التدخين الأصلية وتوازن ملح مثالي.",
+      "image": "/images/products/purchase-2026-12/03-smoked-cashew.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 840,
+      "costPerKg": 630,
+      "packagingCost": 10,
+      "stockKg": 5.2,
+      "warehouseStocks": {
+        "wh-pos": 5.2
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 105,
+          "originalPrice": 116
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 210,
+          "originalPrice": 231
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 420,
+          "originalPrice": 463
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 840,
+          "originalPrice": 925
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 9,
+      "barcode": "200009",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 630,
+      "badge": "الأكثر طلباً"
+    },
+    {
+      "id": "prod-b2-04",
+      "slug": "b2-watermelon-seeds",
+      "name": "لب بطيخ",
+      "subtitle": "لب بطيخ محمص مملح بقرمشة خفيفة",
+      "categoryId": "cat-snacks",
+      "subCategoryName": "لب وتسالي",
+      "subCategory": "لب وتسالي",
+      "description": "لب بطيخ فرز أول محمص طازجاً ومملح بعناية.",
+      "image": "/images/products/purchase-2026-12/04-watermelon-seeds.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 320,
+      "costPerKg": 225,
+      "packagingCost": 10,
+      "stockKg": 14.4,
+      "warehouseStocks": {
+        "wh-pos": 14.4
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 40,
+          "originalPrice": 44
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 80,
+          "originalPrice": 88
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 160,
+          "originalPrice": 175
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 320,
+          "originalPrice": 350
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 29,
+      "barcode": "200029",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 225,
+      "badge": "تحميص اليوم"
+    },
+    {
+      "id": "prod-b2-05",
+      "slug": "b2-smoked-super-seeds",
+      "name": "لب سوبر مدخن",
+      "subtitle": "لب سوبر فاخر بتتبيلة مدخنة مميزة",
+      "categoryId": "cat-snacks",
+      "subCategoryName": "لب وتسالي",
+      "subCategory": "لب وتسالي",
+      "description": "لب سوبر مختار محمص بنكهة التدخين لعشاق التسالي المميزة.",
+      "image": "/images/products/purchase-2026-12/05-smoked-super-seeds.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 300,
+      "costPerKg": 210,
+      "packagingCost": 10,
+      "stockKg": 4.4,
+      "warehouseStocks": {
+        "wh-pos": 4.4
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 38,
+          "originalPrice": 41
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 75,
+          "originalPrice": 83
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 150,
+          "originalPrice": 165
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 300,
+          "originalPrice": 330
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 31,
+      "barcode": "200031",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 210,
+      "badge": "مدخن"
+    },
+    {
+      "id": "prod-b2-06",
+      "slug": "b2-peeled-aswani-peanuts",
+      "name": "فول أسواني مقشر",
+      "subtitle": "فول سوداني أسواني مقشر ومحمص طازجاً",
+      "categoryId": "cat-snacks",
+      "subCategoryName": "فول سوداني",
+      "subCategory": "فول سوداني",
+      "description": "فول سوداني أسواني بلدي مقشر محمص يومياً بطعم غني ومقرمش.",
+      "image": "/images/products/purchase-2026-12/06-peeled-aswani-peanuts.jpg",
+      "gallery": [],
+      "origin": "أسوان — مصر",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 180,
+      "costPerKg": 135,
+      "packagingCost": 10,
+      "stockKg": 5,
+      "warehouseStocks": {
+        "wh-pos": 5
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 23,
+          "originalPrice": 25
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 45,
+          "originalPrice": 50
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 90,
+          "originalPrice": 100
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 180,
+          "originalPrice": 200
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 36,
+      "barcode": "200036",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 135,
+      "badge": "بلدي فاخر"
+    },
+    {
+      "id": "prod-b2-07",
+      "slug": "b2-lemon-almonds",
+      "name": "لوز ليمون",
+      "subtitle": "لوز مقرمش محمص بنكهة الليمون المنعشة",
+      "categoryId": "cat-luxury-nuts",
+      "subCategoryName": "لوز",
+      "subCategory": "لوز",
+      "description": "لوز فاخر محمص بنكهة الليمون الطبيعية وقرمشة عالية.",
+      "image": "/images/products/purchase-2026-12/07-lemon-almonds.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 800,
+      "costPerKg": 615,
+      "packagingCost": 10,
+      "stockKg": 4.9,
+      "warehouseStocks": {
+        "wh-pos": 4.9
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 100,
+          "originalPrice": 110
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 200,
+          "originalPrice": 220
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 400,
+          "originalPrice": 440
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 800,
+          "originalPrice": 880
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 10,
+      "barcode": "200010",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 615,
+      "badge": "نكهات خاصة"
+    },
+    {
+      "id": "prod-b2-08",
+      "slug": "b2-smoked-almonds",
+      "name": "لوز مدخن",
+      "subtitle": "لوز محمص بتتبيلة التدخين الفاخرة",
+      "categoryId": "cat-luxury-nuts",
+      "subCategoryName": "لوز",
+      "subCategory": "لوز",
+      "description": "حبات لوز فاخرة محمصة بتتبيلة التدخين الغنية.",
+      "image": "/images/products/purchase-2026-12/08-smoked-almonds.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 820,
+      "costPerKg": 630,
+      "packagingCost": 10,
+      "stockKg": 5.2,
+      "warehouseStocks": {
+        "wh-pos": 5.2
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 103,
+          "originalPrice": 113
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 205,
+          "originalPrice": 225
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 410,
+          "originalPrice": 450
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 820,
+          "originalPrice": 900
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 11,
+      "barcode": "200011",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 630,
+      "badge": "مدخن"
+    },
+    {
+      "id": "prod-b2-09",
+      "slug": "b2-super-seeds",
+      "name": "لب سوبر",
+      "subtitle": "لب سوبر حبة كبيرة محمص مملح يومياً",
+      "categoryId": "cat-snacks",
+      "subCategoryName": "لب وتسالي",
+      "subCategory": "لب وتسالي",
+      "description": "لب سوبر فاخر حبة عريضة بتحميص يومي طازج.",
+      "image": "/images/products/purchase-2026-12/09-super-seeds.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 280,
+      "costPerKg": 200,
+      "packagingCost": 10,
+      "stockKg": 16.4,
+      "warehouseStocks": {
+        "wh-pos": 16.4
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 35,
+          "originalPrice": 39
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 70,
+          "originalPrice": 78
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 140,
+          "originalPrice": 155
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 280,
+          "originalPrice": 310
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": true,
+      "isSuperVipItem": true,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 30,
+      "barcode": "200030",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 200,
+      "badge": "الأكثر مبيعاً"
+    },
+    {
+      "id": "prod-b2-10",
+      "slug": "b2-zucchini-pumpkin-seeds",
+      "name": "لب كوسة",
+      "subtitle": "لب كوسة أبيض محمص مملح فرز ممتاز",
+      "categoryId": "cat-snacks",
+      "subCategoryName": "لب وتسالي",
+      "subCategory": "لب وتسالي",
+      "description": "لب كوسة أبيض نخب أول محمص بتمليح متوازن.",
+      "image": "/images/products/purchase-2026-12/10-zucchini-pumpkin-seeds.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 300,
+      "costPerKg": 210,
+      "packagingCost": 10,
+      "stockKg": 23.1,
+      "warehouseStocks": {
+        "wh-pos": 23.1
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 38,
+          "originalPrice": 41
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 75,
+          "originalPrice": 83
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 150,
+          "originalPrice": 165
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 300,
+          "originalPrice": 330
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 32,
+      "barcode": "200032",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 210,
+      "badge": "طازج"
+    },
+    {
+      "id": "prod-b2-11",
+      "slug": "b2-macadamia",
+      "name": "مكاديميا",
+      "subtitle": "مكاديميا فاخرة بقشرها محمصة بنكهة الفانيليا الطبيعية",
+      "categoryId": "cat-luxury-nuts",
+      "subCategoryName": "مكسرات فاخرة",
+      "subCategory": "مكسرات فاخرة",
+      "description": "مكسرات مكاديميا مستوردة فاخرة بقوام كريمي وطعم فريد.",
+      "image": "/images/products/purchase-2026-12/11-macadamia.jpg",
+      "gallery": [],
+      "origin": "مستورد فاخر",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 800,
+      "costPerKg": 540,
+      "packagingCost": 10,
+      "stockKg": 2,
+      "warehouseStocks": {
+        "wh-pos": 2
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 100,
+          "originalPrice": 110
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 200,
+          "originalPrice": 220
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 400,
+          "originalPrice": 440
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 800,
+          "originalPrice": 880
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": true,
+      "isSuperVipItem": true,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 16,
+      "barcode": "200016",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 540,
+      "badge": "ملكي"
+    },
+    {
+      "id": "prod-b2-12",
+      "slug": "b2-lemon-pistachio",
+      "name": "فستق ليمون",
+      "subtitle": "فستق فاخر مفتوح محمص بتتبيلة الليمون",
+      "categoryId": "cat-luxury-nuts",
+      "subCategoryName": "فستق",
+      "subCategory": "فستق",
+      "description": "فستق جامبو مفتوح محمص بتتبيلة الليمون المنعشة.",
+      "image": "/images/products/purchase-2026-12/12-lemon-pistachio.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 1280,
+      "costPerKg": 985,
+      "packagingCost": 10,
+      "stockKg": 15.2,
+      "warehouseStocks": {
+        "wh-pos": 15.2
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 160,
+          "originalPrice": 176
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 320,
+          "originalPrice": 353
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 640,
+          "originalPrice": 705
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 1280,
+          "originalPrice": 1410
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": true,
+      "isSuperVipItem": true,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 13,
+      "barcode": "200013",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 985,
+      "badge": "نكهات خاصة"
+    },
+    {
+      "id": "prod-b2-13",
+      "slug": "b2-smoked-pistachio",
+      "name": "فستق مدخن",
+      "subtitle": "فستق فاخر محمص بنكهة التدخين الغنية",
+      "categoryId": "cat-luxury-nuts",
+      "subCategoryName": "فستق",
+      "subCategory": "فستق",
+      "description": "فستق فاخر محمص بنكهة التدخين المميزة.",
+      "image": "/images/products/purchase-2026-12/13-smoked-pistachio.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 1300,
+      "costPerKg": 995,
+      "packagingCost": 10,
+      "stockKg": 5.2,
+      "warehouseStocks": {
+        "wh-pos": 5.2
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 163,
+          "originalPrice": 179
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 325,
+          "originalPrice": 358
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 650,
+          "originalPrice": 715
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 1300,
+          "originalPrice": 1430
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 14,
+      "barcode": "200014",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 995,
+      "badge": "فاخر"
+    },
+    {
+      "id": "prod-b2-14",
+      "slug": "b2-wood-seeds",
+      "name": "لب خشب",
+      "subtitle": "لب خشب أسمر فاخر محمص بتمليح متوازن",
+      "categoryId": "cat-snacks",
+      "subCategoryName": "لب وتسالي",
+      "subCategory": "لب وتسالي",
+      "description": "لب خشب أسمر نخب أول محمص يومياً بطعم أصيل.",
+      "image": "/images/products/purchase-2026-12/14-wood-seeds.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 400,
+      "costPerKg": 310,
+      "packagingCost": 10,
+      "stockKg": 5.25,
+      "warehouseStocks": {
+        "wh-pos": 5.25
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 50,
+          "originalPrice": 55
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 100,
+          "originalPrice": 110
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 200,
+          "originalPrice": 220
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 400,
+          "originalPrice": 440
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 33,
+      "barcode": "200033",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 310,
+      "badge": "نخب أول"
+    },
+    {
+      "id": "prod-b2-15",
+      "slug": "b2-sunflower-seeds",
+      "name": "لب سوري",
+      "subtitle": "لب سوري (عباد شمس) حبة كبيرة محمص ومقرمش",
+      "categoryId": "cat-snacks",
+      "subCategoryName": "لب وتسالي",
+      "subCategory": "لب وتسالي",
+      "description": "لب سوري مقرمش حبة ممتلئة وتحميص طازج يومياً.",
+      "image": "/images/products/purchase-2026-12/15-sunflower-seeds.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 200,
+      "costPerKg": 145,
+      "packagingCost": 10,
+      "stockKg": 22.1,
+      "warehouseStocks": {
+        "wh-pos": 22.1
+      },
+      "roastOptions": [
+        "محمص مملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 25,
+          "originalPrice": 28
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 50,
+          "originalPrice": 55
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 100,
+          "originalPrice": 110
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 200,
+          "originalPrice": 220
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 34,
+      "barcode": "200034",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 145,
+      "badge": "طازج يومياً"
+    },
+    {
+      "id": "prod-b2-16",
+      "slug": "b2-walnut",
+      "name": "عين جمل",
+      "subtitle": "عين جمل طازج مختار بعناية",
+      "categoryId": "cat-luxury-nuts",
+      "subCategoryName": "عين جمل",
+      "subCategory": "عين جمل",
+      "description": "عين جمل طازج عالي الجودة غني بالأوميجا والطعم الأصيل.",
+      "image": "/images/products/purchase-2026-12/16-walnut.jpg",
+      "gallery": [],
+      "origin": "مستورد فاخر",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 580,
+      "costPerKg": 440,
+      "packagingCost": 10,
+      "stockKg": 10,
+      "warehouseStocks": {
+        "wh-pos": 10
+      },
+      "roastOptions": [
+        "بدون ملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 73,
+          "originalPrice": 80
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 145,
+          "originalPrice": 160
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 290,
+          "originalPrice": 320
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 580,
+          "originalPrice": 640
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 17,
+      "barcode": "200017",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 440,
+      "badge": "نخب أول"
+    },
+    {
+      "id": "prod-b2-17",
+      "slug": "b2-white-hazelnut",
+      "name": "بندق أبيض",
+      "subtitle": "بندق أبيض مقشر ومحمص فرز أول فاخر للضيافة",
+      "categoryId": "cat-luxury-nuts",
+      "subCategoryName": "بندق",
+      "subCategory": "بندق",
+      "description": "بندق أبيض مقشر نخب أول بقرمشة مثالية ونكهة غنية.",
+      "image": "/images/products/purchase-2026-12/17-hazelnut.jpg",
+      "gallery": [],
+      "origin": "مستورد فاخر",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 1140,
+      "costPerKg": 875,
+      "packagingCost": 10,
+      "stockKg": 10,
+      "warehouseStocks": {
+        "wh-pos": 10
+      },
+      "roastOptions": [
+        "محمص بدون ملح"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 143,
+          "originalPrice": 157
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 285,
+          "originalPrice": 314
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 570,
+          "originalPrice": 628
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 1140,
+          "originalPrice": 1255
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": true,
+      "isSuperVipItem": true,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 18,
+      "barcode": "200018",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 875,
+      "badge": "نخب أول"
+    },
+    {
+      "id": "prod-b2-18",
+      "slug": "b2-fancy-dark-chocolate",
+      "name": "شوكولا فانسي بيتر سادة",
+      "subtitle": "شوكولاتة فانسي دارك بيتر سادة فاخرة للضيافة (شامل ضريبة 14%)",
+      "categoryId": "cat-choco-candy",
+      "subCategoryName": "شوكولاتة ضيافة",
+      "subCategory": "شوكولاتة ضيافة",
+      "description": "شوكولاتة فانسي دارك غنية بنكهة الكاكاو الأصيلة مغلفة للضيافة.",
+      "image": "/images/products/purchase-2026-12/18-fancy-dark-chocolate.jpg",
+      "gallery": [],
+      "origin": "فانسي — استمارة 5805",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 1020,
+      "costPerKg": 786.6,
+      "packagingCost": 10,
+      "stockKg": 6,
+      "warehouseStocks": {
+        "wh-pos": 6
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 128,
+          "originalPrice": 140
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 255,
+          "originalPrice": 280
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 510,
+          "originalPrice": 560
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 1020,
+          "originalPrice": 1120
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": true,
+      "isSuperVipItem": true,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 42,
+      "barcode": "200042",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 786.6,
+      "badge": "دارك فاخر",
+      "additionalBarcodes": [
+        "4070085"
+      ]
+    },
+    {
+      "id": "prod-b2-19",
+      "slug": "b2-fancy-milk-chocolate",
+      "name": "شوكولا فانسي حليب سادة",
+      "subtitle": "شوكولاتة فانسي بالحليب سادة للضيافة (شامل ضريبة 14%)",
+      "categoryId": "cat-choco-candy",
+      "subCategoryName": "شوكولاتة ضيافة",
+      "subCategory": "شوكولاتة ضيافة",
+      "description": "شوكولاتة فانسي بالحليب بقوام ناعم ومذاق كلاسيكي محبوب.",
+      "image": "/images/products/purchase-2026-12/19-fancy-milk-chocolate.jpg",
+      "gallery": [],
+      "origin": "فانسي — استمارة 5805",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 740,
+      "costPerKg": 564.3,
+      "packagingCost": 10,
+      "stockKg": 6,
+      "warehouseStocks": {
+        "wh-pos": 6
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 93,
+          "originalPrice": 102
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 185,
+          "originalPrice": 204
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 370,
+          "originalPrice": 408
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 740,
+          "originalPrice": 815
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 43,
+      "barcode": "200043",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 564.3,
+      "badge": "كلاسيك",
+      "additionalBarcodes": [
+        "4070052"
+      ]
+    },
+    {
+      "id": "prod-b2-20",
+      "slug": "b2-fancy-milk-cream-chocolate",
+      "name": "شوكولا فانسي حليب كريمة نستلة",
+      "subtitle": "شوكولاتة فانسي بالحليب محشوة بكريمة نستلة (شامل ضريبة 14%)",
+      "categoryId": "cat-choco-candy",
+      "subCategoryName": "شوكولاتة ضيافة",
+      "subCategory": "شوكولاتة ضيافة",
+      "description": "شوكولاتة فانسي بالحليب بحشوة كريمة ناعمة فاخرة.",
+      "image": "/images/products/purchase-2026-12/20-fancy-milk-cream-chocolate.jpg",
+      "gallery": [],
+      "origin": "فانسي — استمارة 5805",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 740,
+      "costPerKg": 564.3,
+      "packagingCost": 10,
+      "stockKg": 6,
+      "warehouseStocks": {
+        "wh-pos": 6
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 93,
+          "originalPrice": 102
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 185,
+          "originalPrice": 204
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 370,
+          "originalPrice": 408
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 740,
+          "originalPrice": 815
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 44,
+      "barcode": "200044",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 564.3,
+      "badge": "كريمة غنية",
+      "additionalBarcodes": [
+        "4070116"
+      ]
+    },
+    {
+      "id": "prod-b2-21",
+      "slug": "b2-fancy-rocher-nuts-chocolate",
+      "name": "شوكولا فانسي حليب روشر بالمكسرات",
+      "subtitle": "شوكولاتة فانسي روشر بالحليب والمكسرات المقرمشة (شامل ضريبة 14%)",
+      "categoryId": "cat-choco-candy",
+      "subCategoryName": "شوكولاتة ضيافة",
+      "subCategory": "شوكولاتة ضيافة",
+      "description": "شوكولاتة فانسي روشر غنية بالبندق والمكسرات المقرمشة للضيافة الراقية.",
+      "image": "/images/products/purchase-2026-12/21-fancy-rocher-nuts-chocolate.jpg",
+      "gallery": [],
+      "origin": "فانسي — استمارة 5805",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 1400,
+      "costPerKg": 1105.8,
+      "packagingCost": 10,
+      "stockKg": 5,
+      "warehouseStocks": {
+        "wh-pos": 5
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 175,
+          "originalPrice": 193
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 350,
+          "originalPrice": 385
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 700,
+          "originalPrice": 770
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 1400,
+          "originalPrice": 1540
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": true,
+      "isSuperVipItem": true,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 45,
+      "barcode": "200045",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 1105.8,
+      "badge": "VIP روشر",
+      "additionalBarcodes": [
+        "4070198"
+      ]
+    },
+    {
+      "id": "prod-b2-22",
+      "slug": "b2-fancy-coffee-cream-chocolate",
+      "name": "شوكولا فانسي حليب كريمة قهوة",
+      "subtitle": "شوكولاتة فانسي بالحليب محشوة بكريمة القهوة (شامل ضريبة 14%)",
+      "categoryId": "cat-choco-candy",
+      "subCategoryName": "شوكولاتة ضيافة",
+      "subCategory": "شوكولاتة ضيافة",
+      "description": "شوكولاتة فانسي بالحليب محشوة بكريمة القهوة العطرية.",
+      "image": "/images/products/purchase-2026-12/22-fancy-coffee-cream-chocolate.jpg",
+      "gallery": [],
+      "origin": "فانسي — استمارة 5805",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 780,
+      "costPerKg": 604.2,
+      "packagingCost": 10,
+      "stockKg": 6,
+      "warehouseStocks": {
+        "wh-pos": 6
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 98,
+          "originalPrice": 108
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 195,
+          "originalPrice": 215
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 390,
+          "originalPrice": 430
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 780,
+          "originalPrice": 860
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 46,
+      "barcode": "200046",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 604.2,
+      "badge": "لعشاق القهوة",
+      "additionalBarcodes": [
+        "4070073"
+      ]
+    },
+    {
+      "id": "prod-b2-23",
+      "slug": "b2-fancy-lactee-chocolate",
+      "name": "شوكولا فانسي حليب لاكتيه سائلة",
+      "subtitle": "شوكولاتة فانسي حليب لاكتيه بحشوة سائلة ناعمة (شامل ضريبة 14%)",
+      "categoryId": "cat-choco-candy",
+      "subCategoryName": "شوكولاتة ضيافة",
+      "subCategory": "شوكولاتة ضيافة",
+      "description": "شوكولاتة فانسي بالحليب محشوة بكريمة لاكتيه سائلة.",
+      "image": "/images/products/purchase-2026-12/23-fancy-lactee-chocolate.jpg",
+      "gallery": [],
+      "origin": "فانسي — استمارة 5805",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 740,
+      "costPerKg": 564.3,
+      "packagingCost": 10,
+      "stockKg": 6,
+      "warehouseStocks": {
+        "wh-pos": 6
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 93,
+          "originalPrice": 102
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 185,
+          "originalPrice": 204
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 370,
+          "originalPrice": 408
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 740,
+          "originalPrice": 815
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 47,
+      "barcode": "200047",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 564.3,
+      "badge": "لاكتيه",
+      "additionalBarcodes": [
+        "4070077"
+      ]
+    },
+    {
+      "id": "prod-b2-24",
+      "slug": "b2-fancy-biscuit-cream-chocolate",
+      "name": "شوكولا فانسي حليب بسكويت محشي كريمة",
+      "subtitle": "شوكولاتة فانسي حليب مع بسكويت محشي كريمة (شامل ضريبة 14%)",
+      "categoryId": "cat-choco-candy",
+      "subCategoryName": "شوكولاتة ضيافة",
+      "subCategory": "شوكولاتة ضيافة",
+      "description": "شوكولاتة فانسي بالحليب مع بسكويت مقرمش محشي كريمة.",
+      "image": "/images/products/purchase-2026-12/24-fancy-biscuit-cream-chocolate.jpg",
+      "gallery": [],
+      "origin": "فانسي — استمارة 5805",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 760,
+      "costPerKg": 581.4,
+      "packagingCost": 10,
+      "stockKg": 5,
+      "warehouseStocks": {
+        "wh-pos": 5
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 95,
+          "originalPrice": 104
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 190,
+          "originalPrice": 209
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 380,
+          "originalPrice": 418
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 760,
+          "originalPrice": 835
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 48,
+      "barcode": "200048",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 581.4,
+      "badge": "مقرمش",
+      "additionalBarcodes": [
+        "4070100"
+      ]
+    },
+    {
+      "id": "prod-b2-25",
+      "slug": "b2-date-maamoul",
+      "name": "معمول عجوة كبيرة مغلفة",
+      "subtitle": "معمول تمر عجوة فاخر حبة كبيرة مغلفة إفرادياً — هدية مجانية (مرجعي 290.70 ج/كجم)",
+      "categoryId": "cat-choco-candy",
+      "subCategoryName": "معمول وحلويات",
+      "subCategory": "معمول وحلويات",
+      "description": "معمول تمر عجوة فاخر حبة كبيرة مغلفة إفرادياً مثالي للضيافة.",
+      "image": "/images/products/purchase-2026-12/25-date-maamoul.jpg",
+      "gallery": [],
+      "origin": "فاتورة هدية #5811",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 380,
+      "costPerKg": 0,
+      "packagingCost": 10,
+      "stockKg": 3,
+      "warehouseStocks": {
+        "wh-pos": 3
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 48,
+          "originalPrice": 53
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 95,
+          "originalPrice": 105
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 190,
+          "originalPrice": 210
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 380,
+          "originalPrice": 420
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 49,
+      "barcode": "200049",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 0,
+      "badge": "عرض هدية",
+      "additionalBarcodes": [
+        "4040046"
+      ]
+    },
+    {
+      "id": "prod-b2-26",
+      "slug": "b2-mixed-crackers",
+      "name": "مقرمشات مشكلة",
+      "subtitle": "مقرمشات تسالي مشكلة مقرمشة وطازجة بنكهات متنوعة",
+      "categoryId": "cat-snacks",
+      "subCategoryName": "تسالي ومقرمشات",
+      "subCategory": "تسالي ومقرمشات",
+      "description": "مقرمشات تسالي مشكلة مقرمشة بنكهات متنوعة تناسب كل العائلة.",
+      "image": "/images/products/purchase-2026-12/26-mixed-crackers.jpg",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 480,
+      "proteinPer100g": "12 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 120,
+      "costPerKg": 55.92,
+      "packagingCost": 10,
+      "stockKg": 49,
+      "warehouseStocks": {
+        "wh-pos": 49
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 15,
+          "originalPrice": 16
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 30,
+          "originalPrice": 33
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 60,
+          "originalPrice": 65
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 120,
+          "originalPrice": 130
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": true,
+      "isSuperVipItem": true,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 41,
+      "barcode": "200041",
+      "lastRestockedAt": "2026-12-04T10:00:00.000Z",
+      "lastPurchaseCostPerKg": 55.92,
+      "badge": "توفير عائلي"
+    },
+    {
+      "id": "prod-cof-01",
+      "slug": "hafsa-classic-coffee-plain",
+      "name": "بن كلاسيك سادة",
+      "subtitle": "توليفة ١٤ فاتح — سادة • طحن فوري طازج",
+      "categoryId": "cat-coffee-espresso",
+      "subCategoryName": "بن كلاسيك",
+      "description": "بن كلاسيك سادة تحميص فاتح (توليفة ١٤) بطعم متوازن وقوام أصيل للقهوة التركي اليومية.",
+      "image": "/images/products/arabic-coffee.webp",
+      "badge": "توليفة ١٤",
+      "origin": "تحميص وطحن محمصة حفصة",
+      "nutritionalHighlight": "بن طازج مطحون عند الطلب",
+      "caloriesPer100g": 2,
+      "proteinPer100g": "0.1g",
+      "roastOptions": [
+        "تحميص فاتح سادة",
+        "تحميص وسط سادة",
+        "تحميص غامق سادة"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 68
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 135
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 270
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 540
+        }
+      ],
+      "sellingMode": "weight",
+      "pricePerKg": 540,
+      "costPerKg": 410,
+      "packagingCost": 12,
+      "stockKg": 8.65,
+      "warehouseStocks": {
+        "wh-pos": 8.65
+      },
+      "showOnline": true,
+      "showInPos": true,
+      "barcode": "200001",
+      "pluCode": 1,
+      "inStock": true,
+      "featured": true,
+      "rating": 4.9,
+      "reviewsCount": 18,
+      "lastRestockedAt": "2026-11-28T12:00:00.000Z",
+      "lastPurchaseCostPerKg": 410
+    },
+    {
+      "id": "prod-cof-02",
+      "slug": "hafsa-classic-coffee-spiced",
+      "name": "بن كلاسيك محوج",
+      "subtitle": "توليفة ١٤ فاتح + تحويجة عادية (حبهان وجوزة الطيب وزر ورد)",
+      "categoryId": "cat-coffee-espresso",
+      "subCategoryName": "بن كلاسيك",
+      "description": "بن كلاسيك محوج بتوليفة ١٤ الفاتح مع عيار التحويجة العادية (٢٥ جم حبهان + ٤ جم جوزة الطيب + ٧ جم زر ورد / كجم).",
+      "image": "/images/products/arabic-coffee.webp",
+      "badge": "الأكثر مبيعاً",
+      "origin": "تحميص وطحن محمصة حفصة",
+      "nutritionalHighlight": "بن طازج مطحون عند الطلب",
+      "caloriesPer100g": 2,
+      "proteinPer100g": "0.1g",
+      "roastOptions": [
+        "تحميص فاتح محوج",
+        "تحميص وسط محوج",
+        "تحميص غامق محوج"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 75
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 150
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 300
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 600
+        }
+      ],
+      "sellingMode": "weight",
+      "pricePerKg": 600,
+      "costPerKg": 459.1,
+      "packagingCost": 12,
+      "stockKg": 0,
+      "warehouseStocks": {
+        "wh-pos": 0
+      },
+      "showOnline": true,
+      "showInPos": true,
+      "barcode": "200002",
+      "pluCode": 2,
+      "inStock": true,
+      "featured": true,
+      "rating": 4.9,
+      "reviewsCount": 18
+    },
+    {
+      "id": "prod-cof-03",
+      "slug": "hafsa-special-coffee-plain",
+      "name": "بن مخصوص سادة",
+      "subtitle": "توليفة ٢٧ فاتح — سادة • وش كثيف وريحة فواحة",
+      "categoryId": "cat-coffee-espresso",
+      "subCategoryName": "بن مخصوص",
+      "description": "بن مخصوص سادة تحميص فاتح (توليفة ٢٧) بمزيج منتقى يعطي وش غني وقوام مظبوط.",
+      "image": "/images/products/arabic-coffee.webp",
+      "badge": "توليفة ٢٧",
+      "origin": "تحميص وطحن محمصة حفصة",
+      "nutritionalHighlight": "بن طازج مطحون عند الطلب",
+      "caloriesPer100g": 2,
+      "proteinPer100g": "0.1g",
+      "roastOptions": [
+        "تحميص فاتح سادة",
+        "تحميص وسط سادة",
+        "تحميص غامق سادة"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 70
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 140
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 280
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 560
+        }
+      ],
+      "sellingMode": "weight",
+      "pricePerKg": 560,
+      "costPerKg": 420,
+      "packagingCost": 12,
+      "stockKg": 8.7,
+      "warehouseStocks": {
+        "wh-pos": 8.7
+      },
+      "showOnline": true,
+      "showInPos": true,
+      "barcode": "200003",
+      "pluCode": 3,
+      "inStock": true,
+      "featured": false,
+      "rating": 4.9,
+      "reviewsCount": 18,
+      "lastRestockedAt": "2026-11-28T12:00:00.000Z",
+      "lastPurchaseCostPerKg": 420
+    },
+    {
+      "id": "prod-cof-04",
+      "slug": "hafsa-special-coffee-spiced",
+      "name": "بن مخصوص محوج",
+      "subtitle": "توليفة ٢٧ فاتح + تحويجة عادية • طعم غني وموزون",
+      "categoryId": "cat-coffee-espresso",
+      "subCategoryName": "بن مخصوص",
+      "description": "بن مخصوص محوج بتوليفة ٢٧ الفاتح مع تحويجة الحبهان وجوزة الطيب وزر الورد الطازجة.",
+      "image": "/images/products/arabic-coffee.webp",
+      "badge": "مخصوص حفصة",
+      "origin": "تحميص وطحن محمصة حفصة",
+      "nutritionalHighlight": "بن طازج مطحون عند الطلب",
+      "caloriesPer100g": 2,
+      "proteinPer100g": "0.1g",
+      "roastOptions": [
+        "تحميص فاتح محوج",
+        "تحميص وسط محوج",
+        "تحميص غامق محوج"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 80
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 160
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 320
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 640
+        }
+      ],
+      "sellingMode": "weight",
+      "pricePerKg": 640,
+      "costPerKg": 469.1,
+      "packagingCost": 12,
+      "stockKg": 0,
+      "warehouseStocks": {
+        "wh-pos": 0
+      },
+      "showOnline": true,
+      "showInPos": true,
+      "barcode": "200004",
+      "pluCode": 4,
+      "inStock": true,
+      "featured": true,
+      "rating": 4.9,
+      "reviewsCount": 18
+    },
+    {
+      "id": "prod-cof-05",
+      "slug": "hafsa-specialty-coffee-plain",
+      "name": "بن اسبشيال سادة",
+      "subtitle": "اسبشيال فاتح — سادة • نقاء وقوام أرابيكا فاخر",
+      "categoryId": "cat-coffee-espresso",
+      "subCategoryName": "بن اسبشيال وتوليفات",
+      "description": "بن اسبشيال سادة فاخر تحميص فاتح لعشاق القهوة المختصة ذات الرائحة القوية والطعم الصافي.",
+      "image": "/images/products/arabic-coffee.webp",
+      "badge": "اسبشيال",
+      "origin": "تحميص وطحن محمصة حفصة",
+      "nutritionalHighlight": "بن طازج مطحون عند الطلب",
+      "caloriesPer100g": 2,
+      "proteinPer100g": "0.1g",
+      "roastOptions": [
+        "تحميص فاتح سادة",
+        "تحميص وسط سادة",
+        "تحميص غامق سادة"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 78
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 155
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 310
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 620
+        }
+      ],
+      "sellingMode": "weight",
+      "pricePerKg": 620,
+      "costPerKg": 450,
+      "packagingCost": 12,
+      "stockKg": 8.7,
+      "warehouseStocks": {
+        "wh-pos": 8.7
+      },
+      "showOnline": true,
+      "showInPos": true,
+      "barcode": "200005",
+      "pluCode": 5,
+      "inStock": true,
+      "featured": false,
+      "rating": 4.9,
+      "reviewsCount": 18,
+      "lastRestockedAt": "2026-11-28T12:00:00.000Z",
+      "lastPurchaseCostPerKg": 450
+    },
+    {
+      "id": "prod-cof-06",
+      "slug": "hafsa-specialty-coffee-spiced",
+      "name": "بن اسبشيال محوج",
+      "subtitle": "اسبشيال فاتح + تحويجة ملكية (٣٠ جم حبهان + ٥ جم جوزة الطيب + ٨ جم زر ورد)",
+      "categoryId": "cat-coffee-espresso",
+      "subCategoryName": "بن اسبشيال وتوليفات",
+      "description": "بن اسبشيال محوج بالتحويجة الملكية الغنية بالحبهان الأخضر وجوزة الطيب وزر الورد.",
+      "image": "/images/products/arabic-coffee.webp",
+      "badge": "تحويجة ملكية",
+      "origin": "تحميص وطحن محمصة حفصة",
+      "nutritionalHighlight": "بن طازج مطحون عند الطلب",
+      "caloriesPer100g": 2,
+      "proteinPer100g": "0.1g",
+      "roastOptions": [
+        "تحميص فاتح محوج ملكي",
+        "تحميص وسط محوج ملكي",
+        "تحميص غامق محوج ملكي"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 88
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 175
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 350
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 700
+        }
+      ],
+      "sellingMode": "weight",
+      "pricePerKg": 700,
+      "costPerKg": 509.2,
+      "packagingCost": 12,
+      "stockKg": 0,
+      "warehouseStocks": {
+        "wh-pos": 0
+      },
+      "showOnline": true,
+      "showInPos": true,
+      "barcode": "200006",
+      "pluCode": 6,
+      "inStock": true,
+      "featured": true,
+      "rating": 4.9,
+      "reviewsCount": 18
+    },
+    {
+      "id": "prod-cof-07",
+      "slug": "hafsa-double-coffee-blend",
+      "name": "بن حفصة دوبل",
+      "subtitle": "٥٠٪ اسبشيال + ٥٠٪ توليفة ٢٧ محوج دوبل • توقيع المحمصة",
+      "categoryId": "cat-coffee-espresso",
+      "subCategoryName": "بن اسبشيال وتوليفات",
+      "description": "توليفة بن حفصة الدوبل المميزة: نصف اسبشيال فاخر مع نصف توليفة ٢٧ وتحويجة ملكية دوبل.",
+      "image": "/images/products/arabic-coffee.webp",
+      "badge": "توقيع حفصة",
+      "origin": "تحميص وطحن محمصة حفصة",
+      "nutritionalHighlight": "بن طازج مطحون عند الطلب",
+      "caloriesPer100g": 2,
+      "proteinPer100g": "0.1g",
+      "roastOptions": [
+        "تحميص فاتح محوج دوبل",
+        "تحميص وسط محوج دوبل",
+        "تحميص غامق محوج دوبل"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 85
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 170
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 340
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 680
+        }
+      ],
+      "sellingMode": "weight",
+      "pricePerKg": 680,
+      "costPerKg": 494.2,
+      "packagingCost": 12,
+      "stockKg": 0,
+      "warehouseStocks": {
+        "wh-pos": 0
+      },
+      "showOnline": true,
+      "showInPos": true,
+      "barcode": "200007",
+      "pluCode": 7,
+      "inStock": true,
+      "featured": true,
+      "rating": 4.9,
+      "reviewsCount": 18
+    },
+    {
       "id": "prod-hf-s5",
       "slug": "california-roasted-almonds",
       "name": "لوز كاليفورنيا جامبو محمص (بالوزن)",
@@ -51,8 +2449,7 @@
       "packagingCost": 10,
       "stockKg": 5,
       "warehouseStocks": {
-        "wh-pos": 5,
-        "wh-main": 0
+        "wh-pos": 5
       },
       "roastOptions": [
         "محمص مملح",
@@ -97,8 +2494,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 18,
-      "barcode": "200018",
+      "pluCode": 12,
+      "barcode": "200012",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 530,
       "badge": "جامبو A1"
@@ -124,8 +2521,7 @@
       "packagingCost": 10,
       "stockKg": 5,
       "warehouseStocks": {
-        "wh-pos": 5,
-        "wh-main": 0
+        "wh-pos": 5
       },
       "roastOptions": [
         "محمص مملح",
@@ -170,8 +2566,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 19,
-      "barcode": "200019",
+      "pluCode": 15,
+      "barcode": "200015",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 980,
       "badge": "ملكي جامبو"
@@ -197,8 +2593,7 @@
       "packagingCost": 6,
       "stockKg": 10,
       "warehouseStocks": {
-        "wh-pos": 10,
-        "wh-main": 0
+        "wh-pos": 10
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -242,8 +2637,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 13,
-      "barcode": "200013",
+      "pluCode": 37,
+      "barcode": "200037",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 135,
       "badge": "الأكثر مبيعاً"
@@ -269,8 +2664,7 @@
       "packagingCost": 10,
       "stockKg": 20,
       "warehouseStocks": {
-        "wh-pos": 20,
-        "wh-main": 0
+        "wh-pos": 20
       },
       "roastOptions": [
         "محمص مملح",
@@ -314,8 +2708,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 36,
-      "barcode": "200036",
+      "pluCode": 27,
+      "barcode": "200027",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 235,
       "badge": "وصل حديثاً"
@@ -341,8 +2735,7 @@
       "packagingCost": 6,
       "stockKg": 2,
       "warehouseStocks": {
-        "wh-pos": 2,
-        "wh-main": 0
+        "wh-pos": 2
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -385,11 +2778,14 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 11,
-      "barcode": "6224001658044",
+      "pluCode": 39,
+      "barcode": "200039",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 127,
-      "badge": "مقرمش"
+      "badge": "مقرمش",
+      "additionalBarcodes": [
+        "6224001658044"
+      ]
     },
     {
       "id": "prod-hf-35",
@@ -412,8 +2808,7 @@
       "packagingCost": 6,
       "stockKg": 2.5,
       "warehouseStocks": {
-        "wh-pos": 2.5,
-        "wh-main": 0
+        "wh-pos": 2.5
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -456,8 +2851,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 12,
-      "barcode": "200012",
+      "pluCode": 38,
+      "barcode": "200038",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 111,
       "badge": "سحب يومي"
@@ -483,8 +2878,7 @@
       "packagingCost": 6,
       "stockKg": 0,
       "warehouseStocks": {
-        "wh-pos": 0,
-        "wh-main": 0
+        "wh-pos": 0
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -527,8 +2921,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 15,
-      "barcode": "200015",
+      "pluCode": 35,
+      "barcode": "200035",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 185,
       "badge": "بنكهات مقرمشة"
@@ -554,8 +2948,7 @@
       "packagingCost": 10,
       "stockKg": 12.5,
       "warehouseStocks": {
-        "wh-pos": 12.5,
-        "wh-main": 0
+        "wh-pos": 12.5
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -599,8 +2992,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 16,
-      "barcode": "200016",
+      "pluCode": 28,
+      "barcode": "200028",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 270,
       "badge": "صحي للدايت"
@@ -626,8 +3019,7 @@
       "packagingCost": 10,
       "stockKg": 9.1,
       "warehouseStocks": {
-        "wh-pos": 9.1,
-        "wh-main": 0
+        "wh-pos": 9.1
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -671,8 +3063,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 17,
-      "barcode": "200017",
+      "pluCode": 40,
+      "barcode": "200040",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 200
     },
@@ -702,8 +3094,7 @@
       "packagingCost": 5,
       "stockKg": 10,
       "warehouseStocks": {
-        "wh-pos": 10,
-        "wh-main": 0
+        "wh-pos": 10
       },
       "roastOptions": [],
       "weights": [
@@ -723,8 +3114,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 30,
-      "barcode": "290030",
+      "pluCode": 19,
+      "barcode": "290019",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 384,
       "badge": "ملكي مختوم"
@@ -755,8 +3146,7 @@
       "packagingCost": 5,
       "stockKg": 10,
       "warehouseStocks": {
-        "wh-pos": 10,
-        "wh-main": 0
+        "wh-pos": 10
       },
       "roastOptions": [],
       "weights": [
@@ -776,8 +3166,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 31,
-      "barcode": "290031",
+      "pluCode": 20,
+      "barcode": "290020",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 99,
       "badge": "طبيعي 100%"
@@ -808,8 +3198,7 @@
       "packagingCost": 10,
       "stockKg": 3,
       "warehouseStocks": {
-        "wh-pos": 3,
-        "wh-main": 0
+        "wh-pos": 3
       },
       "roastOptions": [],
       "weights": [
@@ -829,8 +3218,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 32,
-      "barcode": "290032",
+      "pluCode": 21,
+      "barcode": "290021",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 238,
       "badge": "حجم عائلي"
@@ -859,8 +3248,7 @@
       "packagingCost": 5,
       "stockKg": 4,
       "warehouseStocks": {
-        "wh-pos": 4,
-        "wh-main": 0
+        "wh-pos": 4
       },
       "roastOptions": [],
       "weights": [
@@ -880,8 +3268,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 33,
-      "barcode": "290033",
+      "pluCode": 22,
+      "barcode": "290022",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 119,
       "badge": "للمناعة"
@@ -912,8 +3300,7 @@
       "packagingCost": 10,
       "stockKg": 3,
       "warehouseStocks": {
-        "wh-pos": 3,
-        "wh-main": 0
+        "wh-pos": 3
       },
       "roastOptions": [],
       "weights": [
@@ -933,8 +3320,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 34,
-      "barcode": "290034",
+      "pluCode": 23,
+      "barcode": "290023",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 193,
       "badge": "عائلي اقتصادي"
@@ -963,8 +3350,7 @@
       "packagingCost": 5,
       "stockKg": 4,
       "warehouseStocks": {
-        "wh-pos": 4,
-        "wh-main": 0
+        "wh-pos": 4
       },
       "roastOptions": [],
       "weights": [
@@ -984,8 +3370,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 35,
-      "barcode": "290035",
+      "pluCode": 24,
+      "barcode": "290024",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 96.5
     },
@@ -1010,8 +3396,7 @@
       "packagingCost": 10,
       "stockKg": 10,
       "warehouseStocks": {
-        "wh-pos": 10,
-        "wh-main": 0
+        "wh-pos": 10
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -1055,8 +3440,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 14,
-      "barcode": "200014",
+      "pluCode": 25,
+      "barcode": "200025",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 130,
       "badge": "مصري فاخر"
@@ -1085,8 +3470,7 @@
       "packagingCost": 0,
       "stockKg": 16,
       "warehouseStocks": {
-        "wh-pos": 16,
-        "wh-main": 0
+        "wh-pos": 16
       },
       "roastOptions": [],
       "weights": [
@@ -1107,7 +3491,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 3,
       "barcode": "6235881700006",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 34.38,
@@ -1137,8 +3520,7 @@
       "packagingCost": 0,
       "stockKg": 16,
       "warehouseStocks": {
-        "wh-pos": 16,
-        "wh-main": 0
+        "wh-pos": 16
       },
       "roastOptions": [],
       "weights": [
@@ -1159,7 +3541,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 4,
       "barcode": "6197915221706",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 34.38,
@@ -1189,8 +3570,7 @@
       "packagingCost": 0,
       "stockKg": 2,
       "warehouseStocks": {
-        "wh-pos": 2,
-        "wh-main": 0
+        "wh-pos": 2
       },
       "roastOptions": [],
       "weights": [
@@ -1211,7 +3591,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 8,
       "barcode": "4711931037060",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 125,
@@ -1241,8 +3620,7 @@
       "packagingCost": 0,
       "stockKg": 1,
       "warehouseStocks": {
-        "wh-pos": 1,
-        "wh-main": 0
+        "wh-pos": 1
       },
       "roastOptions": [],
       "weights": [
@@ -1263,8 +3641,7 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 9,
-      "barcode": "4711931037060",
+      "barcode": "290009",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 125,
       "badge": "الأكثر طلباً"
@@ -1274,7 +3651,7 @@
       "slug": "4d-fruit-juice-gummy-wrapped",
       "name": "جيلي 4D فروت مغلف مستورد (بالوزن)",
       "subtitle": "جيلي فواكه قابل للتقشير مغلف كل قطعة لوحدها",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "كاندي وجيلي",
       "subCategory": "كاندي وجيلي",
       "description": "جيلي الفواكه ثلاثي الأبعاد القابل للتقشير بعصير الفواكه ومغلف فردياً بالوزن.",
@@ -1290,8 +3667,7 @@
       "packagingCost": 8,
       "stockKg": 1,
       "warehouseStocks": {
-        "wh-pos": 1,
-        "wh-main": 0
+        "wh-pos": 1
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -1335,11 +3711,14 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 2,
-      "barcode": "4711931036995",
+      "pluCode": 55,
+      "barcode": "200055",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 230,
-      "badge": "ترند 4D"
+      "badge": "ترند 4D",
+      "additionalBarcodes": [
+        "4711931036995"
+      ]
     },
     {
       "id": "prod-hf-21",
@@ -1365,8 +3744,7 @@
       "packagingCost": 0,
       "stockKg": 5,
       "warehouseStocks": {
-        "wh-pos": 5,
-        "wh-main": 0
+        "wh-pos": 5
       },
       "roastOptions": [],
       "weights": [
@@ -1387,7 +3765,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 23,
       "barcode": "8996001320051",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 50,
@@ -1417,8 +3794,7 @@
       "packagingCost": 0,
       "stockKg": 6,
       "warehouseStocks": {
-        "wh-pos": 6,
-        "wh-main": 0
+        "wh-pos": 6
       },
       "roastOptions": [],
       "weights": [
@@ -1439,7 +3815,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 26,
       "barcode": "762497807363",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 30,
@@ -1450,7 +3825,7 @@
       "slug": "hola-spanish-jelly-250g",
       "name": "جيلي إسباني هولا 250 جم (ساور وأشكال)",
       "subtitle": "كيس 250 جم جيلي إسباني أصلي حلال — ساور وأشكال فواكه",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "كاندي وجيلي",
       "subCategory": "كاندي وجيلي",
       "description": "جيلي سويتي هولا الإسباني الأصلي الحلال وزن 250 جم (متوفر ساور حامض وأشكال فواكه متنوعة).",
@@ -1471,8 +3846,7 @@
       "packagingCost": 0,
       "stockKg": 26,
       "warehouseStocks": {
-        "wh-pos": 26,
-        "wh-main": 0
+        "wh-pos": 26
       },
       "roastOptions": [],
       "weights": [
@@ -1493,7 +3867,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 29,
       "barcode": "6225000033764",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 65,
@@ -1504,7 +3877,7 @@
       "slug": "yupi-gummy-mix-weight",
       "name": "جيلي يوبي مستورد إندونيسي مشكل (بالوزن)",
       "subtitle": "كولا • حلقات تفاح حامض • قروش • فراولة — بالوزن",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "كاندي وجيلي",
       "subCategory": "كاندي وجيلي",
       "description": "تشكيلة جيلي يوبي الأصلية المستوردة (كولا، حلقات تفاح حامض، قروش، فواكه) تُباع طازجة بالوزن.",
@@ -1520,8 +3893,7 @@
       "packagingCost": 8,
       "stockKg": 5,
       "warehouseStocks": {
-        "wh-pos": 5,
-        "wh-main": 0
+        "wh-pos": 5
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -1565,11 +3937,14 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 5,
-      "barcode": "8992741988223",
+      "pluCode": 56,
+      "barcode": "200056",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 210,
-      "badge": "الأكثر مبيعاً"
+      "badge": "الأكثر مبيعاً",
+      "additionalBarcodes": [
+        "8992741988223"
+      ]
     },
     {
       "id": "prod-hf-30",
@@ -1592,8 +3967,7 @@
       "packagingCost": 8,
       "stockKg": 2.6,
       "warehouseStocks": {
-        "wh-pos": 2.6,
-        "wh-main": 0
+        "wh-pos": 2.6
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -1637,8 +4011,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 7,
-      "barcode": "200007",
+      "pluCode": 50,
+      "barcode": "200050",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 260,
       "badge": "للمناسبات"
@@ -1664,8 +4038,7 @@
       "packagingCost": 8,
       "stockKg": 4,
       "warehouseStocks": {
-        "wh-pos": 4,
-        "wh-main": 0
+        "wh-pos": 4
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -1709,11 +4082,14 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 9,
-      "barcode": "6224001658402",
+      "pluCode": 53,
+      "barcode": "200053",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 100,
-      "badge": "طعم رائع"
+      "badge": "طعم رائع",
+      "additionalBarcodes": [
+        "6224001658402"
+      ]
     },
     {
       "id": "prod-hf-01",
@@ -1739,8 +4115,7 @@
       "packagingCost": 0,
       "stockKg": 12,
       "warehouseStocks": {
-        "wh-pos": 12,
-        "wh-main": 0
+        "wh-pos": 12
       },
       "roastOptions": [],
       "weights": [
@@ -1760,7 +4135,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 1,
       "barcode": "6772504417434",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 18.33,
@@ -1771,7 +4145,7 @@
       "slug": "minicco-sour-belt",
       "name": "جيلي ميني كو ساور بيلت متر كوكتيل (15 جم)",
       "subtitle": "شريط جيلي حامض ملون بطعم الفواكه الكوكتيل",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "كاندي وجيلي",
       "subCategory": "كاندي وجيلي",
       "description": "شريط كاندي جيلي ميني كو ساور بيلت ملون نباتي بطعم الفواكه المنعش.",
@@ -1790,8 +4164,7 @@
       "packagingCost": 0,
       "stockKg": 75,
       "warehouseStocks": {
-        "wh-pos": 75,
-        "wh-main": 0
+        "wh-pos": 75
       },
       "roastOptions": [],
       "weights": [
@@ -1811,7 +4184,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 2,
       "barcode": "8684072300644",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 3.87
@@ -1821,7 +4193,7 @@
       "slug": "gummy-pizza-golden-group",
       "name": "جيلي بيتزا مستورد جولدن جروب (10 جم)",
       "subtitle": "قطعة جيلي بيتزا ملونة مغلفة للأطفال",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "كاندي وجيلي",
       "subCategory": "كاندي وجيلي",
       "description": "حلوى جيلي بيتزا المستوردة بشكل شرائح البيتزا اللذيذة — سحب سريع للأطفال.",
@@ -1840,8 +4212,7 @@
       "packagingCost": 0,
       "stockKg": 60,
       "warehouseStocks": {
-        "wh-pos": 60,
-        "wh-main": 0
+        "wh-pos": 60
       },
       "roastOptions": [],
       "weights": [
@@ -1861,7 +4232,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 5,
       "barcode": "6225000264250",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 3.33
@@ -1871,7 +4241,7 @@
       "slug": "smile-baby-strawberry-marshmallow",
       "name": "مارشميلو سمايل بيبي فراولة",
       "subtitle": "كيس مارشميلو طري بنكهة الفراولة",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "مارشميلو",
       "subCategory": "مارشميلو",
       "description": "مارشميلو سمايل بيبي الطري بطعم الفراولة اللذيذ في عبوة جذابة للأطفال.",
@@ -1890,8 +4260,7 @@
       "packagingCost": 0,
       "stockKg": 12,
       "warehouseStocks": {
-        "wh-pos": 12,
-        "wh-main": 0
+        "wh-pos": 12
       },
       "roastOptions": [],
       "weights": [
@@ -1911,7 +4280,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 6,
       "barcode": "6224002137364",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 7.92
@@ -1921,7 +4289,7 @@
       "slug": "marshmallow-noodles-35g",
       "name": "مارشميلو نودلز إسباجيتي (35 جم)",
       "subtitle": "شرائط مارشميلو ملونة طرية 35 جم",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "مارشميلو",
       "subCategory": "مارشميلو",
       "description": "مارشميلو نودلز إسباجيتي ملون وخفيف وزن 35 جم.",
@@ -1940,8 +4308,7 @@
       "packagingCost": 0,
       "stockKg": 12,
       "warehouseStocks": {
-        "wh-pos": 12,
-        "wh-main": 0
+        "wh-pos": 12
       },
       "roastOptions": [],
       "weights": [
@@ -1961,7 +4328,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 7,
       "barcode": "6224002137258",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 7.92
@@ -1990,8 +4356,7 @@
       "packagingCost": 0,
       "stockKg": 1,
       "warehouseStocks": {
-        "wh-pos": 1,
-        "wh-main": 0
+        "wh-pos": 1
       },
       "roastOptions": [],
       "weights": [
@@ -2011,7 +4376,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 10,
       "barcode": "4711931036971",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 125,
@@ -2041,8 +4405,7 @@
       "packagingCost": 0,
       "stockKg": 1,
       "warehouseStocks": {
-        "wh-pos": 1,
-        "wh-main": 0
+        "wh-pos": 1
       },
       "roastOptions": [],
       "weights": [
@@ -2062,7 +4425,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 11,
       "barcode": "4711931037107",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 125,
@@ -2092,8 +4454,7 @@
       "packagingCost": 0,
       "stockKg": 1,
       "warehouseStocks": {
-        "wh-pos": 1,
-        "wh-main": 0
+        "wh-pos": 1
       },
       "roastOptions": [],
       "weights": [
@@ -2113,7 +4474,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 12,
       "barcode": "290012",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 125,
@@ -2143,8 +4503,7 @@
       "packagingCost": 0,
       "stockKg": 1,
       "warehouseStocks": {
-        "wh-pos": 1,
-        "wh-main": 0
+        "wh-pos": 1
       },
       "roastOptions": [],
       "weights": [
@@ -2164,7 +4523,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 13,
       "barcode": "4711931037091",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 125,
@@ -2194,8 +4552,7 @@
       "packagingCost": 0,
       "stockKg": 12,
       "warehouseStocks": {
-        "wh-pos": 12,
-        "wh-main": 0
+        "wh-pos": 12
       },
       "roastOptions": [],
       "weights": [
@@ -2215,7 +4572,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 14,
       "barcode": "6224008930716",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 4.17
@@ -2244,8 +4600,7 @@
       "packagingCost": 0,
       "stockKg": 12,
       "warehouseStocks": {
-        "wh-pos": 12,
-        "wh-main": 0
+        "wh-pos": 12
       },
       "roastOptions": [],
       "weights": [
@@ -2265,7 +4620,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 15,
       "barcode": "6224008930709",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 4.17
@@ -2294,8 +4648,7 @@
       "packagingCost": 0,
       "stockKg": 12,
       "warehouseStocks": {
-        "wh-pos": 12,
-        "wh-main": 0
+        "wh-pos": 12
       },
       "roastOptions": [],
       "weights": [
@@ -2315,7 +4668,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 16,
       "barcode": "6224008930921",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 7.92
@@ -2344,8 +4696,7 @@
       "packagingCost": 0,
       "stockKg": 24,
       "warehouseStocks": {
-        "wh-pos": 24,
-        "wh-main": 0
+        "wh-pos": 24
       },
       "roastOptions": [],
       "weights": [
@@ -2365,7 +4716,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 17,
       "barcode": "6225000135062",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 3.96
@@ -2394,8 +4744,7 @@
       "packagingCost": 0,
       "stockKg": 12,
       "warehouseStocks": {
-        "wh-pos": 12,
-        "wh-main": 0
+        "wh-pos": 12
       },
       "roastOptions": [],
       "weights": [
@@ -2415,7 +4764,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 18,
       "barcode": "6224896321474",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 4.17,
@@ -2442,8 +4790,7 @@
       "packagingCost": 8,
       "stockKg": 4,
       "warehouseStocks": {
-        "wh-pos": 4,
-        "wh-main": 0
+        "wh-pos": 4
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -2486,8 +4833,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 1,
-      "barcode": "200001",
+      "pluCode": 52,
+      "barcode": "200052",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 120,
       "badge": "بالوزن"
@@ -2497,7 +4844,7 @@
       "slug": "candle-lollipop-saheb-elsaada",
       "name": "مصاصة شمعة بالفواكه صاحب السعادة",
       "subtitle": "مصاصة حلزونية ملونة بنكهات الفواكه",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "كاندي وجيلي",
       "subCategory": "كاندي وجيلي",
       "description": "مصاصة لولي بوب حلزونية ملونة بطعم الفواكه الطبيعية المحبوبة للأطفال.",
@@ -2516,8 +4863,7 @@
       "packagingCost": 0,
       "stockKg": 24,
       "warehouseStocks": {
-        "wh-pos": 24,
-        "wh-main": 0
+        "wh-pos": 24
       },
       "roastOptions": [],
       "weights": [
@@ -2537,7 +4883,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 19,
       "barcode": "6224001050350",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 3.96
@@ -2547,7 +4892,7 @@
       "slug": "marsh-bay-marshmallow-5egp",
       "name": "مارشميلو مارش باي أصلي (مطبوع 5 ج)",
       "subtitle": "كيس مارشميلو أصلي طري وخفيف للأطفال",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "مارشميلو",
       "subCategory": "مارشميلو",
       "description": "مارشميلو مارش باي الأصلي الطري في كيس اقتصادي بسعر 5 جنيه.",
@@ -2566,8 +4911,7 @@
       "packagingCost": 0,
       "stockKg": 24,
       "warehouseStocks": {
-        "wh-pos": 24,
-        "wh-main": 0
+        "wh-pos": 24
       },
       "roastOptions": [],
       "weights": [
@@ -2587,7 +4931,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 20,
       "barcode": "109880000312",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 3.96
@@ -2597,7 +4940,7 @@
       "slug": "lovely-melloow-unicorn-sticks",
       "name": "مارشميلو لافلي ميلو ستيكس يونيكورن (12 جم)",
       "subtitle": "عصا مارشميلو ملونة حلزونية مغلفة فردياً",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "مارشميلو",
       "subCategory": "مارشميلو",
       "description": "عصي مارشميلو يونيكورن الحلزونية الملونة والمغلفة فردياً (12 جم).",
@@ -2616,8 +4959,7 @@
       "packagingCost": 0,
       "stockKg": 40,
       "warehouseStocks": {
-        "wh-pos": 40,
-        "wh-main": 0
+        "wh-pos": 40
       },
       "roastOptions": [],
       "weights": [
@@ -2637,7 +4979,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 21,
       "barcode": "6223007376051",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 2.38,
@@ -2648,7 +4989,7 @@
       "slug": "bingo-magic-joy-egg",
       "name": "بيض بينجو ماجيك جوي بالمفاجآت",
       "subtitle": "بيضة شوكولاتة وكريمة ولعبة مفاجأة للأطفال",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "شوكولاتة فاخرة",
       "subCategory": "شوكولاتة فاخرة",
       "description": "بيضة بينجو ماجيك جوي بالشوكولاتة والبسكويت واللعبة المفاجأة للأطفال.",
@@ -2667,8 +5008,7 @@
       "packagingCost": 0,
       "stockKg": 24,
       "warehouseStocks": {
-        "wh-pos": 24,
-        "wh-main": 0
+        "wh-pos": 24
       },
       "roastOptions": [],
       "weights": [
@@ -2688,7 +5028,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 22,
       "barcode": "6978030990469",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 7.92
@@ -2698,7 +5037,7 @@
       "slug": "bonart-gummy-bears",
       "name": "جيلي بونارت دببة تركي (بالوزن)",
       "subtitle": "دببة جيلي فواكه تركي أصلي طري بالوزن",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "كاندي وجيلي",
       "subCategory": "كاندي وجيلي",
       "description": "حلوى جيلي دببة بونارت التركية بنكهات الفواكه المتنوعة تُباع بالوزن.",
@@ -2714,8 +5053,7 @@
       "packagingCost": 8,
       "stockKg": 1,
       "warehouseStocks": {
-        "wh-pos": 1,
-        "wh-main": 0
+        "wh-pos": 1
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -2758,18 +5096,21 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 3,
-      "barcode": "8683749127553",
+      "pluCode": 57,
+      "barcode": "200057",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 175,
-      "badge": "تركي"
+      "badge": "تركي",
+      "additionalBarcodes": [
+        "8683749127553"
+      ]
     },
     {
       "id": "prod-hf-20",
       "slug": "miss-u-jelly-beans",
       "name": "جيلي بينز مس يو ملون مستورد (بالوزن)",
       "subtitle": "حبوب جيلي بينز ملونة بنكهات فواكه متنوعة",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "كاندي وجيلي",
       "subCategory": "كاندي وجيلي",
       "description": "جيلي بينز مس يو الملون اللامع بنكهات الفواكه المتعددة يُباع بالوزن.",
@@ -2785,8 +5126,7 @@
       "packagingCost": 8,
       "stockKg": 1,
       "warehouseStocks": {
-        "wh-pos": 1,
-        "wh-main": 0
+        "wh-pos": 1
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -2829,10 +5169,13 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 4,
-      "barcode": "6921667813120",
+      "pluCode": 58,
+      "barcode": "200058",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
-      "lastPurchaseCostPerKg": 210
+      "lastPurchaseCostPerKg": 210,
+      "additionalBarcodes": [
+        "6921667813120"
+      ]
     },
     {
       "id": "prod-hf-22",
@@ -2858,8 +5201,7 @@
       "packagingCost": 0,
       "stockKg": 10,
       "warehouseStocks": {
-        "wh-pos": 10,
-        "wh-main": 0
+        "wh-pos": 10
       },
       "roastOptions": [],
       "weights": [
@@ -2879,8 +5221,7 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 24,
-      "barcode": "290024",
+      "barcode": "290122",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 30
     },
@@ -2908,8 +5249,7 @@
       "packagingCost": 0,
       "stockKg": 7,
       "warehouseStocks": {
-        "wh-pos": 7,
-        "wh-main": 0
+        "wh-pos": 7
       },
       "roastOptions": [],
       "weights": [
@@ -2929,7 +5269,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 25,
       "barcode": "726529188493",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 35
@@ -2939,7 +5278,7 @@
       "slug": "magical-marshzone-150g",
       "name": "مارشميلو ماجيكال مارش زون (150 جم)",
       "subtitle": "كيس عائلي 150 جم خالي من الجلوتين (ميكس رولز / أزرق وأبيض)",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "مارشميلو",
       "subCategory": "مارشميلو",
       "description": "مارشميلو ماجيكال مارش زون الطري خالي الجلوتين في عبوة 150 جم (ميكس رولز وأزرق وأبيض).",
@@ -2958,8 +5297,7 @@
       "packagingCost": 0,
       "stockKg": 6,
       "warehouseStocks": {
-        "wh-pos": 6,
-        "wh-main": 0
+        "wh-pos": 6
       },
       "roastOptions": [],
       "weights": [
@@ -2979,7 +5317,6 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 27,
       "barcode": "6223011330599",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 35,
@@ -2990,7 +5327,7 @@
       "slug": "erko-zero-sugar-marshmallow-60g",
       "name": "مارشميلو إيركو خالي من السكر بستيفيا (60 جم)",
       "subtitle": "0% سكر • محلى بستيفيا طبيعي • خالي دهون وجلوتين",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "بروتين ودايت",
       "subCategory": "بروتين ودايت",
       "description": "مارشميلو إيركو الصحي 0% سكر بنكهة الفراولة والفانيليا محلى بسكر ستيفيا الطبيعي (6 سعرات فقط للقطعة).",
@@ -3009,8 +5346,7 @@
       "packagingCost": 0,
       "stockKg": 1,
       "warehouseStocks": {
-        "wh-pos": 1,
-        "wh-main": 0
+        "wh-pos": 1
       },
       "roastOptions": [],
       "weights": [
@@ -3030,8 +5366,7 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 28,
-      "barcode": "290028",
+      "barcode": "290099",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 55,
       "badge": "0% سكر دايت"
@@ -3041,7 +5376,7 @@
       "slug": "jellopy-turkish-gummy-weight",
       "name": "جيلي جيلوبي تركي فواكه وقلوب (بالوزن)",
       "subtitle": "قلوب • بطيخ • توت وفواكه — خالي جلوتين بالوزن",
-      "categoryId": "cat-choco-candy",
+      "categoryId": "cat-candy-jelly",
       "subCategoryName": "كاندي وجيلي",
       "subCategory": "كاندي وجيلي",
       "description": "جيلي جيلوبي التركي بعصير الفواكه وخالي الجلوتين (أشكال قلوب وبطيخ وتوت) يُباع بالوزن.",
@@ -3057,8 +5392,7 @@
       "packagingCost": 8,
       "stockKg": 2,
       "warehouseStocks": {
-        "wh-pos": 2,
-        "wh-main": 0
+        "wh-pos": 2
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -3101,11 +5435,14 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 6,
-      "barcode": "8693323786106",
+      "pluCode": 59,
+      "barcode": "200059",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 185,
-      "badge": "خالي جلوتين"
+      "badge": "خالي جلوتين",
+      "additionalBarcodes": [
+        "8693323786106"
+      ]
     },
     {
       "id": "prod-hf-31",
@@ -3128,8 +5465,7 @@
       "packagingCost": 8,
       "stockKg": 1.85,
       "warehouseStocks": {
-        "wh-pos": 1.85,
-        "wh-main": 0
+        "wh-pos": 1.85
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -3172,8 +5508,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 8,
-      "barcode": "200008",
+      "pluCode": 51,
+      "barcode": "200051",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 160
     },
@@ -3198,8 +5534,7 @@
       "packagingCost": 8,
       "stockKg": 5,
       "warehouseStocks": {
-        "wh-pos": 5,
-        "wh-main": 0
+        "wh-pos": 5
       },
       "roastOptions": [
         "طازج بالوزن"
@@ -3242,10 +5577,205 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 10,
-      "barcode": "200010",
+      "pluCode": 54,
+      "barcode": "200054",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 80
+    },
+    {
+      "id": "prod-cof-raw-01",
+      "slug": "raw-cardamom-spice",
+      "name": "حبهان (خامة تحويج بن)",
+      "subtitle": "خامة تحويج بن — تشغيل داخلي (غير معروض للبيع المباشر)",
+      "categoryId": "cat-coffee-espresso",
+      "subCategoryName": "خامات التحويج",
+      "subCategory": "خامات التحويج",
+      "description": "حبهان (خامة تحويج بن)",
+      "image": "/images/products/arabic-coffee.webp",
+      "gallery": [],
+      "origin": "مورد البن — عرفات",
+      "nutritionalHighlight": "خامة تحويج عطرية للبن المحوج",
+      "caloriesPer100g": 310,
+      "proteinPer100g": "8 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 1900,
+      "costPerKg": 1500,
+      "packagingCost": 0,
+      "stockKg": 0.5,
+      "warehouseStocks": {
+        "wh-pos": 0.5
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 240
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 475
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 950
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 1900
+        }
+      ],
+      "showOnline": false,
+      "showInPos": false,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 5,
+      "reviewsCount": 0,
+      "reviews": [],
+      "lastRestockedAt": "2026-11-28T12:00:00.000Z",
+      "lastPurchaseCostPerKg": 1500
+    },
+    {
+      "id": "prod-cof-raw-02",
+      "slug": "raw-nutmeg-spice",
+      "name": "جوزة الطيب (خامة تحويج بن)",
+      "subtitle": "خامة تحويج بن — تشغيل داخلي (غير معروض للبيع المباشر)",
+      "categoryId": "cat-coffee-espresso",
+      "subCategoryName": "خامات التحويج",
+      "subCategory": "خامات التحويج",
+      "description": "جوزة الطيب (خامة تحويج بن)",
+      "image": "/images/products/arabic-coffee.webp",
+      "gallery": [],
+      "origin": "مورد البن — عرفات",
+      "nutritionalHighlight": "خامة تحويج عطرية للبن المحوج",
+      "caloriesPer100g": 310,
+      "proteinPer100g": "8 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 2700,
+      "costPerKg": 2200,
+      "packagingCost": 0,
+      "stockKg": 0.5,
+      "warehouseStocks": {
+        "wh-pos": 0.5
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 340
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 675
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 1350
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 2700
+        }
+      ],
+      "showOnline": false,
+      "showInPos": false,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 5,
+      "reviewsCount": 0,
+      "reviews": [],
+      "lastRestockedAt": "2026-11-28T12:00:00.000Z",
+      "lastPurchaseCostPerKg": 2200
+    },
+    {
+      "id": "prod-cof-raw-03",
+      "slug": "raw-rosebuds-spice",
+      "name": "زر ورد (خامة تحويج بن)",
+      "subtitle": "خامة تحويج بن — تشغيل داخلي (غير معروض للبيع المباشر)",
+      "categoryId": "cat-coffee-espresso",
+      "subCategoryName": "خامات التحويج",
+      "subCategory": "خامات التحويج",
+      "description": "زر ورد (خامة تحويج بن)",
+      "image": "/images/products/arabic-coffee.webp",
+      "gallery": [],
+      "origin": "مورد البن — عرفات",
+      "nutritionalHighlight": "خامة تحويج عطرية للبن المحوج",
+      "caloriesPer100g": 310,
+      "proteinPer100g": "8 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 550,
+      "costPerKg": 400,
+      "packagingCost": 0,
+      "stockKg": 0.5,
+      "warehouseStocks": {
+        "wh-pos": 0.5
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 70
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 138
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 275
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 550
+        }
+      ],
+      "showOnline": false,
+      "showInPos": false,
+      "inStock": true,
+      "featured": false,
+      "isSuperVipItem": false,
+      "rating": 5,
+      "reviewsCount": 0,
+      "reviews": [],
+      "lastRestockedAt": "2026-11-28T12:00:00.000Z",
+      "lastPurchaseCostPerKg": 400
     }
   ],
   "settings": {
@@ -3373,7 +5903,7 @@
       "coffeeBlenderBannerDescription": "اختار نوع البن ودرجة التحميص والتحويجة والطحنة ونطحنها لك طازة قدام عينك — مع شحن مجاني للطلبات فوق 300 ج.م."
     },
     "themeConfig": {
-      "themeId": "royal_roastery",
+      "themeId": "hafsa_gold",
       "heroLayout": "split",
       "navbarStyle": "classic",
       "cardStyle": "classic",
@@ -3382,26 +5912,21 @@
     },
     "supportPhone": "01107677672",
     "workingHours": "يومياً من 9 صباحاً حتى 2 بعد منتصف الليل (والموقع يعمل 24 ساعة)",
-    "adminPassword": "",
-    "adminUsername": "admin_hafsa",
+    "adminUsername": "admin",
     "googleMapsUrl": "https://maps.google.com/?q=28.5036,30.8004",
     "tiktokPixelId": "",
     "whatsappNumber": "201107677672",
-    "cashierPassword": "",
-    "cashierUsername": "cashier_pos",
+    "cashierUsername": "cash",
     "instapayAddress": "hafsa.roastery@instapay",
     "announcementText": "محمصة حفصة ببني مزار (أمام مسجد الزراعيين) • توصيل فوري 30 دقيقة للبندر ودورتين للقرى • 5% كاش باك VIP",
-    "supplierPassword": "",
-    "supplierUsername": "supplier_arafat",
-    "accountantPassword": "",
-    "accountantUsername": "accountant_fin",
+    "supplierUsername": "sup",
+    "accountantUsername": "acc",
     "vipCashbackPercent": 5,
     "vodafoneCashNumber": "01107677672",
     "freeShippingThreshold": 300,
     "villageMinOrderAmount": 200,
     "vipMinOrderForCashback": 150,
-    "riderUsername": "rider_delivery",
-    "riderPassword": "",
+    "riderUsername": "rider",
     "cityName": "بني مزار",
     "currencySymbol": "ج.م",
     "orderPrefix": "HFS",
@@ -3412,7 +5937,8 @@
       "boxesModuleLabel": "صمّم بوكسك",
       "enableWeightScale": true,
       "enableVillageBatches": true,
-      "enableVipWallet": true
+      "enableVipWallet": true,
+      "enableBlindShiftClose": true
     },
     "bandarZones": [
       "محيط مسجد الزراعيين والشارع الرئيسي",
@@ -3454,67 +5980,260 @@
       }
     ],
     "minOrderVillages": 200,
-    "posWorkMode": "shift"
+    "posWorkMode": "shift",
+    "vipCashbackPercentage": 5,
+    "requireElectronicPaymentRef": true,
+    "maxCashierExpenseWithoutPin": 100,
+    "governoratesFreeShippingThreshold": 650,
+    "allowOutOfStockSale": true
   },
   "posShifts": [],
   "categories": [
     {
-      "id": "cat-luxury-nuts",
-      "icon": "Crown",
-      "name": "بنك المكسرات الفاخرة",
-      "slug": "luxury-nuts",
-      "image": "/images/products/supplied/45_roasted_pistachios.webp",
-      "description": "مكسرات جامبو محمصة طازجة (لوز كاليفورنيا وفستق أمريكي)",
+      "id": "cat-coffee-espresso",
+      "icon": "Coffee",
+      "name": "البن والقهوة",
+      "slug": "coffee-espresso",
+      "image": "/images/products/arabic-coffee.webp",
+      "showOnline": true,
+      "description": "توليفات بن محمصة حفصة الطازج (كلاسيك، مخصوص، اسبشيال، وحفصة دوبل) سادة ومحوج",
       "subCategories": [
-        "فستق جامبو",
-        "لوز جامبو"
+        "بن سادة",
+        "بن محوج",
+        "توليفات خاصة"
       ]
     },
     {
       "id": "cat-snacks",
       "icon": "Flame",
-      "name": "محمصة اللب والتسالي",
+      "name": "اللب والتسالي",
       "slug": "snacks",
       "image": "/images/products/supplied/35_palestinian_peanuts.webp",
-      "description": "فول فلسطيني مقرمش، كريك سوداني، ذرة الحريري، لب مقرمش ومقشر، وحمص محمص",
+      "showOnline": true,
+      "description": "لب محمص طازج (قرع، بطيخ، سوبر، كوسة، خشب، سوري)، فول سوداني ومقرمشات وذرة وحمص",
       "subCategories": [
-        "فول فلسطيني وسوداني",
-        "ذرة ومقرمشات",
-        "لب مقرمش ومقشر",
+        "لب محمص",
+        "فول سوداني",
+        "مقرمشات وذرة",
         "حمص وقضامة"
+      ]
+    },
+    {
+      "id": "cat-luxury-nuts",
+      "icon": "Crown",
+      "name": "المكسرات الفاخرة",
+      "slug": "luxury-nuts",
+      "image": "/images/products/supplied/45_roasted_pistachios.webp",
+      "showOnline": true,
+      "description": "مكسرات جامبو محمصة طازجة (كاجو، لوز، فستق، مكاديميا، عين جمل، بندق أبيض)",
+      "subCategories": [
+        "كاجو ولوز",
+        "فستق جامبو",
+        "بندق وعين جمل ومكاديميا"
+      ]
+    },
+    {
+      "id": "cat-choco-candy",
+      "icon": "Sparkles",
+      "name": "الشوكولاتة والضيافة",
+      "slug": "choco-candy",
+      "image": "/images/products/purchase-2026-12/21-fancy-rocher-nuts-chocolate.jpg",
+      "showOnline": true,
+      "description": "شوكولاتة فانسي الفاخرة بالوزن، بارات الشوكولاتة، الموتشي الياباني، المعمول بالتمر، الملبس، وبروتين بار",
+      "subCategories": [
+        "شوكولاتة ضيافة بالوزن",
+        "بارات شوكولاتة",
+        "موتشي ومستوردات",
+        "معمول وملبس",
+        "بروتين بار"
+      ]
+    },
+    {
+      "id": "cat-candy-jelly",
+      "icon": "Candy",
+      "name": "الكاندي والجيلي",
+      "slug": "candy-jelly",
+      "image": "/images/products/supplied/18_bonart_gummy_bears.webp",
+      "showOnline": true,
+      "description": "جيلي مستورد بالوزن والقطعة، مارشميلو بأشكاله ونكهاته، مصاصات وكاندي الأطفال",
+      "subCategories": [
+        "جيلي بالوزن",
+        "جيلي بالقطعة",
+        "مارشميلو",
+        "مصاصات ومفاجآت"
       ]
     },
     {
       "id": "cat-honey-spices",
       "icon": "Droplets",
-      "name": "خلية العسل والمجففات",
+      "name": "العسل والمجففات",
       "slug": "honey-spices",
       "image": "/images/products/supplied/honey_07_collection_4jars.webp",
+      "showOnline": true,
       "description": "عسل نحل محمصة حفصة الطبيعي المختوم (سدر جبلي، حبة البركة، موالح، نوارة برسيم) والزبيب المصري الفاخر",
       "subCategories": [
         "عسل نحل حفصة",
         "مجففات وزبيب"
       ]
-    },
-    {
-      "id": "cat-choco-candy",
-      "icon": "Candy",
-      "name": "استاند الشوكولاتات والكاندي",
-      "slug": "choco-candy",
-      "image": "/images/products/supplied/07b_mochi_strawberry_cheesecake.webp",
-      "description": "تشكيلة الكاندي المستورد، الموتشي التايواني، المارشميلو، بروتين بار، والشوكولاتات الفاخرة",
-      "subCategories": [
-        "شوكولاتة فاخرة",
-        "كاندي وجيلي",
-        "مارشميلو",
-        "موتشي ومستوردات",
-        "بروتين ودايت",
-        "شوكولاتة بالوزن",
-        "ملبس وحلويات شرقية"
-      ]
     }
   ],
   "promotions": [
+    {
+      "id": "promo-b2-luxury-nuts",
+      "title": "باقة المكسرات الفاخرة (كاجو وفستق وبندق أبيض)",
+      "subtitle": "ربع كاجو ليمون + ربع فستق ليمون + ربع بندق أبيض محمص",
+      "badge": "تشكيلة VIP",
+      "badgeText": "تشكيلة VIP",
+      "items": [
+        {
+          "productId": "prod-b2-02",
+          "productName": "كاجو ليمون",
+          "weightGrams": 250,
+          "weightLabel": "ربع 250 جم",
+          "quantity": 1,
+          "unitCost": 153.75,
+          "unitRetailPrice": 205
+        },
+        {
+          "productId": "prod-b2-12",
+          "productName": "فستق ليمون",
+          "weightGrams": 250,
+          "weightLabel": "ربع 250 جم",
+          "quantity": 1,
+          "unitCost": 246.25,
+          "unitRetailPrice": 320
+        },
+        {
+          "productId": "prod-b2-17",
+          "productName": "بندق أبيض",
+          "weightGrams": 250,
+          "weightLabel": "ربع 250 جم",
+          "quantity": 1,
+          "unitCost": 218.75,
+          "unitRetailPrice": 285
+        }
+      ],
+      "bundleItemsSummary": "250 جم كاجو ليمون + 250 جم فستق ليمون + 250 جم بندق أبيض",
+      "packagingCost": 0,
+      "totalRawCost": 618.75,
+      "costPrice": 618.75,
+      "originalRetailPrice": 810,
+      "originalPrice": 810,
+      "promoPrice": 780,
+      "discountedPrice": 780,
+      "netProfitEgp": 161.25,
+      "profitMarginPercent": 20.7,
+      "minSafeMarginPercent": 18,
+      "isProfitSafe": true,
+      "active": true,
+      "isVipOnly": false,
+      "endsAt": "2026-12-31T21:59:59.000Z",
+      "image": "/images/products/purchase-2026-12/02-lemon-cashew.jpg"
+    },
+    {
+      "id": "promo-b2-fancy-choco",
+      "title": "باقة ضيافة شوكولاتة فانسي الثلاثية",
+      "subtitle": "ربع شوكولا بيتر سادة + ربع روشر بالمكسرات + ربع كريمة قهوة",
+      "badge": "ضيافة فاخرة",
+      "badgeText": "ضيافة فاخرة",
+      "items": [
+        {
+          "productId": "prod-b2-18",
+          "productName": "شوكولا فانسي بيتر سادة",
+          "weightGrams": 250,
+          "weightLabel": "ربع 250 جم",
+          "quantity": 1,
+          "unitCost": 196.65,
+          "unitRetailPrice": 255
+        },
+        {
+          "productId": "prod-b2-21",
+          "productName": "شوكولا فانسي حليب روشر بالمكسرات",
+          "weightGrams": 250,
+          "weightLabel": "ربع 250 جم",
+          "quantity": 1,
+          "unitCost": 276.45,
+          "unitRetailPrice": 350
+        },
+        {
+          "productId": "prod-b2-22",
+          "productName": "شوكولا فانسي حليب كريمة قهوة",
+          "weightGrams": 250,
+          "weightLabel": "ربع 250 جم",
+          "quantity": 1,
+          "unitCost": 151.05,
+          "unitRetailPrice": 195
+        }
+      ],
+      "bundleItemsSummary": "250 جم بيتر سادة + 250 جم روشر بالمكسرات + 250 جم كريمة قهوة",
+      "packagingCost": 0,
+      "totalRawCost": 624.15,
+      "costPrice": 624.15,
+      "originalRetailPrice": 800,
+      "originalPrice": 800,
+      "promoPrice": 775,
+      "discountedPrice": 775,
+      "netProfitEgp": 150.85,
+      "profitMarginPercent": 19.5,
+      "minSafeMarginPercent": 18,
+      "isProfitSafe": true,
+      "active": true,
+      "isVipOnly": false,
+      "endsAt": "2026-12-31T21:59:59.000Z",
+      "image": "/images/products/purchase-2026-12/21-fancy-rocher-nuts-chocolate.jpg"
+    },
+    {
+      "id": "promo-b2-tasali-night",
+      "title": "باقة تسالي السهرة العائلية (كيلو ونصف)",
+      "subtitle": "نصف لب سوبر + نصف لب سوري + نصف مقرمشات مشكلة",
+      "badge": "سهرة الخميس",
+      "badgeText": "سهرة الخميس",
+      "items": [
+        {
+          "productId": "prod-b2-09",
+          "productName": "لب سوبر",
+          "weightGrams": 500,
+          "weightLabel": "نصف 500 جم",
+          "quantity": 1,
+          "unitCost": 100,
+          "unitRetailPrice": 140
+        },
+        {
+          "productId": "prod-b2-15",
+          "productName": "لب سوري",
+          "weightGrams": 500,
+          "weightLabel": "نصف 500 جم",
+          "quantity": 1,
+          "unitCost": 72.5,
+          "unitRetailPrice": 100
+        },
+        {
+          "productId": "prod-b2-26",
+          "productName": "مقرمشات مشكلة",
+          "weightGrams": 500,
+          "weightLabel": "نصف 500 جم",
+          "quantity": 1,
+          "unitCost": 27.96,
+          "unitRetailPrice": 60
+        }
+      ],
+      "bundleItemsSummary": "500 جم لب سوبر + 500 جم لب سوري + 500 جم مقرمشات مشكلة",
+      "packagingCost": 0,
+      "totalRawCost": 200.46,
+      "costPrice": 200.46,
+      "originalRetailPrice": 300,
+      "originalPrice": 300,
+      "promoPrice": 275,
+      "discountedPrice": 275,
+      "netProfitEgp": 74.54,
+      "profitMarginPercent": 27.1,
+      "minSafeMarginPercent": 18,
+      "isProfitSafe": true,
+      "active": true,
+      "isVipOnly": false,
+      "endsAt": "2026-12-31T21:59:59.000Z",
+      "image": "/images/products/purchase-2026-12/09-super-seeds.jpg"
+    },
     {
       "id": "promo-supplied-candy-night",
       "title": "باقة السهرة والكاندي المستورد",
@@ -3666,13 +6385,13 @@
   "vipMembers": [],
   "posExpenses": [
     {
-      "id": "exp-H0001-freight",
-      "title": "مصاريف نقل وتوصيل فاتورة H0001 (نقل العسل من المنصورة) — مورد: اكتوبر",
-      "amount": 220,
+      "id": "exp-1796417972457",
+      "registerId": "reg-1",
+      "title": "توصيل بضاعة سيد ابو حسنين",
+      "amount": 2000,
       "category": "raw_materials",
-      "createdBy": "admin",
-      "notes": "مصاريف توصيل ونقل العسل من المنصورة المرفقة بفاتورة الشراء H0001 من المورد اكتوبر (بضاعة 38,518.5 + توصيل 220 = 38,738.5 ج.م)",
-      "createdAt": "2026-11-29T11:25:00.000Z"
+      "createdBy": "إدارة النظام (المدير العام)",
+      "createdAt": "2026-12-04T20:59:32.456Z"
     }
   ],
   "shippingRates": [
@@ -3724,6 +6443,354 @@
     }
   ],
   "supplyInvoices": [
+    {
+      "id": "sup-inv-H2001",
+      "invoiceNumber": "H2001",
+      "supplierId": "supplier-nuts-seeds",
+      "supplierName": "مورد المكسرات واللب",
+      "items": [
+        {
+          "productId": "prod-b2-01",
+          "productName": "لب قرع مقشر",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 15,
+          "actualScaleQty": 15,
+          "weightVarianceKg": 0,
+          "costPerKg": 225,
+          "totalCost": 3375
+        },
+        {
+          "productId": "prod-b2-02",
+          "productName": "كاجو ليمون",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 22.4,
+          "actualScaleQty": 22.4,
+          "weightVarianceKg": 0,
+          "costPerKg": 615,
+          "totalCost": 13776
+        },
+        {
+          "productId": "prod-b2-03",
+          "productName": "كاجو مدخن",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 5.2,
+          "actualScaleQty": 5.2,
+          "weightVarianceKg": 0,
+          "costPerKg": 630,
+          "totalCost": 3276
+        },
+        {
+          "productId": "prod-b2-04",
+          "productName": "لب بطيخ",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 14.4,
+          "actualScaleQty": 14.4,
+          "weightVarianceKg": 0,
+          "costPerKg": 225,
+          "totalCost": 3240
+        },
+        {
+          "productId": "prod-b2-05",
+          "productName": "لب سوبر مدخن",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 4.4,
+          "actualScaleQty": 4.4,
+          "weightVarianceKg": 0,
+          "costPerKg": 210,
+          "totalCost": 924
+        },
+        {
+          "productId": "prod-b2-06",
+          "productName": "فول أسواني مقشر",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 5,
+          "actualScaleQty": 5,
+          "weightVarianceKg": 0,
+          "costPerKg": 135,
+          "totalCost": 675
+        },
+        {
+          "productId": "prod-b2-07",
+          "productName": "لوز ليمون",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 4.9,
+          "actualScaleQty": 4.9,
+          "weightVarianceKg": 0,
+          "costPerKg": 615,
+          "totalCost": 3013.5
+        },
+        {
+          "productId": "prod-b2-08",
+          "productName": "لوز مدخن",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 5.2,
+          "actualScaleQty": 5.2,
+          "weightVarianceKg": 0,
+          "costPerKg": 630,
+          "totalCost": 3276
+        },
+        {
+          "productId": "prod-b2-09",
+          "productName": "لب سوبر",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 16.4,
+          "actualScaleQty": 16.4,
+          "weightVarianceKg": 0,
+          "costPerKg": 200,
+          "totalCost": 3280
+        },
+        {
+          "productId": "prod-b2-10",
+          "productName": "لب كوسة",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 23.1,
+          "actualScaleQty": 23.1,
+          "weightVarianceKg": 0,
+          "costPerKg": 210,
+          "totalCost": 4851
+        },
+        {
+          "productId": "prod-b2-11",
+          "productName": "مكاديميا",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 2,
+          "actualScaleQty": 2,
+          "weightVarianceKg": 0,
+          "costPerKg": 540,
+          "totalCost": 1080
+        },
+        {
+          "productId": "prod-b2-12",
+          "productName": "فستق ليمون",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 15.2,
+          "actualScaleQty": 15.2,
+          "weightVarianceKg": 0,
+          "costPerKg": 985,
+          "totalCost": 14972
+        },
+        {
+          "productId": "prod-b2-13",
+          "productName": "فستق مدخن",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 5.2,
+          "actualScaleQty": 5.2,
+          "weightVarianceKg": 0,
+          "costPerKg": 995,
+          "totalCost": 5174
+        },
+        {
+          "productId": "prod-b2-14",
+          "productName": "لب خشب",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 5.25,
+          "actualScaleQty": 5.25,
+          "weightVarianceKg": 0,
+          "costPerKg": 310,
+          "totalCost": 1627.5
+        },
+        {
+          "productId": "prod-b2-15",
+          "productName": "لب سوري",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 22.1,
+          "actualScaleQty": 22.1,
+          "weightVarianceKg": 0,
+          "costPerKg": 145,
+          "totalCost": 3204.5
+        },
+        {
+          "productId": "prod-b2-16",
+          "productName": "عين جمل",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 10,
+          "actualScaleQty": 10,
+          "weightVarianceKg": 0,
+          "costPerKg": 440,
+          "totalCost": 4400
+        },
+        {
+          "productId": "prod-b2-17",
+          "productName": "بندق أبيض",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 10,
+          "actualScaleQty": 10,
+          "weightVarianceKg": 0,
+          "costPerKg": 875,
+          "totalCost": 8750
+        }
+      ],
+      "totalAmount": 78894.5,
+      "paidAmount": 0,
+      "returnedAmount": 0,
+      "remainingAmount": 78894.5,
+      "paymentStatus": "unpaid",
+      "status": "approved",
+      "createdAt": "2026-12-04T10:00:00.000Z",
+      "reviewedAt": "2026-12-04T10:00:00.000Z",
+      "reviewedBy": "admin",
+      "notes": "فاتورة المكسرات واللب (17 صنفاً — 185.75 كجم شاملة البندق الأبيض بسعر 875 ج/كجم)."
+    },
+    {
+      "id": "sup-inv-2024",
+      "invoiceNumber": "2024",
+      "supplierId": "supplier-fancy-choco",
+      "supplierName": "شركة فانسي للشوكولاتة والضيافة",
+      "items": [
+        {
+          "productId": "prod-b2-18",
+          "productName": "شوكولا فانسي بيتر سادة",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 6,
+          "actualScaleQty": 6,
+          "weightVarianceKg": 0,
+          "costPerKg": 690,
+          "totalCost": 4140
+        },
+        {
+          "productId": "prod-b2-19",
+          "productName": "شوكولا فانسي حليب سادة",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 6,
+          "actualScaleQty": 6,
+          "weightVarianceKg": 0,
+          "costPerKg": 495,
+          "totalCost": 2970
+        },
+        {
+          "productId": "prod-b2-20",
+          "productName": "شوكولا فانسي حليب كريمة نستلة",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 6,
+          "actualScaleQty": 6,
+          "weightVarianceKg": 0,
+          "costPerKg": 495,
+          "totalCost": 2970
+        },
+        {
+          "productId": "prod-b2-21",
+          "productName": "شوكولا فانسي حليب روشر بالمكسرات",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 5,
+          "actualScaleQty": 5,
+          "weightVarianceKg": 0,
+          "costPerKg": 970,
+          "totalCost": 4850
+        },
+        {
+          "productId": "prod-b2-22",
+          "productName": "شوكولا فانسي حليب كريمة قهوة",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 6,
+          "actualScaleQty": 6,
+          "weightVarianceKg": 0,
+          "costPerKg": 530,
+          "totalCost": 3180
+        },
+        {
+          "productId": "prod-b2-23",
+          "productName": "شوكولا فانسي حليب لاكتيه سائلة",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 6,
+          "actualScaleQty": 6,
+          "weightVarianceKg": 0,
+          "costPerKg": 495,
+          "totalCost": 2970
+        },
+        {
+          "productId": "prod-b2-24",
+          "productName": "شوكولا فانسي حليب بسكويت محشي كريمة",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 5,
+          "actualScaleQty": 5,
+          "weightVarianceKg": 0,
+          "costPerKg": 510,
+          "totalCost": 2550
+        },
+        {
+          "productId": "prod-b2-25",
+          "productName": "معمول عجوة كبيرة مغلفة",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 3,
+          "actualScaleQty": 3,
+          "weightVarianceKg": 0,
+          "costPerKg": 0,
+          "totalCost": 0,
+          "isGift": true,
+          "giftReferenceUnitCost": 290.7
+        }
+      ],
+      "totalAmount": 26938.2,
+      "paidAmount": 0,
+      "returnedAmount": 0,
+      "remainingAmount": 26938.2,
+      "paymentStatus": "unpaid",
+      "status": "approved",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "reviewedAt": "2026-12-01T12:00:00.000Z",
+      "reviewedBy": "admin",
+      "notes": "فاتورة فانسي رقم 2024 شاملة ضريبة 14% + فاتورة 5811 (معمول عجوة 3 كجم هدية مجانية بخصم 100% — الصافي 26,938.20 ج.م).",
+      "subtotalAmount": 23630,
+      "discountType": "amount",
+      "discountValue": 0,
+      "discountAmount": 0,
+      "taxRatePercent": 14,
+      "taxAmount": 3308.2
+    },
+    {
+      "id": "sup-inv-CRK01",
+      "invoiceNumber": "CRK-2026-12",
+      "supplierId": "supplier-crackers-vc",
+      "supplierName": "مورد المقرمشات (فودافون كاش 01034865295)",
+      "items": [
+        {
+          "productId": "prod-b2-26",
+          "productName": "مقرمشات مشكلة",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 49,
+          "actualScaleQty": 49,
+          "weightVarianceKg": 0,
+          "costPerKg": 55.92,
+          "totalCost": 2740
+        }
+      ],
+      "totalAmount": 2740,
+      "paidAmount": 2740,
+      "returnedAmount": 0,
+      "remainingAmount": 0,
+      "paymentStatus": "paid",
+      "status": "approved",
+      "createdAt": "2026-12-03T15:57:00.000Z",
+      "reviewedAt": "2026-12-03T15:57:00.000Z",
+      "reviewedBy": "admin",
+      "notes": "فاتورة مقرمشات مشكلة (49 كجم) مدفوعة بالكامل عبر تحويل فودافون كاش إلى 01034865295."
+    },
     {
       "id": "sup-inv-H0001",
       "invoiceNumber": "H0001",
@@ -4432,9 +7499,255 @@
       "reviewedBy": "admin",
       "notes": "أول فاتورة توريد مجمعة تصل المحل (كود H0001 — بتاريخ 29/11/2026) شاملة بيان شركة عزت/جمعة ستورز (9,135 ج.م) وأصناف الجواد الذهبي (3,653.5 ج.م) واللب والمكسرات والعسل (25,730 ج.م) بإجمالي بضاعة 38,518.5 ج.م + مصاريف نقل العسل من المنصورة 220 ج.م = 38,738.5 ج.م.",
       "adminNotes": "تمت المطابقة المحاسبية الكاملة ودمج الفواتير الفرعية لمنع الازدواجية وتحديث التكلفة وأسعار البيع الآمنة."
+    },
+    {
+      "id": "sup-inv-1007",
+      "invoiceNumber": "1007",
+      "supplierId": "supplier-arafat-coffee",
+      "supplierName": "مورد البن وخامات التحويج (عرفات)",
+      "items": [
+        {
+          "productId": "prod-cof-05",
+          "productName": "توليفة اسبشيال فاتح — بن اسبشيال سادة",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 8.7,
+          "actualScaleQty": 8.7,
+          "weightVarianceKg": 0,
+          "costPerKg": 450,
+          "totalCost": 3915
+        },
+        {
+          "productId": "prod-cof-01",
+          "productName": "توليفة 14 فاتح — بن كلاسيك سادة",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 8.65,
+          "actualScaleQty": 8.65,
+          "weightVarianceKg": 0,
+          "costPerKg": 410,
+          "totalCost": 3546.5
+        },
+        {
+          "productId": "prod-cof-03",
+          "productName": "توليفة 27 فاتح — بن مخصوص سادة",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 8.7,
+          "actualScaleQty": 8.7,
+          "weightVarianceKg": 0,
+          "costPerKg": 420,
+          "totalCost": 3654
+        },
+        {
+          "productId": "prod-cof-raw-01",
+          "productName": "حبهان (خامة تحويج بن)",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 0.5,
+          "actualScaleQty": 0.5,
+          "weightVarianceKg": 0,
+          "costPerKg": 1500,
+          "totalCost": 750
+        },
+        {
+          "productId": "prod-cof-raw-02",
+          "productName": "جوزة الطيب (خامة تحويج بن)",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 0.5,
+          "actualScaleQty": 0.5,
+          "weightVarianceKg": 0,
+          "costPerKg": 2200,
+          "totalCost": 1100
+        },
+        {
+          "productId": "prod-cof-raw-03",
+          "productName": "زر ورد (خامة تحويج بن)",
+          "sellingMode": "weight",
+          "unitLabel": "كجم",
+          "quantityKg": 0.5,
+          "actualScaleQty": 0.5,
+          "weightVarianceKg": 0,
+          "costPerKg": 400,
+          "totalCost": 200
+        }
+      ],
+      "subtotalAmount": 13165.5,
+      "discountType": "amount",
+      "discountValue": 0,
+      "discountAmount": 0,
+      "taxRatePercent": 0,
+      "taxAmount": 0,
+      "totalAmount": 13165.5,
+      "paidAmount": 0,
+      "returnedAmount": 0,
+      "remainingAmount": 13165.5,
+      "paymentStatus": "unpaid",
+      "status": "approved",
+      "createdAt": "2026-11-28T12:00:00.000Z",
+      "reviewedAt": "2026-11-28T12:00:00.000Z",
+      "reviewedBy": "admin",
+      "notes": "فاتورة توريد البن وخامات التحويج رقم 1007 بتاريخ 28/11/2026 باسم عرفات — إجمالي 26.05 كجم بن + 1.5 كجم خامات تحويج = 13,165.50 ج.م."
     }
   ],
   "flashPromotions": [
+    {
+      "id": "promo-b2-luxury-nuts",
+      "title": "باقة المكسرات الفاخرة (كاجو وفستق وبندق أبيض)",
+      "subtitle": "ربع كاجو ليمون + ربع فستق ليمون + ربع بندق أبيض محمص",
+      "badge": "تشكيلة VIP",
+      "badgeText": "تشكيلة VIP",
+      "items": [
+        {
+          "productId": "prod-b2-02",
+          "productName": "كاجو ليمون",
+          "weightGrams": 250,
+          "weightLabel": "ربع 250 جم",
+          "quantity": 1,
+          "unitCost": 153.75,
+          "unitRetailPrice": 205
+        },
+        {
+          "productId": "prod-b2-12",
+          "productName": "فستق ليمون",
+          "weightGrams": 250,
+          "weightLabel": "ربع 250 جم",
+          "quantity": 1,
+          "unitCost": 246.25,
+          "unitRetailPrice": 320
+        },
+        {
+          "productId": "prod-b2-17",
+          "productName": "بندق أبيض",
+          "weightGrams": 250,
+          "weightLabel": "ربع 250 جم",
+          "quantity": 1,
+          "unitCost": 218.75,
+          "unitRetailPrice": 285
+        }
+      ],
+      "bundleItemsSummary": "250 جم كاجو ليمون + 250 جم فستق ليمون + 250 جم بندق أبيض",
+      "packagingCost": 0,
+      "totalRawCost": 618.75,
+      "costPrice": 618.75,
+      "originalRetailPrice": 810,
+      "originalPrice": 810,
+      "promoPrice": 780,
+      "discountedPrice": 780,
+      "netProfitEgp": 161.25,
+      "profitMarginPercent": 20.7,
+      "minSafeMarginPercent": 18,
+      "isProfitSafe": true,
+      "active": true,
+      "isVipOnly": false,
+      "endsAt": "2026-12-31T21:59:59.000Z",
+      "image": "/images/products/purchase-2026-12/02-lemon-cashew.jpg"
+    },
+    {
+      "id": "promo-b2-fancy-choco",
+      "title": "باقة ضيافة شوكولاتة فانسي الثلاثية",
+      "subtitle": "ربع شوكولا بيتر سادة + ربع روشر بالمكسرات + ربع كريمة قهوة",
+      "badge": "ضيافة فاخرة",
+      "badgeText": "ضيافة فاخرة",
+      "items": [
+        {
+          "productId": "prod-b2-18",
+          "productName": "شوكولا فانسي بيتر سادة",
+          "weightGrams": 250,
+          "weightLabel": "ربع 250 جم",
+          "quantity": 1,
+          "unitCost": 196.65,
+          "unitRetailPrice": 255
+        },
+        {
+          "productId": "prod-b2-21",
+          "productName": "شوكولا فانسي حليب روشر بالمكسرات",
+          "weightGrams": 250,
+          "weightLabel": "ربع 250 جم",
+          "quantity": 1,
+          "unitCost": 276.45,
+          "unitRetailPrice": 350
+        },
+        {
+          "productId": "prod-b2-22",
+          "productName": "شوكولا فانسي حليب كريمة قهوة",
+          "weightGrams": 250,
+          "weightLabel": "ربع 250 جم",
+          "quantity": 1,
+          "unitCost": 151.05,
+          "unitRetailPrice": 195
+        }
+      ],
+      "bundleItemsSummary": "250 جم بيتر سادة + 250 جم روشر بالمكسرات + 250 جم كريمة قهوة",
+      "packagingCost": 0,
+      "totalRawCost": 624.15,
+      "costPrice": 624.15,
+      "originalRetailPrice": 800,
+      "originalPrice": 800,
+      "promoPrice": 775,
+      "discountedPrice": 775,
+      "netProfitEgp": 150.85,
+      "profitMarginPercent": 19.5,
+      "minSafeMarginPercent": 18,
+      "isProfitSafe": true,
+      "active": true,
+      "isVipOnly": false,
+      "endsAt": "2026-12-31T21:59:59.000Z",
+      "image": "/images/products/purchase-2026-12/21-fancy-rocher-nuts-chocolate.jpg"
+    },
+    {
+      "id": "promo-b2-tasali-night",
+      "title": "باقة تسالي السهرة العائلية (كيلو ونصف)",
+      "subtitle": "نصف لب سوبر + نصف لب سوري + نصف مقرمشات مشكلة",
+      "badge": "سهرة الخميس",
+      "badgeText": "سهرة الخميس",
+      "items": [
+        {
+          "productId": "prod-b2-09",
+          "productName": "لب سوبر",
+          "weightGrams": 500,
+          "weightLabel": "نصف 500 جم",
+          "quantity": 1,
+          "unitCost": 100,
+          "unitRetailPrice": 140
+        },
+        {
+          "productId": "prod-b2-15",
+          "productName": "لب سوري",
+          "weightGrams": 500,
+          "weightLabel": "نصف 500 جم",
+          "quantity": 1,
+          "unitCost": 72.5,
+          "unitRetailPrice": 100
+        },
+        {
+          "productId": "prod-b2-26",
+          "productName": "مقرمشات مشكلة",
+          "weightGrams": 500,
+          "weightLabel": "نصف 500 جم",
+          "quantity": 1,
+          "unitCost": 27.96,
+          "unitRetailPrice": 60
+        }
+      ],
+      "bundleItemsSummary": "500 جم لب سوبر + 500 جم لب سوري + 500 جم مقرمشات مشكلة",
+      "packagingCost": 0,
+      "totalRawCost": 200.46,
+      "costPrice": 200.46,
+      "originalRetailPrice": 300,
+      "originalPrice": 300,
+      "promoPrice": 275,
+      "discountedPrice": 275,
+      "netProfitEgp": 74.54,
+      "profitMarginPercent": 27.1,
+      "minSafeMarginPercent": 18,
+      "isProfitSafe": true,
+      "active": true,
+      "isVipOnly": false,
+      "endsAt": "2026-12-31T21:59:59.000Z",
+      "image": "/images/products/purchase-2026-12/09-super-seeds.jpg"
+    },
     {
       "id": "promo-supplied-candy-night",
       "title": "باقة السهرة والكاندي المستورد",
@@ -4528,7 +7841,7 @@
       "active": true,
       "isVipOnly": false,
       "endsAt": "2026-12-31T21:59:59.000Z",
-      "image": "/images/products/supplied/honey_07_collection_4jars.png"
+      "image": "/images/products/supplied/honey_07_collection_4jars.webp"
     },
     {
       "id": "promo-supplied-tasali-mix",
@@ -4583,12 +7896,571 @@
       "image": "/images/products/supplied/35_palestinian_peanuts.webp"
     }
   ],
-  "staffAccounts": [],
+  "staffAccounts": [
+    {
+      "id": "staff-primary-super_admin",
+      "username": "admin",
+      "passwordHash": "scrypt$97a412aadac4073128c222d90452b40e$6f7d427c8ef5fc3b6a7fabbcb7205045123abf504d6207be993cedd8e437806ceab55c3c63031a96afe90fa450dc2f73a720fc6be369fdae63ab61de72f79475",
+      "role": "super_admin",
+      "displayName": "إدارة النظام (المدير العام)",
+      "active": true,
+      "isPrimary": true,
+      "requiresPasswordChange": false,
+      "createdAt": "2026-12-04T20:27:29.066Z",
+      "updatedAt": "2026-12-04T20:27:29.066Z",
+      "lastLoginAt": "2026-12-04T22:06:36.002Z"
+    },
+    {
+      "id": "staff-immutable-wesam",
+      "username": "wesam",
+      "passwordHash": "scrypt$642061112cd1a45a7affcaaea9ad8ce9$8c0147bdaad86b5ace17b1232d10445d1dd92a7388b3e28fefa93c92203aeeca029216a01a9cbc8c5f9fa0fdee2e18049bf4e37a46e5eb1d4d677b0fa42a0007",
+      "role": "super_admin",
+      "displayName": "وسام (أدمن مطلق)",
+      "active": true,
+      "isPrimary": false,
+      "isImmutableSuperAdmin": true,
+      "requiresPasswordChange": false,
+      "notes": "حساب أدمن مطلق محصّن — لا يمكن تقليل صلاحياته أو تعطيله أو حذفه",
+      "createdAt": "2026-12-04T20:27:29.066Z",
+      "updatedAt": "2026-12-04T20:27:29.066Z"
+    },
+    {
+      "id": "staff-primary-accountant",
+      "username": "acc",
+      "passwordHash": "scrypt$41a99bc664c56ceb372521ae9787ad81$df841b3da7815a0cd2779cd559813db40dac8fb82f58c50ad094e0a68e60b8dd22e5cbb5932f111b609386ed1efe5337914fa1a7f45a1ce5efcdda2f8ec49ebd",
+      "role": "accountant",
+      "displayName": "المحاسب المالي الرئيسي",
+      "active": true,
+      "isPrimary": true,
+      "requiresPasswordChange": false,
+      "createdAt": "2026-12-04T20:27:29.066Z",
+      "updatedAt": "2026-12-04T20:27:29.066Z"
+    },
+    {
+      "id": "staff-primary-cashier",
+      "username": "cash",
+      "passwordHash": "scrypt$c4907330312bbc479a27d3fb06fdb480$859b8d10719f88bd929bbed6ebfde9f292c78f21f3f7e0c56d819adb417d08114f4ed5d4dda6887104e161eeb653d50868b8322b9adb1899e96acb121496191c",
+      "role": "cashier",
+      "displayName": "كاشير نقطة البيع (أساسي)",
+      "active": true,
+      "isPrimary": true,
+      "requiresPasswordChange": false,
+      "createdAt": "2026-12-04T20:27:29.066Z",
+      "updatedAt": "2026-12-04T20:27:29.066Z"
+    },
+    {
+      "id": "staff-primary-supplier",
+      "username": "sup",
+      "passwordHash": "scrypt$776f3bbfa13c5de0460780a239bd6f2d$59329f51ab6d3f270b1cef7dd5106de5d8786df3f889be20849b0e87adf8591c32508ae1de72b2006df8678ec010e9e789a2b73701be29f16257f1c6c7944632",
+      "role": "supplier",
+      "displayName": "مسؤول التوريد والمخزون الرئيسي",
+      "active": true,
+      "isPrimary": true,
+      "requiresPasswordChange": false,
+      "createdAt": "2026-12-04T20:27:29.066Z",
+      "updatedAt": "2026-12-04T20:27:29.066Z"
+    },
+    {
+      "id": "staff-primary-delivery_rider",
+      "username": "rider",
+      "passwordHash": "scrypt$d261a10f76ea62e437a62c5d47a7d310$4c428ed048ce71ed534f83a6061f2e0f312c329bf8722260e0e05b02d44c0adeede77a77a3c001f2381230b9b61339d3c3905b0cfbd7536ff1109ee00294b211",
+      "role": "delivery_rider",
+      "displayName": "مندوب التوصيل الرئيسي",
+      "active": true,
+      "isPrimary": true,
+      "requiresPasswordChange": false,
+      "createdAt": "2026-12-04T20:27:29.066Z",
+      "updatedAt": "2026-12-04T20:27:29.066Z"
+    }
+  ],
   "posReturns": [],
   "supplierPayments": [],
   "supplyReturns": [],
-  "treasuryTransactions": [],
+  "treasuryTransactions": [
+    {
+      "id": "trs-1796418012690-4480",
+      "txNumber": "TR-2026-000003",
+      "accountId": "main_safe",
+      "direction": "in",
+      "category": "pos_expense_safe",
+      "amount": 2000,
+      "referenceId": "exp-1796417973087",
+      "title": "استرداد خزينة لحذف المصروف \"توصيل بضاعة سيد ابو حسنين\"",
+      "recordedBy": "إدارة النظام (المدير العام)",
+      "createdAt": "2026-12-04T21:00:12.690Z"
+    },
+    {
+      "id": "trs-1796417973090-3393",
+      "txNumber": "TR-2026-000002",
+      "accountId": "main_safe",
+      "direction": "out",
+      "category": "pos_expense_safe",
+      "amount": 2000,
+      "referenceId": "exp-1796417973087",
+      "title": "مصروف تشغيلي من الخزينة: توصيل بضاعة سيد ابو حسنين",
+      "recordedBy": "إدارة النظام (المدير العام)",
+      "createdAt": "2026-12-04T20:59:33.090Z"
+    },
+    {
+      "id": "trs-1796417972460-9272",
+      "txNumber": "TR-2026-000001",
+      "accountId": "main_safe",
+      "direction": "out",
+      "category": "pos_expense_safe",
+      "amount": 2000,
+      "referenceId": "exp-1796417972457",
+      "title": "مصروف تشغيلي من الخزينة: توصيل بضاعة سيد ابو حسنين",
+      "recordedBy": "إدارة النظام (المدير العام)",
+      "createdAt": "2026-12-04T20:59:32.460Z"
+    }
+  ],
   "inventoryAdjustments": [],
-  "auditLogs": [],
-  "isSeeded": true
+  "auditLogs": [
+    {
+      "id": "aud-1796422345796-2426",
+      "action": "erp_master_update",
+      "actorUsername": "admin",
+      "actorDisplayName": "إدارة النظام (المدير العام)",
+      "actorRole": "super_admin",
+      "targetType": "deliveryCompanies",
+      "summary": "تحديث بيانات وحدة (deliveryCompanies) — عدد السجلات: 2",
+      "createdAt": "2026-12-04T22:12:25.797Z"
+    },
+    {
+      "id": "aud-1796421996003-1957",
+      "action": "auth_login",
+      "actorUsername": "admin",
+      "actorDisplayName": "إدارة النظام (المدير العام)",
+      "actorRole": "super_admin",
+      "targetType": "session",
+      "targetId": "staff-primary-super_admin",
+      "summary": "تسجيل دخول ناجح للموظف «إدارة النظام (المدير العام)» (admin) وتوجيهه إلى /admin?tab=overview",
+      "ipAddress": "127.0.0.1",
+      "createdAt": "2026-12-04T22:06:36.003Z"
+    },
+    {
+      "id": "aud-1796419361129-1123",
+      "action": "pos_shift_open",
+      "actorUsername": "admin",
+      "actorDisplayName": "إدارة النظام (المدير العام)",
+      "actorRole": "super_admin",
+      "targetType": "pos_shift",
+      "targetId": "shift-1796419361128-288",
+      "summary": "فتح وردية SHIFT-101 على «ماكينة كاشير 1 (الرئيسية)» بعهدة افتتاحية 0 ج.م",
+      "afterValue": {
+        "shiftNumber": "SHIFT-101",
+        "registerId": "reg-1",
+        "openingCash": 0,
+        "cupsOpeningCount": 0
+      },
+      "ipAddress": "127.0.0.1",
+      "createdAt": "2026-12-04T21:22:41.129Z"
+    },
+    {
+      "id": "aud-1796418012693-5618",
+      "action": "expense_edit",
+      "actorUsername": "إدارة النظام (المدير العام)",
+      "actorDisplayName": "إدارة النظام (المدير العام)",
+      "actorRole": "super_admin",
+      "targetType": "expense",
+      "targetId": "exp-1796417973087",
+      "summary": "حذف مصروف تشغيلي \"توصيل بضاعة سيد ابو حسنين\" بقيمة 2000 ج.م",
+      "createdAt": "2026-12-04T21:00:12.693Z"
+    },
+    {
+      "id": "aud-1796417973091-3080",
+      "action": "expense_edit",
+      "actorUsername": "admin",
+      "actorDisplayName": "إدارة النظام (المدير العام)",
+      "actorRole": "super_admin",
+      "targetType": "expense",
+      "targetId": "exp-1796417973087",
+      "summary": "تسجيل مصروف درج \"توصيل بضاعة سيد ابو حسنين\" بمبلغ 2000 ج.م",
+      "afterValue": {
+        "id": "exp-1796417973087",
+        "registerId": "reg-1",
+        "title": "توصيل بضاعة سيد ابو حسنين",
+        "amount": 2000,
+        "category": "raw_materials",
+        "createdBy": "إدارة النظام (المدير العام)",
+        "createdAt": "2026-12-04T20:59:33.086Z"
+      },
+      "ipAddress": "127.0.0.1",
+      "createdAt": "2026-12-04T20:59:33.091Z"
+    },
+    {
+      "id": "aud-1796417972461-4328",
+      "action": "expense_edit",
+      "actorUsername": "admin",
+      "actorDisplayName": "إدارة النظام (المدير العام)",
+      "actorRole": "super_admin",
+      "targetType": "expense",
+      "targetId": "exp-1796417972457",
+      "summary": "تسجيل مصروف درج \"توصيل بضاعة سيد ابو حسنين\" بمبلغ 2000 ج.م",
+      "afterValue": {
+        "id": "exp-1796417972457",
+        "registerId": "reg-1",
+        "title": "توصيل بضاعة سيد ابو حسنين",
+        "amount": 2000,
+        "category": "raw_materials",
+        "createdBy": "إدارة النظام (المدير العام)",
+        "createdAt": "2026-12-04T20:59:32.456Z"
+      },
+      "ipAddress": "127.0.0.1",
+      "createdAt": "2026-12-04T20:59:32.563Z"
+    },
+    {
+      "id": "aud-1796416365393-5707",
+      "action": "auth_login",
+      "actorUsername": "admin",
+      "actorDisplayName": "إدارة النظام (المدير العام)",
+      "actorRole": "super_admin",
+      "targetType": "session",
+      "targetId": "staff-primary-super_admin",
+      "summary": "تسجيل دخول ناجح للموظف «إدارة النظام (المدير العام)» (admin) وتوجيهه إلى /admin?tab=overview",
+      "ipAddress": "127.0.0.1",
+      "createdAt": "2026-12-04T20:32:45.393Z"
+    }
+  ],
+  "isSeeded": true,
+  "suppliers": [
+    {
+      "id": "supplier-nuts-seeds",
+      "code": "SUP-001",
+      "name": "مورد المكسرات واللب",
+      "active": true,
+      "createdAt": "2026-12-04T10:00:00.000Z"
+    },
+    {
+      "id": "supplier-fancy-choco",
+      "code": "SUP-002",
+      "name": "شركة فانسي للشوكولاتة والضيافة",
+      "active": true,
+      "createdAt": "2026-12-01T12:00:00.000Z"
+    },
+    {
+      "id": "supplier-crackers-vc",
+      "code": "SUP-003",
+      "name": "مورد المقرمشات (فودافون كاش 01034865295)",
+      "phone": "01034865295",
+      "active": true,
+      "createdAt": "2026-12-03T15:57:00.000Z"
+    },
+    {
+      "id": "supplier-october",
+      "code": "SUP-004",
+      "name": "اكتوبر",
+      "active": true,
+      "createdAt": "2026-11-29T11:24:00.000Z"
+    },
+    {
+      "id": "supplier-arafat-coffee",
+      "code": "SUP-005",
+      "name": "مورد البن وخامات التحويج (عرفات)",
+      "specialty": "توليفات البن وخامات التحويج",
+      "active": true,
+      "createdAt": "2026-11-28T12:00:00.000Z"
+    }
+  ],
+  "journalEntries": [
+    {
+      "id": "je-sup-1007",
+      "entryNumber": "JE-2026-000004",
+      "entryDate": "2026-11-28",
+      "createdAt": "2026-11-28T12:00:00.000Z",
+      "referenceType": "supply_approve",
+      "referenceId": "1007",
+      "description": "قيد اعتماد فاتورة توريد #1007 (مورد البن وخامات التحويج (عرفات))",
+      "lines": [
+        {
+          "accountCode": "1310",
+          "accountName": "مخزون البضاعة (خام ومحمص وتغليف)",
+          "debit": 13165.5,
+          "credit": 0
+        },
+        {
+          "accountCode": "2110",
+          "accountName": "ذمم الموردين (مستحقات التوريد)",
+          "debit": 0,
+          "credit": 13165.5
+        }
+      ],
+      "totalDebit": 13165.5,
+      "totalCredit": 13165.5,
+      "postedBy": "admin"
+    },
+    {
+      "id": "je-1796418012693-9351",
+      "entryNumber": "JE-2026-000003",
+      "entryDate": "2026-12-04",
+      "createdAt": "2026-12-04T21:00:12.692Z",
+      "referenceType": "reversal",
+      "referenceId": "exp-1796417973087",
+      "description": "قيد عكسي للقيد JE-2026-000002 (حذف مصروف \"توصيل بضاعة سيد ابو حسنين\")",
+      "lines": [
+        {
+          "accountCode": "5210",
+          "accountName": "مصروفات تشغيلية ونثرية",
+          "debit": 0,
+          "credit": 2000,
+          "memo": "عكس: raw_materials"
+        },
+        {
+          "accountCode": "1120",
+          "accountName": "الخزينة النقدية الرئيسية",
+          "debit": 2000,
+          "credit": 0,
+          "memo": "عكس JE-2026-000002"
+        }
+      ],
+      "totalDebit": 2000,
+      "totalCredit": 2000,
+      "postedBy": "إدارة النظام (المدير العام)",
+      "reversalOfEntryId": "je-1796417973090-8989"
+    },
+    {
+      "id": "je-1796417973090-8989",
+      "entryNumber": "JE-2026-000002",
+      "entryDate": "2026-12-04",
+      "createdAt": "2026-12-04T20:59:33.086Z",
+      "referenceType": "pos_expense",
+      "referenceId": "exp-1796417973087",
+      "description": "قيد مصروف تشغيلي: توصيل بضاعة سيد ابو حسنين",
+      "lines": [
+        {
+          "accountCode": "5210",
+          "accountName": "مصروفات تشغيلية ونثرية",
+          "debit": 2000,
+          "credit": 0,
+          "memo": "raw_materials"
+        },
+        {
+          "accountCode": "1120",
+          "accountName": "الخزينة النقدية الرئيسية",
+          "debit": 0,
+          "credit": 2000
+        }
+      ],
+      "totalDebit": 2000,
+      "totalCredit": 2000,
+      "postedBy": "إدارة النظام (المدير العام)",
+      "reversed": true
+    },
+    {
+      "id": "je-1796417972459-9660",
+      "entryNumber": "JE-2026-000001",
+      "entryDate": "2026-12-04",
+      "createdAt": "2026-12-04T20:59:32.456Z",
+      "referenceType": "pos_expense",
+      "referenceId": "exp-1796417972457",
+      "description": "قيد مصروف تشغيلي: توصيل بضاعة سيد ابو حسنين",
+      "lines": [
+        {
+          "accountCode": "5210",
+          "accountName": "مصروفات تشغيلية ونثرية",
+          "debit": 2000,
+          "credit": 0,
+          "memo": "raw_materials"
+        },
+        {
+          "accountCode": "1120",
+          "accountName": "الخزينة النقدية الرئيسية",
+          "debit": 0,
+          "credit": 2000
+        }
+      ],
+      "totalDebit": 2000,
+      "totalCredit": 2000,
+      "postedBy": "إدارة النظام (المدير العام)"
+    }
+  ],
+  "stockMovements": [],
+  "inventoryBatches": [],
+  "roastingBatches": [],
+  "warehouseTransfers": [],
+  "sequences": {
+    "journal_entry": 4,
+    "treasury_tx": 3
+  },
+  "idempotencyKeys": {},
+  "warehouses": [
+    {
+      "id": "wh-pos",
+      "code": "WH-POS",
+      "name": "المخزن الرئيسي وصالة البيع",
+      "isPosBranch": true,
+      "isMainStore": true,
+      "active": true
+    }
+  ],
+  "bomRecipes": [],
+  "prepMethods": [
+    {
+      "id": "pm-1",
+      "name": "تحميص فاتح",
+      "groupName": "درجة التحميص",
+      "extraPrice": 0,
+      "active": true
+    },
+    {
+      "id": "pm-2",
+      "name": "تحميص وسط",
+      "groupName": "درجة التحميص",
+      "extraPrice": 0,
+      "active": true
+    },
+    {
+      "id": "pm-3",
+      "name": "تحميص غامق",
+      "groupName": "درجة التحميص",
+      "extraPrice": 0,
+      "active": true
+    },
+    {
+      "id": "pm-4",
+      "name": "سادة صافي",
+      "groupName": "التحويج",
+      "extraPrice": 0,
+      "active": true
+    },
+    {
+      "id": "pm-5",
+      "name": "محوج مخصوص (حبهان ومستكة)",
+      "groupName": "التحويج",
+      "extraPrice": 15,
+      "active": true
+    },
+    {
+      "id": "pm-6",
+      "name": "طحن ناعم (تركي)",
+      "groupName": "درجة الطحن",
+      "extraPrice": 0,
+      "active": true
+    },
+    {
+      "id": "pm-7",
+      "name": "محمص مملح",
+      "groupName": "المكسرات واللب",
+      "extraPrice": 0,
+      "active": true
+    },
+    {
+      "id": "pm-8",
+      "name": "بدون ملح (صحي)",
+      "groupName": "المكسرات واللب",
+      "extraPrice": 0,
+      "active": true
+    }
+  ],
+  "productAddons": [
+    {
+      "id": "ad-1",
+      "name": "حبهان أخضر إضافي",
+      "extraPrice": 15,
+      "extraCost": 8,
+      "active": true
+    },
+    {
+      "id": "ad-2",
+      "name": "مستكة وقرنفل",
+      "extraPrice": 10,
+      "extraCost": 5,
+      "active": true
+    },
+    {
+      "id": "ad-3",
+      "name": "شوت إسبريسو إضافي",
+      "extraPrice": 15,
+      "extraCost": 6,
+      "active": true
+    },
+    {
+      "id": "ad-4",
+      "name": "تغليف هدايا فاخر وكارت إهداء",
+      "extraPrice": 25,
+      "extraCost": 12,
+      "active": true
+    }
+  ],
+  "deliveryCompanies": [
+    {
+      "id": "dc-1",
+      "name": "توصيل الفرع المباشر",
+      "commissionPercent": 0,
+      "active": true
+    },
+    {
+      "id": "dc-1796422345701",
+      "name": "محمد",
+      "phone": "01100955867",
+      "commissionPercent": 0,
+      "active": true
+    }
+  ],
+  "employees": [],
+  "diningHalls": [
+    {
+      "id": "hall-bar",
+      "name": "بار القهوة والزجاج",
+      "active": true,
+      "tables": [
+        {
+          "id": "tbl-1",
+          "name": "كرسي / طاولة 1",
+          "capacity": 2,
+          "active": true
+        },
+        {
+          "id": "tbl-2",
+          "name": "كرسي / طاولة 2",
+          "capacity": 2,
+          "active": true
+        },
+        {
+          "id": "tbl-3",
+          "name": "كرسي / طاولة 3",
+          "capacity": 2,
+          "active": true
+        },
+        {
+          "id": "tbl-4",
+          "name": "كرسي / طاولة 4",
+          "capacity": 2,
+          "active": true
+        }
+      ]
+    }
+  ],
+  "expenseCategories": [
+    {
+      "id": "ec-1",
+      "key": "raw_materials",
+      "label": "خامات وتوريدات",
+      "active": true
+    },
+    {
+      "id": "ec-2",
+      "key": "packaging",
+      "label": "أكياس وعبوات تغليف",
+      "active": true
+    },
+    {
+      "id": "ec-3",
+      "key": "utilities",
+      "label": "كهرباء ومرافق وغاز",
+      "active": true
+    },
+    {
+      "id": "ec-4",
+      "key": "delivery_rider",
+      "label": "طيارين وتوصيل طلبات",
+      "active": true
+    },
+    {
+      "id": "ec-5",
+      "key": "other",
+      "label": "مصروفات تشغيلية أخرى",
+      "active": true
+    }
+  ]
 }

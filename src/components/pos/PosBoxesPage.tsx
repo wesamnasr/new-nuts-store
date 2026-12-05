@@ -14,18 +14,25 @@ import {
   PartitionedBoxTierId,
   Product,
   Promotion,
+  StoreSettings,
 } from '@/types/store';
 import {
-  PARTITIONED_BOX_TIERS,
+  PartitionedBoxTierConfig,
   calculatePartitionedBoxValuation,
-  isUnitProduct,
 } from '@/lib/pricing';
+import { getResolvedPartitionedBoxPresets } from '@/lib/dynamic-storefront';
+import {
+  POS_READY_BOX_DEFINITIONS,
+  isEligibleBoxWeightProduct,
+  resolveReadyBoxProducts,
+} from '@/lib/box-presets-resolver';
 import { getSafeImageUrl, stripUiEmojis } from '@/lib/defaults';
 import { StickerPreviewData } from '@/components/SupermarketReceiptModal';
 
 interface PosBoxesPageProps {
   products: Product[];
   promotions: Promotion[];
+  settings?: StoreSettings | null;
   canSeeProfits: boolean;
   onAddPosItem: (item: CartItem) => void;
   onPrintSticker: (sticker: StickerPreviewData) => void;
@@ -39,17 +46,30 @@ interface ReadyPresetBox {
   name: string;
   tierId: PartitionedBoxTierId;
   badge: string;
-  slotIds: string[];
+  slotProducts: Product[];
 }
 
 export default function PosBoxesPage({
   products,
   promotions,
+  settings,
   onAddPosItem,
   showToast,
   boxTab: externalBoxTab,
   onChangeBoxTab,
 }: PosBoxesPageProps) {
+  const boxTiers: PartitionedBoxTierConfig[] = useMemo(() => {
+    const resolved = getResolvedPartitionedBoxPresets(settings);
+    return (['roqan_4', 'family_6', 'vip_6'] as const).map((id) => {
+      const p = resolved[id];
+      return {
+        ...p,
+        totalGrams: p.totalWeightGrams,
+        basePriceEgp: p.basePrice,
+      };
+    });
+  }, [settings]);
+
   const [internalBoxTab, setInternalBoxTab] = useState<'ready' | 'touch_builder'>('ready');
   const boxTab = externalBoxTab ?? internalBoxTab;
   const setBoxTab = (tab: 'ready' | 'touch_builder') => {
@@ -69,15 +89,15 @@ export default function PosBoxesPage({
 
   const activeTier = useMemo(
     () =>
-      PARTITIONED_BOX_TIERS.find((t) => t.id === selectedTierId) ||
-      PARTITIONED_BOX_TIERS[0],
-    [selectedTierId]
+      boxTiers.find((t) => t.id === selectedTierId) ||
+      boxTiers[0],
+    [boxTiers, selectedTierId]
   );
 
   // Switch Box Size (4 slots vs 6 slots)
   const handleSelectTier = (tierId: PartitionedBoxTierId) => {
     const tier =
-      PARTITIONED_BOX_TIERS.find((t) => t.id === tierId) || PARTITIONED_BOX_TIERS[0];
+      boxTiers.find((t) => t.id === tierId) || boxTiers[0];
     setSelectedTierId(tierId);
     const nextSlots: Array<Product | null> = Array.from(
       { length: tier.slotsCount },
@@ -174,56 +194,28 @@ export default function PosBoxesPage({
     handleClearAllSlots();
   };
 
-  // Ready 1-Click Boxes Catalog
+  // Ready 1-Click Boxes Catalog (resolved by stable product IDs + semantic fallback, never array indexes)
   const readyBoxes: ReadyPresetBox[] = useMemo(() => {
-    const p = (idx: number) => products[idx]?.id || products[0]?.id || '';
     const tierGrams = (tierId: PartitionedBoxTierId) =>
-      PARTITIONED_BOX_TIERS.find((t) => t.id === tierId)?.totalGrams || 440;
-    return [
-      {
-        id: 'ready-roqan-4',
-        name: 'بوكس الروقان الجاهز (4 خانات)',
-        tierId: 'roqan_4',
-        badge: `${tierGrams('roqan_4')} جم`,
-        slotIds: [p(2), p(5), p(6), p(10)],
-      },
-      {
-        id: 'ready-sahra-4',
-        name: 'بوكس السهرة والتسالي (4 خانات)',
-        tierId: 'roqan_4',
-        badge: `${tierGrams('roqan_4')} جم`,
-        slotIds: [p(5), p(6), p(7), p(8)],
-      },
-      {
-        id: 'ready-family-6',
-        name: 'بوكس لمة العيلة (6 خانات)',
-        tierId: 'family_6',
-        badge: `${tierGrams('family_6')} جم`,
-        slotIds: [p(0), p(1), p(2), p(3), p(5), p(12)],
-      },
-      {
-        id: 'ready-vip-6',
-        name: 'بوكس الملوك VIP الفاخر (6 خانات)',
-        tierId: 'vip_6',
-        badge: `${tierGrams('vip_6')} جم`,
-        slotIds: [p(0), p(1), p(2), p(3), p(4), p(12)],
-      },
-    ];
-  }, [products]);
+      boxTiers.find((t) => t.id === tierId)?.totalGrams || 440;
+    return POS_READY_BOX_DEFINITIONS.map((def) => ({
+      id: def.id,
+      name: def.name,
+      tierId: def.tierId,
+      badge: `${tierGrams(def.tierId)} جم`,
+      slotProducts: resolveReadyBoxProducts(products, def.slots),
+    }));
+  }, [products, boxTiers]);
 
   const handleAddReadyBox = (preset: ReadyPresetBox) => {
     const tier =
-      PARTITIONED_BOX_TIERS.find((t) => t.id === preset.tierId) ||
-      PARTITIONED_BOX_TIERS[0];
-    const slotsInput = preset.slotIds.map((pid, idx) => {
-      const prod =
-        products.find((p) => p.id === pid) || products[idx % products.length];
-      return {
-        slotNumber: idx + 1,
-        product: prod,
-        roastOption: prod?.roastOptions?.[0] || 'محمص مملح',
-      };
-    });
+      boxTiers.find((t) => t.id === preset.tierId) ||
+      boxTiers[0];
+    const slotsInput = preset.slotProducts.map((prod, idx) => ({
+      slotNumber: idx + 1,
+      product: prod,
+      roastOption: prod?.roastOptions?.[0] || 'محمص مملح',
+    }));
     const val = calculatePartitionedBoxValuation(tier, slotsInput);
     onAddPosItem({
       cartItemId: `pos-ready-box-${preset.id}-${Date.now()}`,
@@ -302,18 +294,13 @@ export default function PosBoxesPage({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
           {readyBoxes.map((preset) => {
             const tier =
-              PARTITIONED_BOX_TIERS.find((t) => t.id === preset.tierId) ||
-              PARTITIONED_BOX_TIERS[0];
-            const slotsInput = preset.slotIds.map((pid, idx) => {
-              const prod =
-                products.find((p) => p.id === pid) ||
-                products[idx % Math.max(1, products.length)];
-              return {
-                slotNumber: idx + 1,
-                product: prod,
-                roastOption: prod?.roastOptions?.[0] || 'محمص مملح',
-              };
-            });
+              boxTiers.find((t) => t.id === preset.tierId) ||
+              boxTiers[0];
+            const slotsInput = preset.slotProducts.map((prod, idx) => ({
+              slotNumber: idx + 1,
+              product: prod,
+              roastOption: prod?.roastOptions?.[0] || 'محمص مملح',
+            }));
             const val = calculatePartitionedBoxValuation(tier, slotsInput);
 
             return (
@@ -405,7 +392,7 @@ export default function PosBoxesPage({
         <div className="space-y-3 min-w-0">
           {/* Step 1: Pick Box Size (3 Clean Buttons) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 min-w-0">
-            {PARTITIONED_BOX_TIERS.map((tier) => {
+            {boxTiers.map((tier) => {
               const isSelected = selectedTierId === tier.id;
               return (
                 <button
@@ -543,9 +530,9 @@ export default function PosBoxesPage({
             </div>
           </div>
 
-          {/* Step 3: Simple Touch Product Cards Grid to Fill Slots (Weight products only) */}
+          {/* Step 3: Simple Touch Product Cards Grid to Fill Slots (Eligible weight nuts/snacks/choco only) */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 min-w-0">
-            {products.filter((p) => !isUnitProduct(p)).map((prod) => {
+            {products.filter(isEligibleBoxWeightProduct).map((prod) => {
               const slotCost = Math.round(
                 ((prod.pricePerKg || 400) * activeTier.gramsPerSlot) / 1000
               );

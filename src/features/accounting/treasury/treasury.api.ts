@@ -13,7 +13,8 @@ import {
   readOfflineCache,
   writeOfflineCache,
 } from '@/lib/offline-data-cache';
-import { enqueueAdminOfflineMutation } from '@/lib/admin-offline-outbox';
+import { enqueueAdminOfflineMutation, getAdminOfflineOutbox } from '@/lib/admin-offline-outbox';
+import { projectTreasurySnapshotWithOfflineOutbox } from '@/lib/admin-offline-projection';
 
 export function buildSuppliersStatement(
   supplyInvoices: SupplyInvoice[],
@@ -125,11 +126,16 @@ export async function postTreasuryJson(
 }
 
 export async function fetchTreasuryAndCreditSnapshot() {
+  const withPendingProjection = (snap: { trsData: any; crdData: any } | null) => {
+    const outbox = getAdminOfflineOutbox();
+    if (!snap || outbox.length === 0) return snap || { trsData: null, crdData: null };
+    return projectTreasurySnapshotWithOfflineOutbox(snap, outbox) || { trsData: null, crdData: null };
+  };
   const loadCached = async () => {
     const cached = await readOfflineCache<{ trsData: any; crdData: any }>(
       OFFLINE_MIRROR_KEYS.TREASURY_CREDIT
     );
-    return cached || { trsData: null, crdData: null };
+    return withPendingProjection(cached);
   };
   if (isAppOfflineNow()) return loadCached();
   try {
@@ -144,7 +150,7 @@ export async function fetchTreasuryAndCreditSnapshot() {
     if (trsData || crdData) {
       void writeOfflineCache(OFFLINE_MIRROR_KEYS.TREASURY_CREDIT, { trsData, crdData });
     }
-    return { trsData, crdData };
+    return withPendingProjection({ trsData, crdData });
   } catch (err) {
     if (isLikelyOfflineError(err)) {
       markNetworkConnectivityState(false);
@@ -194,4 +200,19 @@ export function buildSupplyInvoicesSignature(supplyInvoices: SupplyInvoice[]): s
   return supplyInvoices
     .map((i) => `${i.id}:${i.status}:${i.totalAmount}:${i.paidAmount || 0}:${i.returnedAmount || 0}`)
     .join('|');
+}
+
+export function resolveTreasuryMutationFeedback(
+  ok: boolean,
+  data: { error?: string; message?: string; queuedOffline?: boolean } | null | undefined,
+  onlineSuccessMessage: string,
+  fallbackErrorMessage: string
+): { type: 'success' | 'error'; message: string } {
+  if (!ok) {
+    return { type: 'error', message: data?.error || fallbackErrorMessage };
+  }
+  return {
+    type: 'success',
+    message: data?.queuedOffline ? data.message || onlineSuccessMessage : data?.message || onlineSuccessMessage,
+  };
 }

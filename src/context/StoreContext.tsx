@@ -17,8 +17,10 @@ import {
   FlashPromotion,
   PartitionedBoxSize,
 } from '@/types/store';
+import type { CmsPreviewStoreOverride } from '@/features/storefront/cms/preview-protocol';
 import { getResolvedThemeConfig, getSafeImageUrl, STORE_THEMES, stripUiEmojis } from '@/lib/defaults';
 import { PARTITIONED_BOX_PRESETS } from '@/lib/pricing';
+import { getResolvedPartitionedBoxPresets } from '@/lib/dynamic-storefront';
 import { validateEgyptianPhone } from '@/lib/validation';
 import { updateUrlQueryParams, useBrowserUrlSync } from '@/lib/url-sync';
 import { getPosOfflineQueue, POS_OFFLINE_QUEUE_STORAGE_KEY } from '@/lib/pos-offline';
@@ -31,6 +33,15 @@ import {
   mergeOrdersWithOfflineOutbox,
   mergeReturnsWithOfflineOutbox,
 } from '@/lib/pos-offline-state';
+import {
+  ADMIN_OFFLINE_OUTBOX_KEY,
+  getAdminOfflineOutbox,
+} from '@/lib/admin-offline-outbox';
+import {
+  getPosOfflineOpsQueue,
+  POS_OFFLINE_OPS_STORAGE_KEY,
+} from '@/lib/pos-offline-ops';
+import { projectStoreWithAdminOfflineOutbox } from '@/lib/admin-offline-projection';
 
 interface ToastMessage {
   id: string;
@@ -55,6 +66,7 @@ interface StoreContextType {
   applyStoreSnapshot: (data: DatabaseSchema) => void;
   themeConfig: StoreThemeConfig;
   setThemeOverride: (override: Partial<StoreThemeConfig> | null) => void;
+  setPreviewStoreOverride: (override: CmsPreviewStoreOverride | null) => void;
   cart: CartItem[];
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean, silent?: boolean) => void;
@@ -146,6 +158,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [fetchedPublicVipMember, setFetchedPublicVipMember] = useState<VipMember | null>(null);
   const [useVipWalletInCheckout, setUseVipWalletInCheckout] = useState<boolean>(false);
   const [selectedProductModal, setSelectedProductModalState] = useState<Product | null>(null);
+  const [previewStoreOverride, setPreviewStoreOverrideState] =
+    useState<CmsPreviewStoreOverride | null>(null);
+  const setPreviewStoreOverride = useCallback(
+    (override: CmsPreviewStoreOverride | null) => {
+      setPreviewStoreOverrideState(override);
+    },
+    []
+  );
 
   const setIsCartOpen = useCallback((open: boolean, silent = false) => {
     setIsCartOpenState(open);
@@ -200,7 +220,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === 'undefined') return;
     const bump = () => setOfflineOutboxRev((n) => n + 1);
     const onStorage = (e: StorageEvent) => {
-      if (e.key === POS_OFFLINE_QUEUE_STORAGE_KEY || e.key === POS_OFFLINE_RETURNS_STORAGE_KEY) {
+      if (
+        e.key === POS_OFFLINE_QUEUE_STORAGE_KEY ||
+        e.key === POS_OFFLINE_RETURNS_STORAGE_KEY ||
+        e.key === ADMIN_OFFLINE_OUTBOX_KEY ||
+        e.key === POS_OFFLINE_OPS_STORAGE_KEY
+      ) {
         bump();
       }
     };
@@ -217,13 +242,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === 'undefined') return storeData;
     const offInvoices = getPosOfflineQueue();
     const offReturns = getPosOfflineReturnsQueue();
-    if (offInvoices.length === 0 && offReturns.length === 0) return storeData;
-    return {
-      ...storeData,
-      orders: mergeOrdersWithOfflineOutbox(storeData.orders || [], offInvoices, offReturns),
-      posReturns: mergeReturnsWithOfflineOutbox(storeData.posReturns || [], offReturns),
-    };
+    const adminOutbox = getAdminOfflineOutbox();
+    const posOps = getPosOfflineOpsQueue();
+    const hasPosSales = offInvoices.length > 0 || offReturns.length > 0;
+    const hasAdminOrPosOps = adminOutbox.length > 0 || posOps.some((op) => op.opType === 'add_expense');
+    if (!hasPosSales && !hasAdminOrPosOps) return storeData;
+
+    const withPos = hasPosSales
+      ? {
+          ...storeData,
+          orders: mergeOrdersWithOfflineOutbox(storeData.orders || [], offInvoices, offReturns),
+          posReturns: mergeReturnsWithOfflineOutbox(storeData.posReturns || [], offReturns),
+        }
+      : storeData;
+
+    return hasAdminOrPosOps
+      ? projectStoreWithAdminOfflineOutbox(withPos, adminOutbox, posOps)
+      : withPos;
   }, [storeData, offlineOutboxRev]);
+
+  const resolvedStoreData = React.useMemo<DatabaseSchema | null>(() => {
+    if (!previewStoreOverride) return effectiveStoreData;
+    const base = effectiveStoreData || ({} as DatabaseSchema);
+    return {
+      ...base,
+      settings: {
+        ...(base.settings || {}),
+        ...previewStoreOverride.settings,
+        themeConfig: previewStoreOverride.themeConfig,
+      },
+      products: previewStoreOverride.products,
+      categories: previewStoreOverride.categories,
+      shippingRates: previewStoreOverride.shippingRates,
+    };
+  }, [effectiveStoreData, previewStoreOverride]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -633,13 +685,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const themeConfig: StoreThemeConfig = React.useMemo(() => {
-    const base = getResolvedThemeConfig(storeData?.settings);
+    if (previewStoreOverride?.themeConfig) {
+      return previewStoreOverride.themeConfig;
+    }
+    const base = getResolvedThemeConfig(resolvedStoreData?.settings);
     if (!themeOverrideState) return base;
     return {
       ...base,
       ...themeOverrideState,
     };
-  }, [storeData?.settings, themeOverrideState]);
+  }, [previewStoreOverride, resolvedStoreData?.settings, themeOverrideState]);
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -755,8 +810,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     maybeSlots?: BoxSlotSelection[],
     maybeProtectedPrice?: number
   ) => {
+    const resolvedPresets = getResolvedPartitionedBoxPresets(resolvedStoreData?.settings);
     const preset =
-      PARTITIONED_BOX_PRESETS[presetId] || PARTITIONED_BOX_PRESETS.roqan_4;
+      resolvedPresets[presetId] || PARTITIONED_BOX_PRESETS.roqan_4;
 
     let slots: BoxSlotSelection[] = [];
     let presetName = preset.title || preset.name;
@@ -1013,13 +1069,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   return (
     <StoreContext.Provider
       value={{
-        storeData: effectiveStoreData,
+        storeData: resolvedStoreData,
         loading,
         isLoading: loading,
         refreshStore,
         applyStoreSnapshot,
         themeConfig,
         setThemeOverride,
+        setPreviewStoreOverride,
         cart,
         isCartOpen,
         setIsCartOpen,

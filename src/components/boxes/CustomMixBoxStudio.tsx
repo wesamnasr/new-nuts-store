@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import { calculateCustomBoxPrice, isUnitProduct } from '@/lib/pricing';
+import { resolveCustomMixStarterProducts } from '@/lib/box-presets-resolver';
 import { Product, RoastOption } from '@/types/store';
 import { getSafeImageUrl } from '@/lib/defaults';
 import { updateUrlQueryParams } from '@/lib/url-sync';
@@ -78,6 +79,7 @@ export default function CustomMixBoxStudio({
         .map((c) => c.id)
     );
     const excludedCategoryIds = [
+      'cat-coffee',
       'cat-coffee-espresso',
       'cat-coffee-bar',
       'cat-mixed-boxes',
@@ -98,8 +100,9 @@ export default function CustomMixBoxStudio({
   // Initial popular combo seeding when available
   useEffect(() => {
     if (portions.length === 0 && availableNuts.length >= 2) {
-      const p1 = availableNuts.find((p) => p.id === 'prod-pistachio-1') || availableNuts[0];
-      const p2 = availableNuts.find((p) => p.id === 'prod-cashew-1') || availableNuts[1];
+      const starters = resolveCustomMixStarterProducts(availableNuts);
+      const p1 = starters.pistachio || availableNuts[0];
+      const p2 = starters.cashew || availableNuts[1];
       if (p1 && p2 && p1.id !== p2.id) {
         setPortions([
           {
@@ -146,6 +149,7 @@ export default function CustomMixBoxStudio({
       if (
         categoryFilter === 'sweets' &&
         nut.categoryId !== 'cat-choco-candy' &&
+        nut.categoryId !== 'cat-candy-jelly' &&
         nut.categoryId !== 'cat-honey-spices' &&
         nut.categoryId !== 'cat-sweets-dates'
       ) {
@@ -237,10 +241,11 @@ export default function CustomMixBoxStudio({
   // Handler: Auto-fill Chef's recommended mix
   const handleChefRecommendedMix = () => {
     if (availableNuts.length < 3) return;
-    const pPistachio = availableNuts.find((p) => p.id === 'prod-pistachio-1') || availableNuts[0];
-    const pCashew = availableNuts.find((p) => p.id === 'prod-cashew-1') || availableNuts[1];
-    const pHazelnut = availableNuts.find((p) => p.id === 'prod-hazelnut-1') || availableNuts[2];
-    const pAlmond = availableNuts.find((p) => p.id === 'prod-almond-1') || availableNuts[3] || availableNuts[0];
+    const starters = resolveCustomMixStarterProducts(availableNuts);
+    const pPistachio = starters.pistachio || availableNuts[0];
+    const pCashew = starters.cashew || availableNuts[1];
+    const pHazelnut = starters.hazelnut || availableNuts[2];
+    const pAlmond = starters.almond || availableNuts[3] || availableNuts[0];
 
     if (boxSizeGrams === 500) {
       setPortions([

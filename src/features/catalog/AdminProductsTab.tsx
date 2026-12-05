@@ -5,7 +5,7 @@ import { Barcode, Download, FileSpreadsheet, Package, Plus, Scale, ShoppingBag, 
 import StatCard from '@/components/ui/StatCard';
 import ExportMenu from '@/components/ui/ExportMenu';
 import FilterToolbar from '@/components/ui/FilterToolbar';
-import type { AdminRole, Category, Product, RoastOption } from '@/types/store';
+import type { AdminRole, Category, Product, RoastOption, StoreSettings } from '@/types/store';
 import { formatCategoryName } from '@/lib/defaults';
 import { productMatchesBarcodeQuery } from '@/lib/pricing';
 import { downloadScalePluCsv } from '@/lib/scale-plu';
@@ -17,12 +17,15 @@ import AdminProductEditorModal from './AdminProductEditorModal';
 import AdminProductsTable from './AdminProductsTable';
 import AdminProductDetailDrawer from './AdminProductDetailDrawer';
 import CatalogPendingSyncBanner from './CatalogPendingSyncBanner';
+import ProductBarcodePrintModal from './ProductBarcodePrintModal';
 import { createBlankProductDraft, finalizeProductFromEditor } from './product-editor.helpers';
 
 interface AdminProductsTabProps {
   products: Product[];
   categories: Category[];
+  settings?: StoreSettings;
   currencySymbol: string;
+  onOpenBarcodeSettings?: () => void;
   isFullAdmin: boolean;
   currentRole: AdminRole;
   saving: boolean;
@@ -55,7 +58,9 @@ interface AdminProductsTabProps {
 export default function AdminProductsTab({
   products,
   categories,
+  settings,
   currencySymbol,
+  onOpenBarcodeSettings,
   isFullAdmin,
   currentRole,
   saving,
@@ -84,11 +89,15 @@ export default function AdminProductsTab({
   const [productsPage, setProductsPage] = useState<number>(1);
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [detailProductId, setDetailProductId] = useState<string | null>(null);
+  const [barcodePrintProducts, setBarcodePrintProducts] = useState<Product[]>([]);
 
   const productsInventoryValuation = useMemo(() => {
     const val = computeInventoryValuation(products);
     return {
       totalStockKg: val.totalStockKg,
+      totalUnitStockCount: val.totalUnitStockCount,
+      weightProductsCount: val.weightProductsCount,
+      unitProductsCount: val.unitProductsCount,
       totalCostValuation: val.totalWholesaleValue,
       totalRetailValuation: val.totalRetailValue,
       potentialInventoryProfit: val.expectedInventoryProfit,
@@ -363,8 +372,14 @@ export default function AdminProductsTab({
 
       {(isFullAdmin || currentRole === 'accountant') && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <StatCard title="إجمالي الوزن الفعلي بالمخزن" value={`${productsInventoryValuation.totalStockKg.toLocaleString('ar-EG')} كجم`} subtitle={`موزعة على ${products.length} صنف`} tone="blue" icon={<Scale className="w-5 h-5" />} />
-          <StatCard title="قيمة المخزون بالتكلفة" value={`${productsInventoryValuation.totalCostValuation.toLocaleString('ar-EG')} ج.م`} subtitle="شامل تكلفة الخامات والتغليف" tone="default" icon={<Package className="w-5 h-5" />} />
+          <StatCard
+            title="إجمالي رصيد المخزن الفعلي"
+            value={`${productsInventoryValuation.totalStockKg.toLocaleString('ar-EG')} كجم`}
+            subtitle={`${productsInventoryValuation.weightProductsCount} صنف وزن${productsInventoryValuation.totalUnitStockCount > 0 ? ` • ${productsInventoryValuation.totalUnitStockCount.toLocaleString('ar-EG')} قطعة (${productsInventoryValuation.unitProductsCount} صنف)` : ''}`}
+            tone="blue"
+            icon={<Scale className="w-5 h-5" />}
+          />
+          <StatCard title="قيمة المخزون بالتكلفة" value={`${productsInventoryValuation.totalCostValuation.toLocaleString('ar-EG')} ج.م`} subtitle="تكلفة البضاعة الفعلية بالمخزن (بدون التغليف)" tone="default" icon={<Package className="w-5 h-5" />} />
           <StatCard title="قيمة المخزون بسعر البيع" value={`${productsInventoryValuation.totalRetailValuation.toLocaleString('ar-EG')} ج.م`} subtitle="تقييم البيع التقديري للكيلو" tone="accent" icon={<ShoppingBag className="w-5 h-5" />} />
           <StatCard title="الربح الكامن من المخزون" value={`+${productsInventoryValuation.potentialInventoryProfit.toLocaleString('ar-EG')} ج.م`} subtitle="متوسط هامش الربح للصنف" tone="emerald" icon={<TrendingUp className="w-5 h-5" />} trend={{ label: `${productsInventoryValuation.avgMarginPercent}%`, tone: 'positive' }} />
         </div>
@@ -390,6 +405,13 @@ export default function AdminProductsTab({
         }}
         onDelete={handleDeleteProduct}
         onToggleStock={onToggleProductStock}
+        onPrintBarcode={(prod) => setBarcodePrintProducts([prod])}
+        onBulkPrintSelectedBarcodes={() => {
+          const picked = products.filter((p) => selectedProductIds.includes(p.id));
+          if (picked.length > 0) {
+            setBarcodePrintProducts(picked);
+          }
+        }}
       />
 
       <AdminProductDetailDrawer
@@ -407,6 +429,19 @@ export default function AdminProductsTab({
         onDuplicate={handleDuplicateProduct}
         onToggleStock={onToggleProductStock}
         onToggleShowInPos={handleToggleProductShowInPos}
+        onPrintBarcode={(prod) => setBarcodePrintProducts([prod])}
+      />
+
+      <ProductBarcodePrintModal
+        open={barcodePrintProducts.length > 0}
+        products={barcodePrintProducts}
+        categories={categories}
+        settings={settings}
+        currencySymbol={currencySymbol}
+        canEditSettings={isFullAdmin}
+        onClose={() => setBarcodePrintProducts([])}
+        onOpenBarcodeSettings={onOpenBarcodeSettings}
+        showToast={showToast}
       />
     </div>
   );

@@ -28,6 +28,8 @@ interface AdminProductsTableProps {
   onEdit: (prod: Product) => void;
   onDelete: (prodId: string) => void;
   onToggleStock: (prodId: string) => void;
+  onPrintBarcode: (prod: Product) => void;
+  onBulkPrintSelectedBarcodes?: () => void;
 }
 
 export default function AdminProductsTable({
@@ -46,6 +48,8 @@ export default function AdminProductsTable({
   onEdit,
   onDelete,
   onToggleStock,
+  onPrintBarcode,
+  onBulkPrintSelectedBarcodes,
 }: AdminProductsTableProps) {
   return (
     <DataTableShell
@@ -86,6 +90,16 @@ export default function AdminProductsTable({
             >
               تحديد كنافد
             </button>
+            {onBulkPrintSelectedBarcodes && (
+              <button
+                type="button"
+                onClick={onBulkPrintSelectedBarcodes}
+                className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-extrabold bg-[#D4AF37] hover:bg-[#c5a028] text-[#231710] flex items-center gap-1.5 transition cursor-pointer shadow-xs"
+              >
+                <Barcode className="w-3.5 h-3.5 text-[#231710]" />
+                <span>طباعة باركود المحدد ({selectedProductIds.length})</span>
+              </button>
+            )}
           </div>
         ) : undefined
       }
@@ -267,6 +281,15 @@ export default function AdminProductsTable({
                     >
                       <Eye className="w-3.5 h-3.5" />
                       <span>التفاصيل</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onPrintBarcode(prod)}
+                      className="min-h-[36px] bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 cursor-pointer transition"
+                      title="طباعة أو تحميل باركود المنتج PDF"
+                    >
+                      <Barcode className="w-3.5 h-3.5" />
+                      <span>باركود</span>
                     </button>
                     {isFullAdmin && (
                       <button

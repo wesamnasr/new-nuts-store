@@ -31,6 +31,8 @@ import SupplyProductSearchSelect from '@/features/procurement/SupplyProductSearc
 import QuickNewSupplyProductModal, {
   type QuickNewSupplyProductResult,
 } from '@/features/procurement/QuickNewSupplyProductModal';
+import { isAppOfflineNow, isLikelyOfflineError, markNetworkConnectivityState } from '@/lib/offline-data-cache';
+import { enqueueAdminOfflineMutation } from '@/lib/admin-offline-outbox';
 
 interface SupplierIsolationPortalProps {
   products: Product[];
@@ -297,7 +299,56 @@ export function SupplierIsolationPortal({
     setSubmittingInvoice(true);
     setInvoiceFeedback(null);
 
+    const requestBody = {
+      items: draftItems.map((it) => {
+        const prod = it.isNewProduct ? undefined : localProducts.find((p) => p.id === it.productId);
+        const isUnit = it.isNewProduct
+          ? it.newProductSpec?.sellingMode === 'unit'
+          : prod?.sellingMode === 'unit';
+        return {
+          productId: it.productId,
+          productName: it.newProductSpec?.name || prod?.name || 'صنف توريد',
+          sellingMode: isUnit ? 'unit' : 'weight',
+          unitLabel: it.isNewProduct
+            ? isUnit
+              ? it.newProductSpec?.unitLabel || 'قطعة'
+              : 'كجم'
+            : getProdUnitLabel(prod),
+          quantityKg: Number(it.quantityKg),
+          unitsCount: isUnit ? Math.round(Number(it.quantityKg)) : undefined,
+          costPerKg: Number(it.costPerKg),
+          unitCost: isUnit ? Number(it.costPerKg) : undefined,
+          ...(it.isNewProduct && it.newProductSpec
+            ? { isNewProduct: true, newProductSpec: it.newProductSpec }
+            : {}),
+        };
+      }),
+      notes: invoiceNotes,
+    };
+
+    const queueSupplyOffline = () => {
+      enqueueAdminOfflineMutation({
+        endpoint: '/api/supply-invoices',
+        method: 'POST',
+        body: requestBody,
+        label: 'فاتورة توريد (محلي)',
+      });
+      setInvoiceFeedback({
+        type: 'success',
+        message: 'تم حفظ فاتورة التوريد محلياً (أوفلاين) — سيتم رفعها تلقائياً فور عودة الاتصال',
+      });
+      setInvoiceNotes('');
+      setTimeout(() => {
+        setShowInvoiceModal(false);
+        setInvoiceFeedback(null);
+      }, 900);
+    };
+
     try {
+      if (isAppOfflineNow()) {
+        queueSupplyOffline();
+        return;
+      }
       const token =
         typeof window !== 'undefined' ? sessionStorage.getItem('admin_token') || '' : '';
       const res = await fetch('/api/supply-invoices', {
@@ -306,32 +357,7 @@ export function SupplierIsolationPortal({
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({
-          items: draftItems.map((it) => {
-            const prod = it.isNewProduct ? undefined : localProducts.find((p) => p.id === it.productId);
-            const isUnit = it.isNewProduct
-              ? it.newProductSpec?.sellingMode === 'unit'
-              : prod?.sellingMode === 'unit';
-            return {
-              productId: it.productId,
-              productName: it.newProductSpec?.name || prod?.name || 'صنف توريد',
-              sellingMode: isUnit ? 'unit' : 'weight',
-              unitLabel: it.isNewProduct
-                ? isUnit
-                  ? it.newProductSpec?.unitLabel || 'قطعة'
-                  : 'كجم'
-                : getProdUnitLabel(prod),
-              quantityKg: Number(it.quantityKg),
-              unitsCount: isUnit ? Math.round(Number(it.quantityKg)) : undefined,
-              costPerKg: Number(it.costPerKg),
-              unitCost: isUnit ? Number(it.costPerKg) : undefined,
-              ...(it.isNewProduct && it.newProductSpec
-                ? { isNewProduct: true, newProductSpec: it.newProductSpec }
-                : {}),
-            };
-          }),
-          notes: invoiceNotes,
-        }),
+        body: JSON.stringify(requestBody),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -353,11 +379,16 @@ export function SupplierIsolationPortal({
           setInvoiceFeedback(null);
         }, 1200);
       }
-    } catch {
-      setInvoiceFeedback({
-        type: 'error',
-        message: 'حدث خطأ في الاتصال بالخادم أثناء إرسال الفاتورة',
-      });
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        markNetworkConnectivityState(false);
+        queueSupplyOffline();
+      } else {
+        setInvoiceFeedback({
+          type: 'error',
+          message: 'حدث خطأ في الاتصال بالخادم أثناء إرسال الفاتورة',
+        });
+      }
     } finally {
       setSubmittingInvoice(false);
     }

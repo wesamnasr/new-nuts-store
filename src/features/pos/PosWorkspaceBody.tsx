@@ -17,6 +17,7 @@ import type {
   ProductAddonOption,
   Promotion,
   StoreFeatureFlags,
+  StoreSettings,
 } from '@/types/store';
 import type { StickerPreviewData } from '@/components/SupermarketReceiptModal';
 import PosActiveInvoiceSidebar from '@/components/pos/PosActiveInvoiceSidebar';
@@ -36,6 +37,8 @@ import type { CartItem } from '@/types/store';
 
 export interface PosWorkspaceBodyProps {
   activePage: PosPageId;
+  setActivePage: (p: PosPageId) => void;
+  syncPosUrl: (updates: Record<string, string | null>) => void;
   isSellingPage: boolean;
   isEmbeddedInAdmin: boolean;
   isAdminFocusMode: boolean;
@@ -47,6 +50,7 @@ export interface PosWorkspaceBodyProps {
   products: Product[];
   categories: Category[];
   promotions: Promotion[];
+  settings?: StoreSettings | null;
   canSeeProfits: boolean;
   canAddProduct: boolean;
   selectedCategoryId: string;
@@ -159,49 +163,77 @@ export default function PosWorkspaceBody(p: PosWorkspaceBodyProps) {
           style={{ '--pos-catalog-w': `${p.catalogWidthPct}%` } as React.CSSProperties}
           className="w-full max-w-full lg:shrink-0 lg:grow-0 lg:basis-[calc(var(--pos-catalog-w)-6px)] lg:w-[calc(var(--pos-catalog-w)-6px)] lg:max-w-[calc(var(--pos-catalog-w)-6px)] min-w-0 overflow-x-hidden lg:pl-1.5"
         >
-          {p.activePage === 'direct_sales' && (
-            <PosDirectSalesPage
-              products={p.products}
-              categories={p.categories}
-              canSeeProfits={p.canSeeProfits}
-              onAddPosItem={p.addPosItem}
-              onPrintSticker={(sticker) => p.openPrintPreview('sticker', { sticker })}
-              showToast={p.showToast}
-              playCashierBeep={p.playCashierBeep}
-              selectedCategoryId={p.selectedCategoryId}
-              onSelectCategoryId={p.setSelectedCategoryId}
-              enableWeightScale={p.featureFlags.enableWeightScale}
-              currencySymbol={p.currency}
-              prepMethods={p.prepMethods}
-              productAddons={p.productAddons}
-              canAddProduct={p.canAddProduct}
-              onOpenQuickAddProduct={p.onOpenQuickAddProduct}
-              allowOutOfStockSale={p.allowOutOfStockSale}
-            />
-          )}
-          {p.activePage === 'boxes' && (
-            <PosBoxesPage
-              products={p.products}
-              promotions={p.promotions}
-              canSeeProfits={p.canSeeProfits}
-              onAddPosItem={p.addPosItem}
-              onPrintSticker={(sticker) => p.openPrintPreview('sticker', { sticker })}
-              showToast={p.showToast}
-              boxTab={p.boxTab}
-              onChangeBoxTab={p.setBoxTab}
-            />
-          )}
-          {p.activePage === 'coffee_blend' && (
-            <PosCoffeeBlendPage
-              products={p.products}
-              canSeeProfits={p.canSeeProfits}
-              onAddPosItem={p.addPosItem}
-              onPrintSticker={(sticker) => p.openPrintPreview('sticker', { sticker })}
-              showToast={p.showToast}
-              coffeeTab={p.coffeeTab}
-              onChangeCoffeeTab={p.setCoffeeTab}
-            />
-          )}
+          <PosDirectSalesPage
+            products={p.products}
+            categories={p.categories}
+            canSeeProfits={p.canSeeProfits}
+            onAddPosItem={p.addPosItem}
+            onPrintSticker={(sticker) => p.openPrintPreview('sticker', { sticker })}
+            showToast={p.showToast}
+            playCashierBeep={p.playCashierBeep}
+            selectedCategoryId={p.selectedCategoryId}
+            onSelectCategoryId={p.setSelectedCategoryId}
+            enableWeightScale={p.featureFlags.enableWeightScale}
+            currencySymbol={p.currency}
+            prepMethods={p.prepMethods}
+            productAddons={p.productAddons}
+            canAddProduct={p.canAddProduct}
+            onOpenQuickAddProduct={p.onOpenQuickAddProduct}
+            allowOutOfStockSale={p.allowOutOfStockSale}
+            salesMode={
+              p.activePage === 'boxes'
+                ? 'boxes'
+                : p.activePage === 'coffee_blend'
+                  ? 'coffee_blend'
+                  : 'products'
+            }
+            onSelectSalesMode={(mode) => {
+              if (mode === 'boxes') {
+                p.setActivePage('boxes');
+                p.syncPosUrl({ posPage: 'boxes', posSub: p.boxTab });
+              } else if (mode === 'coffee_blend') {
+                p.setActivePage('coffee_blend');
+                p.syncPosUrl({ posPage: 'coffee_blend', posSub: p.coffeeTab });
+              } else {
+                p.setActivePage('direct_sales');
+                p.syncPosUrl({ posPage: null, posSub: null });
+              }
+            }}
+            enableCustomBoxes={p.featureFlags.enableCustomBoxes}
+            enableCoffeeBlender={p.featureFlags.enableCoffeeBlender}
+            boxesLabel={p.featureFlags.boxesModuleLabel || 'البوكسات'}
+            coffeeLabel={p.featureFlags.blenderModuleLabel || 'توليف البن'}
+            boxesViewSlot={
+              <PosBoxesPage
+                products={p.products}
+                promotions={p.promotions}
+                settings={p.settings}
+                canSeeProfits={p.canSeeProfits}
+                onAddPosItem={p.addPosItem}
+                onPrintSticker={(sticker) => p.openPrintPreview('sticker', { sticker })}
+                showToast={p.showToast}
+                boxTab={p.boxTab}
+                onChangeBoxTab={(t) => {
+                  p.setBoxTab(t);
+                  p.syncPosUrl({ posPage: 'boxes', posSub: t });
+                }}
+              />
+            }
+            coffeeViewSlot={
+              <PosCoffeeBlendPage
+                products={p.products}
+                canSeeProfits={p.canSeeProfits}
+                onAddPosItem={p.addPosItem}
+                onPrintSticker={(sticker) => p.openPrintPreview('sticker', { sticker })}
+                showToast={p.showToast}
+                coffeeTab={p.coffeeTab}
+                onChangeCoffeeTab={(t) => {
+                  p.setCoffeeTab(t);
+                  p.syncPosUrl({ posPage: 'coffee_blend', posSub: t });
+                }}
+              />
+            }
+          />
         </div>
 
         <div

@@ -20,7 +20,11 @@ import {
   getResolvedProductWeights,
   isUnitProduct,
 } from '@/lib/pricing';
-import { resolvePosCoffeeCardOrBagValuation } from '@/lib/pos-coffee-catalog';
+import {
+  resolveCoffeeBlendDeductions,
+  resolvePosCoffeeCardOrBagValuation,
+} from '@/lib/pos-coffee-catalog';
+import { getResolvedPartitionedBoxPresets } from '@/lib/dynamic-storefront';
 import { applyStockMovement } from '@/lib/inventory-ledger';
 import { recordPosLowStockCrossing } from '@/services/pos/shift-helpers.service';
 import type { LowStockAlertItem } from '@/lib/telegram';
@@ -93,14 +97,16 @@ export function depletePosItemsStock(
           applyDelta(bProd, (constituentGrams * qty) / 1000);
         }
       }
-    } else if (item.isCoffeeBlend && item.coffeeBlendSpec) {
-      const totalGrams = item.coffeeBlendSpec.weightGrams || 250;
-      const prod = db.products.find(
-        (p) => p.id === item.productId || p.categoryId === 'cat-coffee-espresso'
-      );
-      if (prod) {
-        applyDelta(prod, (totalGrams * qty) / 1000);
-        depleteBomForProd(prod.id, qty);
+    } else if (
+      item.isCoffeeBlend ||
+      String(item.productId || '').startsWith('blend-') ||
+      String(item.productId || '').startsWith('single-') ||
+      item.productId === 'custom-coffee-blend'
+    ) {
+      const deductions = resolveCoffeeBlendDeductions(db, item, qty);
+      for (const d of deductions) {
+        applyDelta(d.product, d.grams / 1000);
+        depleteBomForProd(d.product.id, qty);
       }
     } else if (
       (item.isFlashPromo && item.flashPromoId) ||
@@ -179,7 +185,9 @@ export function resolvePosItemServerValuation(
     item.partitionedSlots.length > 0
   ) {
     const boxSize = (item.partitionedBoxSize || item.partitionedBoxTierId || 'roqan_4') as PartitionedBoxSize;
-    const defaultSlotGrams = boxSize === 'vip_6' ? 150 : boxSize === 'family_6' ? 135 : 110;
+    const resolvedPreset = getResolvedPartitionedBoxPresets(db.settings)[boxSize];
+    const defaultSlotGrams =
+      resolvedPreset?.gramsPerSlot || (boxSize === 'vip_6' ? 150 : boxSize === 'family_6' ? 135 : 110);
     const verifiedSlots: BoxSlotSelection[] = item.partitionedSlots.map((s, idx) => {
       const slotProd = db.products.find((p) => p.id === s.productId);
       const pricePerKg =
@@ -199,7 +207,7 @@ export function resolvePosItemServerValuation(
         isSuperVipItem: Boolean(slotProd?.isSuperVipItem || s.isSuperVipItem),
       };
     });
-    const boxCalc = calculatePartitionedBox(boxSize, verifiedSlots);
+    const boxCalc = calculatePartitionedBox(boxSize, verifiedSlots, resolvedPreset);
     serverBasePrice = boxCalc.finalPrice > 0 ? boxCalc.finalPrice : clientPrice;
     unitRawCost =
       boxCalc.rawCost > 0 ? Math.round(boxCalc.rawCost) : Math.round(serverBasePrice * 0.7);
@@ -238,7 +246,8 @@ export function resolvePosItemServerValuation(
   ) {
     const posCardVal = resolvePosCoffeeCardOrBagValuation(
       item,
-      Math.max(1, clientPrice - addonsPrice)
+      Math.max(1, clientPrice - addonsPrice),
+      db.products
     );
     if (
       posCardVal &&
@@ -264,7 +273,11 @@ export function resolvePosItemServerValuation(
         blendCalc.isValid && blendCalc.totalPrice > 0
           ? blendCalc.totalPrice
           : posCardVal?.unitPrice || clientPrice;
-      const coffeeProd = prod || db.products.find((p) => p.categoryId === 'cat-coffee-espresso');
+      const coffeeProd =
+        prod ||
+        db.products.find(
+          (p) => p.categoryId === 'cat-coffee' || p.categoryId === 'cat-coffee-espresso'
+        );
       const g = spec.weightGrams || 250;
       unitRawCost = coffeeProd
         ? getProductCostForWeight(coffeeProd, g)

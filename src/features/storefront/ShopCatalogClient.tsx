@@ -47,12 +47,14 @@ function ShopCatalogContent({
   const resolvedSettings = storeData?.settings || initialSettings;
   const featureFlags = getResolvedFeatureFlags(resolvedSettings);
   const settingsDefaultSort = resolvedSettings?.storefrontDefaultSort;
-  const mappedSettingsSort: 'popular' | 'price_asc' | 'price_desc' | 'rating' =
+  const mappedSettingsSort: 'popular' | 'price_asc' | 'price_desc' | 'rating' | 'newest' =
     settingsDefaultSort === 'price_asc'
       ? 'price_asc'
       : settingsDefaultSort === 'price_desc'
         ? 'price_desc'
-        : 'popular';
+        : settingsDefaultSort === 'newest'
+          ? 'newest'
+          : 'popular';
 
   const initialCat = searchParams.get('cat') || searchParams.get('category') || 'all';
   const initialSub = searchParams.get('sub') || 'all';
@@ -62,13 +64,14 @@ function ShopCatalogContent({
     | 'price_asc'
     | 'price_desc'
     | 'rating'
+    | 'newest'
     | null;
   const initialSort = urlSortParam || mappedSettingsSort;
 
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
   const [selectedSubCategory, setSelectedSubCategory] = useState<string>(initialSub);
   const [searchQuery, setSearchQuery] = useState<string>(initialQuery);
-  const [sortBy, setSortBy] = useState<'popular' | 'price_asc' | 'price_desc' | 'rating'>(initialSort);
+  const [sortBy, setSortBy] = useState<'popular' | 'price_asc' | 'price_desc' | 'rating' | 'newest'>(initialSort);
   const [quickFilter, setQuickFilter] = useState<'all' | 'offers' | 'in_stock' | 'under_150' | 'raw_unsalted'>('all');
 
   React.useEffect(() => {
@@ -81,7 +84,9 @@ function ShopCatalogContent({
     const c = params.get('cat') || params.get('category') || 'all';
     const sub = params.get('sub') || 'all';
     const q = params.get('q') || '';
-    const s = (params.get('sort') as 'popular' | 'price_asc' | 'price_desc' | 'rating') || 'popular';
+    const s =
+      (params.get('sort') as 'popular' | 'price_asc' | 'price_desc' | 'rating' | 'newest') ||
+      mappedSettingsSort;
     setSelectedCategory(c);
     setSelectedSubCategory(sub);
     setSearchQuery(q);
@@ -138,7 +143,7 @@ function ShopCatalogContent({
   }, [products, selectedCategory]);
 
   const showOutOfStockOnStore = resolvedSettings?.storefrontShowOutOfStock !== false;
-  const allowOutOfStockSale = resolvedSettings?.allowOutOfStockSale === true;
+  const allowOutOfStockSale = resolvedSettings?.allowOutOfStockSale !== false;
 
   const filteredProducts = useMemo(() => {
     return products
@@ -184,11 +189,12 @@ function ShopCatalogContent({
         return true;
       })
       .sort((a, b) => {
-        const priceA = a.weights?.[1]?.price || a.weights?.[0]?.price || 0;
-        const priceB = b.weights?.[1]?.price || b.weights?.[0]?.price || 0;
+        const priceA = a.weights?.[1]?.price || a.weights?.[0]?.price || a.pricePerKg || 0;
+        const priceB = b.weights?.[1]?.price || b.weights?.[0]?.price || b.pricePerKg || 0;
         if (sortBy === 'price_asc') return priceA - priceB;
         if (sortBy === 'price_desc') return priceB - priceA;
         if (sortBy === 'rating') return (b.rating || 5) - (a.rating || 5);
+        if (sortBy === 'newest') return String(b.id).localeCompare(String(a.id));
         return 0;
       });
   }, [
@@ -331,7 +337,12 @@ function ShopCatalogContent({
               value={sortBy}
               aria-label="ترتيب المنتجات"
               onChange={(e) => {
-                const val = e.target.value as 'popular' | 'price_asc' | 'price_desc' | 'rating';
+                const val = e.target.value as
+                  | 'popular'
+                  | 'price_asc'
+                  | 'price_desc'
+                  | 'rating'
+                  | 'newest';
                 setSortBy(val);
                 updateUrlQueryParams({ sort: val === 'popular' ? null : val });
               }}
@@ -341,6 +352,7 @@ function ShopCatalogContent({
               <option value="price_asc">الأقل سعراً</option>
               <option value="price_desc">الأعلى سعراً</option>
               <option value="rating">الأعلى تقييماً</option>
+              <option value="newest">الأحدث إضافة</option>
             </select>
           </div>
         </div>

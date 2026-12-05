@@ -8,12 +8,12 @@ import {
   ArrowLeft,
   Check,
   Percent,
+  Ticket,
+  Copy,
 } from 'lucide-react';
-import { FlashPromotion, PartitionedBoxSize, Product } from '@/types/store';
-import {
-  PARTITIONED_BOX_PRESETS,
-  buildDefaultPartitionedBoxSlots,
-} from '@/lib/pricing';
+import { FlashPromotion, PartitionedBoxSize, Product, Coupon } from '@/types/store';
+import { buildDefaultPartitionedBoxSlots } from '@/lib/pricing';
+import { getResolvedPartitionedBoxPresets } from '@/lib/dynamic-storefront';
 import {
   getCurrencySymbol,
   getResolvedFeatureFlags,
@@ -28,6 +28,7 @@ import { DiscountBadge, SectionHeader } from '@/components/ui/StorePrimitives';
 interface SpecialOffersAndBoxesSectionProps {
   promotions: FlashPromotion[];
   products: Product[];
+  previewFallbackCoupons?: Coupon[];
 }
 
 const BOX_SIZES: ReadonlyArray<PartitionedBoxSize> = [
@@ -39,18 +40,41 @@ const BOX_SIZES: ReadonlyArray<PartitionedBoxSize> = [
 export default function SpecialOffersAndBoxesSection({
   promotions,
   products,
+  previewFallbackCoupons,
 }: SpecialOffersAndBoxesSectionProps) {
-  const { storeData, addPartitionedBoxToCart, addFlashPromoToCart } = useStore();
+  const { storeData, addPartitionedBoxToCart, addFlashPromoToCart, showToast } = useStore();
   const [addedBoxId, setAddedBoxId] = useState<string | null>(null);
+  const [copiedCouponCode, setCopiedCouponCode] = useState<string | null>(null);
   const settings = storeData?.settings;
   const featureFlags = getResolvedFeatureFlags(settings);
   const pageContent = getResolvedPageContent(settings);
   const currency = getCurrencySymbol(settings);
+  const boxPresets = useMemo(
+    () => getResolvedPartitionedBoxPresets(settings),
+    [settings]
+  );
 
   const onlineProducts = useMemo(
     () => products.filter((p) => p.showOnline !== false),
     [products]
   );
+
+  const activeCoupons = useMemo(() => {
+    const live = (storeData?.coupons || []).filter((c) => c.active !== false);
+    if (live.length > 0) return live.slice(0, 4);
+    return (previewFallbackCoupons || []).filter((c) => c.active !== false).slice(0, 4);
+  }, [storeData?.coupons, previewFallbackCoupons]);
+
+  const handleCopyCoupon = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      // ignore clipboard restrictions
+    }
+    setCopiedCouponCode(code);
+    showToast(`تم نسخ كود الخصم ${code}`, 'يمكنك لصقه عند إتمام الطلب');
+    setTimeout(() => setCopiedCouponCode(null), 1800);
+  };
 
   const discountedProducts = useMemo(() => {
     return onlineProducts
@@ -63,7 +87,7 @@ export default function SpecialOffersAndBoxesSection({
   }, [onlineProducts]);
 
   const handleQuickAddBox = (size: PartitionedBoxSize) => {
-    const preset = PARTITIONED_BOX_PRESETS[size];
+    const preset = boxPresets[size];
     const slots = buildDefaultPartitionedBoxSlots(
       size,
       onlineProducts.length > 0 ? onlineProducts : products
@@ -193,7 +217,7 @@ export default function SpecialOffersAndBoxesSection({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-5">
             {BOX_SIZES.map((size) => {
-              const preset = PARTITIONED_BOX_PRESETS[size];
+              const preset = boxPresets[size];
               const isJustAdded = addedBoxId === size;
 
               return (
@@ -251,6 +275,74 @@ export default function SpecialOffersAndBoxesSection({
                       </button>
                     </div>
                   </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {/* 4. Active Coupons Section */}
+      {pageContent.showCouponsSection !== false && activeCoupons.length > 0 && (
+        <section className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 space-y-3 sm:space-y-6">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 bg-[#F3ECE1] text-[#9A6836] border border-[#E6DDD0] px-2.5 py-1 rounded-full text-xs font-cairo font-extrabold">
+                <Ticket className="w-3.5 h-3.5" />
+                <span>{stripUiEmojis(pageContent.couponsBannerBadge) || 'كوبونات الخصم'}</span>
+              </span>
+              <h2 className="font-cairo text-lg sm:text-2xl font-black text-[#231710]">
+                {stripUiEmojis(pageContent.couponsBannerTitle) || 'كوبونات الخصم المتاحة'}
+              </h2>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
+            {activeCoupons.map((coupon) => {
+              const isCopied = copiedCouponCode === coupon.code;
+              const discountText =
+                coupon.discountType === 'percentage'
+                  ? `خصم ${coupon.value}%`
+                  : `خصم ${coupon.value} ${currency}`;
+              return (
+                <div
+                  key={coupon.id}
+                  className="bg-[#FFFDF9] rounded-xl sm:rounded-card p-3.5 sm:p-5 border border-dashed border-[#C88A4B] flex items-center justify-between gap-3 shadow-subtle"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        dir="ltr"
+                        className="font-mono text-xs sm:text-sm font-black bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] px-2.5 py-0.5 rounded-lg"
+                      >
+                        {coupon.code}
+                      </span>
+                      <span className="text-xs font-cairo font-extrabold text-[#2F5D46]">
+                        {discountText}
+                      </span>
+                    </div>
+                    {coupon.description && (
+                      <p className="text-[11px] sm:text-xs text-[#5C493C] truncate">
+                        {stripUiEmojis(coupon.description)}
+                      </p>
+                    )}
+                    {coupon.minOrderAmount > 0 && (
+                      <div className="text-[10px] text-[#9A6836] font-bold tabular-nums">
+                        الحد الأدنى للطلب: {coupon.minOrderAmount} {currency}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyCoupon(coupon.code)}
+                    className={`min-h-[36px] px-3 py-1.5 rounded-control text-xs font-cairo font-black flex items-center gap-1.5 shrink-0 transition cursor-pointer ${
+                      isCopied
+                        ? 'bg-[#2F5D46] text-white'
+                        : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710]'
+                    }`}
+                  >
+                    {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{isCopied ? 'تم النسخ' : 'نسخ'}</span>
+                  </button>
                 </div>
               );
             })}

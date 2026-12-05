@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Cloud, CloudOff, Printer, RefreshCw, ShieldCheck, Wrench } from 'lucide-react';
 import DesktopTopRightMenus from '@/components/desktop/DesktopTopRightMenus';
 import { getSafeImageUrl } from '@/lib/defaults';
@@ -43,6 +44,7 @@ interface DesktopBridgeSnapshot {
  *   count, and uses Hybrid Smart Sync (instant on reconnect + adaptive backoff probe + 3m safety sync).
  */
 export default function DesktopStatusBar() {
+  const pathname = usePathname();
   const { showToast, refreshStore } = useStore();
   const [bridge, setBridge] = useState<DesktopBridgeSnapshot | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
@@ -236,7 +238,7 @@ export default function DesktopStatusBar() {
     };
   }, [bridge, browserOffline, status.connectionKind, triggerBackgroundSyncIfReady, refreshStore]);
 
-  if (!bridge) return null;
+  if (!bridge || pathname?.startsWith('/storefront-preview')) return null;
 
   const isCloudReachable =
     (status.connectionKind === 'remote' || !status.connectionKind) && !browserOffline;

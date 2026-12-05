@@ -18,7 +18,13 @@ import {
   getResolvedProductWeights,
   isUnitProduct,
 } from '@/lib/pricing';
+import { resolveCoffeeBlendDeductions } from '@/lib/pos-coffee-catalog';
 import { getSafeImageUrl } from '@/lib/defaults';
+import {
+  getResolvedCoffeeOrigins,
+  getResolvedCoffeeSpicingExtra,
+  getResolvedPartitionedBoxPresets,
+} from '@/lib/dynamic-storefront';
 import { CommandError } from './pipeline';
 
 export function verifyAndPriceOnlineItems(
@@ -47,6 +53,7 @@ export function verifyAndPriceOnlineItems(
 
     if (rawItem.isPartitionedBox) {
       const boxSize = (rawItem.partitionedBoxSize || 'roqan_4') as PartitionedBoxSize;
+      const resolvedPreset = getResolvedPartitionedBoxPresets(db.settings)[boxSize];
       const rawSlots: BoxSlotSelection[] = Array.isArray(rawItem.partitionedSlots)
         ? rawItem.partitionedSlots
         : [];
@@ -69,7 +76,7 @@ export function verifyAndPriceOnlineItems(
           productName: dbProduct.name,
           productImage: getSafeImageUrl(dbProduct.image),
           roastOption: slot.roastOption || dbProduct.roastOptions?.[0] || 'محمص مملح',
-          slotGrams: boxSize === 'roqan_4' ? 100 : 125,
+          slotGrams: resolvedPreset?.gramsPerSlot || (boxSize === 'roqan_4' ? 100 : 125),
           pricePerKg,
           costPerKg,
           isSuperVipItem: Boolean(
@@ -82,7 +89,7 @@ export function verifyAndPriceOnlineItems(
           ),
         });
       }
-      const boxCalc = calculatePartitionedBox(boxSize, verifiedSlots);
+      const boxCalc = calculatePartitionedBox(boxSize, verifiedSlots, resolvedPreset);
       if (!boxCalc.isValid) {
         throw new CommandError(boxCalc.error || 'يرجى استكمال جميع خانات البوكس المقسم', 400);
       }
@@ -98,17 +105,23 @@ export function verifyAndPriceOnlineItems(
       });
     } else if (rawItem.isCoffeeBlend && rawItem.coffeeBlendSpec) {
       const spec = rawItem.coffeeBlendSpec;
-      const blendCalc = calculateCoffeeBlendPrice({
-        brazilianPercent: Number(spec.brazilianPercent || 0),
-        indianPercent: Number(spec.indianPercent || 0),
-        colombianPercent: Number(spec.colombianPercent || 0),
-        habashiPercent: Number(spec.habashiPercent || 0),
-        roastLevel: spec.roastLevel || 'وسط (مضبوط)',
-        spicing: spec.spicing || 'محوج مخصوص بحبهان وزر ورد',
-        grindType: spec.grindType || 'ماكينة تركي ناعم',
-        weightGrams: spec.weightGrams || 250,
-        customBlendName: spec.customBlendName,
-      });
+      const blendCalc = calculateCoffeeBlendPrice(
+        {
+          brazilianPercent: Number(spec.brazilianPercent || 0),
+          indianPercent: Number(spec.indianPercent || 0),
+          colombianPercent: Number(spec.colombianPercent || 0),
+          habashiPercent: Number(spec.habashiPercent || 0),
+          roastLevel: spec.roastLevel || 'وسط (مضبوط)',
+          spicing: spec.spicing || 'محوج مخصوص بحبهان وزر ورد',
+          grindType: spec.grindType || 'ماكينة تركي ناعم',
+          weightGrams: spec.weightGrams || 250,
+          customBlendName: spec.customBlendName,
+        },
+        {
+          origins: getResolvedCoffeeOrigins(db.settings),
+          spicingExtra: getResolvedCoffeeSpicingExtra(db.settings),
+        }
+      );
       if (!blendCalc.isValid) {
         throw new CommandError(
           blendCalc.error || 'نسب توليفة البن غير مكتملة (يجب أن تساوي 100%)',
@@ -275,12 +288,10 @@ export function verifyAndPriceOnlineItems(
           b.weightGrams || ((b.percentage || 0) * (item.boxCapacityGrams || 500)) / 100;
         addRequiredKg(b.productId, (constituentGrams * qty) / 1000);
       }
-    } else if (item.isCoffeeBlend && item.coffeeBlendSpec) {
-      const totalGrams = Number(item.coffeeBlendSpec.weightGrams) || 250;
-      const prod = db.products.find(
-        (p) => p.id === item.productId || p.categoryId === 'cat-coffee-espresso'
-      );
-      if (prod) addRequiredKg(prod.id, (totalGrams * qty) / 1000);
+    } else if (item.isCoffeeBlend) {
+      for (const { product: coffeeProd, grams } of resolveCoffeeBlendDeductions(db, item, qty)) {
+        addRequiredKg(coffeeProd.id, grams / 1000);
+      }
     } else if (typeof item.productId === 'string' && item.productId.startsWith('flash-promo-')) {
       const promoId = item.productId.replace('flash-promo-', '');
       const promo = (db.promotions || db.flashPromotions || []).find((p) => p.id === promoId);
@@ -313,7 +324,7 @@ export function verifyAndPriceOnlineItems(
     }
   }
 
-  if (db.settings?.allowOutOfStockSale !== true) {
+  if (db.settings?.allowOutOfStockSale === false) {
     for (const [prodId, requiredKg] of requiredKgByProduct.entries()) {
       const prod = db.products.find((p) => p.id === prodId);
       if (!prod) continue;

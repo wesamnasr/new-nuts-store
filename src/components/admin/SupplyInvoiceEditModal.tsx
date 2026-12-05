@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Trash2, Save, Truck, AlertTriangle, PackagePlus, Sparkles } from 'lucide-react';
+import { X, Trash2, Save, Truck, AlertTriangle, PackagePlus, Sparkles, Gift } from 'lucide-react';
 import {
   Category,
   Product,
@@ -12,9 +12,17 @@ import {
 } from '@/types/store';
 import { useStore } from '@/context/StoreContext';
 import SupplyProductSearchSelect from '@/features/procurement/SupplyProductSearchSelect';
+import SupplyInvoicePricingFooter from '@/features/procurement/SupplyInvoicePricingFooter';
+import { computeSupplyInvoiceTotals } from '@/core/domain/supply-pricing';
 import QuickNewSupplyProductModal, {
   type QuickNewSupplyProductResult,
 } from '@/features/procurement/QuickNewSupplyProductModal';
+import { isAppOfflineNow, isLikelyOfflineError, markNetworkConnectivityState } from '@/lib/offline-data-cache';
+import {
+  enqueueAdminOfflineMutation,
+  updatePendingOfflineAdminMutationByTempId,
+} from '@/lib/admin-offline-outbox';
+import { OFFLINE_SUPPLY_ID_PREFIX } from '@/lib/admin-offline-projection';
 
 interface SupplyInvoiceEditModalProps {
   invoice: SupplyInvoice | null;
@@ -33,6 +41,8 @@ interface DraftSupplyItem {
   unitLabel: string;
   qty: number;
   unitCost: number;
+  isGift?: boolean;
+  giftReferenceUnitCost?: number;
   isNewProduct?: boolean;
   newProductSpec?: SupplyNewProductSpec;
 }
@@ -64,6 +74,9 @@ export default function SupplyInvoiceEditModal({
   const [createdAtLocal, setCreatedAtLocal] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [discountType, setDiscountType] = useState<'amount' | 'percent'>('amount');
+  const [discountValue, setDiscountValue] = useState<number>(0);
+  const [taxRatePercent, setTaxRatePercent] = useState<number>(0);
   const [items, setItems] = useState<DraftSupplyItem[]>([]);
   const [quickAddState, setQuickAddState] = useState<{ open: boolean; initialName: string }>({
     open: false,
@@ -86,6 +99,9 @@ export default function SupplyInvoiceEditModal({
     setCreatedAtLocal(toDatetimeLocalValue(invoice.createdAt));
     setDueDate(invoice.dueDate ? invoice.dueDate.slice(0, 10) : '');
     setNotes(invoice.notes || '');
+    setDiscountType(invoice.discountType === 'percent' ? 'percent' : 'amount');
+    setDiscountValue(Number(invoice.discountValue ?? invoice.discountAmount ?? 0) || 0);
+    setTaxRatePercent(Number(invoice.taxRatePercent ?? 0) || 0);
     setError(null);
     setItems(
       (invoice.items || []).map((it: SupplyInvoiceItem, idx: number) => {
@@ -98,7 +114,9 @@ export default function SupplyInvoiceEditModal({
           sellingMode: isUnit ? 'unit' : 'weight',
           unitLabel: isUnit ? it.unitLabel || matched?.unitLabel || 'قطعة' : 'كجم',
           qty: Number(isUnit ? it.unitsCount ?? it.quantityUnits ?? it.quantityKg : it.quantityKg) || 1,
-          unitCost: Number(isUnit ? it.unitCost ?? it.costPerKg : it.costPerKg) || 0,
+          unitCost: it.isGift ? 0 : Number(isUnit ? it.unitCost ?? it.costPerKg : it.costPerKg) || 0,
+          isGift: Boolean(it.isGift),
+          giftReferenceUnitCost: it.giftReferenceUnitCost,
           ...(it.isNewProduct && it.newProductSpec
             ? { isNewProduct: true, newProductSpec: it.newProductSpec }
             : {}),
@@ -107,14 +125,29 @@ export default function SupplyInvoiceEditModal({
     );
   }, [invoice, products]);
 
-  const grandTotal = useMemo(
+  const subtotalAmount = useMemo(
     () =>
       Math.round(
-        items.reduce((sum, it) => sum + (Number(it.qty) || 0) * (Number(it.unitCost) || 0), 0) *
-          100
+        items.reduce(
+          (sum, it) => sum + (it.isGift ? 0 : (Number(it.qty) || 0) * (Number(it.unitCost) || 0)),
+          0
+        ) * 100
       ) / 100,
     [items]
   );
+
+  const giftItemsCount = useMemo(() => items.filter((it) => it.isGift).length, [items]);
+  const pricingSummary = useMemo(
+    () =>
+      computeSupplyInvoiceTotals({
+        subtotalAmount,
+        discountType,
+        discountValue,
+        taxRatePercent,
+      }),
+    [subtotalAmount, discountType, discountValue, taxRatePercent]
+  );
+  const grandTotal = pricingSummary.totalAmount;
 
   if (!invoice) return null;
 
@@ -193,7 +226,115 @@ export default function SupplyInvoiceEditModal({
     savingRef.current = true;
     setSaving(true);
     setError(null);
+    const mappedItems = items.map((it) => ({
+      productId: it.productId,
+      productName: it.productName.trim(),
+      sellingMode: it.sellingMode,
+      unitLabel: it.unitLabel,
+      unitsCount: it.sellingMode === 'unit' ? Number(it.qty) || 1 : undefined,
+      quantityKg: Number(it.qty) || 1,
+      unitCost: it.sellingMode === 'unit' ? (it.isGift ? 0 : Number(it.unitCost) || 0) : undefined,
+      costPerKg: it.isGift ? 0 : Number(it.unitCost) || 0,
+      ...(it.isGift
+        ? {
+            isGift: true,
+            ...(it.giftReferenceUnitCost ? { giftReferenceUnitCost: it.giftReferenceUnitCost } : {}),
+          }
+        : {}),
+      ...(it.isNewProduct && it.newProductSpec
+        ? {
+            isNewProduct: true,
+            newProductSpec: { ...it.newProductSpec, name: it.productName.trim() || it.newProductSpec.name },
+          }
+        : {}),
+    }));
+    const requestBody = {
+      invoiceId: invoice.id,
+      action: 'edit_invoice',
+      invoiceNumber: invoiceNumber.trim() || invoice.invoiceNumber,
+      ...(supplierId ? { supplierId } : {}),
+      supplierName: supplierName.trim() || invoice.supplierName,
+      createdAt: createdAtLocal ? new Date(createdAtLocal).toISOString() : invoice.createdAt,
+      dueDate: dueDate || undefined,
+      notes,
+      discountType,
+      discountValue,
+      taxRatePercent,
+      items: mappedItems,
+    };
+
+    const applyOfflineEdit = () => {
+      const isUnsynced = invoice.id.startsWith(OFFLINE_SUPPLY_ID_PREFIX);
+      if (isUnsynced) {
+        updatePendingOfflineAdminMutationByTempId(invoice.id, (prev) => ({
+          ...prev,
+          ...(supplierId ? { supplierId } : {}),
+          supplierName: supplierName.trim() || invoice.supplierName,
+          notes,
+          discountType,
+          discountValue,
+          taxRatePercent,
+          items: mappedItems,
+        }));
+      } else {
+        enqueueAdminOfflineMutation({
+          endpoint: '/api/supply-invoices',
+          method: 'PATCH',
+          body: requestBody,
+          label: `تعديل فاتورة توريد #${invoiceNumber.trim() || invoice.invoiceNumber}`,
+        });
+      }
+      const projectedItems: SupplyInvoiceItem[] = items.map((it) => {
+        const qty = Number(it.qty) || 1;
+        const unitCost = it.isGift ? 0 : Number(it.unitCost) || 0;
+        return {
+          productId: it.productId,
+          productName: it.productName.trim(),
+          sellingMode: it.sellingMode,
+          unitLabel: it.unitLabel,
+          unitsCount: it.sellingMode === 'unit' ? qty : undefined,
+          quantityKg: qty,
+          unitCost: it.sellingMode === 'unit' ? unitCost : undefined,
+          costPerKg: unitCost,
+          totalCost: it.isGift ? 0 : Math.round(qty * unitCost * 100) / 100,
+          ...(it.isGift
+            ? {
+                isGift: true,
+                ...(it.giftReferenceUnitCost ? { giftReferenceUnitCost: it.giftReferenceUnitCost } : {}),
+              }
+            : {}),
+          isNewProduct: it.isNewProduct,
+          newProductSpec: it.newProductSpec,
+        };
+      });
+      onSaved(
+        {
+          ...invoice,
+          invoiceNumber: invoiceNumber.trim() || invoice.invoiceNumber,
+          supplierId: supplierId || invoice.supplierId,
+          supplierName: supplierName.trim() || invoice.supplierName,
+          dueDate: dueDate || undefined,
+          notes,
+          items: projectedItems,
+          subtotalAmount: pricingSummary.subtotalAmount,
+          discountType: pricingSummary.discountType,
+          discountValue: pricingSummary.discountValue,
+          discountAmount: pricingSummary.discountAmount,
+          taxRatePercent: pricingSummary.taxRatePercent,
+          taxAmount: pricingSummary.taxAmount,
+          totalAmount: grandTotal,
+          remainingAmount: nextRemaining,
+          offlinePendingSync: true,
+        },
+        'تم حفظ تعديلات الفاتورة محلياً (أوفلاين) — ستُرفع تلقائياً فور عودة الاتصال'
+      );
+    };
+
     try {
+      if (invoice.id.startsWith(OFFLINE_SUPPLY_ID_PREFIX) || isAppOfflineNow()) {
+        applyOfflineEdit();
+        return;
+      }
       const token =
         typeof window !== 'undefined'
           ? sessionStorage.getItem('admin_token') ||
@@ -213,32 +354,7 @@ export default function SupplyInvoiceEditModal({
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}`, 'x-admin-token': token } : {}),
         },
-        body: JSON.stringify({
-          invoiceId: invoice.id,
-          action: 'edit_invoice',
-          invoiceNumber: invoiceNumber.trim() || invoice.invoiceNumber,
-          ...(supplierId ? { supplierId } : {}),
-          supplierName: supplierName.trim() || invoice.supplierName,
-          createdAt: createdAtLocal ? new Date(createdAtLocal).toISOString() : invoice.createdAt,
-          dueDate: dueDate || undefined,
-          notes,
-          items: items.map((it) => ({
-            productId: it.productId,
-            productName: it.productName.trim(),
-            sellingMode: it.sellingMode,
-            unitLabel: it.unitLabel,
-            unitsCount: it.sellingMode === 'unit' ? Number(it.qty) || 1 : undefined,
-            quantityKg: Number(it.qty) || 1,
-            unitCost: it.sellingMode === 'unit' ? Number(it.unitCost) || 0 : undefined,
-            costPerKg: Number(it.unitCost) || 0,
-            ...(it.isNewProduct && it.newProductSpec
-              ? {
-                  isNewProduct: true,
-                  newProductSpec: { ...it.newProductSpec, name: it.productName.trim() || it.newProductSpec.name },
-                }
-              : {}),
-          })),
-        }),
+        body: JSON.stringify(requestBody),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -249,8 +365,13 @@ export default function SupplyInvoiceEditModal({
           data.message || `تم تحديث فاتورة المشتريات #${data.invoice?.invoiceNumber || invoiceNumber}`
         );
       }
-    } catch {
-      setError('خطأ في الاتصال بالخادم أثناء حفظ الفاتورة');
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        markNetworkConnectivityState(false);
+        applyOfflineEdit();
+      } else {
+        setError('خطأ في الاتصال بالخادم أثناء حفظ الفاتورة');
+      }
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -417,14 +538,16 @@ export default function SupplyInvoiceEditModal({
                     <th className="p-2.5 w-10 text-center">#</th>
                     <th className="p-2.5">الصنف / البيان</th>
                     <th className="p-2.5 text-center w-28">الكمية</th>
-                    <th className="p-2.5 text-center w-28">التكلفة (ج.م)</th>
+                    <th className="p-2.5 text-center w-32">التكلفة / هدية</th>
                     <th className="p-2.5 text-center w-28">الإجمالي (ج.م)</th>
                     <th className="p-2.5 text-center w-14">حذف</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F2ECE2]">
                   {items.map((row, idx) => {
-                    const lineTotal = Math.round((Number(row.qty) || 0) * (Number(row.unitCost) || 0) * 100) / 100;
+                    const lineTotal = row.isGift
+                      ? 0
+                      : Math.round((Number(row.qty) || 0) * (Number(row.unitCost) || 0) * 100) / 100;
                     return (
                       <tr key={row.key} className="hover:bg-[#FAF6F0]/50">
                         <td className="p-2 text-center font-mono text-[#6B5644]">{idx + 1}</td>
@@ -439,6 +562,12 @@ export default function SupplyInvoiceEditModal({
                             <span className="text-[10px] text-[#8A735E]">
                               {row.sellingMode === 'unit' ? `بالوحدة (${row.unitLabel})` : 'بالوزن (كجم)'}
                             </span>
+                            {row.isGift && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-black">
+                                <Gift className="w-2.5 h-2.5" />
+                                <span>هدية مجانية</span>
+                              </span>
+                            )}
                             {row.isNewProduct && row.newProductSpec && (
                               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-black">
                                 <Sparkles className="w-2.5 h-2.5" />
@@ -460,19 +589,54 @@ export default function SupplyInvoiceEditModal({
                           />
                         </td>
                         <td className="p-2 text-center">
-                          <input
-                            type="number"
-                            step="any"
-                            min="0"
-                            value={row.unitCost}
-                            onChange={(e) =>
-                              handleUpdateRow(row.key, { unitCost: Number(e.target.value) || 0 })
-                            }
-                            className="w-24 text-center bg-[#FAF6F0] border border-[#E8E0D5] rounded-lg px-2 py-1.5 font-bold text-[#231710]"
-                          />
+                          <div className="flex flex-col items-center gap-1">
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              disabled={Boolean(row.isGift)}
+                              value={row.isGift ? 0 : row.unitCost}
+                              onChange={(e) =>
+                                handleUpdateRow(row.key, { unitCost: Number(e.target.value) || 0 })
+                              }
+                              className={`w-24 text-center border rounded-lg px-2 py-1 font-bold ${
+                                row.isGift
+                                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800 cursor-not-allowed'
+                                  : 'bg-[#FAF6F0] border-[#E8E0D5] text-[#231710]'
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextGift = !row.isGift;
+                                const matchedProd = products.find((p) => p.id === row.productId);
+                                const restoreCost = matchedProd
+                                  ? Number(
+                                      (matchedProd.sellingMode === 'unit'
+                                        ? matchedProd.unitCost ?? matchedProd.costPerKg
+                                        : matchedProd.costPerKg) ?? row.giftReferenceUnitCost ?? 0
+                                    )
+                                  : Number(row.giftReferenceUnitCost ?? 0);
+                                handleUpdateRow(row.key, {
+                                  isGift: nextGift,
+                                  unitCost: nextGift ? 0 : restoreCost,
+                                  giftReferenceUnitCost:
+                                    nextGift && row.unitCost > 0 ? row.unitCost : row.giftReferenceUnitCost,
+                                });
+                              }}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black border cursor-pointer ${
+                                row.isGift
+                                  ? 'bg-emerald-600 border-emerald-700 text-white'
+                                  : 'bg-white border-[#E8E0D5] text-[#6B5644] hover:bg-emerald-50'
+                              }`}
+                            >
+                              <Gift className="w-2.5 h-2.5" />
+                              <span>{row.isGift ? 'إلغاء الهدية' : 'بند هدية'}</span>
+                            </button>
+                          </div>
                         </td>
                         <td className="p-2 text-center font-black text-emerald-700 tabular-nums">
-                          {lineTotal.toLocaleString('ar-EG')} ج.م
+                          {row.isGift ? 'مجاني (0 ج.م)' : `${lineTotal.toLocaleString('ar-EG')} ج.م`}
                         </td>
                         <td className="p-2 text-center">
                           <button
@@ -491,6 +655,17 @@ export default function SupplyInvoiceEditModal({
               </table>
             </div>
           </div>
+
+          <SupplyInvoicePricingFooter
+            subtotalAmount={subtotalAmount}
+            discountType={discountType}
+            discountValue={discountValue}
+            taxRatePercent={taxRatePercent}
+            giftItemsCount={giftItemsCount}
+            onChangeDiscountType={setDiscountType}
+            onChangeDiscountValue={setDiscountValue}
+            onChangeTaxRatePercent={setTaxRatePercent}
+          />
         </div>
 
         {/* Footer */}

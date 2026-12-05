@@ -22,9 +22,10 @@ interface CategoriesGridSectionProps {
 const CATEGORY_FALLBACK_IMAGES: Record<string, string> = {
   'cat-luxury-nuts': '/images/products/pistachio.webp',
   'cat-snacks': '/images/products/savory-snacks.webp',
-  'cat-coffee-espresso': '/images/products/espresso-beans.webp',
+  'cat-coffee-espresso': '/images/products/arabic-coffee.webp',
   'cat-coffee-bar': '/images/branch/store-interior.webp',
-  'cat-choco-candy': '/images/products/choco-candy.webp',
+  'cat-choco-candy': '/images/products/purchase-2026-12/21-fancy-rocher-nuts-chocolate.jpg',
+  'cat-candy-jelly': '/images/products/supplied/18_bonart_gummy_bears.webp',
   'cat-quick-cups': '/images/products/quick-cup.webp',
   'cat-honey-spices': '/images/products/sidr-honey.webp',
   'cat-mixed-boxes': '/images/products/gift-box.webp',
@@ -51,9 +52,14 @@ export default function CategoriesGridSection({
   const orderedCategories = useMemo(
     () =>
       sortCategoriesForStorefront(
-        categories.filter((c) => c.showOnline !== false)
+        categories.filter(
+          (c) =>
+            c.showOnline !== false &&
+            (products.length === 0 ||
+              products.some((p) => p.categoryId === c.id && p.showOnline !== false))
+        )
       ),
-    [categories]
+    [categories, products]
   );
 
   if (orderedCategories.length === 0) return null;

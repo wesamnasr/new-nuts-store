@@ -1,11 +1,10 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, CreditCard, Truck, Wallet } from 'lucide-react';
+import React from 'react';
+import { CheckCircle2, CreditCard, RotateCcw, Truck, Wallet } from 'lucide-react';
 import type { Order, ShippingRate, StorePageContent, StoreSettings } from '@/types/store';
 import { getCurrencySymbol } from '@/lib/defaults';
 import {
-  parseNonNegNum,
   preventEnterFormSubmit,
   sanitizeDecimalInput,
 } from '@/lib/form-guards';
@@ -17,7 +16,24 @@ interface StorefrontCheckoutPaymentTabProps {
   orders: Order[];
   pageDraft: StorePageContent;
   setPageDraft: React.Dispatch<React.SetStateAction<StorePageContent>>;
+  minOnlineOrder: string;
+  setMinOnlineOrder: (v: string) => void;
+  freeShipLocal: string;
+  setFreeShipLocal: (v: string) => void;
+  freeShipGov: string;
+  setFreeShipGov: (v: string) => void;
+  instapayAddress: string;
+  setInstapayAddress: (v: string) => void;
+  vodafoneCashNumber: string;
+  setVodafoneCashNumber: (v: string) => void;
+  checkoutSuccessNote: string;
+  setCheckoutSuccessNote: (v: string) => void;
+  onDraftShippingRatesChange?: (rates: ShippingRate[]) => void;
+  shippingResetSignal?: number;
+  isDirty?: boolean;
+  onReset?: () => void;
   saving?: boolean;
+  onSubmit: (e: React.FormEvent) => void;
   onUpdateStorePayload: (
     partial: Record<string, unknown>,
     successMessage: string
@@ -30,85 +46,33 @@ export default function StorefrontCheckoutPaymentTab({
   orders,
   pageDraft,
   setPageDraft,
+  minOnlineOrder,
+  setMinOnlineOrder,
+  freeShipLocal,
+  setFreeShipLocal,
+  freeShipGov,
+  setFreeShipGov,
+  instapayAddress,
+  setInstapayAddress,
+  vodafoneCashNumber,
+  setVodafoneCashNumber,
+  checkoutSuccessNote,
+  setCheckoutSuccessNote,
+  onDraftShippingRatesChange,
+  shippingResetSignal = 0,
+  isDirty = false,
+  onReset,
   saving = false,
+  onSubmit,
   onUpdateStorePayload,
 }: StorefrontCheckoutPaymentTabProps) {
   const currency = getCurrencySymbol(settings);
-  const [minOnlineOrder, setMinOnlineOrder] = useState<string>(() =>
-    String(settings.storefrontMinOnlineOrder ?? 0)
-  );
-  const [freeShipLocal, setFreeShipLocal] = useState<string>(() =>
-    String(settings.freeShippingThreshold ?? 500)
-  );
-  const [freeShipGov, setFreeShipGov] = useState<string>(() =>
-    String(settings.governoratesFreeShippingThreshold ?? 650)
-  );
-  const [instapayAddress, setInstapayAddress] = useState<string>(
-    () => settings.instapayAddress || ''
-  );
-  const [vodafoneCashNumber, setVodafoneCashNumber] = useState<string>(
-    () => settings.vodafoneCashNumber || ''
-  );
-  const [checkoutSuccessNote, setCheckoutSuccessNote] = useState<string>(
-    () => settings.storefrontCheckoutSuccessNote || ''
-  );
-
-  const lastSyncedSigRef = useRef<string>('');
-  useEffect(() => {
-    const sig = JSON.stringify({
-      storefrontMinOnlineOrder: settings.storefrontMinOnlineOrder,
-      freeShippingThreshold: settings.freeShippingThreshold,
-      governoratesFreeShippingThreshold: settings.governoratesFreeShippingThreshold,
-      instapayAddress: settings.instapayAddress,
-      vodafoneCashNumber: settings.vodafoneCashNumber,
-      storefrontCheckoutSuccessNote: settings.storefrontCheckoutSuccessNote,
-    });
-    if (sig === lastSyncedSigRef.current) return;
-    lastSyncedSigRef.current = sig;
-    setMinOnlineOrder(String(settings.storefrontMinOnlineOrder ?? 0));
-    setFreeShipLocal(String(settings.freeShippingThreshold ?? 500));
-    setFreeShipGov(String(settings.governoratesFreeShippingThreshold ?? 650));
-    setInstapayAddress(settings.instapayAddress || '');
-    setVodafoneCashNumber(settings.vodafoneCashNumber || '');
-    setCheckoutSuccessNote(settings.storefrontCheckoutSuccessNote || '');
-  }, [settings]);
-
-  const handleSaveCheckoutPayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await onUpdateStorePayload(
-      {
-        settings: {
-          ...settings,
-          storefrontMinOnlineOrder: parseNonNegNum(
-            minOnlineOrder,
-            settings.storefrontMinOnlineOrder ?? 0,
-            { emptyAsZero: true }
-          ),
-          freeShippingThreshold: parseNonNegNum(
-            freeShipLocal,
-            settings.freeShippingThreshold ?? 500,
-            { emptyAsZero: true }
-          ),
-          governoratesFreeShippingThreshold: parseNonNegNum(
-            freeShipGov,
-            settings.governoratesFreeShippingThreshold ?? 650,
-            { emptyAsZero: true }
-          ),
-          instapayAddress: instapayAddress.trim(),
-          vodafoneCashNumber: vodafoneCashNumber.trim(),
-          storefrontCheckoutSuccessNote: checkoutSuccessNote.trim(),
-          pageContent: pageDraft,
-        },
-      },
-      'تم حفظ إعدادات الدفع الأونلاين وحدود الشحن المجاني وصفحة إتمام الطلب بنجاح'
-    );
-  };
 
   return (
     <div className="space-y-5">
       {/* Section 1: Online Checkout, Payment Channels & Free Shipping Thresholds */}
       <form
-        onSubmit={handleSaveCheckoutPayment}
+        onSubmit={onSubmit}
         onKeyDown={preventEnterFormSubmit}
         className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5"
       >
@@ -121,7 +85,7 @@ export default function StorefrontCheckoutPaymentTab({
               إعدادات الدفع الأونلاين وحدود الشحن المجاني وصفحة إتمام الطلب
             </h3>
             <p className="text-[11px] text-slate-500">
-              تحكم في وسائل الدفع الظاهرة للعميل، حسابات إنستا باي وفودافون كاش، وحدود الشحن المجاني للمدينة والمحافظات.
+              تحكم في وسائل الدفع وحسابات التحويل وحدود الشحن المجاني واختبر النتيجة في المعاينة الحية قبل النشر.
             </p>
           </div>
         </div>
@@ -161,7 +125,7 @@ export default function StorefrontCheckoutPaymentTab({
           <h4 className="font-cairo font-bold text-xs text-slate-900">
             وسائل الدفع المفعّلة للعملاء أونلاين
           </h4>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {[
               { key: 'enableCod' as const, label: 'الدفع نقداً عند الاستلام' },
               { key: 'enableInstapay' as const, label: 'التحويل عبر إنستا باي' },
@@ -186,7 +150,7 @@ export default function StorefrontCheckoutPaymentTab({
           </div>
         </div>
 
-        {/* Electronic Payment Credentials (Moved from Settings) */}
+        {/* Electronic Payment Credentials */}
         <div className="space-y-2.5 pt-2 border-t border-slate-100">
           <h4 className="font-cairo font-bold text-xs text-slate-900 flex items-center gap-1.5">
             <Wallet className="w-3.5 h-3.5 text-emerald-700" />
@@ -278,15 +242,37 @@ export default function StorefrontCheckoutPaymentTab({
           />
         </div>
 
-        <div className="flex justify-end pt-2 border-t border-slate-100">
-          <button
-            type="submit"
-            disabled={saving}
-            className="min-h-[42px] px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer transition disabled:opacity-50"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>{saving ? 'جاري الحفظ...' : 'حفظ إعدادات الدفع والشحن المجاني'}</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          {isDirty ? (
+            <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl">
+              تعديلات الدفع والشحن معروضة في المعاينة الحية قبل النشر
+            </span>
+          ) : (
+            <span className="text-[11px] text-slate-500">
+              تظهر هذه الإعدادات فوراً في المعاينة المقابلة قبل الحفظ النهائي.
+            </span>
+          )}
+          <div className="flex items-center gap-2">
+            {isDirty && onReset && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={onReset}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition disabled:opacity-50"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>تراجع</span>
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={saving}
+              className="min-h-[42px] px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer transition disabled:opacity-50"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{saving ? 'جاري النشر...' : 'حفظ ونشر إعدادات الدفع والشحن'}</span>
+            </button>
+          </div>
         </div>
       </form>
 
@@ -302,7 +288,7 @@ export default function StorefrontCheckoutPaymentTab({
                 أسعار الشحن والمحافظات (٢٧ محافظة ومخازن التجهيز)
               </h3>
               <p className="text-[11px] text-slate-500">
-                أضف أو عدّل أسعار التوصيل ومدة الشحن وتوجيه المخزن لكل محافظة من مكان واحد.
+                أضف أو عدّل أسعار التوصيل ومدة الشحن وتوجيه المخزن لكل محافظة مع اختبار فوري في المعاينة الحية.
               </p>
             </div>
           </div>
@@ -312,6 +298,9 @@ export default function StorefrontCheckoutPaymentTab({
           shippingRates={shippingRates}
           orders={orders}
           saving={saving}
+          compactLayout
+          resetSignal={shippingResetSignal}
+          onDraftRatesChange={onDraftShippingRatesChange}
           updateStorePayload={async (payload, msg) => {
             const res = await onUpdateStorePayload(payload, msg);
             return res !== false;

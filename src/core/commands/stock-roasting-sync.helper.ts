@@ -291,7 +291,7 @@ export function runWarehouseTransferInTx(
     if (posWh) stocks[posWh.id] = totalStock;
   }
   const fromBefore = Number(stocks[fromWarehouseId] || 0);
-  if (!db.settings?.allowOutOfStockSale && fromBefore + 1e-6 < qty) {
+  if (db.settings?.allowOutOfStockSale === false && fromBefore + 1e-6 < qty) {
     throw new CommandError(`رصيد «${prod.name}» في «${fromWh.name}» (${fromBefore}) لا يكفي لتحويل (${qty})`, 400);
   }
   const toBefore = Number(stocks[toWarehouseId] || 0);

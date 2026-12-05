@@ -17,10 +17,14 @@ import {
   Product,
 } from '@/types/store';
 import {
-  COFFEE_ORIGINS_CATALOG,
   COFFEE_SPICING_SURCHARGE_PER_KG,
 } from '@/lib/pricing';
-import { READY_COFFEE_CARDS } from '@/lib/pos-coffee-catalog';
+import {
+  type PosCoffeeOriginSpec,
+  type ReadyCoffeeCardSpec,
+  resolvePosCustomCoffeeOrigins,
+  resolvePosReadyCoffeeCards,
+} from '@/lib/pos-coffee-catalog';
 import { getSafeImageUrl } from '@/lib/defaults';
 import { StickerPreviewData } from '@/components/SupermarketReceiptModal';
 
@@ -39,6 +43,7 @@ interface CustomBagItem {
   grams: number;
   priceEgp: number;
   costEgp: number;
+  includesSpicing?: boolean;
 }
 
 const ROAST_OPTIONS: Array<{ id: CoffeeBlendRoastLevel; label: string }> = [
@@ -86,15 +91,17 @@ export default function PosCoffeeBlendPage({
     onChangeCoffeeTab?.(tab);
   };
 
-  // Shared Roast / Spicing / Grind Toggles
-  const [roastLevel, setRoastLevel] = useState<CoffeeBlendRoastLevel>('medium');
-  const [spicing, setSpicing] = useState<CoffeeBlendSpicingOption>('cardamom');
+  // Live DB-backed Coffee Cards & Custom Bag Origins (synced with U-POS scale PLUs 27..33)
+  const readyCoffeeCards = useMemo(() => resolvePosReadyCoffeeCards(products), [products]);
+  const customCoffeeOrigins = useMemo(() => resolvePosCustomCoffeeOrigins(products), [products]);
+
+  // Shared Roast / Spicing / Grind Toggles (default 'plain' so DB coffee cards match exact scale prices)
+  const [roastLevel, setRoastLevel] = useState<CoffeeBlendRoastLevel>('light');
+  const [spicing, setSpicing] = useState<CoffeeBlendSpicingOption>('plain');
   const [grindSize, setGrindSize] = useState<CoffeeGrindSize>('turkish_fine');
 
   // Custom Amount Modal for Ready Coffee Cards
-  const [amountModalCard, setAmountModalCard] = useState<
-    (typeof READY_COFFEE_CARDS)[number] | null
-  >(null);
+  const [amountModalCard, setAmountModalCard] = useState<ReadyCoffeeCardSpec | null>(null);
   const [targetEgpInput, setTargetEgpInput] = useState<string>('50');
   const parsedTargetEgp = useMemo(() => {
     const clean = targetEgpInput.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٫,]/g, '.').trim();
@@ -120,17 +127,24 @@ export default function PosCoffeeBlendPage({
     COFFEE_SPICING_SURCHARGE_PER_KG[spicing]?.costPerKg || 0;
 
   const coffeeImage = useMemo(() => {
-    const p = products.find((item) => item.categoryId === 'cat-coffee');
-    return getSafeImageUrl(p?.image);
+    const p = products.find(
+      (item) => item.categoryId === 'cat-coffee-espresso' || item.categoryId === 'cat-coffee'
+    );
+    return getSafeImageUrl(p?.image || '/images/products/arabic-coffee.webp');
   }, [products]);
 
+  const getCardExtraSpicing = (card: ReadyCoffeeCardSpec) => {
+    if (card.isDbProduct && card.includesSpicing) {
+      return { pricePerKg: 0, costPerKg: 0 };
+    }
+    return { pricePerKg: spicingSurchargePerKg, costPerKg: spicingCostPerKg };
+  };
+
   // Add Ready Coffee Card by Weight
-  const handleAddReadyCoffeeWeight = (
-    card: (typeof READY_COFFEE_CARDS)[number],
-    grams: number
-  ) => {
-    const effectivePricePerKg = card.pricePerKg + spicingSurchargePerKg;
-    const effectiveCostPerKg = card.costPerKg + spicingCostPerKg;
+  const handleAddReadyCoffeeWeight = (card: ReadyCoffeeCardSpec, grams: number) => {
+    const extra = getCardExtraSpicing(card);
+    const effectivePricePerKg = card.pricePerKg + extra.pricePerKg;
+    const effectiveCostPerKg = card.costPerKg + extra.costPerKg;
     const priceEgp = Math.round((effectivePricePerKg * grams) / 1000);
     const costEgp = Math.round((effectiveCostPerKg * grams) / 100) / 10;
 
@@ -145,13 +159,15 @@ export default function PosCoffeeBlendPage({
               ? 'كيلو (1000 جم)'
               : `${grams} جم`;
 
-    const specSummary = `تحميص ${roastLabel} • ${spicingLabel} • ${grindLabel}`;
+    const effectiveSpicingText =
+      card.isDbProduct && card.includesSpicing ? 'تحويجة الصنف المعتمدة' : spicingLabel;
+    const specSummary = `تحميص ${roastLabel} • ${effectiveSpicingText} • ${grindLabel}`;
 
     onAddPosItem({
       cartItemId: `pos-coffee-${card.id}-${grams}-${roastLevel}-${spicing}-${grindSize}`,
       productId: card.id,
       productName: card.name,
-      productImage: coffeeImage,
+      productImage: getSafeImageUrl(card.image || coffeeImage),
       weightId: `coffee-${grams}`,
       weightLabel: weightText,
       roastOption: specSummary,
@@ -166,11 +182,12 @@ export default function PosCoffeeBlendPage({
         colombianPercent: 0,
         habashiPercent: 0,
         roastLevel: roastLabel,
-        spicing: spicingLabel,
+        spicing: effectiveSpicingText,
         grindType: grindLabel,
         weightGrams: grams,
         customBlendName: card.name,
         baristaLabel: specSummary,
+        extraSpicingPerKg: extra.pricePerKg,
       },
     });
   };
@@ -178,17 +195,22 @@ export default function PosCoffeeBlendPage({
   // Confirm Ready Coffee by EGP Amount
   const handleConfirmAmountModal = () => {
     if (!amountModalCard || !isTargetEgpValid) return;
-    const effectivePricePerKg = amountModalCard.pricePerKg + spicingSurchargePerKg;
-    const effectiveCostPerKg = amountModalCard.costPerKg + spicingCostPerKg;
+    const extra = getCardExtraSpicing(amountModalCard);
+    const effectivePricePerKg = amountModalCard.pricePerKg + extra.pricePerKg;
+    const effectiveCostPerKg = amountModalCard.costPerKg + extra.costPerKg;
     const grams = Math.max(1, Math.round((targetEgp / effectivePricePerKg) * 1000));
     const costEgp = Math.round((effectiveCostPerKg * grams) / 100) / 10;
-    const specSummary = `تحميص ${roastLabel} • ${spicingLabel} • ${grindLabel}`;
+    const effectiveSpicingText =
+      amountModalCard.isDbProduct && amountModalCard.includesSpicing
+        ? 'تحويجة الصنف المعتمدة'
+        : spicingLabel;
+    const specSummary = `تحميص ${roastLabel} • ${effectiveSpicingText} • ${grindLabel}`;
 
     onAddPosItem({
       cartItemId: `pos-coffee-amt-${amountModalCard.id}-${targetEgp}-${Date.now()}`,
       productId: amountModalCard.id,
       productName: amountModalCard.name,
-      productImage: coffeeImage,
+      productImage: getSafeImageUrl(amountModalCard.image || coffeeImage),
       weightId: `coffee-egp-${targetEgp}`,
       weightLabel: `بـ ${targetEgp} ج.م (${grams} جم)`,
       roastOption: specSummary,
@@ -204,21 +226,19 @@ export default function PosCoffeeBlendPage({
         colombianPercent: 0,
         habashiPercent: 0,
         roastLevel: roastLabel,
-        spicing: spicingLabel,
+        spicing: effectiveSpicingText,
         grindType: grindLabel,
         weightGrams: grams,
         customBlendName: amountModalCard.name,
         baristaLabel: specSummary,
+        extraSpicingPerKg: extra.pricePerKg,
       },
     });
     setAmountModalCard(null);
   };
 
   // Add Bean to Custom Bag by Grams
-  const handleAddBeanByGrams = (
-    origin: (typeof COFFEE_ORIGINS_CATALOG)[number],
-    grams: number
-  ) => {
+  const handleAddBeanByGrams = (origin: PosCoffeeOriginSpec, grams: number) => {
     const priceEgp = Math.round((origin.pricePerKg * grams) / 1000);
     const costEgp = Math.round((origin.costPerKg * grams) / 100) / 10;
 
@@ -244,16 +264,14 @@ export default function PosCoffeeBlendPage({
           grams,
           priceEgp,
           costEgp,
+          includesSpicing: origin.includesSpicing,
         },
       ];
     });
   };
 
   // Add Bean to Custom Bag by EGP Amount
-  const handleAddBeanByEgp = (
-    origin: (typeof COFFEE_ORIGINS_CATALOG)[number],
-    amountEgp: number
-  ) => {
+  const handleAddBeanByEgp = (origin: PosCoffeeOriginSpec, amountEgp: number) => {
     const grams = Math.max(20, Math.round((amountEgp / origin.pricePerKg) * 1000));
     handleAddBeanByGrams(origin, grams);
   };
@@ -263,11 +281,15 @@ export default function PosCoffeeBlendPage({
     const totalGrams = bagItems.reduce((s, i) => s + i.grams, 0);
     const beansPrice = bagItems.reduce((s, i) => s + i.priceEgp, 0);
     const beansCost = bagItems.reduce((s, i) => s + i.costEgp, 0);
-    const spicingPrice = Math.round((spicingSurchargePerKg * totalGrams) / 1000);
-    const spicingCost = Math.round((spicingCostPerKg * totalGrams) / 100) / 10;
+    const allPreSpiced = bagItems.length > 0 && bagItems.every((i) => i.includesSpicing);
+    const effectiveSpicingPerKg = allPreSpiced ? 0 : spicingSurchargePerKg;
+    const effectiveSpicingCostPerKg = allPreSpiced ? 0 : spicingCostPerKg;
+    const spicingPrice = Math.round((effectiveSpicingPerKg * totalGrams) / 1000);
+    const spicingCost = Math.round((effectiveSpicingCostPerKg * totalGrams) / 100) / 10;
 
     return {
       totalGrams,
+      effectiveSpicingPerKg,
       finalPriceEgp: beansPrice + spicingPrice,
       finalCostEgp: beansCost + spicingCost,
       recipeText: bagItems.map((i) => `${i.name} (${i.grams} جم)`).join(' + '),
@@ -277,11 +299,12 @@ export default function PosCoffeeBlendPage({
   const handleAddCustomBagToInvoice = () => {
     if (bagItems.length === 0) return;
     const specText = `${bagTotals.recipeText} • تحميص ${roastLabel} • ${spicingLabel} • ${grindLabel}`;
+    const bagName = `توليفة بن مخصوصة (${bagTotals.totalGrams} جم)`;
 
     onAddPosItem({
       cartItemId: `pos-custom-blend-bag-${Date.now()}`,
       productId: 'custom-coffee-blend',
-      productName: `توليفة بن مخصوصة (${bagTotals.totalGrams} جم)`,
+      productName: bagName,
       productImage: coffeeImage,
       weightId: `blend-${bagTotals.totalGrams}`,
       weightLabel: `${bagTotals.totalGrams} جم صافي`,
@@ -291,6 +314,24 @@ export default function PosCoffeeBlendPage({
       rawCostEgp: bagTotals.finalCostEgp,
       customWeightGrams: bagTotals.totalGrams,
       isCoffeeBlend: true,
+      coffeeBlendSpec: {
+        brazilianPercent: 0,
+        indianPercent: 0,
+        colombianPercent: 0,
+        habashiPercent: 0,
+        roastLevel: roastLabel,
+        spicing: spicingLabel,
+        grindType: grindLabel,
+        weightGrams: bagTotals.totalGrams,
+        customBlendName: bagName,
+        baristaLabel: specText,
+        components: bagItems.map((i) => ({
+          productId: i.originId,
+          productName: i.name,
+          grams: i.grams,
+        })),
+        extraSpicingPerKg: bagTotals.effectiveSpicingPerKg,
+      },
     });
 
     showToast(
@@ -406,8 +447,9 @@ export default function PosCoffeeBlendPage({
       {/* =================================================================== */}
       {coffeeTab === 'ready' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
-          {READY_COFFEE_CARDS.map((card) => {
-            const effectivePricePerKg = card.pricePerKg + spicingSurchargePerKg;
+          {readyCoffeeCards.map((card) => {
+            const extra = getCardExtraSpicing(card);
+            const effectivePricePerKg = card.pricePerKg + extra.pricePerKg;
             return (
               <div
                 key={card.id}
@@ -415,9 +457,21 @@ export default function PosCoffeeBlendPage({
               >
                 <div className="min-w-0">
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="bg-[#FAF6F0] text-[#9A6836] border border-[#E8E0D5] text-[10px] font-bold px-2 py-0.5 rounded-md tabular-nums shrink-0">
-                      {effectivePricePerKg} ج/كجم
-                    </span>
+                    <div className="flex items-center gap-1 flex-wrap min-w-0">
+                      <span className="bg-[#FAF6F0] text-[#9A6836] border border-[#E8E0D5] text-[10px] font-bold px-2 py-0.5 rounded-md tabular-nums shrink-0">
+                        {effectivePricePerKg} ج/كجم
+                      </span>
+                      {typeof card.pluCode === 'number' && (
+                        <span className="bg-[#231710] text-[#D4AF37] text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums shrink-0">
+                          زر {card.pluCode}
+                        </span>
+                      )}
+                      {typeof card.stockKg === 'number' && (
+                        <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums shrink-0">
+                          {card.stockKg > 0 ? `${Math.round(card.stockKg * 100) / 100} كجم` : 'متاح'}
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="button"
                       onClick={() => {
@@ -586,7 +640,7 @@ export default function PosCoffeeBlendPage({
 
           {/* Bean Cards to Add into Bag by Grams or EGP */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
-            {COFFEE_ORIGINS_CATALOG.map((origin) => (
+            {customCoffeeOrigins.map((origin) => (
               <div
                 key={origin.id}
                 className="bg-white rounded-xl border border-[#E8E0D5] hover:border-[#C5B8A8] p-3 space-y-2 min-w-0"
@@ -595,9 +649,16 @@ export default function PosCoffeeBlendPage({
                   <h3 className="font-cairo font-bold text-sm text-[#231710] truncate">
                     {origin.name}
                   </h3>
-                  <span className="bg-[#FAF6F0] text-[#9A6836] text-[10px] font-bold px-2 py-0.5 rounded-md border border-[#E8E0D5] tabular-nums shrink-0">
-                    {origin.pricePerKg} ج/كجم
-                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {typeof origin.pluCode === 'number' && (
+                      <span className="bg-[#231710] text-[#D4AF37] text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums">
+                        زر {origin.pluCode}
+                      </span>
+                    )}
+                    <span className="bg-[#FAF6F0] text-[#9A6836] text-[10px] font-bold px-2 py-0.5 rounded-md border border-[#E8E0D5] tabular-nums">
+                      {origin.pricePerKg} ج/كجم
+                    </span>
+                  </div>
                 </div>
 
                 {/* Add by Grams */}
@@ -713,7 +774,9 @@ export default function PosCoffeeBlendPage({
                   ? Math.max(
                       1,
                       Math.round(
-                        (targetEgp / (amountModalCard.pricePerKg + spicingSurchargePerKg)) * 1000
+                        (targetEgp /
+                          (amountModalCard.pricePerKg + getCardExtraSpicing(amountModalCard).pricePerKg)) *
+                          1000
                       )
                     )
                   : 0}{' '}

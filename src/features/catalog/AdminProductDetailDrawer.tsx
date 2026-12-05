@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Copy, Edit3, ExternalLink, Star } from 'lucide-react';
+import { Barcode, Copy, Edit3, ExternalLink, Star } from 'lucide-react';
 import SlideOverDrawer from '@/components/ui/SlideOverDrawer';
 import type { AdminRole, Category, Product } from '@/types/store';
 import { formatCategoryName, getSafeImageUrl } from '@/lib/defaults';
@@ -24,6 +24,7 @@ interface AdminProductDetailDrawerProps {
   onDuplicate: (prod: Product) => void;
   onToggleStock: (prodId: string) => void;
   onToggleShowInPos: (prodId: string) => void;
+  onPrintBarcode?: (prod: Product) => void;
 }
 
 export default function AdminProductDetailDrawer({
@@ -37,6 +38,7 @@ export default function AdminProductDetailDrawer({
   onDuplicate,
   onToggleStock,
   onToggleShowInPos,
+  onPrintBarcode,
 }: AdminProductDetailDrawerProps) {
   if (!detailProd) return null;
 
@@ -233,6 +235,19 @@ export default function AdminProductDetailDrawer({
                 <span>نسخ</span>
               </button>
             </>
+          )}
+          {onPrintBarcode && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onPrintBarcode(detailProd);
+              }}
+              className="min-h-[40px] px-3 bg-[#D4AF37] hover:bg-[#c5a028] text-[#231710] rounded-xl font-extrabold flex items-center gap-1.5 cursor-pointer transition"
+            >
+              <Barcode className="w-4 h-4 text-[#231710]" />
+              <span>باركود / PDF</span>
+            </button>
           )}
           <Link
             href={`/product/${detailProd.slug}`}

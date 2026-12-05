@@ -75,6 +75,9 @@ export interface ExpenseCategoryCard {
 
 export interface InventoryValuation {
   totalStockKg: number;
+  totalUnitStockCount: number;
+  weightProductsCount: number;
+  unitProductsCount: number;
   totalWholesaleValue: number;
   totalRetailValue: number;
   expectedInventoryProfit: number;
@@ -379,8 +382,36 @@ export function computeExpenseCategoryCards(
   return Object.values(map).sort((a, b) => b.total - a.total);
 }
 
+function resolveProductRetailAndCost(p: Product): { retail: number; cost: number; unitMode: boolean } {
+  const unitMode = isUnitProduct(p);
+  const retail = unitMode
+    ? typeof p.unitPrice === 'number' && p.unitPrice > 0
+      ? p.unitPrice
+      : typeof p.pricePerKg === 'number' && p.pricePerKg > 0
+        ? p.pricePerKg
+        : p.weights?.[0]?.price || 0
+    : typeof p.pricePerKg === 'number' && p.pricePerKg > 0
+      ? p.pricePerKg
+      : p.weights?.[0]?.price
+        ? roundCurrency((p.weights[0].price / (p.weights[0].weightGrams || 250)) * 1000)
+        : 0;
+  const cost = unitMode
+    ? typeof p.unitCost === 'number' && Number.isFinite(p.unitCost) && p.unitCost >= 0
+      ? p.unitCost
+      : typeof p.costPerKg === 'number' && Number.isFinite(p.costPerKg) && p.costPerKg >= 0
+        ? p.costPerKg
+        : roundCurrency(retail * 0.72)
+    : typeof p.costPerKg === 'number' && Number.isFinite(p.costPerKg) && p.costPerKg >= 0
+      ? p.costPerKg
+      : roundCurrency(retail * 0.72);
+  return { retail, cost, unitMode };
+}
+
 export function computeInventoryValuation(products: Product[]): InventoryValuation {
   let totalStockKg = 0;
+  let totalUnitStockCount = 0;
+  let weightProductsCount = 0;
+  let unitProductsCount = 0;
   let totalWholesaleValue = 0;
   let totalRetailValue = 0;
   let marginSum = 0;
@@ -390,29 +421,15 @@ export function computeInventoryValuation(products: Product[]): InventoryValuati
 
   for (const p of products) {
     const stock = typeof p.stockKg === 'number' ? Math.max(0, p.stockKg) : 0;
-    const unitMode = isUnitProduct(p);
-    const rPrice = unitMode
-      ? typeof p.unitPrice === 'number' && p.unitPrice > 0
-        ? p.unitPrice
-        : typeof p.pricePerKg === 'number' && p.pricePerKg > 0
-          ? p.pricePerKg
-          : p.weights?.[0]?.price || 0
-      : typeof p.pricePerKg === 'number' && p.pricePerKg > 0
-        ? p.pricePerKg
-        : p.weights?.[0]?.price
-          ? roundCurrency((p.weights[0].price / (p.weights[0].weightGrams || 250)) * 1000)
-          : 0;
-    const wCost = unitMode
-      ? typeof p.unitCost === 'number' && p.unitCost > 0
-        ? p.unitCost
-        : typeof p.costPerKg === 'number' && p.costPerKg > 0
-          ? p.costPerKg
-          : roundCurrency(rPrice * 0.72)
-      : typeof p.costPerKg === 'number' && p.costPerKg > 0
-        ? p.costPerKg
-        : roundCurrency(rPrice * 0.72);
+    const { retail: rPrice, cost: wCost, unitMode } = resolveProductRetailAndCost(p);
 
-    totalStockKg += stock;
+    if (unitMode) {
+      totalUnitStockCount += stock;
+      unitProductsCount += 1;
+    } else {
+      totalStockKg += stock;
+      weightProductsCount += 1;
+    }
     totalWholesaleValue += stock * wCost;
     totalRetailValue += stock * rPrice;
     if (rPrice > 0) {
@@ -429,6 +446,9 @@ export function computeInventoryValuation(products: Product[]): InventoryValuati
 
   return {
     totalStockKg: roundCurrency(totalStockKg),
+    totalUnitStockCount: Math.round(totalUnitStockCount),
+    weightProductsCount,
+    unitProductsCount,
     totalWholesaleValue: roundCurrency(totalWholesaleValue),
     totalRetailValue: roundCurrency(totalRetailValue),
     expectedInventoryProfit: roundCurrency(totalRetailValue - totalWholesaleValue),
@@ -447,39 +467,12 @@ export function computeProductMarginAnalytics(
   const q = searchQuery.trim().toLowerCase();
   return products
     .map((p) => {
-      const unitMode = isUnitProduct(p);
-      const retail = unitMode
-        ? typeof p.unitPrice === 'number' && p.unitPrice > 0
-          ? p.unitPrice
-          : typeof p.pricePerKg === 'number' && p.pricePerKg > 0
-            ? p.pricePerKg
-            : p.weights?.[0]?.price || 0
-        : typeof p.pricePerKg === 'number' && p.pricePerKg > 0
-          ? p.pricePerKg
-          : p.weights?.[0]?.price
-            ? roundCurrency((p.weights[0].price / (p.weights[0].weightGrams || 250)) * 1000)
-            : 0;
-      const cost = unitMode
-        ? typeof p.unitCost === 'number' && p.unitCost > 0
-          ? p.unitCost
-          : typeof p.costPerKg === 'number' && p.costPerKg > 0
-            ? p.costPerKg
-            : roundCurrency(retail * 0.72)
-        : typeof p.costPerKg === 'number' && p.costPerKg > 0
-          ? p.costPerKg
-          : roundCurrency(retail * 0.72);
+      const { retail, cost } = resolveProductRetailAndCost(p);
       const pkg = p.packagingCost || 0;
       const totalUnitCost = roundCurrency(cost + pkg);
       const netPerKg = roundCurrency(retail - totalUnitCost);
       const marginPct = retail > 0 ? roundCurrency((netPerKg / retail) * 100) : 0;
-      return {
-        ...p,
-        retailKg: retail,
-        wholesaleCost: cost,
-        totalUnitCost,
-        netPerKg,
-        marginPct,
-      };
+      return { ...p, retailKg: retail, wholesaleCost: cost, totalUnitCost, netPerKg, marginPct };
     })
     .filter((p) => {
       const stock = p.stockKg ?? 0;

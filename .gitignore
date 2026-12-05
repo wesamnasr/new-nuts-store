@@ -11,3 +11,4 @@ stress_*.mjs
 .env*
 .neon
 dist-desktop/
+exports/

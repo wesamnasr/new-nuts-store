@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { broadcastLiveSync } from '@/lib/live-sync';
+import { broadcastLiveSync, subscribeLiveSync } from '@/lib/live-sync';
 import type {
   AdminPermissionId,
   AdminRole,
@@ -443,8 +443,14 @@ export function useAdminSession({
       });
     };
     tryAutoSync();
+    const unsubLive = subscribeLiveSync(() => {
+      if (!isAppOfflineNow()) void fetchSupplyInvoices(adminToken);
+    });
     window.addEventListener('online', tryAutoSync);
-    return () => window.removeEventListener('online', tryAutoSync);
+    return () => {
+      unsubLive();
+      window.removeEventListener('online', tryAutoSync);
+    };
   }, [isAuthenticated, adminToken, refreshStore, fetchSupplyInvoices, showToast]);
 
   const handleReviewSupplyInvoice = async (invoiceId: string, status: 'approved' | 'rejected') => {

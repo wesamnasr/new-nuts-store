@@ -13,7 +13,8 @@ export default function FloatingWhatsApp() {
   const isProductLanding = useIsProductLanding();
 
   // Keep focused checkout, builders, product landing, VIP, and info forms 100% unobstructed.
-  const isAllowedFabRoute = pathname === '/' || pathname === '/shop';
+  const isAllowedFabRoute =
+    pathname === '/' || pathname === '/shop' || pathname === '/storefront-preview';
 
   if (
     !isAllowedFabRoute ||

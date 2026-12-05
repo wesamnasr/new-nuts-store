@@ -313,7 +313,16 @@ export default function AdminTabContent(props: AdminTabContentProps) {
         <AdminProductsTab
           products={products}
           categories={categories}
+          settings={settings}
           currencySymbol={currencySymbol}
+          onOpenBarcodeSettings={
+            canAccessTab('settings')
+              ? () => {
+                  setSettingsSubTab('barcode_label');
+                  onSelectTab('settings', { subtab: 'barcode_label' });
+                }
+              : undefined
+          }
           isFullAdmin={isFullAdmin}
           currentRole={currentRole}
           saving={session.saving}

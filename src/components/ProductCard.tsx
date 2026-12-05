@@ -39,7 +39,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
   const { addToCart, cart, updateQuantity, storeData } = useStore();
   const currency = getCurrencySymbol(storeData?.settings);
   const unitMode = isUnitProduct(product);
-  const canBuyNow = Boolean(product.inStock) || storeData?.settings?.allowOutOfStockSale === true;
+  const canBuyNow = Boolean(product.inStock) || storeData?.settings?.allowOutOfStockSale !== false;
 
   const resolvedWeights: WeightVariant[] = React.useMemo(
     () => getResolvedProductWeights(product),

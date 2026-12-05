@@ -76,13 +76,15 @@ export function consumeBatchesFefo(
   db: DatabaseSchema,
   productId: string,
   qtyToConsume: number,
-  warehouseId?: string
+  warehouseId?: string,
+  preferredSourceReferenceId?: string
 ): Array<{ batchId: string; batchCode: string; consumedQty: number; unitCost: number }> {
   let remainingNeed = r3(Math.max(0, Number(qtyToConsume) || 0));
   if (remainingNeed <= 0 || !Array.isArray(db.inventoryBatches) || db.inventoryBatches.length === 0) {
     return [];
   }
 
+  const prefRef = preferredSourceReferenceId?.trim() || '';
   const candidates = db.inventoryBatches
     .filter(
       (b) =>
@@ -92,6 +94,11 @@ export function consumeBatchesFefo(
         (!warehouseId || !b.warehouseId || b.warehouseId === warehouseId)
     )
     .sort((a, b) => {
+      if (prefRef) {
+        const aMatch = a.sourceReferenceId === prefRef ? 1 : 0;
+        const bMatch = b.sourceReferenceId === prefRef ? 1 : 0;
+        if (aMatch !== bMatch) return bMatch - aMatch;
+      }
       if (a.expiryDate && b.expiryDate && a.expiryDate !== b.expiryDate) {
         return a.expiryDate.localeCompare(b.expiryDate);
       }

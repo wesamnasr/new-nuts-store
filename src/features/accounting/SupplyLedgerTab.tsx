@@ -196,8 +196,11 @@ export default function SupplyLedgerTab({
                                         <strong className="font-mono">#{sr.returnNumber}</strong>{' '}
                                         {(sr.items || []).map((ri) => `${ri.productName} (${ri.returnQty ?? ri.quantity})`).join('، ')}
                                         {' • '}{getSupplyReturnActor(sr).formatted}
+                                        {sr.cashRefundAmount && sr.cashRefundAmount > 0
+                                          ? ` • استرداد: +${sr.cashRefundAmount.toLocaleString('en-US')} ج.م`
+                                          : ''}
                                       </span>
-                                      <strong className="text-rose-800">-{sr.totalReturnAmount.toLocaleString('en-US')} ج.م</strong>
+                                      <strong className="text-rose-800">-{sr.totalReturnAmount.toLocaleString('en-US')} ج.م من المخزون</strong>
                                     </div>
                                   ))}
                                 </div>

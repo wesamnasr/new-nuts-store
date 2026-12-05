@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ChevronDown, Coffee, Gift, Monitor, Receipt, Scale, Truck, Wallet, WifiOff } from 'lucide-react';
+import { Monitor, Receipt, Scale, Truck, Wallet, WifiOff } from 'lucide-react';
 import type { StoreFeatureFlags } from '@/types/store';
 import { getSafeImageUrl } from '@/lib/defaults';
 import type { PosPageId } from './pos.types';
@@ -11,12 +11,6 @@ interface PosTopBarNavMenusProps {
   storeName: string;
   activePage: PosPageId;
   setActivePage: (p: PosPageId) => void;
-  boxTab: 'ready' | 'touch_builder';
-  setBoxTab: (t: 'ready' | 'touch_builder') => void;
-  coffeeTab: 'ready' | 'custom_bag';
-  setCoffeeTab: (t: 'ready' | 'custom_bag') => void;
-  openNavMenu: null | 'boxes_coffee';
-  setOpenNavMenu: React.Dispatch<React.SetStateAction<null | 'boxes_coffee'>>;
   syncPosUrl: (updates: Record<string, string | null>) => void;
   featureFlags: StoreFeatureFlags;
   pendingOnlineCount: number;
@@ -31,12 +25,6 @@ export default function PosTopBarNavMenus({
   storeName,
   activePage,
   setActivePage,
-  boxTab,
-  setBoxTab,
-  coffeeTab,
-  setCoffeeTab,
-  openNavMenu,
-  setOpenNavMenu,
   syncPosUrl,
   featureFlags,
   pendingOnlineCount,
@@ -45,8 +33,8 @@ export default function PosTopBarNavMenus({
   offlineBannerDismissed,
   onShowOfflineBanner,
 }: PosTopBarNavMenusProps) {
-  const isBoxesOrCoffeeActive = activePage === 'boxes' || activePage === 'coffee_blend';
-  const showBoxesOrCoffeeChoice = featureFlags.enableCustomBoxes || featureFlags.enableCoffeeBlender;
+  const isDirectSalesFamily =
+    activePage === 'direct_sales' || activePage === 'boxes' || activePage === 'coffee_blend';
 
   return (
     <div className="flex flex-wrap lg:flex-nowrap items-center gap-1 min-w-0">
@@ -68,13 +56,12 @@ export default function PosTopBarNavMenus({
       <button
         type="button"
         onClick={() => {
-          setOpenNavMenu(null);
           setActivePage('direct_sales');
           syncPosUrl({ posPage: null, posSub: null });
         }}
-        title="البيع المباشر (F1)"
+        title="البيع المباشر والبوكسات والبن (F1)"
         className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-cairo font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer border ${
-          activePage === 'direct_sales'
+          isDirectSalesFamily
             ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
             : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200/70 hover:text-slate-900'
         }`}
@@ -83,117 +70,9 @@ export default function PosTopBarNavMenus({
         <span>البيع المباشر</span>
       </button>
 
-      {showBoxesOrCoffeeChoice && (
-        <div className="relative shrink-0">
-          <button
-            type="button"
-            aria-expanded={openNavMenu === 'boxes_coffee'}
-            onClick={() =>
-              setOpenNavMenu((prev) => (prev === 'boxes_coffee' ? null : 'boxes_coffee'))
-            }
-            className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-cairo font-bold flex items-center gap-1 whitespace-nowrap transition cursor-pointer border ${
-              isBoxesOrCoffeeActive
-                ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
-                : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200/70 hover:text-slate-900'
-            }`}
-          >
-            <Gift className="w-3.5 h-3.5 shrink-0" />
-            <span>البوكسات والبن</span>
-            <ChevronDown
-              className={`w-3.5 h-3.5 transition-transform ${
-                openNavMenu === 'boxes_coffee' ? 'rotate-180' : ''
-              }`}
-            />
-          </button>
-
-          {openNavMenu === 'boxes_coffee' && (
-            <div className="absolute right-0 top-full mt-1.5 w-60 bg-white rounded-2xl border border-[#E8E0D5] shadow-xl p-1.5 z-50 space-y-1">
-              {featureFlags.enableCustomBoxes && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActivePage('boxes');
-                      setBoxTab('ready');
-                      setOpenNavMenu(null);
-                      syncPosUrl({ posPage: 'boxes', posSub: 'ready' });
-                    }}
-                    className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-cairo font-bold flex items-center gap-2 transition cursor-pointer text-right ${
-                      activePage === 'boxes' && boxTab === 'ready'
-                        ? 'bg-[#231710] text-white'
-                        : 'text-[#231710] hover:bg-[#FAF6F0]'
-                    }`}
-                  >
-                    <Gift className="w-4 h-4 shrink-0 text-[#9A6836]" />
-                    <span>{featureFlags.boxesModuleLabel || 'البوكسات'} — الجاهزة</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActivePage('boxes');
-                      setBoxTab('touch_builder');
-                      setOpenNavMenu(null);
-                      syncPosUrl({ posPage: 'boxes', posSub: 'touch_builder' });
-                    }}
-                    className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-cairo font-bold flex items-center gap-2 transition cursor-pointer text-right ${
-                      activePage === 'boxes' && boxTab === 'touch_builder'
-                        ? 'bg-[#231710] text-white'
-                        : 'text-[#231710] hover:bg-[#FAF6F0]'
-                    }`}
-                  >
-                    <Gift className="w-4 h-4 shrink-0 text-[#9A6836]" />
-                    <span>تكوين بوكس باللمس</span>
-                  </button>
-                </>
-              )}
-
-              {featureFlags.enableCoffeeBlender && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActivePage('coffee_blend');
-                      setCoffeeTab('ready');
-                      setOpenNavMenu(null);
-                      syncPosUrl({ posPage: 'coffee_blend', posSub: 'ready' });
-                    }}
-                    className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-cairo font-bold flex items-center gap-2 transition cursor-pointer text-right ${
-                      activePage === 'coffee_blend' && coffeeTab === 'ready'
-                        ? 'bg-[#231710] text-white'
-                        : 'text-[#231710] hover:bg-[#FAF6F0]'
-                    }`}
-                  >
-                    <Coffee className="w-4 h-4 shrink-0 text-[#9A6836]" />
-                    <span>{featureFlags.blenderModuleLabel || 'توليفة البن'} — الجاهز</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActivePage('coffee_blend');
-                      setCoffeeTab('custom_bag');
-                      setOpenNavMenu(null);
-                      syncPosUrl({ posPage: 'coffee_blend', posSub: 'custom_bag' });
-                    }}
-                    className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-cairo font-bold flex items-center gap-2 transition cursor-pointer text-right ${
-                      activePage === 'coffee_blend' && coffeeTab === 'custom_bag'
-                        ? 'bg-[#231710] text-white'
-                        : 'text-[#231710] hover:bg-[#FAF6F0]'
-                    }`}
-                  >
-                    <Coffee className="w-4 h-4 shrink-0 text-[#9A6836]" />
-                    <span>خلط توليفة مخصوصة</span>
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
       <button
         type="button"
         onClick={() => {
-          setOpenNavMenu(null);
           setActivePage('invoices_table');
           syncPosUrl({ posPage: 'invoices_table', posSub: null });
         }}
@@ -211,7 +90,6 @@ export default function PosTopBarNavMenus({
       <button
         type="button"
         onClick={() => {
-          setOpenNavMenu(null);
           setActivePage('online_orders');
           syncPosUrl({ posPage: 'online_orders', posSub: null });
         }}
@@ -240,7 +118,6 @@ export default function PosTopBarNavMenus({
       <button
         type="button"
         onClick={() => {
-          setOpenNavMenu(null);
           setActivePage('shift_summary');
           syncPosUrl({ posPage: 'shift_summary', posSub: null });
         }}

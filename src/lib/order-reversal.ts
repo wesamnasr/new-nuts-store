@@ -4,6 +4,7 @@ import { applyOrderPackagingDeltaToShift } from './packaging-custody';
 import { applyStockMovement } from './inventory-ledger';
 import { reverseJournalEntriesForReference } from './journal-engine';
 import { reverseOrderDirectTreasury } from './treasury';
+import { resolveCoffeeBlendDeductions } from './pos-coffee-catalog';
 
 function normalizePhone(phone: string): string {
   const res = validateEgyptianPhone(phone);
@@ -257,14 +258,15 @@ export function computeOrderStockConsumptionKg(
       }
     };
 
-    if (item.isCoffeeBlend && item.coffeeBlendSpec) {
-      const blendGrams = Number(item.coffeeBlendSpec.weightGrams) || 250;
-      const prod = db.products.find(
-        (p) => p.id === item.productId || p.categoryId === 'cat-coffee-espresso'
-      );
-      if (prod) {
-        addKg(prod.id, blendGrams * qty);
-        addBomConsumption(prod.id, qty);
+    if (
+      item.isCoffeeBlend ||
+      String(item.productId || '').startsWith('blend-') ||
+      String(item.productId || '').startsWith('single-') ||
+      item.productId === 'custom-coffee-blend'
+    ) {
+      for (const { product: coffeeProd, grams } of resolveCoffeeBlendDeductions(db, item, qty)) {
+        addKg(coffeeProd.id, grams);
+        addBomConsumption(coffeeProd.id, qty);
       }
       continue;
     }

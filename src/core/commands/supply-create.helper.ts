@@ -8,6 +8,7 @@ import { hasRolePermission } from '@/lib/auth';
 import { nextDocumentSequence } from '@/lib/inventory-ledger';
 import { postSupplyApprovalJournal } from '@/lib/journal-engine';
 import { appendAuditLog } from '@/lib/audit-log';
+import { computeSupplyInvoiceTotals } from '@/core/domain/supply-pricing';
 import {
   CommandActor,
   CommandError,
@@ -71,18 +72,20 @@ export function runCreateSupplyInTx(
       newProductSpec?.sellingMode === 'unit' ||
       item.sellingMode === 'unit' ||
       matchedProduct?.sellingMode === 'unit';
+    const isGift = Boolean(item.isGift);
     const qty = Number(
       isUnitMode ? item.unitsCount ?? item.quantityKg : item.quantityKg ?? item.unitsCount
     );
-    const cost = Number(
+    const rawCost = Number(
       isUnitMode
         ? item.unitCost ?? item.costPerKg ?? item.costPricePerKg
         : item.costPerKg ?? item.unitCost ?? item.costPricePerKg
     );
+    const cost = isGift ? 0 : rawCost;
     const resolvedProductId =
       String(item.productId || '').trim() ||
       (isNewProduct ? `new-sup-${Date.now()}-${idx}` : '');
-    if (!resolvedProductId || isNaN(qty) || qty <= 0 || isNaN(cost) || cost <= 0) {
+    if (!resolvedProductId || isNaN(qty) || qty <= 0 || (!isGift && (isNaN(cost) || cost <= 0))) {
       throw new CommandError(
         'بيانات الأصناف غير صالحة: يجب تحديد المنتج والكمية وتكلفة الوحدة/الكيلو بشكل صحيح',
         400
@@ -105,7 +108,7 @@ export function runCreateSupplyInTx(
         : undefined;
     const weightVarianceKg =
       cleanScaleQty !== undefined ? Math.round((cleanScaleQty - cleanQty) * 1000) / 1000 : undefined;
-    const cleanCost = Math.round(cost * 100) / 100;
+    const cleanCost = isGift ? 0 : Math.round(cost * 100) / 100;
     const prevCost =
       matchedProduct?.lastPurchaseCostPerKg ??
       (isUnitMode
@@ -113,9 +116,18 @@ export function runCreateSupplyInTx(
         : matchedProduct?.costPerKg) ??
       0;
     const priceChangePercent =
-      prevCost > 0 ? Math.round(((cleanCost - prevCost) / prevCost) * 1000) / 10 : undefined;
+      !isGift && prevCost > 0
+        ? Math.round(((cleanCost - prevCost) / prevCost) * 1000) / 10
+        : undefined;
+    const rawGiftRefCost = Number(item.giftReferenceUnitCost);
+    const giftRefCost =
+      isGift && Number.isFinite(rawGiftRefCost) && rawGiftRefCost > 0
+        ? Math.round(rawGiftRefCost * 100) / 100
+        : isGift && prevCost > 0
+          ? prevCost
+          : undefined;
     const effectiveBillingQty = cleanScaleQty !== undefined ? cleanScaleQty : cleanQty;
-    const totalCost = Math.round(effectiveBillingQty * cleanCost * 100) / 100;
+    const totalCost = isGift ? 0 : Math.round(effectiveBillingQty * cleanCost * 100) / 100;
 
     validatedItems.push({
       productId: resolvedProductId,
@@ -133,12 +145,20 @@ export function runCreateSupplyInTx(
       priceChangePercent,
       unitCost: isUnitMode ? cleanCost : undefined,
       totalCost,
+      ...(isGift ? { isGift: true, ...(giftRefCost ? { giftReferenceUnitCost: giftRefCost } : {}) } : {}),
       ...(isNewProduct && newProductSpec ? { isNewProduct: true, newProductSpec } : {}),
     });
   }
 
-  const totalAmount =
+  const subtotalAmount =
     Math.round(validatedItems.reduce((sum, item) => sum + item.totalCost, 0) * 100) / 100;
+  const pricing = computeSupplyInvoiceTotals({
+    subtotalAmount,
+    discountType: body.discountType,
+    discountValue: body.discountValue ?? body.discountAmount,
+    taxRatePercent: body.taxRatePercent,
+  });
+  const totalAmount = pricing.totalAmount;
   const invoiceId = 'sup-inv-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
   const invoiceNumber =
     body.invoiceNumber && typeof body.invoiceNumber === 'string' && body.invoiceNumber.trim()
@@ -183,11 +203,17 @@ export function runCreateSupplyInTx(
     supplierId,
     supplierName,
     items: validatedItems,
+    subtotalAmount: pricing.subtotalAmount,
+    discountType: pricing.discountType,
+    discountValue: pricing.discountValue,
+    discountAmount: pricing.discountAmount,
+    taxRatePercent: pricing.taxRatePercent,
+    taxAmount: pricing.taxAmount,
     totalAmount,
     paidAmount: 0,
     returnedAmount: 0,
     remainingAmount: totalAmount,
-    paymentStatus: 'unpaid',
+    paymentStatus: totalAmount <= 0.01 ? 'paid' : 'unpaid',
     dueDate: typeof body.dueDate === 'string' && body.dueDate ? body.dueDate : undefined,
     status: canAutoApprove ? 'approved' : 'pending',
     createdAt: nowIso,
@@ -214,6 +240,7 @@ export function runCreateSupplyInTx(
         targetWh,
         notesPrefix: 'توريد مباشر فاتورة',
         materializedByTempId,
+        landedCostFactor: pricing.landedCostFactor,
       });
       if (createdProduct) {
         createdProducts.push({ id: createdProduct.id, name: createdProduct.name });
@@ -226,7 +253,7 @@ export function runCreateSupplyInTx(
   db.supplyInvoices.unshift(newInvoice);
 
   const priceHikeAlerts = validatedItems
-    .filter((it) => typeof it.priceChangePercent === 'number' && it.priceChangePercent > 5)
+    .filter((it) => !it.isGift && typeof it.priceChangePercent === 'number' && it.priceChangePercent > 5)
     .map((it) => ({
       productName: it.productName,
       previousUnitCost: it.previousUnitCost,

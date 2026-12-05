@@ -18,16 +18,24 @@ import {
   Undo2,
   Pencil,
   Sparkles,
+  Gift,
 } from 'lucide-react';
 import { Order, Product, SupplyInvoice, SupplyInvoiceItem, TreasuryAccountId } from '@/types/store';
 import { updateUrlQueryParams } from '@/lib/url-sync';
 import { generateSupplyLedgerCsv, triggerCsvDownload } from '@/lib/financials';
 import InternalProcurementStudio from '@/components/admin/InternalProcurementStudio';
 import SupplyInvoiceEditModal from '@/components/admin/SupplyInvoiceEditModal';
+import SupplyPartialReturnPanel, {
+  type PartialSupplyReturnSubmitPayload,
+} from '@/features/procurement/SupplyPartialReturnPanel';
 import { useStore } from '@/context/StoreContext';
 import { broadcastLiveSync } from '@/lib/live-sync';
 import { getAdminAuthHeaders } from '@/features/accounting/accounting.constants';
-import { getSupplyInvoiceCreatorActor, getSupplyInvoiceReviewerActor } from '@/lib/actor-label';
+import {
+  getSupplyInvoiceCreatorActor,
+  getSupplyInvoiceReviewerActor,
+  getSupplyReturnActor,
+} from '@/lib/actor-label';
 
 export interface SupplyInvoicesApprovalModuleProps {
   effectiveSupplyInvoices: SupplyInvoice[];
@@ -80,8 +88,6 @@ export default function SupplyInvoicesApprovalModule({
   const [submittingPayId, setSubmittingPayId] = useState<string | null>(null);
 
   const [activeReturnPanelId, setActiveReturnPanelId] = useState<string | null>(null);
-  const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({});
-  const [returnReasonInput, setReturnReasonInput] = useState<string>('');
   const [submittingReturnId, setSubmittingReturnId] = useState<string | null>(null);
 
   const [apActionFeedback, setApActionFeedback] = useState<{
@@ -214,15 +220,11 @@ export default function SupplyInvoicesApprovalModule({
     }
   };
 
-  const handleSubmitSupplyReturn = async (inv: SupplyInvoice) => {
-    const itemsPayload = inv.items
-      .map((it) => ({
-        productId: it.productId,
-        returnQty: Number(returnQuantities[it.productId] || 0),
-      }))
-      .filter((x) => x.returnQty > 0);
-
-    if (itemsPayload.length === 0) {
+  const handleSubmitSupplyReturn = async (
+    inv: SupplyInvoice,
+    payload: PartialSupplyReturnSubmitPayload
+  ) => {
+    if (!payload.items || payload.items.length === 0) {
       setApActionFeedback({
         invoiceId: inv.id,
         type: 'error',
@@ -244,8 +246,9 @@ export default function SupplyInvoicesApprovalModule({
         body: JSON.stringify({
           invoiceId: inv.id,
           action: 'create_supply_return',
-          items: itemsPayload,
-          reason: returnReasonInput,
+          items: payload.items,
+          reason: payload.reason,
+          refundAccountId: payload.refundAccountId,
         }),
       });
       const data = await res.json();
@@ -259,14 +262,13 @@ export default function SupplyInvoicesApprovalModule({
         setApActionFeedback({
           invoiceId: inv.id,
           type: 'success',
-          message: data.message || 'تم تسجيل مرتجع المشتريات وخصمه من المخزون ومستحقات المورد',
+          message:
+            data.message || 'تم تسجيل مرتجع المشتريات وإنقاص المبلغ المرتجع من المخزون ومستحقات المورد',
         });
-        setReturnQuantities({});
-        setReturnReasonInput('');
         setActiveReturnPanelId(null);
         fetchSupplyInvoices();
         await refreshStore({ force: true });
-        broadcastLiveSync('supply_return');
+        broadcastLiveSync('all');
       }
     } catch {
       setApActionFeedback({
@@ -468,10 +470,23 @@ export default function SupplyInvoicesApprovalModule({
                               : `متبقي للمورد: ${remainingAmt.toLocaleString('ar-EG')} ج.م`}
                           </span>
                         )}
+                        {inv.status === 'approved' && returnedAmt > 0 && (
+                          <span className="bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-black px-2.5 py-0.5 rounded-full">
+                            {returnedAmt >= (inv.totalAmount || 0) - 0.01
+                              ? 'مرتجعة بالكامل'
+                              : `مرتجع جزئي: -${returnedAmt.toLocaleString('ar-EG')} ج.م`}
+                          </span>
+                        )}
                         {inv.status === 'rejected' && (
                           <span className="bg-red-100 border border-red-300 text-red-900 text-[11px] font-black px-2.5 py-0.5 rounded-full flex items-center gap-1">
                             <AlertCircle className="w-3 h-3 text-red-600" />
                             <span>مرفوضة من الإدارة</span>
+                          </span>
+                        )}
+                        {inv.items.some((i) => i.isGift) && (
+                          <span className="bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-black px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
+                            <Gift className="w-3 h-3 text-emerald-700" />
+                            <span>يشمل هدية</span>
                           </span>
                         )}
                       </div>
@@ -490,13 +505,36 @@ export default function SupplyInvoicesApprovalModule({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 sm:gap-3">
+                  <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                     <div className="text-left">
-                      <span className="text-[11px] text-brand-600 font-bold block">إجمالي الفاتورة</span>
-                      <span className="text-sm sm:text-base font-black text-pistachio-800">
-                        {inv.totalAmount.toLocaleString('ar-EG')} ج.م
+                      <span className="text-[11px] text-brand-600 font-bold block">
+                        {returnedAmt > 0 ? 'صافي الفاتورة بعد المرتجع' : 'إجمالي الفاتورة'}
                       </span>
+                      <span className="text-sm sm:text-base font-black text-pistachio-800">
+                        {Math.max(0, Math.round(((inv.totalAmount || 0) - returnedAmt) * 100) / 100).toLocaleString('ar-EG')} ج.م
+                      </span>
+                      {returnedAmt > 0 && (
+                        <span className="block text-[10px] font-bold text-rose-700">
+                          الأصل: {inv.totalAmount.toLocaleString('ar-EG')} • مرتجع: -{returnedAmt.toLocaleString('ar-EG')}
+                        </span>
+                      )}
                     </div>
+
+                    {canApprove && inv.status === 'approved' && returnedAmt < (inv.totalAmount || 0) - 0.01 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActivePayPanelId(null);
+                          setExpandedAdminInvoiceId(inv.id);
+                          setActiveReturnPanelId(activeReturnPanelId === inv.id ? null : inv.id);
+                        }}
+                        className="min-h-[40px] px-3 py-1.5 bg-[#D4AF37] hover:bg-[#c5a02e] text-[#231710] rounded-xl text-xs font-black inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm"
+                        title="استرجاع جزء أو كل من أصناف الفاتورة وإنقاص المبلغ من المخزون"
+                      >
+                        <Undo2 className="w-3.5 h-3.5" />
+                        <span>مرتجع جزئي</span>
+                      </button>
+                    )}
 
                     {canApprove && (
                       <button
@@ -577,11 +615,25 @@ export default function SupplyInvoicesApprovalModule({
                             const unitLbl = isUnit
                               ? item.unitLabel || prod?.unitLabel || 'قطعة'
                               : 'كجم';
+                            const itemPrevReturned = (inv.supplyReturns || inv.returns || []).reduce(
+                              (sum, sr) =>
+                                sum +
+                                (sr.items || [])
+                                  .filter((x) => x.productId === item.productId)
+                                  .reduce((s, x) => s + (Number(x.returnQty ?? x.quantity) || 0), 0),
+                              0
+                            );
                             return (
                               <tr key={idx} className="hover:bg-[#FAF6F0]/60">
                                 <td className="p-2.5">
                                   <div className="font-bold text-[#231710] flex flex-wrap items-center gap-1.5">
                                     <span>{item.productName}</span>
+                                    {item.isGift && (
+                                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-black">
+                                        <Gift className="w-2.5 h-2.5" />
+                                        <span>هدية مجانية (بونص)</span>
+                                      </span>
+                                    )}
                                     {item.isNewProduct && !prod && (
                                       <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-black">
                                         <Sparkles className="w-2.5 h-2.5" />
@@ -609,13 +661,31 @@ export default function SupplyInvoicesApprovalModule({
                                   ) : null}
                                 </td>
                                 <td className="p-2.5 text-center font-bold text-[#231710]">
-                                  +{item.quantityKg} {unitLbl}
+                                  <div>+{item.actualScaleQty ?? item.quantityKg} {unitLbl}</div>
+                                  {itemPrevReturned > 0 && (
+                                    <div className="text-[10px] font-black text-rose-700 mt-0.5">
+                                      مرتجع: -{itemPrevReturned} {unitLbl}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="p-2.5 text-center font-bold">
-                                  {item.unitCost ?? item.costPerKg} ج.م / {unitLbl}
+                                  {item.isGift ? (
+                                    <div>
+                                      <span className="text-emerald-700 font-black">0 ج.م (هدية)</span>
+                                      {item.giftReferenceUnitCost ? (
+                                        <span className="block text-[10px] text-[#8A735E]">
+                                          سعر مرجعي: {item.giftReferenceUnitCost} ج.م
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                  ) : (
+                                    <span>
+                                      {item.unitCost ?? item.costPerKg} ج.م / {unitLbl}
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="p-2.5 text-center font-bold text-emerald-700">
-                                  {item.totalCost} ج.م
+                                  {item.isGift ? 'مجاني (0 ج.م)' : `${item.totalCost} ج.م`}
                                 </td>
                                 <td className="p-2.5 text-center font-mono">
                                   <span className="bg-[#FAF6F0] text-[#231710] border border-[#E8E0D5] px-2 py-0.5 rounded font-bold">
@@ -633,6 +703,48 @@ export default function SupplyInvoicesApprovalModule({
                         </tbody>
                       </table>
                     </div>
+
+                    {((inv.discountAmount || 0) > 0 ||
+                      (inv.taxAmount || 0) > 0 ||
+                      inv.items.some((i) => i.isGift)) && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl px-3.5 py-2 text-xs font-bold tabular-nums">
+                        <div className="flex flex-wrap items-center gap-3 text-[#6B5644]">
+                          {typeof inv.subtotalAmount === 'number' && (
+                            <span>
+                              الإجمالي الفرعي:{' '}
+                              <strong className="text-[#231710]">
+                                {inv.subtotalAmount.toLocaleString('ar-EG')} ج.م
+                              </strong>
+                            </span>
+                          )}
+                          {(inv.discountAmount || 0) > 0 && (
+                            <span className="text-rose-700">
+                              الخصم: -{(inv.discountAmount || 0).toLocaleString('ar-EG')} ج.م
+                            </span>
+                          )}
+                          {(inv.taxAmount || 0) > 0 && (
+                            <span className="text-amber-800">
+                              ضريبة مضافة ({inv.taxRatePercent || 0}%): +
+                              {(inv.taxAmount || 0).toLocaleString('ar-EG')} ج.م
+                            </span>
+                          )}
+                          {inv.items.some((i) => i.isGift) && (
+                            <span className="inline-flex items-center gap-1 text-emerald-800">
+                              <Gift className="w-3.5 h-3.5" />
+                              <span>
+                                بنود هدية: {inv.items.filter((i) => i.isGift).length}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-black text-[#231710]">
+                          الصافي المستحق:{' '}
+                          <span className="text-emerald-700">
+                            {inv.totalAmount.toLocaleString('ar-EG')} ج.م
+                          </span>
+                        </span>
+                      </div>
+                    )}
 
                     {/* Approved Invoice AP Actions: Record Payment & Purchase Return */}
                     {inv.status === 'approved' && canApprove && (
@@ -675,12 +787,11 @@ export default function SupplyInvoicesApprovalModule({
                                 setActiveReturnPanelId(
                                   activeReturnPanelId === inv.id ? null : inv.id
                                 );
-                                setReturnQuantities({});
                               }}
                               className="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                             >
                               <Undo2 className="w-3.5 h-3.5" />
-                              <span>مرتجع مشتريات للمورد</span>
+                              <span>مرتجع مشتريات جزئي / كلي</span>
                             </button>
                           </div>
                         </div>
@@ -768,84 +879,54 @@ export default function SupplyInvoicesApprovalModule({
                           </div>
                         )}
 
-                        {/* Create Supply Return Form */}
+                        {/* Create Supply Return Form (Modular Partial/Full Return Panel) */}
                         {activeReturnPanelId === inv.id && (
-                          <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
-                            <div className="text-xs font-black text-amber-950">
-                              إنشاء مرتجع مشتريات للمورد — يخصم الكمية من المخزن الموحد ويخفض مديونية الفاتورة
+                          <SupplyPartialReturnPanel
+                            invoice={inv}
+                            products={products}
+                            submitting={submittingReturnId === inv.id}
+                            onCancel={() => setActiveReturnPanelId(null)}
+                            onSubmit={(payload) => handleSubmitSupplyReturn(inv, payload)}
+                          />
+                        )}
+
+                        {/* Recorded Partial/Full Returns History */}
+                        {(inv.supplyReturns || inv.returns || []).length > 0 && (
+                          <div className="p-3 rounded-xl bg-rose-50/60 border border-rose-200 space-y-1.5">
+                            <div className="text-[11px] font-black text-rose-900">
+                              سجل المرتجعات المخصومة من المخزون على هذه الفاتورة ({(inv.supplyReturns || inv.returns || []).length}):
                             </div>
-                            <div className="space-y-2">
-                              {inv.items.map((it) => {
-                                const unitLbl =
-                                  it.sellingMode === 'unit' ? it.unitLabel || 'قطعة' : 'كجم';
-                                return (
-                                  <div
-                                    key={it.productId}
-                                    className="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-xl border border-amber-200 text-xs"
-                                  >
-                                    <div>
-                                      <span className="font-bold text-[#231710]">
-                                        {it.productName}
-                                      </span>
-                                      <span className="text-[11px] text-gray-500 mr-2">
-                                        (المورد بالفاتورة: {it.quantityKg} {unitLbl} ×{' '}
-                                        {it.unitCost ?? it.costPerKg} ج.م)
-                                      </span>
-                                    </div>
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="text-[11px] font-bold">الكمية المرتجعة:</span>
-                                      <input
-                                        type="number"
-                                        min={0}
-                                        max={it.quantityKg}
-                                        step={it.sellingMode === 'unit' ? '1' : '0.25'}
-                                        value={returnQuantities[it.productId] ?? ''}
-                                        onChange={(e) =>
-                                          setReturnQuantities((prev) => ({
-                                            ...prev,
-                                            [it.productId]: Math.max(
-                                              0,
-                                              Number(e.target.value) || 0
-                                            ),
-                                          }))
-                                        }
-                                        placeholder="0"
-                                        className="w-24 bg-amber-50/40 border border-amber-300 rounded-lg px-2.5 py-1 text-xs font-black text-center"
-                                      />
-                                      <span className="text-[11px] font-bold">{unitLbl}</span>
-                                    </div>
+                            {(inv.supplyReturns || inv.returns || []).map((sr) => (
+                              <div
+                                key={sr.id}
+                                className="bg-white p-2 rounded-lg border border-rose-100 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                              >
+                                <div className="space-y-0.5">
+                                  <div className="font-bold text-[#231710]">
+                                    <span className="font-mono text-rose-800 ml-1.5">#{sr.returnNumber}</span>
+                                    {(sr.items || [])
+                                      .map(
+                                        (ri) =>
+                                          `${ri.productName} (${ri.returnQty ?? ri.quantity} ${
+                                            ri.sellingMode === 'unit' ? ri.unitLabel || 'قطعة' : 'كجم'
+                                          })`
+                                      )
+                                      .join(' • ')}
                                   </div>
-                                );
-                              })}
-                            </div>
-                            <div>
-                              <input
-                                type="text"
-                                value={returnReasonInput}
-                                onChange={(e) => setReturnReasonInput(e.target.value)}
-                                placeholder="سبب المرتجع للمورد (مثال: رطوبة بالشحنة / عدم مطابقة المواصفات)..."
-                                className="w-full bg-white border border-amber-300 rounded-xl px-3 py-2 text-xs"
-                              />
-                            </div>
-                            <div className="flex justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setActiveReturnPanelId(null)}
-                                className="px-3 py-1.5 rounded-xl bg-white border border-gray-200 text-xs font-bold"
-                              >
-                                إلغاء
-                              </button>
-                              <button
-                                type="button"
-                                disabled={submittingReturnId === inv.id}
-                                onClick={() => handleSubmitSupplyReturn(inv)}
-                                className="px-4 py-1.5 rounded-xl bg-amber-800 hover:bg-amber-700 text-white text-xs font-bold disabled:opacity-50"
-                              >
-                                {submittingReturnId === inv.id
-                                  ? 'جاري التنفيذ...'
-                                  : 'تأكيد مرتجع المشتريات وخصم المخزون'}
-                              </button>
-                            </div>
+                                  <div className="text-[10px] text-[#6B5644]">
+                                    بواسطة: {getSupplyReturnActor(sr).formatted} •{' '}
+                                    {new Date(sr.createdAt).toLocaleString('ar-EG')}
+                                    {sr.reason ? ` • السبب: ${sr.reason}` : ''}
+                                    {sr.cashRefundAmount && sr.cashRefundAmount > 0
+                                      ? ` • استرداد للخزينة: +${sr.cashRefundAmount.toLocaleString('ar-EG')} ج.م`
+                                      : ''}
+                                  </div>
+                                </div>
+                                <span className="font-black text-rose-700 tabular-nums shrink-0">
+                                  -{sr.totalReturnAmount.toLocaleString('ar-EG')} ج.م من المخزون
+                                </span>
+                              </div>
+                            ))}
                           </div>
                         )}
                       </div>

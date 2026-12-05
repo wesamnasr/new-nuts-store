@@ -38,6 +38,8 @@ export interface SupplyReturnRecord {
   supplierName: string;
   items: SupplyReturnItem[];
   totalReturnAmount: number;
+  cashRefundAmount?: number;
+  refundAccountId?: TreasuryAccountId;
   reason?: string;
   recordedBy: string;
   recordedByUsername?: string;
@@ -71,6 +73,8 @@ export interface SupplyInvoiceItem {
   previousUnitCost?: number;     // Prior purchase cost for >5% price hike alert
   priceChangePercent?: number;   // % change vs previous purchase cost
   totalCost: number;
+  isGift?: boolean;              // Free bonus/gift item (cost = 0, excluded from price-hike alerts)
+  giftReferenceUnitCost?: number;// Optional reference unit cost for display/audit only
   isNewProduct?: boolean;        // True when product was quick-added inside the supply invoice
   createdProductId?: string;     // Bound real Product.id once materialized upon invoice confirmation
   newProductSpec?: SupplyNewProductSpec;
@@ -82,6 +86,12 @@ export interface SupplyInvoice {
   supplierId: string;
   supplierName: string;
   items: SupplyInvoiceItem[];
+  subtotalAmount?: number;
+  discountType?: 'amount' | 'percent';
+  discountValue?: number;
+  discountAmount?: number;
+  taxRatePercent?: number;
+  taxAmount?: number;
   totalAmount: number;
   paidAmount?: number;
   returnedAmount?: number;
@@ -100,6 +110,7 @@ export interface SupplyInvoice {
   reviewedAt?: string;
   reviewedBy?: string;
   reviewedByUsername?: string;
+  offlinePendingSync?: boolean;
 }
 
 export interface RoastingBatch {

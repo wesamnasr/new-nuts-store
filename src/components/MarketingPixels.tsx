@@ -4,7 +4,15 @@ import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { useStore } from '@/context/StoreContext';
 
-const STAFF_PREFIXES = ['/admin', '/pos', '/cashier', '/supplier', '/accountant', '/rider'];
+const STAFF_PREFIXES = [
+  '/admin',
+  '/pos',
+  '/cashier',
+  '/supplier',
+  '/accountant',
+  '/rider',
+  '/storefront-preview',
+];
 
 function isStaffPath(pathname: string | null): boolean {
   if (!pathname) return false;

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Save } from 'lucide-react';
+import { RotateCcw, Save } from 'lucide-react';
 import type { StorePageContent } from '@/types/store';
 import { preventEnterFormSubmit } from '@/lib/form-guards';
 
@@ -10,6 +10,8 @@ interface StorefrontLandingTabProps {
   setPageDraft: React.Dispatch<React.SetStateAction<StorePageContent>>;
   announcementText: string;
   setAnnouncementText: (val: string) => void;
+  isDirty?: boolean;
+  onReset?: () => void;
   saving?: boolean;
   onSubmit: (e: React.FormEvent) => void;
 }
@@ -19,6 +21,8 @@ export default function StorefrontLandingTab({
   setPageDraft,
   announcementText,
   setAnnouncementText,
+  isDirty = false,
+  onReset,
   saving = false,
   onSubmit,
 }: StorefrontLandingTabProps) {
@@ -199,15 +203,37 @@ export default function StorefrontLandingTab({
         </div>
       </div>
 
-      <div className="flex justify-end pt-2 border-t border-slate-100">
-        <button
-          type="submit"
-          disabled={saving}
-          className="min-h-[42px] px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer transition disabled:opacity-50"
-        >
-          <Save className="w-4 h-4" />
-          <span>{saving ? 'جاري الحفظ...' : 'حفظ إعدادات صفحة الهبوط'}</span>
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        {isDirty ? (
+          <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl">
+            تعديلات غير محفوظة — معروضة الآن في المعاينة الحية قبل النشر
+          </span>
+        ) : (
+          <span className="text-[11px] text-slate-500">
+            أي تعديل هنا يظهر فوراً في الصورة المصغرة قبل الحفظ النهائي.
+          </span>
+        )}
+        <div className="flex items-center gap-2">
+          {isDirty && onReset && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onReset}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition disabled:opacity-50"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>تراجع</span>
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={saving}
+            className="min-h-[42px] px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer transition disabled:opacity-50"
+          >
+            <Save className="w-4 h-4" />
+            <span>{saving ? 'جاري النشر...' : 'حفظ ونشر صفحة الهبوط على اللايف'}</span>
+          </button>
+        </div>
       </div>
     </form>
   );

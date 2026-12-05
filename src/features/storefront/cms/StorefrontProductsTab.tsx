@@ -2,7 +2,18 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Check, ExternalLink, Eye, EyeOff, Layers, Link2, Save, Search, X } from 'lucide-react';
+import {
+  Check,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Layers,
+  Link2,
+  RotateCcw,
+  Save,
+  Search,
+  X,
+} from 'lucide-react';
 import type { Category, Product } from '@/types/store';
 import { formatCategoryName, getSafeImageUrl } from '@/lib/defaults';
 import { productMatchesBarcodeQuery } from '@/lib/pricing';
@@ -14,8 +25,13 @@ interface StorefrontProductsTabProps {
   setShowOutOfStock: (v: boolean) => void;
   defaultSort: 'featured' | 'price_asc' | 'price_desc' | 'newest';
   setDefaultSort: (v: 'featured' | 'price_asc' | 'price_desc' | 'newest') => void;
+  modifiedProductIds?: Set<string>;
+  modifiedCategoryIds?: Set<string>;
+  isDirty?: boolean;
+  dirtyCount?: number;
   saving?: boolean;
-  onSaveRules: () => void;
+  onSaveAll: () => void;
+  onResetDraft?: () => void;
   onToggleProductOnline: (prodId: string) => void;
   onBulkToggleProductsOnline: (productIds: string[], showOnline: boolean) => void;
   onUpdateProductSlug: (prodId: string, slug: string) => void;
@@ -29,8 +45,13 @@ export default function StorefrontProductsTab({
   setShowOutOfStock,
   defaultSort,
   setDefaultSort,
+  modifiedProductIds,
+  modifiedCategoryIds,
+  isDirty = false,
+  dirtyCount = 0,
   saving = false,
-  onSaveRules,
+  onSaveAll,
+  onResetDraft,
   onToggleProductOnline,
   onBulkToggleProductsOnline,
   onUpdateProductSlug,
@@ -84,6 +105,40 @@ export default function StorefrontProductsTab({
 
   return (
     <div className="space-y-4">
+      {/* Draft Action Banner */}
+      {isDirty && (
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
+          <div className="text-xs font-extrabold text-amber-950 flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
+            <span>
+              لديك {dirtyCount} تعديل غير محفوظ — معروض الآن في المعاينة الحية قبل النشر
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {onResetDraft && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={onResetDraft}
+                className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>تراجع عن التعديلات</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onSaveAll}
+              className="min-h-[36px] px-4 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{saving ? 'جاري النشر...' : 'حفظ ونشر التعديلات على اللايف'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 1. Storefront Display Rules */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
         <h3 className="font-cairo font-bold text-sm text-slate-900">
@@ -126,20 +181,23 @@ export default function StorefrontProductsTab({
           </div>
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] text-slate-500">
+            كل تعديلات القواعد والأقسام والمنتجات تختبر أولاً في المعاينة الحية ثم تُنشر بزر الحفظ.
+          </span>
           <button
             type="button"
-            disabled={saving}
-            onClick={onSaveRules}
-            className="min-h-[38px] px-4 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            disabled={!isDirty || saving}
+            onClick={onSaveAll}
+            className="min-h-[38px] px-4 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>حفظ قواعد عرض المنتجات</span>
+            <span>{saving ? 'جاري النشر...' : 'حفظ ونشر على اللايف'}</span>
           </button>
         </div>
       </div>
 
-      {/* 2. Categories Online Visibility (Moved exclusively from AdminCategoriesTab) */}
+      {/* 2. Categories Online Visibility */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -149,13 +207,14 @@ export default function StorefrontProductsTab({
             </h3>
           </div>
           <span className="text-[11px] text-slate-500">
-            اضغط على أي قسم لإظهاره أو إخفائه فوراً عن الموقع الإلكتروني دون حذفه من الكاشير
+            اضغط لاختبار إظهار أو إخفاء القسم في المعاينة الحية قبل النشر
           </span>
         </div>
 
         <div className="flex flex-wrap gap-2">
           {categories.map((cat) => {
             const visible = cat.showOnline !== false;
+            const isModified = modifiedCategoryIds?.has(cat.id);
             return (
               <button
                 key={cat.id}
@@ -166,10 +225,13 @@ export default function StorefrontProductsTab({
                   visible
                     ? 'bg-emerald-50 text-emerald-900 border-emerald-200 hover:bg-emerald-100'
                     : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200 line-through'
-                }`}
+                } ${isModified ? 'ring-2 ring-amber-400' : ''}`}
               >
                 {visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                 <span>{formatCategoryName(cat.name)}</span>
+                {isModified && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" title="تعديل مسودة" />
+                )}
               </button>
             );
           })}
@@ -235,7 +297,7 @@ export default function StorefrontProductsTab({
                 onClick={() => handleBulkOnline(true)}
                 className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
               >
-                إظهار المحدد أونلاين
+                إظهار المحدد في المعاينة
               </button>
               <button
                 type="button"
@@ -243,7 +305,7 @@ export default function StorefrontProductsTab({
                 onClick={() => handleBulkOnline(false)}
                 className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
               >
-                إخفاء المحدد أونلاين
+                إخفاء المحدد في المعاينة
               </button>
               <button
                 type="button"
@@ -261,11 +323,16 @@ export default function StorefrontProductsTab({
             const visible = p.showOnline !== false;
             const isSelected = selectedIds.includes(p.id);
             const isEditingSlug = editingSlugId === p.id;
+            const isModified = modifiedProductIds?.has(p.id);
             return (
               <div
                 key={p.id}
                 className={`py-2.5 px-2 flex flex-wrap items-center justify-between gap-2 text-xs rounded-lg ${
-                  isSelected ? 'bg-blue-50/50' : ''
+                  isModified
+                    ? 'bg-amber-50/70'
+                    : isSelected
+                      ? 'bg-blue-50/50'
+                      : ''
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -285,7 +352,14 @@ export default function StorefrontProductsTab({
                     className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="font-bold text-slate-900 truncate">{p.name}</div>
+                    <div className="font-bold text-slate-900 truncate flex items-center gap-1.5">
+                      <span className="truncate">{p.name}</span>
+                      {isModified && (
+                        <span className="text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.5 rounded-md shrink-0">
+                          تعديل مسودة
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[11px] text-slate-500 tabular-nums flex flex-wrap items-center gap-2">
                       <span>
                         السعر: {p.pricePerKg || p.weights?.[0]?.price || 0} ج.م • المخزون:{' '}
@@ -307,7 +381,7 @@ export default function StorefrontProductsTab({
                               setEditingSlugId(null);
                             }}
                             className="p-1 rounded bg-emerald-600 text-white cursor-pointer"
-                            title="حفظ الرابط"
+                            title="تطبيق الرابط في المسودة"
                           >
                             <Check className="w-3 h-3" />
                           </button>

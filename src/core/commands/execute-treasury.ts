@@ -86,8 +86,44 @@ export type TreasuryCommand =
 
 export async function executeTreasury(command: TreasuryCommand): Promise<any> {
   if (command.mode === 'treasury_post') {
-    return await executeAtomicCommand({}, (db) =>
-      runTreasuryPostInTx(db, command.actor, command.body)
+    const clientKey =
+      typeof command.body?.clientIdempotencyKey === 'string'
+        ? command.body.clientIdempotencyKey.trim()
+        : '';
+    return await executeAtomicCommand(
+      clientKey
+        ? {
+            idempotency: {
+              key: clientKey,
+              scope: 'treasury_post',
+              resolveDuplicate: (db, prior) => {
+                const existing = (db.treasuryTransactions || []).find(
+                  (t) => t.id === prior.referenceId || t.txNumber === prior.referenceNumber
+                );
+                if (!existing) return undefined;
+                return {
+                  status: 200,
+                  payload: {
+                    success: true,
+                    duplicate: true,
+                    transaction: existing,
+                    message: 'تم تنفيذ الحركة مسبقاً (مزامنة متطابقة)',
+                  },
+                };
+              },
+              extractRegistration: (res: { payload?: Record<string, any> }) => {
+                const tx =
+                  res?.payload?.transaction ||
+                  res?.payload?.reversalTransaction ||
+                  res?.payload?.outTx;
+                return tx?.id
+                  ? { referenceId: String(tx.id), referenceNumber: tx.txNumber }
+                  : undefined;
+              },
+            },
+          }
+        : {},
+      (db) => runTreasuryPostInTx(db, command.actor, command.body)
     );
   }
   if (command.mode === 'treasury_patch') {
@@ -101,8 +137,38 @@ export async function executeTreasury(command: TreasuryCommand): Promise<any> {
     );
   }
   if (command.mode === 'pos_expense') {
-    return await executeAtomicCommand({}, (db) =>
-      runPosExpenseOpInTx(db, command.actor, command.subAction, command.body)
+    const clientKey =
+      command.subAction === 'add_expense' &&
+      typeof command.body?.clientIdempotencyKey === 'string'
+        ? command.body.clientIdempotencyKey.trim()
+        : '';
+    return await executeAtomicCommand(
+      clientKey
+        ? {
+            idempotency: {
+              key: clientKey,
+              scope: 'pos_expense_add',
+              resolveDuplicate: (db, prior) => {
+                const existing = (db.posExpenses || []).find((e) => e.id === prior.referenceId);
+                if (!existing) return undefined;
+                return {
+                  status: 200,
+                  payload: {
+                    success: true,
+                    duplicate: true,
+                    expense: existing,
+                    activeShift: null,
+                  },
+                };
+              },
+              extractRegistration: (res: { payload?: Record<string, any> }) =>
+                res?.payload?.expense?.id
+                  ? { referenceId: String(res.payload.expense.id) }
+                  : undefined,
+            },
+          }
+        : {},
+      (db) => runPosExpenseOpInTx(db, command.actor, command.subAction, command.body)
     );
   }
   if (command.mode === 'customer_credit_collect') {

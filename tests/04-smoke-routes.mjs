@@ -2562,7 +2562,11 @@ try {
     assert.ok(formGuardsSrc.includes('export function parseNonNegNum') && formGuardsSrc.includes('export function sanitizeDecimalInput'), 'Single shared parseNonNegNum & sanitizeDecimalInput must live in src/lib/form-guards.ts');
     assert.equal(secPanelSrc.includes('querySelector'), false, 'Telegram test button must use controlled React state instead of DOM querySelector');
     assert.ok(secPanelSrc.includes('TELEGRAM_SETUP_STEPS') && secPanelSrc.includes('@BotFather'), 'Telegram tab must provide step-by-step Arabic setup instructions');
-    assert.ok(themeTabSrc.includes('handleBorderRadiusChange') && themeTabSrc.includes('onUpdateStorePayload'), 'Border radius toggle in StorefrontThemeTab must persist immediately');
+    const cmsDraftsSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/storefront/cms/useStorefrontCmsDrafts.ts'), 'utf8');
+    const cmsWorkspaceSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/StorefrontCmsWorkspace.tsx'), 'utf8');
+    assert.ok(themeTabSrc.includes('handleBorderRadiusDraft') && themeTabSrc.includes('onSave') && themeTabSrc.includes('onReset'), 'Border radius toggle in StorefrontThemeTab must update draft with explicit save/reset');
+    assert.ok(cmsDraftsSrc.includes('themeConfig: themeDraft') && cmsDraftsSrc.includes('onUpdateStorePayload'), 'StorefrontThemeTab draft changes must persist cleanly via useStorefrontCmsDrafts upon save');
+    assert.ok(cmsWorkspaceSrc.includes('StorefrontLivePreviewPane'), 'StorefrontCmsWorkspace must mount StorefrontLivePreviewPane for draft-first testing');
     assert.ok(localDelivSrc.includes('bandarZones') && localDelivSrc.includes('villageZones') && localDelivSrc.includes('deliveryBatches') && localDelivSrc.includes('minOrderVillages') && localDelivSrc.includes('enableVillageBatches'), 'Local delivery geography, batches & enableVillageBatches toggle must live in StorefrontLocalDeliveryTab');
     assert.ok(checkoutPaySrc.includes('instapayAddress') && checkoutPaySrc.includes('vodafoneCashNumber') && checkoutPaySrc.includes('AdminShippingTab'), 'Online payment credentials and 27-governorates shipping table must be unified in StorefrontCheckoutPaymentTab');
     assert.ok(storeUpdateSrc.includes("'bandarZones'") && storeUpdateSrc.includes("'deliveryBatches'") && storeUpdateSrc.includes("'instapayAddress'") && storeUpdateSrc.includes('safePatch.themeConfig'), 'STOREFRONT_CMS_KEYS must allow storefront_cms role to save moved storefront settings');
@@ -2987,7 +2991,8 @@ try {
 
     // 4. Shared valuation parity between Products & Accounting + UI governance guards
     const val = accMetrics.computeInventoryValuation(afterDb.products);
-    assert.equal(val.totalStockKg, 12);
+    assert.equal(val.totalStockKg, 0, 'Weight stock kg must exclude unit-mode products');
+    assert.equal(val.totalUnitStockCount, 12, 'Unit stock count must accurately track 12 boxes');
     assert.equal(val.totalWholesaleValue, 504); // 12 * 42
     assert.equal(val.totalRetailValue, 1440); // 12 * 120
     assert.equal(val.outOfStockCount, 1);
@@ -3349,6 +3354,841 @@ try {
     assert.ok(failoverSrc.includes('/api/desktop-update') && failoverSrc.includes('DEFAULT_BACKOFF_STEPS_MS') && !failoverSrc.includes('/api/store'), 'Desktop failover monitor must use lightweight HEAD /api/desktop-update backoff instead of polling /api/store');
     assert.ok(adminPageSrc.includes('ONLINE_FALLBACK_POLL_MS') && posSessionSrc.includes('ONLINE_FALLBACK_POLL_MS'), 'Admin and POS must use 3-minute Hybrid Smart Sync fallback poll alongside SSE');
     assert.ok(ledgerSrc.includes('OFFLINE_MIRROR_KEYS') && auditSrc.includes('OFFLINE_MIRROR_KEYS') && erpApiSrc.includes('OFFLINE_MIRROR_KEYS') && treasuryApiSrc.includes('OFFLINE_MIRROR_KEYS') && staffHookSrc.includes('OFFLINE_MIRROR_KEYS'), 'All secondary Admin/Accounting/HR/Audit/Staff views must fall back silently to IndexedDB offline mirror');
+  });
+
+  await h.runCheck('SMK-25: Partial Purchase Invoice Return — Exact Inventory Value Deduction (WAC Parity), Targeted Lot Depletion, Multi-Step Returns & Treasury Refund', async () => {
+    const supplyRoute = h.loadSrc('app/api/supply-invoices/route.ts');
+    const ledgerMod = h.loadSrc('lib/inventory-ledger.ts');
+    const accMetrics = h.loadSrc('features/accounting/accounting.metrics.ts');
+    const batchMod = h.loadSrc('lib/batch-fefo.ts');
+
+    const retDb = structuredClone(seedDb);
+    const nowIso = new Date().toISOString();
+    retDb.staffAccounts = [
+      {
+        id: 'st-part-ret-admin',
+        username: 'part_ret_admin',
+        displayName: 'مدير المشتريات',
+        role: 'super_admin',
+        passwordHash: passwordHash.hashPasswordScrypt('Hafsa#Return2026!'),
+        active: true,
+        isPrimary: true,
+        createdAt: nowIso,
+      },
+    ];
+    retDb.products = [
+      {
+        ...seedDb.products[0],
+        id: 'prod-ret-weight',
+        slug: 'ret-weight',
+        name: 'فستق حلبي اختبار مرتجع',
+        sellingMode: 'weight',
+        pricePerKg: 600,
+        costPerKg: 300,
+        stockKg: 10,
+        inStock: true,
+      },
+      {
+        ...seedDb.products[0],
+        id: 'prod-ret-unit',
+        slug: 'ret-unit',
+        name: 'برطمان عسل اختبار مرتجع',
+        sellingMode: 'unit',
+        unitLabel: 'برطمان',
+        unitPrice: 200,
+        unitCost: 120,
+        pricePerKg: 200,
+        costPerKg: 120,
+        stockKg: 0,
+        inStock: false,
+      },
+    ];
+    retDb.supplyInvoices = [];
+    retDb.supplyReturns = [];
+    retDb.supplierPayments = [];
+    retDb.stockMovements = [];
+    retDb.inventoryBatches = [];
+    retDb.treasuryTransactions = [];
+    retDb.journalEntries = [];
+
+    // Seed older shelf batch (10 kg @ 300 EGP) for prod-ret-weight
+    batchMod.createInventoryBatch(retDb, {
+      product: retDb.products[0],
+      warehouseId: 'wh-pos',
+      sourceType: 'supply',
+      sourceReferenceId: 'SUP-LEGACY-OLD',
+      qty: 10,
+      unitCost: 300,
+      receivedAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+    dbStore.saveDb(retDb);
+
+    const loginRes = await loginRoute.POST(
+      new NextRequest('http://localhost:3000/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000', Host: 'localhost:3000' },
+        body: JSON.stringify({ username: 'part_ret_admin', password: 'Hafsa#Return2026!' }),
+      })
+    );
+    const loginJson = await loginRes.json();
+    assert.equal(loginRes.status, 200);
+    const adminHeaders = {
+      'Content-Type': 'application/json',
+      Origin: 'http://localhost:3000',
+      Host: 'localhost:3000',
+      Authorization: `Bearer ${loginJson.token}`,
+      'x-admin-token': loginJson.token,
+    };
+
+    // 1. Create auto-approved purchase invoice: 10 kg @ 400 (4,000) + 10 jars @ 120 (1,200) = 5,200 EGP
+    const createRes = await supplyRoute.POST(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          supplierName: 'مورد الجملة للمرتجعات',
+          autoApprove: true,
+          items: [
+            { productId: 'prod-ret-weight', sellingMode: 'weight', quantityKg: 10, costPerKg: 400 },
+            { productId: 'prod-ret-unit', sellingMode: 'unit', unitLabel: 'برطمان', unitsCount: 10, unitCost: 120 },
+          ],
+        }),
+      })
+    );
+    assert.equal(createRes.status, 201);
+    const createJson = await createRes.json();
+    const invId = createJson.invoice.id;
+    const invNum = createJson.invoice.invoiceNumber;
+
+    // Combined inventory before return: prod-ret-weight = 20 kg @ 350 WAC = 7,000 EGP; prod-ret-unit = 10 @ 120 = 1,200 EGP => Total 8,200 EGP
+    const beforeRetDb = dbStore.getDb();
+    assert.equal(accMetrics.computeInventoryValuation(beforeRetDb.products).totalWholesaleValue, 8200);
+
+    // 2. Partial Return #1: return ONLY 4 kg of prod-ret-weight @ 400 EGP = 1,600 EGP
+    const ret1Res = await supplyRoute.PATCH(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          invoiceId: invId,
+          action: 'create_supply_return',
+          items: [{ productId: 'prod-ret-weight', returnQty: 4 }],
+          reason: 'رطوبة بجزء من الشحنة',
+        }),
+      })
+    );
+    assert.equal(ret1Res.status, 200);
+    const ret1Json = await ret1Res.json();
+    assert.equal(ret1Json.inventoryValueDeducted, 1600);
+    assert.equal(ret1Json.payableReduced, 1600);
+    assert.equal(ret1Json.cashRefundFromSupplier, 0);
+
+    const afterRet1Db = dbStore.getDb();
+    const wProd1 = afterRet1Db.products.find((p) => p.id === 'prod-ret-weight');
+    assert.equal(wProd1.stockKg, 16, 'Partial return must deduct exact 4 kg (20 -> 16)');
+    assert.equal(wProd1.costPerKg, 337.5, 'WAC must re-align to (7000 - 1600) / 16 = 337.50 for zero GL-vs-Inventory drift');
+    assert.equal(
+      accMetrics.computeInventoryValuation(afterRet1Db.products).totalWholesaleValue,
+      6600,
+      'Total inventory wholesale valuation must drop by exact 1,600 EGP (8,200 -> 6,600)'
+    );
+
+    const oldBatch = afterRet1Db.inventoryBatches.find((b) => b.sourceReferenceId === 'SUP-LEGACY-OLD');
+    const supBatch = afterRet1Db.inventoryBatches.find((b) => b.sourceReferenceId === invNum && b.productId === 'prod-ret-weight');
+    assert.equal(oldBatch.remainingQty, 10, 'Older unrelated batch must remain untouched');
+    assert.equal(supBatch.remainingQty, 6, 'Targeted supply invoice lot must deplete first (10 -> 6)');
+
+    const ret1Move = afterRet1Db.stockMovements.find((m) => m.movementType === 'supply_return_out');
+    assert.ok(ret1Move && ret1Move.qtyDelta === -4 && ret1Move.unitCostWac === 400 && ret1Move.totalCostValue === -1600, 'Stock movement must record exact -1,600 EGP return cost');
+    assert.equal(ret1Json.invoice.returnedAmount, 1600);
+    assert.equal(ret1Json.invoice.remainingAmount, 3600);
+
+    // 3. Pay 3,400 EGP to supplier (leaving 200 EGP unpaid), then block over-return (7 kg > 6 kg remaining)
+    const payRes = await supplyRoute.PATCH(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ invoiceId: invId, action: 'record_payment', amount: 3400, accountId: 'instapay_bank' }),
+      })
+    );
+    assert.equal(payRes.status, 200);
+
+    const overRetRes = await supplyRoute.PATCH(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          invoiceId: invId,
+          action: 'create_supply_return',
+          items: [{ productId: 'prod-ret-weight', returnQty: 7 }],
+        }),
+      })
+    );
+    assert.equal(overRetRes.status, 400, 'Cumulative return exceeding invoiced quantity must be rejected with 400');
+
+    // 4. Partial Return #2: return 3 jars of prod-ret-unit @ 120 = 360 EGP with refund to instapay_bank
+    const ret2Res = await supplyRoute.PATCH(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          invoiceId: invId,
+          action: 'create_supply_return',
+          items: [{ productId: 'prod-ret-unit', returnQty: 3 }],
+          refundAccountId: 'instapay_bank',
+          reason: 'تسوية برطمانات زائدة',
+        }),
+      })
+    );
+    assert.equal(ret2Res.status, 200);
+    const ret2Json = await ret2Res.json();
+    assert.notEqual(ret2Json.supplyReturn.returnNumber, ret1Json.supplyReturn.returnNumber, 'Sequential return numbers must be globally unique');
+    assert.equal(ret2Json.inventoryValueDeducted, 360);
+    assert.equal(ret2Json.payableReduced, 200);
+    assert.equal(ret2Json.cashRefundFromSupplier, 160);
+    assert.equal(ret2Json.supplyReturn.refundAccountId, 'instapay_bank');
+    assert.equal(ret2Json.invoice.remainingAmount, 0);
+    assert.equal(ret2Json.invoice.returnedAmount, 1960);
+    assert.equal(ret2Json.invoice.paidAmount, 3240);
+
+    const finalDb = dbStore.getDb();
+    assert.equal(finalDb.products.find((p) => p.id === 'prod-ret-unit').stockKg, 7);
+    assert.equal(
+      accMetrics.computeInventoryValuation(finalDb.products).totalWholesaleValue,
+      6240,
+      'Total inventory value must drop by exact 360 EGP (6,600 -> 6,240)'
+    );
+    const refundTx = finalDb.treasuryTransactions.find(
+      (t) => t.direction === 'in' && t.referenceId === ret2Json.supplyReturn.returnNumber
+    );
+    assert.ok(refundTx && refundTx.accountId === 'instapay_bank' && refundTx.amount === 160, 'Refund must credit chosen instapay_bank treasury account');
+
+    const parity = ledgerMod.verifyInventoryLedgerParity(finalDb);
+    assert.equal(parity.ok, true, `Inventory ledger parity must be 100% after sequential partial returns: ${JSON.stringify(parity.mismatches)}`);
+    for (const je of finalDb.journalEntries) {
+      assert.ok(Math.abs(je.totalDebit - je.totalCredit) <= 0.01, `GL entry ${je.entryNumber} must balance`);
+    }
+
+    // 4b. Discounted + Free-Gift Supply Invoice Partial Return -> must use net landedCostFactor (10% discount) & allow returning gift at 0 cost
+    const discInvRes = await supplyRoute.POST(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          supplierName: 'مورد الخصم والهدايا',
+          autoApprove: true,
+          discountType: 'percent',
+          discountValue: 10,
+          items: [
+            { productId: 'prod-ret-unit', sellingMode: 'unit', unitLabel: 'برطمان', unitsCount: 10, unitCost: 100 },
+            { productId: 'prod-ret-weight', sellingMode: 'weight', quantityKg: 2, costPerKg: 0, isGift: true },
+          ],
+        }),
+      })
+    );
+    assert.equal(discInvRes.status, 201);
+    const discInvJson = await discInvRes.json();
+    assert.equal(discInvJson.invoice.totalAmount, 900, '10% discount on 1,000 must yield 900 net total');
+
+    // Return 5 paid jars (5 * 90 net = 450 EGP, NOT 500 gross!) + 1 kg free gift (0 EGP)
+    const discRetRes = await supplyRoute.PATCH(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          invoiceId: discInvJson.invoice.id,
+          action: 'create_supply_return',
+          items: [
+            { productId: 'prod-ret-unit', returnQty: 5 },
+            { productId: 'prod-ret-weight', returnQty: 1 },
+          ],
+          reason: 'مرتجع على فاتورة مخصومة مع هدية',
+        }),
+      })
+    );
+    assert.equal(discRetRes.status, 200);
+    const discRetJson = await discRetRes.json();
+    assert.equal(discRetJson.inventoryValueDeducted, 450, 'Partial return on 10%-discounted invoice must deduct net 450 EGP (not gross 500)');
+    assert.equal(discRetJson.invoice.remainingAmount, 450, 'Remaining payable must be exact 900 - 450 = 450');
+
+    const postDiscDb = dbStore.getDb();
+    assert.equal(ledgerMod.verifyInventoryLedgerParity(postDiscDb).ok, true, 'Ledger parity must remain 100% after discounted + gift return');
+    for (const je of postDiscDb.journalEntries) {
+      assert.ok(Math.abs(je.totalDebit - je.totalCredit) <= 0.01, `GL entry ${je.entryNumber} must balance`);
+    }
+
+    // 5. UI Wiring Checks
+    const approvalSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/SupplyInvoicesApprovalModule.tsx'), 'utf8');
+    const panelSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/procurement/SupplyPartialReturnPanel.tsx'), 'utf8');
+    assert.ok(approvalSrc.includes('SupplyPartialReturnPanel') && approvalSrc.includes('مرتجع جزئي'), 'SupplyInvoicesApprovalModule must expose direct partial return button and mount SupplyPartialReturnPanel');
+    assert.ok(panelSrc.includes('إجمالي المبلغ المرتجع المخصوم من المخزون') && panelSrc.includes('refundAccountId'), 'SupplyPartialReturnPanel must preview inventory monetary deduction and allow choosing refund account');
+  });
+
+  await h.runCheck('SMK-26: Live Optimistic Offline Projection (Expenses, Supply Invoices, Treasury, Credit) & Replay Idempotency', async () => {
+    const projMod = h.loadSrc('lib/admin-offline-projection.ts');
+    const outboxMod = h.loadSrc('lib/admin-offline-outbox.ts');
+    const commandsMod = h.loadSrc('core/commands/index.ts');
+    const dbStore = h.loadSrc('lib/db.ts');
+    const ledgerMod = h.loadSrc('lib/inventory-ledger.ts');
+    const treasuryMod = h.loadSrc('lib/treasury.ts');
+
+    const baseDb = structuredClone(seedDb);
+    const prod0 = baseDb.products[0];
+    const startStock = Number(prod0.stockKg || 0);
+    const nowIso = new Date().toISOString();
+
+    // 1. Project offline expenses (Admin add/edit/delete + POS drawer op) & safe treasury deduction
+    const adminQueue = [
+      {
+        id: 'adm-1',
+        clientIdempotencyKey: 'key-exp-1',
+        endpoint: '/api/pos',
+        method: 'POST',
+        body: { action: 'add_expense', title: 'أكياس تغليف أوفلاين', amount: 150, category: 'packaging', notes: 'دفعة عاجلة' },
+        label: 'تسجيل مصروف',
+        createdAt: nowIso,
+      },
+      {
+        id: 'adm-2',
+        clientIdempotencyKey: 'key-exp-2',
+        endpoint: '/api/pos',
+        method: 'POST',
+        body: { action: 'add_expense', title: 'مصروف ملغي', amount: 50, category: 'other' },
+        label: 'تسجيل مصروف',
+        createdAt: nowIso,
+      },
+      {
+        id: 'adm-3',
+        clientIdempotencyKey: 'key-exp-del',
+        endpoint: '/api/pos',
+        method: 'POST',
+        body: { action: 'delete_expense', expenseId: `${projMod.OFFLINE_EXPENSE_ID_PREFIX}key-exp-2` },
+        label: 'حذف مصروف',
+        createdAt: nowIso,
+      },
+      {
+        id: 'adm-4',
+        clientIdempotencyKey: 'key-exp-edit',
+        endpoint: '/api/pos',
+        method: 'POST',
+        body: { action: 'edit_expense', expenseId: `${projMod.OFFLINE_EXPENSE_ID_PREFIX}key-exp-1`, title: 'أكياس تغليف معدلة', amount: 175 },
+        label: 'تعديل مصروف',
+        createdAt: nowIso,
+      },
+    ];
+    const posOps = [
+      {
+        id: 'op-exp-1',
+        clientIdempotencyKey: 'pos-exp-k1',
+        opType: 'add_expense',
+        createdAt: nowIso,
+        queuedAt: nowIso,
+        registerId: 'reg-1',
+        clientShiftId: 'sh-off-1',
+        actorUsername: 'cashier',
+        actorDisplayName: 'كاشير',
+        payload: { expenseId: 'pos-exp-1', title: 'بنزين دليفري', amount: 80, category: 'delivery_rider' },
+        offlinePendingSync: true,
+      },
+    ];
+
+    const expMerged = projMod.mergeExpensesWithOfflineOutbox(baseDb.posExpenses || [], adminQueue, posOps);
+    assert.equal(expMerged.length, (baseDb.posExpenses || []).length + 2, 'Should include edited admin expense + POS op expense and drop deleted one');
+    const editedAdminExp = expMerged.find((e) => e.id === `${projMod.OFFLINE_EXPENSE_ID_PREFIX}key-exp-1`);
+    assert.ok(editedAdminExp && editedAdminExp.title === 'أكياس تغليف معدلة' && editedAdminExp.amount === 175 && editedAdminExp.offlinePendingSync === true);
+    assert.equal(expMerged.some((e) => e.id === `${projMod.OFFLINE_EXPENSE_ID_PREFIX}key-exp-2`), false, 'Deleted offline expense must disappear immediately');
+
+    // 2. Project offline Supply Invoices (pending + autoApprove stock bump + edit + payment + return + approve + delete)
+    const supplyQueue = [
+      {
+        id: 'adm-s1',
+        clientIdempotencyKey: 'key-sup-1',
+        endpoint: '/api/supply-invoices',
+        method: 'POST',
+        body: {
+          supplierId: 'sup-1',
+          supplierName: 'مورد البن الممتاز',
+          autoApprove: true,
+          notes: 'توريد أوفلاين فوري',
+          items: [{ productId: prod0.id, productName: prod0.name, sellingMode: 'weight', quantityKg: 10, costPerKg: 250 }],
+        },
+        label: 'فاتورة توريد',
+        createdAt: nowIso,
+      },
+      {
+        id: 'adm-s2',
+        clientIdempotencyKey: 'key-sup-pay',
+        endpoint: '/api/supply-invoices',
+        method: 'PATCH',
+        body: { invoiceId: `${projMod.OFFLINE_SUPPLY_ID_PREFIX}key-sup-1`, action: 'record_payment', amount: 1000, accountId: 'main_safe' },
+        label: 'سداد مورد',
+        createdAt: nowIso,
+      },
+      {
+        id: 'adm-s3',
+        clientIdempotencyKey: 'key-sup-del-target',
+        endpoint: '/api/supply-invoices',
+        method: 'POST',
+        body: {
+          supplierName: 'مورد مؤقت',
+          autoApprove: false,
+          items: [{ productId: prod0.id, productName: prod0.name, sellingMode: 'weight', quantityKg: 2, costPerKg: 200 }],
+        },
+        label: 'فاتورة مؤقتة',
+        createdAt: nowIso,
+      },
+      {
+        id: 'adm-s4',
+        clientIdempotencyKey: 'key-sup-del',
+        endpoint: `/api/supply-invoices?invoiceId=${projMod.OFFLINE_SUPPLY_ID_PREFIX}key-sup-del-target`,
+        method: 'DELETE',
+        body: {},
+        label: 'حذف فاتورة',
+        createdAt: nowIso,
+      },
+    ];
+
+    const projectedStore = projMod.projectStoreWithAdminOfflineOutbox(baseDb, [...adminQueue, ...supplyQueue], posOps);
+    assert.equal(projectedStore.products.find((p) => p.id === prod0.id).stockKg, startStock + 10, 'autoApprove offline supply must project stock increase immediately');
+    const offSup = projectedStore.supplyInvoices.find((i) => i.id === `${projMod.OFFLINE_SUPPLY_ID_PREFIX}key-sup-1`);
+    assert.ok(offSup && offSup.status === 'approved' && offSup.totalAmount === 2500 && offSup.paidAmount === 1000 && offSup.remainingAmount === 1500 && offSup.offlinePendingSync === true);
+    assert.equal(projectedStore.supplyInvoices.some((i) => i.id === `${projMod.OFFLINE_SUPPLY_ID_PREFIX}key-sup-del-target`), false, 'Deleted offline supply invoice must disappear');
+
+    // Draining outbox leaves zero offlinePendingSync leftovers
+    const cleanAfterSync = projMod.projectStoreWithAdminOfflineOutbox(baseDb, [], []);
+    assert.equal(cleanAfterSync, baseDb, 'Empty outbox must return original snapshot untouched');
+
+    // 3. Project Treasury & Credit Snapshot offline (voucher + transfer + credit collection)
+    const { accounts: baseAccs, totalLiquidity: baseLiq } = treasuryMod.calculateTreasuryBalances(baseDb.treasuryTransactions || []);
+    const trsSnap = {
+      trsData: {
+        accounts: baseAccs,
+        totalLiquidity: baseLiq,
+        accountingLockDate: null,
+        transactions: baseDb.treasuryTransactions || [],
+      },
+      crdData: {
+        enableCreditSales: false,
+        creditSalesRequireApproval: true,
+        totalReceivables: 500,
+        customers: [{ id: 'v1', phone: '01012345678', name: 'عميل آجل', creditBalance: 500, creditBalanceDue: 500 }],
+      },
+    };
+    const trsQueue = [
+      {
+        id: 't1',
+        clientIdempotencyKey: 'key-trs-1',
+        endpoint: '/api/admin/treasury',
+        method: 'POST',
+        body: { accountId: 'main_safe', direction: 'in', category: 'owner_deposit', amount: 1000, title: 'إيداع مالك أوفلاين' },
+        label: 'سند إيداع',
+        createdAt: nowIso,
+      },
+      {
+        id: 't2',
+        clientIdempotencyKey: 'key-trs-2',
+        endpoint: '/api/admin/treasury',
+        method: 'POST',
+        body: { action: 'transfer', fromAccountId: 'main_safe', toAccountId: 'instapay_bank', amount: 400, notes: 'تحويل' },
+        label: 'تحويل',
+        createdAt: nowIso,
+      },
+      {
+        id: 't3',
+        clientIdempotencyKey: 'key-crd-1',
+        endpoint: '/api/admin/credit',
+        method: 'POST',
+        body: { phone: '01012345678', amount: 200, accountId: 'main_safe' },
+        label: 'تحصيل آجل',
+        createdAt: nowIso,
+      },
+    ];
+    const projSnap = projMod.projectTreasurySnapshotWithOfflineOutbox(trsSnap, trsQueue);
+    assert.equal(projSnap.trsData.accounts.main_safe.balance, baseAccs.main_safe.balance + 1000 - 400 + 200);
+    assert.equal(projSnap.trsData.accounts.instapay_bank.balance, baseAccs.instapay_bank.balance + 400);
+    assert.equal(projSnap.trsData.totalLiquidity, baseLiq + 1200);
+    assert.equal(projSnap.crdData.totalReceivables, 300);
+    assert.equal(projSnap.crdData.customers[0].creditBalance, 300);
+    assert.equal(projSnap.crdData.customers[0].creditBalanceDue, 300);
+
+    // 4. Outbox in-place edit & removal helpers (`updatePendingOfflineAdminMutationByTempId` / `removePendingOfflineAdminMutationByTempId`)
+    const prevWin = globalThis.window;
+    const prevLs = globalThis.localStorage;
+    try {
+      const storeMap = new Map();
+      const mockStorage = {
+        getItem: (k) => (storeMap.has(k) ? storeMap.get(k) : null),
+        setItem: (k, v) => { storeMap.set(k, String(v)); },
+        removeItem: (k) => { storeMap.delete(k); },
+      };
+      globalThis.localStorage = mockStorage;
+      globalThis.window = { dispatchEvent: () => true, localStorage: mockStorage };
+
+      const q1 = outboxMod.enqueueAdminOfflineMutation({
+        endpoint: '/api/pos',
+        method: 'POST',
+        body: { action: 'add_expense', title: 'مصروف قبل التعديل', amount: 90, category: 'other' },
+        label: 'تسجيل مصروف',
+      });
+      const q2 = outboxMod.enqueueAdminOfflineMutation({
+        endpoint: '/api/pos',
+        method: 'POST',
+        body: { action: 'add_expense', title: 'مصروف سيتم حذفه', amount: 40, category: 'other' },
+        label: 'تسجيل مصروف',
+      });
+      assert.equal(outboxMod.getAdminOfflineOutbox().length, 2);
+
+      const editedOk = outboxMod.updatePendingOfflineAdminMutationByTempId(
+        `${projMod.OFFLINE_EXPENSE_ID_PREFIX}${q1.clientIdempotencyKey}`,
+        (prev) => ({ ...prev, title: 'مصروف بعد التعديل', amount: 120 })
+      );
+      assert.equal(editedOk, true);
+      const removedOk = outboxMod.removePendingOfflineAdminMutationByTempId(
+        `${projMod.OFFLINE_EXPENSE_ID_PREFIX}${q2.clientIdempotencyKey}`
+      );
+      assert.equal(removedOk, true);
+      const finalOutbox = outboxMod.getAdminOfflineOutbox();
+      assert.equal(finalOutbox.length, 1);
+      assert.equal(finalOutbox[0].body.title, 'مصروف بعد التعديل');
+      assert.equal(finalOutbox[0].body.amount, 120);
+    } finally {
+      globalThis.window = prevWin;
+      globalThis.localStorage = prevLs;
+    }
+
+    // 5. Server-side replay idempotency via `executeTreasury` & `executeSupply`
+    dbStore.saveDb(structuredClone(seedDb));
+    const actor = { username: 'admin', displayName: 'المدير العام', role: 'super_admin', canSeeProfits: true };
+    const expKey = `idem-exp-${Date.now()}`;
+    const rExp1 = await commandsMod.executeTreasury({
+      mode: 'pos_expense',
+      actor,
+      subAction: 'add_expense',
+      body: { action: 'add_expense', title: 'مصروف متطابق', amount: 110, category: 'other', clientIdempotencyKey: expKey },
+    });
+    const rExp2 = await commandsMod.executeTreasury({
+      mode: 'pos_expense',
+      actor,
+      subAction: 'add_expense',
+      body: { action: 'add_expense', title: 'مصروف متطابق', amount: 110, category: 'other', clientIdempotencyKey: expKey },
+    });
+    assert.equal(rExp1.status, 200);
+    assert.equal(rExp2.payload.duplicate, true, 'Duplicate expense replay must return duplicate: true without inserting a second expense');
+
+    const trsKey = `idem-trs-${Date.now()}`;
+    const rTrs1 = await commandsMod.executeTreasury({
+      mode: 'treasury_post',
+      actor,
+      body: { accountId: 'main_safe', direction: 'in', category: 'owner_deposit', amount: 300, title: 'إيداع مكرر', clientIdempotencyKey: trsKey },
+    });
+    const rTrs2 = await commandsMod.executeTreasury({
+      mode: 'treasury_post',
+      actor,
+      body: { accountId: 'main_safe', direction: 'in', category: 'owner_deposit', amount: 300, title: 'إيداع مكرر', clientIdempotencyKey: trsKey },
+    });
+    assert.equal(rTrs1.status, 200);
+    assert.equal(rTrs2.payload.duplicate, true, 'Duplicate treasury voucher replay must return duplicate: true');
+
+    const supKey = `idem-sup-${Date.now()}`;
+    const supBody = {
+      supplierName: 'مورد متطابق',
+      autoApprove: true,
+      items: [{ productId: prod0.id, productName: prod0.name, sellingMode: 'weight', quantityKg: 3, costPerKg: 200 }],
+      clientIdempotencyKey: supKey,
+    };
+    const rSup1 = await commandsMod.executeSupply({ mode: 'create_supply', actor, body: supBody });
+    const rSup2 = await commandsMod.executeSupply({ mode: 'create_supply', actor, body: supBody });
+    assert.equal(rSup1.status, 201);
+    assert.equal(rSup2.payload.invoice.id, rSup1.payload.invoice.id, 'Duplicate supply replay must return the exact same invoice');
+
+    const afterReplayDb = dbStore.getDb();
+    assert.equal(afterReplayDb.posExpenses.filter((e) => e.title === 'مصروف متطابق').length, 1);
+    assert.equal(afterReplayDb.treasuryTransactions.filter((t) => t.title === 'إيداع مكرر').length, 1);
+    assert.equal(afterReplayDb.supplyInvoices.filter((i) => i.supplierName === 'مورد متطابق').length, 1);
+    const parity = ledgerMod.verifyInventoryLedgerParity(afterReplayDb);
+    assert.equal(parity.ok, true, `Inventory ledger parity must hold after idempotent replay: ${JSON.stringify(parity.mismatches)}`);
+    for (const je of afterReplayDb.journalEntries) {
+      assert.ok(Math.abs(je.totalDebit - je.totalCredit) <= 0.01, `GL entry ${je.entryNumber} must balance`);
+    }
+  });
+
+  await h.runCheck('SMK-27: Unified POS Direct Sales — Boxes & Coffee Blend embedded in category strip, clean 4-tab Top Bar & auto-search switchback', async () => {
+    const directSalesSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/pos/PosDirectSalesPage.tsx'), 'utf8');
+    const workspaceBodySrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/pos/PosWorkspaceBody.tsx'), 'utf8');
+    const navMenusSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/pos/PosTopBarNavMenus.tsx'), 'utf8');
+    const topBarSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/pos/PosTopBar.tsx'), 'utf8');
+
+    assert.equal(navMenusSrc.includes('<span>البوكسات والبن</span>'), false, 'Top Bar must no longer render the redundant Boxes & Coffee dropdown');
+    assert.equal(navMenusSrc.includes("setActivePage('boxes')"), false, 'Top Bar nav must no longer switch directly to boxes outside Direct Sales');
+    assert.equal(topBarSrc.includes('openNavMenu'), false, 'PosTopBar must strip legacy openNavMenu dropdown state');
+    assert.ok(workspaceBodySrc.includes('boxesViewSlot') && workspaceBodySrc.includes('coffeeViewSlot'), 'PosWorkspaceBody must host Boxes and Coffee Blend inside PosDirectSalesPage slots');
+    assert.ok(directSalesSrc.includes("onSelectSalesMode?.('boxes')") && directSalesSrc.includes("onSelectSalesMode?.('coffee_blend')"), 'PosDirectSalesPage category strip must expose direct Boxes and Coffee Blend triggers');
+    assert.ok(directSalesSrc.includes("if (nextVal.trim() && !isProductsMode)"), 'Typing in search while inside Boxes or Coffee Blend must auto-return to products results');
+  });
+
+  await h.runCheck('SMK-28: Batch 2 — Unique barcodes & PLUs (1..59), U-POS weight/coffee/unit scale scans, stable Ready Boxes IDs & DB-backed Coffee Blend inventory deduction/reversal', async () => {
+    const pricingMod = h.loadSrc('lib/pricing.ts');
+    const boxMod = h.loadSrc('lib/box-presets-resolver.ts');
+    const coffeeMod = h.loadSrc('lib/pos-coffee-catalog.ts');
+    const reversalMod = h.loadSrc('lib/order-reversal.ts');
+    const commandsMod = h.loadSrc('core/commands/index.ts');
+    const passwordHash = h.loadSrc('lib/password-hash.ts');
+    const dbStore = h.loadSrc('lib/db.ts');
+    const seedDb = JSON.parse(fs.readFileSync(path.join(h.ROOT_DIR, 'data/store-db.json'), 'utf8'));
+
+    // 1. Zero duplicate barcodes & zero duplicate PLUs in data/store-db.json
+    const seenBc = new Map();
+    const seenPlu = new Map();
+    for (const p of seedDb.products) {
+      const codes = [p.barcode, ...(p.additionalBarcodes || []), ...((p.weights || []).map((w) => w.barcode))].filter(Boolean);
+      for (const c of codes) {
+        assert.equal(seenBc.has(c), false, `Duplicate barcode ${c} between ${seenBc.get(c)} and ${p.id}`);
+        seenBc.set(c, p.id);
+      }
+      if (typeof p.pluCode === 'number') {
+        assert.equal(seenPlu.has(p.pluCode), false, `Duplicate PLU ${p.pluCode} between ${seenPlu.get(p.pluCode)} and ${p.id}`);
+        seenPlu.set(p.pluCode, p.id);
+      }
+    }
+    const mochiA = pricingMod.parseScaleBarcode('4711931037060', seedDb.products);
+    const mochiB = pricingMod.parseScaleBarcode('290009', seedDb.products);
+    assert.equal(mochiA?.product.id, 'prod-hf-07a', '4711931037060 must resolve exclusively to Caramel Mochi');
+    assert.equal(mochiB?.product.id, 'prod-hf-07b', '290009 must resolve exclusively to Strawberry Mochi');
+
+    // 2. U-POS Scale barcodes (5-digit standard EAN-13 + legacy 4-digit padded + round-trip from calculatePosItemByGrams)
+    const cashewProd = seedDb.products.find((p) => p.id === 'prod-b2-02');
+    const cof1Prod = seedDb.products.find((p) => p.id === 'prod-cof-01');
+    const sidrProd = seedDb.products.find((p) => p.id === 'prod-hf-h1');
+    const plu10Prod = seedDb.products.find((p) => p.pluCode === 10);
+    const pad5 = (n) => String(n).padStart(5, '0');
+    const pad4 = (n) => String(n).padStart(4, '0');
+
+    const scanCashew5 = pricingMod.parseScaleBarcode(`20${pad5(cashewProd.pluCode)}002501`, seedDb.products);
+    assert.equal(scanCashew5?.product.id, 'prod-b2-02', 'U-POS 5-digit Cashew weight sticker must map to prod-b2-02');
+    assert.equal(scanCashew5?.weightGrams, 250);
+    assert.equal(scanCashew5?.calc.unitPrice, 205);
+
+    const scanCof1Legacy4 = pricingMod.parseScaleBarcode(`20${pad4(cof1Prod.pluCode)}0025008`, seedDb.products);
+    assert.equal(scanCof1Legacy4?.product.id, 'prod-cof-01', 'Legacy 4-digit padded PLU 1 sticker must map to prod-cof-01 (not PLU 10)');
+    assert.equal(scanCof1Legacy4?.weightGrams, 250);
+
+    const scanPlu10 = pricingMod.parseScaleBarcode(`20${pad5(10)}002505`, seedDb.products);
+    assert.equal(scanPlu10?.product.id, plu10Prod.id, 'U-POS 5-digit PLU 10 sticker must map to PLU 10 product');
+    assert.equal(scanPlu10?.weightGrams, 250);
+
+    const scanCoffee5 = pricingMod.parseScaleBarcode(`20${pad5(cof1Prod.pluCode)}002504`, seedDb.products);
+    assert.equal(scanCoffee5?.product.id, 'prod-cof-01', 'U-POS 5-digit coffee sticker must map to prod-cof-01 (Classic Plain)');
+    assert.equal(scanCoffee5?.weightGrams, 250);
+    assert.equal(scanCoffee5?.calc.unitPrice, 135);
+
+    const generatedCoffeeSticker = pricingMod.calculatePosItemByGrams(cof1Prod, 250);
+    const roundTripCoffee = pricingMod.parseScaleBarcode(generatedCoffeeSticker.barcodeLabel, seedDb.products);
+    assert.equal(roundTripCoffee?.product.id, 'prod-cof-01', 'POS-generated sticker must round-trip cleanly via 5-digit PLU');
+    assert.equal(roundTripCoffee?.weightGrams, 250);
+
+    const scanHoney2Jars = pricingMod.parseScaleBarcode(`29${pad5(sidrProd.pluCode)}000022`, seedDb.products);
+    assert.equal(scanHoney2Jars?.product.id, 'prod-hf-h1', 'Prefix 29 5-digit Sidr Honey sticker must map to prod-hf-h1');
+    assert.equal(scanHoney2Jars?.quantity, 2, 'Prefix 29 unit sticker with 00002 must yield quantity=2');
+    assert.equal(scanHoney2Jars?.calc.unitPrice, 480);
+
+    // 3. Ready Boxes must resolve identically even if catalog array is reversed (zero index dependency)
+    const reversedProducts = [...seedDb.products].reverse();
+    for (const def of boxMod.POS_READY_BOX_DEFINITIONS) {
+      const normalIds = boxMod.resolveReadyBoxProducts(seedDb.products, def.slots).map((p) => p.id);
+      const reversedIds = boxMod.resolveReadyBoxProducts(reversedProducts, def.slots).map((p) => p.id);
+      assert.deepEqual(normalIds, reversedIds, `Ready box ${def.id} must be invariant to catalog order`);
+      for (const id of normalIds) {
+        const prod = seedDb.products.find((p) => p.id === id);
+        assert.ok(prod && prod.sellingMode !== 'unit' && !prod.categoryId.includes('coffee'), `Box slot ${id} must be weighable non-coffee`);
+      }
+    }
+
+    // 4. DB-backed Coffee Cards & E2E POS Checkout + Inventory Deduction + Reversal
+    const readyCards = coffeeMod.resolvePosReadyCoffeeCards(seedDb.products);
+    assert.equal(readyCards.length, 7, 'POS Coffee Blend tab must load all 7 DB coffee blends');
+    assert.deepEqual(readyCards.map((c) => c.pricePerKg), [540, 600, 560, 640, 620, 700, 680]);
+
+    const isolatedDb = structuredClone(seedDb);
+    isolatedDb.staffAccounts = [
+      {
+        id: 'st-smk28-admin',
+        username: 'smk28_admin',
+        displayName: 'مدير اختبار الدفعة الثانية',
+        role: 'super_admin',
+        passwordHash: passwordHash.hashPasswordScrypt('Hafsa#Batch2Test!'),
+        active: true,
+        isPrimary: true,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    dbStore.saveDb(isolatedDb);
+    const actor = {
+      staffId: 'st-smk28-admin',
+      username: 'smk28_admin',
+      displayName: 'مدير اختبار الدفعة الثانية',
+      role: 'super_admin',
+      canSeeProfits: true,
+    };
+
+    // Server-side duplicate barcode rejection check
+    const dupProducts = structuredClone(seedDb.products);
+    const targetDup = dupProducts.find((p) => p.id === 'prod-hf-07b');
+    targetDup.barcode = '4711931037060';
+    let dupRejected = false;
+    try {
+      await commandsMod.executeStockOps({ mode: 'store_config_update', actor, body: { products: dupProducts } });
+    } catch (err) {
+      dupRejected = (err?.status === 409 || err?.statusCode === 409) && String(err?.message || '').includes('تعارض باركود');
+    }
+    assert.equal(dupRejected, true, 'PUT /api/store must reject newly introduced duplicate barcodes with 409');
+
+    // Open shift & sell 1 Ready DB Coffee (250g prod-cof-01 = 135) + 1 Custom Mixed Bag (125g prod-cof-03 + 125g prod-cof-05 + 40/kg = 158)
+    await commandsMod.executeShift({
+      mode: 'open_shift',
+      actor,
+      body: {
+        cashierName: 'مدير اختبار الدفعة الثانية',
+        shiftPeriod: 'الوردية الصباحية',
+        openingCash: 500,
+        registerId: 'reg-main',
+        employeeUsername: 'smk28_admin',
+        employeePassword: 'Hafsa#Batch2Test!',
+      },
+    });
+    const prevCof1 = dbStore.getDb().products.find((p) => p.id === 'prod-cof-01').stockKg;
+    const prevCof3 = dbStore.getDb().products.find((p) => p.id === 'prod-cof-03').stockKg;
+    const prevCof5 = dbStore.getDb().products.find((p) => p.id === 'prod-cof-05').stockKg;
+
+    const saleRes = await commandsMod.executeSale({
+      channel: 'pos_checkout',
+      actor,
+      body: {
+        registerId: 'reg-main',
+        paymentMethod: 'cod',
+        cashTendered: 300,
+        items: [
+          {
+            cartItemId: 'cof-ready-test',
+            productId: 'prod-cof-01',
+            productName: 'بن كلاسيك سادة',
+            weightId: 'coffee-250',
+            weightLabel: 'ربع كيلو (250 جم)',
+            roastOption: 'تحميص فاتح • سادة • ناعم تركي',
+            unitPrice: 135,
+            quantity: 1,
+            customWeightGrams: 250,
+            isCoffeeBlend: true,
+            coffeeBlendSpec: {
+              roastLevel: 'فاتح',
+              spicing: 'سادة',
+              grindType: 'ناعم تركي',
+              weightGrams: 250,
+              baristaLabel: 'تحميص فاتح • سادة • ناعم تركي',
+              extraSpicingPerKg: 0,
+            },
+          },
+          {
+            cartItemId: 'cof-bag-test',
+            productId: 'custom-coffee-blend',
+            productName: 'توليفة بن مخصوصة (250 جم)',
+            weightId: 'blend-250',
+            weightLabel: '250 جم صافي',
+            roastOption: 'بن مخصوص سادة (125 جم) + بن اسبشيال سادة (125 جم)',
+            unitPrice: 158,
+            quantity: 1,
+            customWeightGrams: 250,
+            isCoffeeBlend: true,
+            coffeeBlendSpec: {
+              roastLevel: 'فاتح',
+              spicing: 'محوج بالحبهان',
+              grindType: 'ناعم تركي',
+              weightGrams: 250,
+              baristaLabel: 'بن مخصوص سادة (125 جم) + بن اسبشيال سادة (125 جم) • محوج بالحبهان',
+              components: [
+                { productId: 'prod-cof-03', productName: 'بن مخصوص سادة', grams: 125 },
+                { productId: 'prod-cof-05', productName: 'بن اسبشيال سادة', grams: 125 },
+              ],
+              extraSpicingPerKg: 40,
+            },
+          },
+        ],
+      },
+    });
+    assert.equal(saleRes.status, 201);
+    assert.equal(saleRes.payload.order.total, 293, '135 + 158 = 293 EGP exact DB coffee valuation');
+
+    const afterDb = dbStore.getDb();
+    assert.equal(Math.round((prevCof1 - afterDb.products.find((p) => p.id === 'prod-cof-01').stockKg) * 1000) / 1000, 0.25);
+    assert.equal(Math.round((prevCof3 - afterDb.products.find((p) => p.id === 'prod-cof-03').stockKg) * 1000) / 1000, 0.125);
+    assert.equal(Math.round((prevCof5 - afterDb.products.find((p) => p.id === 'prod-cof-05').stockKg) * 1000) / 1000, 0.125);
+
+    // Order reversal consumption map must mirror exact grams per coffee SKU
+    const revMap = reversalMod.computeOrderStockConsumptionKg(afterDb, saleRes.payload.order);
+    assert.equal(revMap['prod-cof-01'], 0.25);
+    assert.equal(revMap['prod-cof-03'], 0.125);
+    assert.equal(revMap['prod-cof-05'], 0.125);
+  });
+
+  await h.runCheck('SMK-29: POS partitioned boxes sync with dynamic CMS presets & storefront coffee blender mounts Hafsa ready blends', async () => {
+    const pricingMod = h.loadSrc('lib/pricing.ts');
+    const dynMod = h.loadSrc('lib/dynamic-storefront.ts');
+    const saleItemsMod = h.loadSrc('core/commands/sale-items.helper.ts');
+    const barcodeCfgMod = h.loadSrc('lib/barcode-label-config.ts');
+
+    const isolatedDb = structuredClone(seedDb);
+    isolatedDb.settings.pageContent = {
+      ...(isolatedDb.settings.pageContent || {}),
+      partitionedBoxPresets: [
+        {
+          id: 'roqan_4',
+          title: 'بوكس روقان معدل',
+          subtitle: 'اختبار ديناميكي',
+          badge: 'جديد',
+          slotsCount: 4,
+          gramsPerSlot: 110,
+          basePrice: 315,
+          packagingCost: 15,
+          minMarginPercent: 20,
+        },
+      ],
+    };
+
+    const resolvedPresets = dynMod.getResolvedPartitionedBoxPresets(isolatedDb.settings);
+    assert.equal(resolvedPresets.roqan_4.basePrice, 315);
+
+    const eligibleSlots = isolatedDb.products
+      .filter((p) => p.sellingMode !== 'unit' && p.categoryId !== 'cat-coffee-espresso')
+      .slice(0, 4);
+    assert.equal(eligibleSlots.length, 4);
+
+    // 1. POS UI valuation honors dynamic preset basePrice override
+    const posUiVal = pricingMod.calculatePartitionedBoxValuation(
+      resolvedPresets.roqan_4,
+      eligibleSlots.map((product, idx) => ({ slotNumber: idx + 1, product }))
+    );
+    assert.ok(posUiVal.finalBoxPriceEgp >= 315, `Expected dynamic basePrice >= 315, got ${posUiVal.finalBoxPriceEgp}`);
+
+    // 2. POS Server checkout valuation mirrors exact POS UI price using db.settings
+    const serverVal = saleItemsMod.resolvePosItemServerValuation(isolatedDb, {
+      cartItemId: 'pos-dyn-box-1',
+      productId: 'box-roqan_4',
+      productName: 'بوكس روقان معدل',
+      weightId: 'roqan_4',
+      weightLabel: '440 جم',
+      roastOption: '',
+      unitPrice: 125, // stale/tampered price must be overridden by dynamic 315+ floor
+      quantity: 1,
+      isPartitionedBox: true,
+      partitionedBoxSize: 'roqan_4',
+      partitionedSlots: posUiVal.slots,
+    });
+    assert.equal(serverVal.unitPrice, posUiVal.finalBoxPriceEgp, 'POS server valuation must match dynamic CMS preset valuation');
+
+    // 3. Storefront /coffee-blender mounts official Hafsa ready blends strip & barcode label config resolves safely
+    const coffeePageSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/app/coffee-blender/page.tsx'), 'utf8');
+    assert.ok(coffeePageSrc.includes('HafsaReadyCoffeeBlendsStrip'), '/coffee-blender must render HafsaReadyCoffeeBlendsStrip');
+    const resolvedBarcodeCfg = barcodeCfgMod.getResolvedBarcodeLabelConfig(isolatedDb.settings);
+    assert.ok(resolvedBarcodeCfg.widthMm >= 25 && resolvedBarcodeCfg.heightMm >= 15);
   });
 } finally {
   h.finish();

@@ -10,6 +10,7 @@ import {
   getResolvedPageContent,
   getSafeImageUrl,
 } from '@/lib/defaults';
+import { getResolvedBranchMedia } from '@/lib/dynamic-storefront';
 
 export default function StoreBranchAndVipSection() {
   const { activeVipMember, storeData } = useStore();
@@ -19,6 +20,7 @@ export default function StoreBranchAndVipSection() {
   const isVipEnabled =
     featureFlags.enableVipWallet && pageContent.enableVipWallet !== false;
   const currency = getCurrencySymbol(settings);
+  const branchMedia = getResolvedBranchMedia(settings);
 
   return (
     <section className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8">
@@ -68,7 +70,7 @@ export default function StoreBranchAndVipSection() {
             <div className="space-y-2 flex-1">
               <div className="inline-flex items-center gap-1.5 text-xs font-cairo font-extrabold text-[#9A6836] bg-[#F3ECE1] px-3 py-1 rounded-full border border-[#E6DDD0]">
                 <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span>فرع محمصة حفصة — بني مزار، المنيا</span>
+                <span>{branchMedia.branchBadgeLabel}</span>
               </div>
               <h2 className="font-cairo text-base sm:text-2xl font-black text-[#231710] leading-snug">
                 {settings?.address ||
@@ -85,7 +87,7 @@ export default function StoreBranchAndVipSection() {
             <div className="grid grid-cols-2 sm:grid-cols-1 gap-2 w-full sm:w-36 shrink-0">
               <div className="h-20 sm:h-[76px] rounded-xl sm:rounded-2xl overflow-hidden border border-[#E6DDD0] bg-[#F3ECE1]">
                 <img
-                  src={getSafeImageUrl('/images/branch/store-exterior.webp')}
+                  src={getSafeImageUrl(branchMedia.exteriorImage)}
                   alt="واجهة محمصة حفصة للبن والمكسرات"
                   loading="lazy"
                   decoding="async"
@@ -94,7 +96,7 @@ export default function StoreBranchAndVipSection() {
               </div>
               <div className="h-20 sm:h-[76px] rounded-xl sm:rounded-2xl overflow-hidden border border-[#E6DDD0] bg-[#F3ECE1]">
                 <img
-                  src={getSafeImageUrl('/images/branch/store-interior.webp')}
+                  src={getSafeImageUrl(branchMedia.interiorImage)}
                   alt="داخل فرع محمصة حفصة للبن والمكسرات"
                   loading="lazy"
                   decoding="async"

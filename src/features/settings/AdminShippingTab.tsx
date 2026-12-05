@@ -14,6 +14,9 @@ interface AdminShippingTabProps {
   orders: Order[];
   saving: boolean;
   updateStorePayload: (payload: Record<string, unknown>, successMsg: string) => Promise<boolean>;
+  onDraftRatesChange?: (rates: ShippingRate[]) => void;
+  compactLayout?: boolean;
+  resetSignal?: number;
 }
 
 export default function AdminShippingTab({
@@ -21,6 +24,9 @@ export default function AdminShippingTab({
   orders,
   saving,
   updateStorePayload,
+  onDraftRatesChange,
+  compactLayout = false,
+  resetSignal = 0,
 }: AdminShippingTabProps) {
   const [shippingSearch, setShippingSearch] = useState('');
   const [shippingPriceFilter, setShippingPriceFilter] = useState<'all' | 'low' | 'high'>('all');
@@ -34,7 +40,11 @@ export default function AdminShippingTab({
   useEffect(() => {
     setShippingRatesDraft(shippingRates);
     setShippingRatesDirty(false);
-  }, [shippingRates]);
+  }, [shippingRates, resetSignal]);
+
+  useEffect(() => {
+    onDraftRatesChange?.(shippingRatesDraft);
+  }, [shippingRatesDraft, onDraftRatesChange]);
 
   const filteredShippingRates = useMemo(() => {
     const list = shippingRatesDraft.filter((r) => {
@@ -92,7 +102,13 @@ export default function AdminShippingTab({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div
+      className={
+        compactLayout
+          ? 'grid grid-cols-1 gap-4'
+          : 'grid grid-cols-1 lg:grid-cols-3 gap-4'
+      }
+    >
       {/* Bootstrap 27 Governorates & Add Governorate */}
       <div className="space-y-4">
         <div className="bg-white p-4 rounded-2xl border border-brand-200 space-y-2.5 shadow-subtle">
@@ -161,7 +177,11 @@ export default function AdminShippingTab({
       </div>
 
       {/* Shipping Rates Filter Bar & Data Table */}
-      <div className="lg:col-span-2 bg-white p-4 sm:p-5 rounded-2xl border border-brand-200 space-y-3 shadow-subtle h-fit">
+      <div
+        className={`${
+          compactLayout ? '' : 'lg:col-span-2 '
+        }bg-white p-4 sm:p-5 rounded-2xl border border-brand-200 space-y-3 shadow-subtle h-fit`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Filter className="w-4 h-4 text-brand-800" />

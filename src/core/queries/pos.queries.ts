@@ -120,7 +120,7 @@ export function buildPosDashboardPayload(
         .map((s) => ({ id: s.id, displayName: s.displayName || 'مندوب التوصيل' })),
       blindCloseActive: !canSeeProfits && isBlindCloseEnabled,
       posWorkMode: 'shift' as const,
-      allowOutOfStockSale: db.settings?.allowOutOfStockSale === true,
+      allowOutOfStockSale: db.settings?.allowOutOfStockSale !== false,
       suggestedOpeningFloat: lastClosedShift?.floatCarriedForward ?? 0,
       maxCashierExpenseWithoutPin: db.settings?.maxCashierExpenseWithoutPin ?? 100,
       requireElectronicPaymentRef: db.settings?.requireElectronicPaymentRef !== false,

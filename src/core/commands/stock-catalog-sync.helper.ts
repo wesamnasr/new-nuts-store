@@ -9,9 +9,40 @@ import { isUnitProduct } from '@/lib/pricing';
 import { COA_CODES } from '@/lib/accounting-coa';
 import { postInventoryAdjustmentJournal, postJournalEntry } from '@/lib/journal-engine';
 import { appendAuditLog } from '@/lib/audit-log';
-import { productHasBarcode, sanitizeProductBarcodes } from '@/lib/product-barcodes';
+import {
+  getAllProductBarcodes,
+  isBarcodeDirectMatch,
+  productHasBarcode,
+  sanitizeProductBarcodes,
+} from '@/lib/product-barcodes';
 import { lookupIdempotencyKey, registerIdempotencyKey } from '@/lib/pg-targeted-tx';
-import { CommandActor, asAdminRole, assertAccountingPeriodOpen } from './pipeline';
+import { CommandActor, CommandError, asAdminRole, assertAccountingPeriodOpen } from './pipeline';
+
+function assertNoNewBarcodeCollisions(
+  incomingProds: Product[],
+  prevStockMap: Map<string, Product>
+): void {
+  const seen: Array<{ code: string; prod: Product; changed: boolean }> = [];
+  for (const prod of incomingProds) {
+    const prev = prevStockMap.get(prod.id);
+    const nextCodes = getAllProductBarcodes(prod);
+    const prevCodes = prev ? getAllProductBarcodes(prev) : [];
+    for (const code of nextCodes) {
+      const codeWasPresentBefore = prevCodes.some((pc) => isBarcodeDirectMatch(pc, code));
+      const changed = !prev || !codeWasPresentBefore;
+      const existing = seen.find(
+        (entry) => entry.prod.id !== prod.id && isBarcodeDirectMatch(entry.code, code)
+      );
+      if (existing && (changed || existing.changed)) {
+        throw new CommandError(
+          `تعارض باركود مكرر (${code}): مسجل بالفعل للصنف «${existing.prod.name}» ولا يمكن ربطه بنفس الوقت بالصنف «${prod.name}»`,
+          409
+        );
+      }
+      seen.push({ code, prod, changed });
+    }
+  }
+}
 
 export function syncCatalogProductsStockInTx(
   db: DatabaseSchema,
@@ -20,6 +51,7 @@ export function syncCatalogProductsStockInTx(
 ): void {
   const incomingProds = (rawIncomingProds || []).map((p) => sanitizeProductBarcodes(p));
   const prevStockMap = new Map((db.products || []).map((p) => [p.id, p]));
+  assertNoNewBarcodeCollisions(incomingProds, prevStockMap);
   const hasAnyStockMutation = incomingProds.some((nextP) => {
     const prevP = prevStockMap.get(nextP.id);
     const nextStock =

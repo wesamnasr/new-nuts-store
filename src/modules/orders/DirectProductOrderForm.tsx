@@ -104,7 +104,7 @@ export default function DirectProductOrderForm({
 
   const minOrderVillages = settings?.minOrderVillages || 200;
   const minOnlineOrder = Number(settings?.storefrontMinOnlineOrder) || 0;
-  const canBuyProduct = Boolean(product.inStock) || settings?.allowOutOfStockSale === true;
+  const canBuyProduct = Boolean(product.inStock) || settings?.allowOutOfStockSale !== false;
   const isVipWalletEnabled =
     featureFlags.enableVipWallet && pageContent.enableVipWallet !== false;
   const enabledDirectPaymentMethods = useMemo(() => {

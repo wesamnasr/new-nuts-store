@@ -11,21 +11,26 @@ import {
 import { useStore } from '@/context/StoreContext';
 import { updateUrlQueryParams, useBrowserUrlSync } from '@/lib/url-sync';
 import {
-  COFFEE_ORIGINS,
   COFFEE_ROAST_LEVELS,
   COFFEE_SPICING_OPTIONS,
   COFFEE_GRIND_TYPES,
   calculateCoffeeBlendPrice,
 } from '@/lib/pricing';
 import {
+  getResolvedCoffeeOrigins,
+  getResolvedCoffeeSpicingExtra,
+  getResolvedCoffeeSpicingOptions,
+} from '@/lib/dynamic-storefront';
+import {
   CoffeeGrindType,
   CoffeeRoastLevel,
   CoffeeSpicingOption,
   WeightGrams,
 } from '@/types/store';
+import HafsaReadyCoffeeBlendsStrip from '@/features/storefront/HafsaReadyCoffeeBlendsStrip';
 
 export default function CoffeeBlenderPage() {
-  const { storeData, addCoffeeBlendToCart, setIsCartOpen } = useStore();
+  const { storeData, addToCart, addCoffeeBlendToCart, setIsCartOpen } = useStore();
   const storeName = storeData?.settings?.storeName || 'محمصة حفصة للبن والمكسرات';
   const cityName = storeData?.settings?.cityName || 'الفرع الرئيسي';
 
@@ -170,19 +175,38 @@ export default function CoffeeBlenderPage() {
     updateUrlQueryParams({ preset: presetSlug, roast, spicing: spic });
   };
 
+  const resolvedOrigins = useMemo(
+    () => getResolvedCoffeeOrigins(storeData?.settings),
+    [storeData?.settings]
+  );
+  const resolvedSpicingOptions = useMemo(
+    () => getResolvedCoffeeSpicingOptions(storeData?.settings),
+    [storeData?.settings]
+  );
+  const resolvedSpicingExtra = useMemo(
+    () => getResolvedCoffeeSpicingExtra(storeData?.settings),
+    [storeData?.settings]
+  );
+
   const blendCalc = useMemo(
     () =>
-      calculateCoffeeBlendPrice({
-        brazilianPercent,
-        indianPercent,
-        colombianPercent,
-        habashiPercent,
-        roastLevel,
-        spicing,
-        grindType,
-        weightGrams,
-        customBlendName,
-      }),
+      calculateCoffeeBlendPrice(
+        {
+          brazilianPercent,
+          indianPercent,
+          colombianPercent,
+          habashiPercent,
+          roastLevel,
+          spicing,
+          grindType,
+          weightGrams,
+          customBlendName,
+        },
+        {
+          origins: resolvedOrigins,
+          spicingExtra: resolvedSpicingExtra,
+        }
+      ),
     [
       brazilianPercent,
       indianPercent,
@@ -193,6 +217,8 @@ export default function CoffeeBlenderPage() {
       grindType,
       weightGrams,
       customBlendName,
+      resolvedOrigins,
+      resolvedSpicingExtra,
     ]
   );
 
@@ -231,6 +257,19 @@ export default function CoffeeBlenderPage() {
           </div>
         </div>
       </div>
+
+      {/* Official Hafsa Roastery Ready Coffee Blends synced 1:1 with POS & Scale */}
+      <HafsaReadyCoffeeBlendsStrip
+        products={storeData?.products || []}
+        weightGrams={weightGrams}
+        roastLevel={roastLevel}
+        grindType={grindType}
+        currency={storeData?.settings?.currencySymbol || 'ج.م'}
+        onAddReadyBlend={(product, weight, roastNote) => {
+          addToCart(product, weight, roastNote, 1);
+          setIsCartOpen(true);
+        }}
+      />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left/Main Studio Steps (7 cols) */}
@@ -327,22 +366,22 @@ export default function CoffeeBlenderPage() {
                 [
                   {
                     key: 'brazilian' as const,
-                    origin: COFFEE_ORIGINS[0],
+                    origin: resolvedOrigins[0],
                     val: brazilianPercent,
                   },
                   {
                     key: 'colombian' as const,
-                    origin: COFFEE_ORIGINS[1],
+                    origin: resolvedOrigins[1],
                     val: colombianPercent,
                   },
                   {
                     key: 'habashi' as const,
-                    origin: COFFEE_ORIGINS[2],
+                    origin: resolvedOrigins[2],
                     val: habashiPercent,
                   },
                   {
                     key: 'indian' as const,
-                    origin: COFFEE_ORIGINS[3],
+                    origin: resolvedOrigins[3],
                     val: indianPercent,
                   },
                 ]
@@ -435,7 +474,7 @@ export default function CoffeeBlenderPage() {
             <div className="space-y-2">
               <span className="text-xs font-bold text-[#6E5D4F] block">التحويجة الخاصة:</span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {COFFEE_SPICING_OPTIONS.map((opt) => {
+                {resolvedSpicingOptions.map((opt) => {
                   const isSelected = spicing === opt.option;
                   return (
                     <button

@@ -120,7 +120,7 @@ export function runOnlineUpsellInTx(
   const requiredStockDelta = isUnit ? unitsOrGrams : unitsOrGrams / 1000;
   const availableStock = typeof prod.stockKg === 'number' ? prod.stockKg : 50;
 
-  if (db.settings?.allowOutOfStockSale !== true && availableStock < requiredStockDelta) {
+  if (db.settings?.allowOutOfStockSale === false && availableStock < requiredStockDelta) {
     throw new CommandError('عذراً، نفدت الكمية المتاحة من هذا العرض للتو', 400);
   }
 

@@ -102,7 +102,12 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const actor = buildCommandActor(auth, getTrustedClientIp(request));
     const result = await executeSupply({ mode: 'patch_supply', actor, body });
-    if (result.status < 400 && (body?.status === 'approved' || body?.action === 'edit_invoice')) {
+    if (
+      result.status < 400 &&
+      (body?.status === 'approved' ||
+        body?.action === 'edit_invoice' ||
+        body?.action === 'create_supply_return')
+    ) {
       try {
         revalidatePath('/', 'layout');
       } catch {}

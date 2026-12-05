@@ -21,6 +21,7 @@ import {
   getSafeImageUrl,
   stripUiEmojis,
 } from '@/lib/defaults';
+import { getResolvedHeroReelClips } from '@/lib/dynamic-storefront';
 import HeroVideoReel from '@/components/home/HeroVideoReel';
 
 export default function HeroSection({
@@ -36,6 +37,11 @@ export default function HeroSection({
 
   const heroImage = getSafeImageUrl(
     pageContent.heroImage || '/images/products/royal-mix.webp'
+  );
+  const heroReelClips = getResolvedHeroReelClips(settings);
+  const trimmedHeroImg = (pageContent.heroImage || '').trim();
+  const hasCustomHeroImage = Boolean(
+    trimmedHeroImg && trimmedHeroImg !== '/images/products/royal-mix.webp'
   );
 
   const heroBadgeText =
@@ -100,10 +106,27 @@ export default function HeroSection({
     <section className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-2 sm:pt-6 space-y-2.5 sm:space-y-5">
       {/* Focused Luxury Roastery Hero with Sequential Continuous Video Reel */}
       <div className="relative w-full min-h-[215px] sm:min-h-[380px] lg:min-h-[430px] rounded-2xl sm:rounded-[28px] overflow-hidden bg-[#231710] shadow-elevated">
-        <HeroVideoReel
-          fallbackPoster={heroImage}
-          altText={`${storeName} — مكسرات وبن محمص طازج يومياً`}
-        />
+        {hasCustomHeroImage ? (
+          <>
+            <img
+              src={heroImage}
+              alt={`${storeName} — مكسرات وبن محمص طازج يومياً`}
+              width={1200}
+              height={640}
+              loading="eager"
+              decoding="async"
+              className="absolute inset-0 w-full h-full object-cover object-center"
+            />
+            <div className="absolute inset-0 bg-gradient-to-l from-[#170E09]/92 via-[#231710]/75 to-[#170E09]/35 pointer-events-none" />
+            <div className="absolute inset-x-0 bottom-0 h-16 sm:h-20 bg-gradient-to-t from-[#120A06]/90 via-[#120A06]/45 to-transparent pointer-events-none" />
+          </>
+        ) : (
+          <HeroVideoReel
+            clips={heroReelClips}
+            fallbackPoster={heroImage}
+            altText={`${storeName} — مكسرات وبن محمص طازج يومياً`}
+          />
+        )}
 
         <div className="relative z-10 px-4 sm:px-12 lg:px-16 min-h-[215px] sm:min-h-[380px] lg:min-h-[430px] flex items-center pt-5 pb-12 sm:pt-10 sm:pb-16">
           <div className="max-w-xl space-y-2.5 sm:space-y-4 text-right text-[#FAF6F0]">

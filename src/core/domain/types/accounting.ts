@@ -34,6 +34,7 @@ export interface TreasuryTransaction {
   reversalTxId?: string;
   reversalOfTxId?: string;
   createdAt: string;
+  offlinePendingSync?: boolean;
 }
 
 export interface PosExpense {
@@ -46,6 +47,7 @@ export interface PosExpense {
   createdBy?: string;
   notes?: string;
   createdAt: string;
+  offlinePendingSync?: boolean;
 }
 
 export interface PosPackagingCounterEntry {

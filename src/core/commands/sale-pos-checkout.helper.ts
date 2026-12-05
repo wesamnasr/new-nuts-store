@@ -13,6 +13,7 @@ import type {
   VipMember,
 } from '@/types/store';
 import { getResolvedProductWeights, isUnitProduct } from '@/lib/pricing';
+import { resolveCoffeeBlendDeductions } from '@/lib/pos-coffee-catalog';
 import { validateCoupon } from '@/lib/validation';
 import { getSafeImageUrl } from '@/lib/defaults';
 import { calculateOrderTaxBreakdown } from '@/lib/tax';
@@ -129,13 +130,29 @@ export function validateAndPreparePosSale(
     }
   }
 
-  const globalAllowOutOfStockSale = db.settings?.allowOutOfStockSale === true;
+  const globalAllowOutOfStockSale = db.settings?.allowOutOfStockSale !== false;
   const outOfStockOverrideRequested =
     globalAllowOutOfStockSale || body.allowOutOfStockOverride === true;
   const depletedItemsNames: string[] = [];
   const requestedStockByProduct = new Map<string, number>();
 
   for (const item of rawItems) {
+    if (
+      item.isCoffeeBlend ||
+      String(item.productId || '').startsWith('blend-') ||
+      String(item.productId || '').startsWith('single-') ||
+      item.productId === 'custom-coffee-blend'
+    ) {
+      const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+      for (const { product: coffeeProd, grams } of resolveCoffeeBlendDeductions(db, item, qty)) {
+        const reqKg = Math.round((grams / 1000) * 1000) / 1000;
+        requestedStockByProduct.set(
+          coffeeProd.id,
+          Math.round(((requestedStockByProduct.get(coffeeProd.id) || 0) + reqKg) * 1000) / 1000
+        );
+      }
+      continue;
+    }
     if (
       item.productId &&
       !item.productId.startsWith('flash-promo-') &&

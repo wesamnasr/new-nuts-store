@@ -12,6 +12,7 @@ import {
   Package,
   PackagePlus,
   Sparkles,
+  Gift,
   X,
 } from 'lucide-react';
 import {
@@ -29,6 +30,8 @@ import { getProductStockUnitLabel, isUnitProduct } from '@/lib/pricing';
 import ShortagePurchaseOrderPanel from '@/features/procurement/ShortagePurchaseOrderPanel';
 import SuppliersDirectoryPanel from '@/features/procurement/SuppliersDirectoryPanel';
 import SupplyProductSearchSelect from '@/features/procurement/SupplyProductSearchSelect';
+import SupplyInvoicePricingFooter from '@/features/procurement/SupplyInvoicePricingFooter';
+import { computeSupplyInvoiceTotals } from '@/core/domain/supply-pricing';
 import QuickNewSupplyProductModal, {
   type QuickNewSupplyProductResult,
 } from '@/features/procurement/QuickNewSupplyProductModal';
@@ -39,6 +42,7 @@ interface DraftLine {
   quantity: number;
   actualScaleQty: string;
   unitCost: number;
+  isGift?: boolean;
   isNewProduct?: boolean;
   newProductSpec?: SupplyNewProductSpec;
 }
@@ -126,6 +130,9 @@ export default function InternalProcurementStudio({
   );
   const [autoApprove, setAutoApprove] = useState(true);
   const [notes, setNotes] = useState('');
+  const [discountType, setDiscountType] = useState<'amount' | 'percent'>('amount');
+  const [discountValue, setDiscountValue] = useState<number>(0);
+  const [taxRatePercent, setTaxRatePercent] = useState<number>(0);
   const [lines, setLines] = useState<DraftLine[]>(() => {
     const first = products[0];
     return first
@@ -250,9 +257,10 @@ export default function InternalProcurementStudio({
         : (prod?.lastPurchaseCostPerKg ??
             (unit ? prod?.unitCost ?? prod?.costPerKg : prod?.costPerKg) ??
             0);
+      const effectiveCost = ln.isGift ? 0 : ln.unitCost;
       const priceChangePct =
-        prevCost > 0 && ln.unitCost > 0
-          ? Math.round(((ln.unitCost - prevCost) / prevCost) * 1000) / 10
+        !ln.isGift && prevCost > 0 && effectiveCost > 0
+          ? Math.round(((effectiveCost - prevCost) / prevCost) * 1000) / 10
           : 0;
       const parsedScale = ln.actualScaleQty.trim() !== '' ? Number(ln.actualScaleQty) : null;
       const variance =
@@ -260,7 +268,7 @@ export default function InternalProcurementStudio({
           ? Math.round((parsedScale - ln.quantity) * 1000) / 1000
           : null;
       const effectiveQty = parsedScale !== null && Number.isFinite(parsedScale) ? parsedScale : ln.quantity;
-      const lineTotal = Math.round(effectiveQty * ln.unitCost * 100) / 100;
+      const lineTotal = ln.isGift ? 0 : Math.round(effectiveQty * effectiveCost * 100) / 100;
       return {
         ...ln,
         prod,
@@ -268,7 +276,7 @@ export default function InternalProcurementStudio({
         unitLabel,
         prevCost,
         priceChangePct,
-        isPriceHikeOver5: priceChangePct > 5,
+        isPriceHikeOver5: !ln.isGift && priceChangePct > 5,
         variance,
         lineTotal,
       };
@@ -297,7 +305,15 @@ export default function InternalProcurementStudio({
     setQuickAddModal({ open: false, targetIdx: null, initialName: '' });
   };
 
-  const draftGrandTotal = analyzedLines.reduce((s, r) => s + r.lineTotal, 0);
+  const draftSubtotal = analyzedLines.reduce((s, r) => s + r.lineTotal, 0);
+  const giftLinesCount = analyzedLines.filter((r) => r.isGift).length;
+  const draftPricing = computeSupplyInvoiceTotals({
+    subtotalAmount: draftSubtotal,
+    discountType,
+    discountValue,
+    taxRatePercent,
+  });
+  const draftGrandTotal = draftPricing.totalAmount;
   const priceHikeLines = analyzedLines.filter((r) => r.isPriceHikeOver5);
 
   const handleSubmitInternalReceipt = async (e: React.FormEvent) => {
@@ -308,49 +324,74 @@ export default function InternalProcurementStudio({
     }
     setSubmitting(true);
     setFeedback(null);
+    const resolvedSupplierName = newSupplierMode
+      ? supplierName.trim()
+      : (selectedSupplierRecord?.name || supplierName).trim();
+    const resolvedSupplierId = newSupplierMode
+      ? undefined
+      : selectedSupplierRecord?.id || undefined;
+    const requestBody = {
+      supplierName: resolvedSupplierName,
+      ...(resolvedSupplierId ? { supplierId: resolvedSupplierId } : {}),
+      autoApprove,
+      notes: notes.trim(),
+      discountType,
+      discountValue,
+      taxRatePercent,
+      items: analyzedLines.map((ln) => ({
+        productId: ln.productId,
+        productName: ln.newProductSpec?.name || ln.prod?.name,
+        sellingMode: ln.unit ? 'unit' : 'weight',
+        unitLabel: ln.unitLabel,
+        quantityKg: ln.quantity,
+        unitsCount: ln.unit ? ln.quantity : undefined,
+        actualScaleQty: ln.actualScaleQty.trim() !== '' ? Number(ln.actualScaleQty) : undefined,
+        costPerKg: ln.isGift ? 0 : ln.unitCost,
+        unitCost: ln.unit ? (ln.isGift ? 0 : ln.unitCost) : undefined,
+        ...(ln.isGift ? { isGift: true, ...(ln.prevCost > 0 ? { giftReferenceUnitCost: ln.prevCost } : {}) } : {}),
+        ...(ln.isNewProduct && ln.newProductSpec
+          ? { isNewProduct: true, newProductSpec: ln.newProductSpec }
+          : {}),
+      })),
+    };
+    const resetDraftForm = () => {
+      setNotes('');
+      setDiscountType('amount');
+      setDiscountValue(0);
+      setTaxRatePercent(0);
+      const first = products[0];
+      setLines(
+        first
+          ? [
+              {
+                productId: first.id,
+                quantity: isUnitProduct(first) ? 10 : 5,
+                actualScaleQty: '',
+                unitCost:
+                  (isUnitProduct(first) ? first.unitCost : first.costPerKg) ??
+                  Math.round((first.pricePerKg || 300) * 0.65),
+              },
+            ]
+          : []
+      );
+      setShowReceiptForm(false);
+    };
+    const queueSupplyOffline = () => {
+      enqueueAdminOfflineMutation({
+        endpoint: '/api/supply-invoices',
+        method: 'POST',
+        body: requestBody,
+        label: `فاتورة توريد (${resolvedSupplierName})`,
+      });
+      setFeedback({
+        type: 'success',
+        text: 'تم حفظ فاتورة التوريد محلياً (أوفلاين) — سيتم رفعها واعتمادها تلقائياً فور عودة الاتصال',
+      });
+      resetDraftForm();
+    };
     try {
       const token =
         typeof window !== 'undefined' ? sessionStorage.getItem('admin_token') || '' : '';
-      const resolvedSupplierName = newSupplierMode
-        ? supplierName.trim()
-        : (selectedSupplierRecord?.name || supplierName).trim();
-      const resolvedSupplierId = newSupplierMode
-        ? undefined
-        : selectedSupplierRecord?.id || undefined;
-      const requestBody = {
-        supplierName: resolvedSupplierName,
-        ...(resolvedSupplierId ? { supplierId: resolvedSupplierId } : {}),
-        autoApprove,
-        notes: notes.trim(),
-        items: analyzedLines.map((ln) => ({
-          productId: ln.productId,
-          productName: ln.newProductSpec?.name || ln.prod?.name,
-          sellingMode: ln.unit ? 'unit' : 'weight',
-          unitLabel: ln.unitLabel,
-          quantityKg: ln.quantity,
-          unitsCount: ln.unit ? ln.quantity : undefined,
-          actualScaleQty: ln.actualScaleQty.trim() !== '' ? Number(ln.actualScaleQty) : undefined,
-          costPerKg: ln.unitCost,
-          unitCost: ln.unit ? ln.unitCost : undefined,
-          ...(ln.isNewProduct && ln.newProductSpec
-            ? { isNewProduct: true, newProductSpec: ln.newProductSpec }
-            : {}),
-        })),
-      };
-      const queueSupplyOffline = () => {
-        enqueueAdminOfflineMutation({
-          endpoint: '/api/supply-invoices',
-          method: 'POST',
-          body: requestBody,
-          label: `فاتورة توريد (${resolvedSupplierName})`,
-        });
-        setFeedback({
-          type: 'success',
-          text: 'تم حفظ فاتورة التوريد محلياً (أوفلاين) — سيتم رفعها واعتمادها تلقائياً فور عودة الاتصال',
-        });
-        setNotes('');
-        setShowReceiptForm(false);
-      };
       if (isAppOfflineNow()) {
         queueSupplyOffline();
         return;
@@ -376,59 +417,13 @@ export default function InternalProcurementStudio({
         type: 'success',
         text: `${data.message || 'تم تسجيل فاتورة التوريد بنجاح'}${hikeWarn}`,
       });
-      setNotes('');
-      const first = products[0];
-      setLines(
-        first
-          ? [
-              {
-                productId: first.id,
-                quantity: isUnitProduct(first) ? 10 : 5,
-                actualScaleQty: '',
-                unitCost:
-                  (isUnitProduct(first) ? first.unitCost : first.costPerKg) ??
-                  Math.round((first.pricePerKg || 300) * 0.65),
-              },
-            ]
-          : []
-      );
-      setShowReceiptForm(false);
+      resetDraftForm();
       onCreated();
       onSuppliersUpdated?.();
     } catch (err) {
       if (isLikelyOfflineError(err)) {
         markNetworkConnectivityState(false);
-        const resolvedSupplierName = newSupplierMode
-          ? supplierName.trim()
-          : (selectedSupplierRecord?.name || supplierName).trim();
-        enqueueAdminOfflineMutation({
-          endpoint: '/api/supply-invoices',
-          method: 'POST',
-          body: {
-            supplierName: resolvedSupplierName,
-            autoApprove,
-            notes: notes.trim(),
-            items: analyzedLines.map((ln) => ({
-              productId: ln.productId,
-              productName: ln.newProductSpec?.name || ln.prod?.name,
-              sellingMode: ln.unit ? 'unit' : 'weight',
-              unitLabel: ln.unitLabel,
-              quantityKg: ln.quantity,
-              unitsCount: ln.unit ? ln.quantity : undefined,
-              actualScaleQty: ln.actualScaleQty.trim() !== '' ? Number(ln.actualScaleQty) : undefined,
-              costPerKg: ln.unitCost,
-              unitCost: ln.unit ? ln.unitCost : undefined,
-              ...(ln.isNewProduct && ln.newProductSpec ? { isNewProduct: true, newProductSpec: ln.newProductSpec } : {}),
-            })),
-          },
-          label: `فاتورة توريد (${resolvedSupplierName})`,
-        });
-        setFeedback({
-          type: 'success',
-          text: 'تم حفظ فاتورة التوريد محلياً (أوفلاين) — سيتم رفعها واعتمادها تلقائياً فور عودة الاتصال',
-        });
-        setNotes('');
-        setShowReceiptForm(false);
+        queueSupplyOffline();
       } else {
         setFeedback({ type: 'error', text: 'تعذر الاتصال بالخادم أثناء تسجيل فاتورة التوريد' });
       }
@@ -755,14 +750,47 @@ export default function InternalProcurementStudio({
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold text-[#6B5B4E] mb-1">
-                      سعر الشراء ({currency}/{ln.unitLabel}):
-                    </label>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label className="text-[11px] font-bold text-[#6B5B4E]">
+                        سعر الشراء ({currency}/{ln.unitLabel}):
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLines((prev) =>
+                            prev.map((r, i) => {
+                              if (i !== idx) return r;
+                              const nextGift = !r.isGift;
+                              const restoreCost =
+                                ln.prod
+                                  ? ((isUnitProduct(ln.prod) ? ln.prod.unitCost : ln.prod.costPerKg) ??
+                                      Math.round((ln.prod.pricePerKg || 300) * 0.65))
+                                  : r.unitCost;
+                              return {
+                                ...r,
+                                isGift: nextGift,
+                                unitCost: nextGift ? 0 : restoreCost,
+                              };
+                            })
+                          )
+                        }
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-black border cursor-pointer transition ${
+                          ln.isGift
+                            ? 'bg-emerald-600 border-emerald-700 text-white'
+                            : 'bg-white border-[#E8E0D5] text-[#6B5B4E] hover:bg-emerald-50 hover:text-emerald-800'
+                        }`}
+                        title="تحديد البند كهدية / بونص مجاني من المورد"
+                      >
+                        <Gift className="w-3 h-3" />
+                        <span>هدية</span>
+                      </button>
+                    </div>
                     <input
                       type="number"
                       step="any"
-                      min="0.01"
-                      value={ln.unitCost}
+                      min={ln.isGift ? '0' : '0.01'}
+                      disabled={Boolean(ln.isGift)}
+                      value={ln.isGift ? 0 : ln.unitCost}
                       onChange={(e) =>
                         setLines((prev) =>
                           prev.map((r, i) =>
@@ -770,14 +798,25 @@ export default function InternalProcurementStudio({
                           )
                         )
                       }
-                      className="w-full min-h-[38px] bg-white border border-[#E8E0D5] rounded-lg px-2 py-1.5 text-xs font-bold tabular-nums outline-none"
+                      className={`w-full min-h-[38px] border rounded-lg px-2 py-1.5 text-xs font-bold tabular-nums outline-none ${
+                        ln.isGift
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800 cursor-not-allowed'
+                          : 'bg-white border-[#E8E0D5]'
+                      }`}
                     />
                   </div>
 
                   <div className="sm:col-span-2 flex items-center justify-between gap-1">
-                    <span className="text-xs font-black text-[#231710] tabular-nums">
-                      {ln.lineTotal.toFixed(2)} {currency}
-                    </span>
+                    {ln.isGift ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-black">
+                        <Gift className="w-3 h-3" />
+                        <span>هدية مجانية (0)</span>
+                      </span>
+                    ) : (
+                      <span className="text-xs font-black text-[#231710] tabular-nums">
+                        {ln.lineTotal.toFixed(2)} {currency}
+                      </span>
+                    )}
                     {lines.length > 1 && (
                       <button
                         type="button"
@@ -851,6 +890,18 @@ export default function InternalProcurementStudio({
               </span>
             </div>
           )}
+
+          <SupplyInvoicePricingFooter
+            subtotalAmount={draftSubtotal}
+            discountType={discountType}
+            discountValue={discountValue}
+            taxRatePercent={taxRatePercent}
+            giftItemsCount={giftLinesCount}
+            currency={currency}
+            onChangeDiscountType={setDiscountType}
+            onChangeDiscountValue={setDiscountValue}
+            onChangeTaxRatePercent={setTaxRatePercent}
+          />
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E8E0D5]">
             <div className="flex flex-wrap items-center gap-2">

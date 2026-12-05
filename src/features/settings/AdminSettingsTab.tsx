@@ -25,10 +25,12 @@ import SettingsPaymentHardwarePanel, {
 import SettingsDesktopUpdatesPanel from './SettingsDesktopUpdatesPanel';
 import SettingsSecurityTelegramPanel from './SettingsSecurityTelegramPanel';
 import SettingsBackupPanel from './SettingsBackupPanel';
+import BarcodeLabelSettingsStudio from './BarcodeLabelSettingsStudio';
 
 export type SettingsSubTab =
   | 'branch'
   | 'receipt'
+  | 'barcode_label'
   | 'modules'
   | 'pos_tax'
   | 'desktop_updates'
@@ -38,6 +40,7 @@ export type SettingsSubTab =
 export const SETTINGS_SUBTAB_ITEMS: ReadonlyArray<{ id: SettingsSubTab; label: string }> = [
   { id: 'branch', label: 'بيانات الفرع' },
   { id: 'receipt', label: 'إعدادات وتصميم الفاتورة' },
+  { id: 'barcode_label', label: 'تصميم باركود المنتجات' },
   { id: 'modules', label: 'موديولات النظام' },
   { id: 'pos_tax', label: 'الضرائب وأجهزة الكاشير' },
   { id: 'desktop_updates', label: 'تحديثات الديسكتوب' },
@@ -48,9 +51,11 @@ export const SETTINGS_SUBTAB_ITEMS: ReadonlyArray<{ id: SettingsSubTab; label: s
 export function normalizeSettingsSubTab(raw: string | null | undefined): SettingsSubTab {
   if (raw === 'blueprint') return 'modules';
   if (raw === 'payment') return 'pos_tax';
+  if (raw === 'barcode') return 'barcode_label';
   if (
     raw === 'branch' ||
     raw === 'receipt' ||
+    raw === 'barcode_label' ||
     raw === 'modules' ||
     raw === 'pos_tax' ||
     raw === 'desktop_updates' ||
@@ -103,7 +108,7 @@ export default function AdminSettingsTab({
   );
   const [orderPrefixDraft, setOrderPrefixDraft] = useState<string>(() => getOrderPrefix(settings));
   const [allowOutOfStockSaleDraft, setAllowOutOfStockSaleDraft] = useState<boolean>(() =>
-    Boolean(settings.allowOutOfStockSale)
+    settings.allowOutOfStockSale !== false
   );
   const [desktopUpdateVersionDraft, setDesktopUpdateVersionDraft] = useState<string>(
     () => settings.desktopUpdateVersion || ''
@@ -156,7 +161,7 @@ export default function AdminSettingsTab({
     setPaymentDraft(buildPaymentDraft(settings));
     setCurrencySymbolDraft(getCurrencySymbol(settings));
     setOrderPrefixDraft(getOrderPrefix(settings));
-    setAllowOutOfStockSaleDraft(Boolean(settings.allowOutOfStockSale));
+    setAllowOutOfStockSaleDraft(settings.allowOutOfStockSale !== false);
     setDesktopUpdateVersionDraft(settings.desktopUpdateVersion || '');
     setDesktopUpdateUrlDraft(settings.desktopUpdateUrl || '');
     setDesktopUpdateNotesDraft(settings.desktopUpdateNotes || '');
@@ -324,7 +329,9 @@ export default function AdminSettingsTab({
         onKeyDown={preventEnterFormSubmit}
         onSubmit={handleSubmitForm}
         className={
-          settingsSubTab === 'backup' || settingsSubTab === 'receipt'
+          settingsSubTab === 'backup' ||
+          settingsSubTab === 'receipt' ||
+          settingsSubTab === 'barcode_label'
             ? 'hidden'
             : 'bg-white p-5 sm:p-6 rounded-2xl border border-[#E8E0D5] space-y-5'
         }
@@ -421,6 +428,27 @@ export default function AdminSettingsTab({
                 },
               },
               'تم حفظ إعدادات وتصميم الفاتورة بنجاح'
+            );
+          }}
+        />
+      )}
+
+      {settingsSubTab === 'barcode_label' && (
+        <BarcodeLabelSettingsStudio
+          settings={settings}
+          products={storeData.products || []}
+          categories={storeData.categories || []}
+          saving={saving}
+          onNotify={showToast}
+          onSaveBarcodeLabelConfig={async (barcodeLabelConfig) => {
+            await updateStorePayload(
+              {
+                settings: {
+                  ...settings,
+                  barcodeLabelConfig,
+                },
+              },
+              'تم حفظ إعدادات وتصميم باركود المنتجات بنجاح'
             );
           }}
         />

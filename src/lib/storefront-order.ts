@@ -7,14 +7,15 @@ import type { Category, Product } from '@/types/store';
  * regardless of database row order.
  */
 const CATEGORY_ID_PRIORITY: Record<string, number> = {
-  'cat-luxury-nuts': 10,
-  'cat-coffee-espresso': 20,
-  'cat-coffee-bar': 25,
-  'cat-snacks': 30,
-  'cat-honey-spices': 40,
-  'cat-mixed-boxes': 50,
-  'cat-quick-cups': 60,
-  'cat-choco-candy': 90,
+  'cat-coffee-espresso': 10,
+  'cat-coffee-bar': 15,
+  'cat-snacks': 20,
+  'cat-luxury-nuts': 30,
+  'cat-choco-candy': 40,
+  'cat-candy-jelly': 50,
+  'cat-honey-spices': 60,
+  'cat-mixed-boxes': 70,
+  'cat-quick-cups': 80,
 };
 
 export function getCategoryStorefrontPriority(
@@ -25,14 +26,15 @@ export function getCategoryStorefrontPriority(
     return CATEGORY_ID_PRIORITY[categoryId];
   }
   const text = `${categoryId || ''} ${categoryName || ''}`.toLowerCase();
-  if (/مكسرات|فستق|لوز|كاجو|بندق|عين جمل|nuts/.test(text)) return 10;
-  if (/بن|قهوة|إسبريسو|اسبريسو|coffee|espresso/.test(text)) return 20;
-  if (/لب|تسالي|مقرمش|سوداني|ذرة|حمص|snacks/.test(text)) return 30;
-  if (/عسل|تمور|مجفف|زبيب|honey|dates/.test(text)) return 40;
-  if (/بوكس|هدايا|box/.test(text)) return 50;
-  if (/كوبايات|cups/.test(text)) return 60;
-  if (/شوكولات|شيكولات|كاندي|جيلي|موتشي|مارشميلو|بروتين|choco|candy/.test(text)) return 90;
-  return 70;
+  if (/بن|قهوة|إسبريسو|اسبريسو|coffee|espresso/.test(text)) return 10;
+  if (/لب|تسالي|مقرمش|سوداني|ذرة|حمص|snacks/.test(text)) return 20;
+  if (/مكسرات|فستق|لوز|كاجو|بندق|عين جمل|nuts/.test(text)) return 30;
+  if (/شوكولات|شيكولات|موتشي|بروتين|معمول|ملبس|ضيافة|choco/.test(text)) return 40;
+  if (/كاندي|جيلي|مارشميلو|مصاص|candy|jelly/.test(text)) return 50;
+  if (/عسل|تمور|مجفف|زبيب|honey|dates/.test(text)) return 60;
+  if (/بوكس|هدايا|box/.test(text)) return 70;
+  if (/كوبايات|cups/.test(text)) return 80;
+  return 75;
 }
 
 export function sortCategoriesForStorefront(categories: Category[]): Category[] {
@@ -56,12 +58,13 @@ export function getProductStorefrontPriority(
   if (baseCatPriority !== 70) return baseCatPriority;
 
   const prodText = `${product.name || ''} ${product.subCategory || ''}`.toLowerCase();
-  if (/فستق|لوز|كاجو|بندق|عين جمل|مكسرات/.test(prodText)) return 10;
-  if (/بن |قهوة|إسبريسو|اسبريسو/.test(prodText)) return 20;
-  if (/لب |سوداني|ذرة|قضامة|حمص|مقرمش|تسالي/.test(prodText)) return 30;
-  if (/عسل|سدر|موالح|زبيب|تمر/.test(prodText)) return 40;
-  if (/موتشي|بروتين|جيلي|مارشميلو|شيكولات|شوكولات|كاندي|ملبس/.test(prodText)) return 90;
-  return 70;
+  if (/بن |قهوة|إسبريسو|اسبريسو/.test(prodText)) return 10;
+  if (/لب |سوداني|ذرة|قضامة|حمص|مقرمش|تسالي/.test(prodText)) return 20;
+  if (/فستق|لوز|كاجو|بندق|عين جمل|مكسرات/.test(prodText)) return 30;
+  if (/شيكولات|شوكولات|موتشي|بروتين|معمول|ملبس/.test(prodText)) return 40;
+  if (/كاندي|جيلي|مارشميلو|مصاص|بينجو/.test(prodText)) return 50;
+  if (/عسل|سدر|موالح|زبيب|تمر/.test(prodText)) return 60;
+  return 75;
 }
 
 /**

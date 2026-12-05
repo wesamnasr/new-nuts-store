@@ -52,7 +52,7 @@ export default function MarginsValuationTab({
             الأصناف: <strong className="text-[#231710]">{productMarginAnalytics.length}/{productsCount}</strong>
           </span>
           <span className="text-[#6B5A4E]">
-            الرصيد: <strong className="text-[#231710]">{inventoryValuation.totalStockKg.toLocaleString('en-US')}</strong>
+            الرصيد: <strong className="text-[#231710]">{inventoryValuation.totalStockKg.toLocaleString('en-US')} كجم{inventoryValuation.totalUnitStockCount > 0 ? ` + ${inventoryValuation.totalUnitStockCount.toLocaleString('en-US')} قطعة` : ''}</strong>
           </span>
           <span className="text-[#6B5A4E]">
             بالتكلفة: <strong className="text-amber-800">{inventoryValuation.totalWholesaleValue.toLocaleString('en-US')} ج.م</strong>
@@ -168,7 +168,7 @@ export default function MarginsValuationTab({
             <tfoot>
               <tr className="bg-[#0F1E3A] text-white font-black">
                 <td className="p-2.5" colSpan={2}>الإجمالي ({productsCount} صنف)</td>
-                <td className="p-2.5">{inventoryValuation.totalStockKg.toLocaleString('en-US')}</td>
+                <td className="p-2.5">{inventoryValuation.totalStockKg.toLocaleString('en-US')} كجم{inventoryValuation.totalUnitStockCount > 0 ? ` + ${inventoryValuation.totalUnitStockCount.toLocaleString('en-US')} قطعة` : ''}</td>
                 <td className="p-2.5" colSpan={2}>{inventoryValuation.totalWholesaleValue.toLocaleString('en-US')} ج.م</td>
                 <td className="p-2.5">{inventoryValuation.totalRetailValue.toLocaleString('en-US')} ج.م</td>
                 <td className="p-2.5 text-[#D4AF37]">+{inventoryValuation.expectedInventoryProfit.toLocaleString('en-US')} ج.م</td>

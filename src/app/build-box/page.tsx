@@ -19,6 +19,7 @@ import {
   buildDefaultPartitionedBoxSlots,
   isUnitProduct,
 } from '@/lib/pricing';
+import { getResolvedPartitionedBoxPresets } from '@/lib/dynamic-storefront';
 import {
   BoxSlotSelection,
   PartitionedBoxSize,
@@ -56,7 +57,11 @@ function BuildBoxStudioContent() {
       : 'roqan_4'
   );
 
-  const preset = PARTITIONED_BOX_PRESETS[boxSize];
+  const boxPresets = useMemo(
+    () => getResolvedPartitionedBoxPresets(storeData?.settings),
+    [storeData?.settings]
+  );
+  const preset = boxPresets[boxSize];
   const [slots, setSlots] = useState<Array<BoxSlotSelection | null>>([
     null,
     null,
@@ -110,6 +115,7 @@ function BuildBoxStudioContent() {
         !hiddenCatIds.has(p.categoryId) &&
         !isUnitProduct(p) &&
         ![
+          'cat-coffee',
           'cat-coffee-espresso',
           'cat-coffee-bar',
           'cat-mixed-boxes',
@@ -121,7 +127,7 @@ function BuildBoxStudioContent() {
   }, [storeData?.products, storeData?.categories]);
 
   useEffect(() => {
-    const targetCount = PARTITIONED_BOX_PRESETS[boxSize].slotsCount;
+    const targetCount = boxPresets[boxSize].slotsCount;
     setSlots((prev) => {
       const next = Array.from({ length: targetCount }, (_, i) => {
         const existing = prev[i];
@@ -129,13 +135,13 @@ function BuildBoxStudioContent() {
         return {
           ...existing,
           slotIndex: i + 1,
-          slotGrams: PARTITIONED_BOX_PRESETS[boxSize].gramsPerSlot,
+          slotGrams: boxPresets[boxSize].gramsPerSlot,
         };
       });
       return next;
     });
     setActiveSlotIdx(0);
-  }, [boxSize]);
+  }, [boxSize, boxPresets]);
 
   const filteredProducts = useMemo(() => {
     if (categoryFilter === 'all') return products;
@@ -149,7 +155,7 @@ function BuildBoxStudioContent() {
     }
     if (categoryFilter === 'sweets') {
       return products.filter((p) =>
-        ['cat-choco-candy', 'cat-honey-spices', 'cat-dates-yameesh', 'cat-sweets-savory'].includes(
+        ['cat-choco-candy', 'cat-candy-jelly', 'cat-honey-spices', 'cat-dates-yameesh', 'cat-sweets-savory'].includes(
           p.categoryId
         )
       );
@@ -234,8 +240,8 @@ function BuildBoxStudioContent() {
   );
 
   const pricingCalc = useMemo(
-    () => calculatePartitionedBox(boxSize, filledSlots),
-    [boxSize, filledSlots]
+    () => calculatePartitionedBox(boxSize, filledSlots, preset),
+    [boxSize, filledSlots, preset]
   );
 
   const promptNextEmptySlot = () => {
@@ -369,7 +375,7 @@ function BuildBoxStudioContent() {
 
               <div className="grid grid-cols-3 gap-1.5 sm:gap-3.5">
                 {(['roqan_4', 'family_6', 'vip_6'] as PartitionedBoxSize[]).map((sizeKey) => {
-                  const p = PARTITIONED_BOX_PRESETS[sizeKey];
+                  const p = boxPresets[sizeKey];
                   const isSelected = boxSize === sizeKey;
                   return (
                     <button

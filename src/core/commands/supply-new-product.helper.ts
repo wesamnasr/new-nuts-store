@@ -283,12 +283,14 @@ export function applySupplyInboundItemInTx(
     targetWh: string;
     notesPrefix: string;
     materializedByTempId: Map<string, Product>;
+    landedCostFactor?: number;
   }
 ): { createdProduct: Product | null } {
   const { product, createdNow } = materializeSupplyNewProductInTx(db, item, opts);
   if (!product) return { createdProduct: null };
 
   const isUnitProd = product.sellingMode === 'unit' || item.sellingMode === 'unit';
+  const isGift = Boolean(item.isGift);
   const incomingQty = Math.max(
     0,
     Number(
@@ -296,11 +298,16 @@ export function applySupplyInboundItemInTx(
         (isUnitProd ? item.unitsCount ?? item.quantityUnits ?? item.quantityKg : item.quantityKg)
     ) || 0
   );
-  const incomingCost = Math.max(
+  const rawUnitCost = Math.max(
     0,
     Number(isUnitProd ? item.unitCost ?? item.costPerKg : item.costPerKg) || 0
   );
-  const noteText = `${opts.notesPrefix} #${opts.invoiceNumber} (${opts.supplierName})`;
+  const landedFactor =
+    typeof opts.landedCostFactor === 'number' && Number.isFinite(opts.landedCostFactor) && opts.landedCostFactor >= 0
+      ? opts.landedCostFactor
+      : 1;
+  const incomingCost = isGift ? 0 : Math.round(rawUnitCost * landedFactor * 100) / 100;
+  const noteText = `${opts.notesPrefix} #${opts.invoiceNumber} (${opts.supplierName})${isGift ? ' [هدية مجانية]' : ''}`;
   const createdBatch = createInventoryBatch(db, {
     product,
     warehouseId: opts.targetWh,
@@ -316,7 +323,7 @@ export function applySupplyInboundItemInTx(
     warehouseId: opts.targetWh,
     movementType: 'supply_in',
     qtyDelta: incomingQty,
-    inboundUnitCost: incomingCost > 0 ? incomingCost : undefined,
+    inboundUnitCost: isGift ? 0 : incomingCost > 0 ? incomingCost : undefined,
     referenceType: 'supply_invoice',
     referenceId: opts.invoiceNumber,
     batchId: createdBatch?.id,

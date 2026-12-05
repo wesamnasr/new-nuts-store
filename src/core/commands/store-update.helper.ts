@@ -21,6 +21,7 @@ import {
   getResolvedReceiptConfig,
   getResolvedThemeConfig,
 } from '@/lib/defaults';
+import { getResolvedBarcodeLabelConfig } from '@/lib/barcode-label-config';
 import { getProductCostForWeight } from '@/lib/pricing';
 import { appendAuditLog } from '@/lib/audit-log';
 import { CommandActor, CommandError } from './pipeline';
@@ -374,6 +375,14 @@ export function runStoreConfigUpdateInTx(
           ? body.settings.thermalPaperWidthMm
           : incomingReceiptConfig.paperWidthMm;
 
+    const incomingBarcodeLabelConfig = body.settings.barcodeLabelConfig
+      ? getResolvedBarcodeLabelConfig({
+          ...db.settings,
+          ...body.settings,
+          barcodeLabelConfig: { ...getResolvedBarcodeLabelConfig(db.settings), ...body.settings.barcodeLabelConfig },
+        })
+      : getResolvedBarcodeLabelConfig(db.settings);
+
     const incomingRolePermissions =
       role === 'super_admin' && body.settings.rolePermissions
         ? getResolvedRolePermissions({ ...db.settings, rolePermissions: body.settings.rolePermissions })
@@ -383,29 +392,18 @@ export function runStoreConfigUpdateInTx(
         ? getResolvedCustomRoles({ ...db.settings, customRoles: body.settings.customRoles })
         : getResolvedCustomRoles(db.settings);
 
-    if (
-      role === 'super_admin' &&
-      Array.isArray(body.settings.customRoles) &&
-      Array.isArray(db.staffAccounts)
-    ) {
+    if (role === 'super_admin' && Array.isArray(body.settings.customRoles) && Array.isArray(db.staffAccounts)) {
       const validCustomRoleIds = new Set(incomingCustomRoles.map((r) => r.id));
       for (const acc of db.staffAccounts) {
-        if (acc.customRoleId && !validCustomRoleIds.has(acc.customRoleId)) {
-          acc.customRoleId = undefined;
-        }
+        if (acc.customRoleId && !validCustomRoleIds.has(acc.customRoleId)) acc.customRoleId = undefined;
       }
     }
 
     const prevStoreName = db.settings.storeName;
     const prevEnableTax = db.settings.enableTax;
     const prevEnableCredit = db.settings.enableCreditSales;
-
     const updatedRoleCredLabels = applyPrimaryRoleCredentialsInTx(
-      role,
-      actor,
-      body.settings as Record<string, unknown>,
-      preservedStaffAccounts,
-      db.settings as unknown as Record<string, unknown>
+      role, actor, body.settings as Record<string, unknown>, preservedStaffAccounts, db.settings as unknown as Record<string, unknown>
     );
 
     const SECRET_KEYS = [
@@ -431,6 +429,7 @@ export function runStoreConfigUpdateInTx(
       pageContent: incomingPageContent,
       themeConfig: incomingThemeConfig,
       receiptConfig: { ...incomingReceiptConfig, paperWidthMm: resolvedPaperWidthMm },
+      barcodeLabelConfig: incomingBarcodeLabelConfig,
       thermalPaperWidthMm: resolvedPaperWidthMm,
       posWorkMode: 'shift',
       rolePermissions: incomingRolePermissions,

@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import { useStore } from '@/context/StoreContext';
 import type {
   Category,
+  Coupon,
   FlashPromotion,
   Product,
   StoreSettings,
@@ -20,6 +21,7 @@ interface HomePageClientProps {
   initialProducts: Product[];
   initialPromotions: FlashPromotion[];
   initialSettings?: StoreSettings;
+  previewFallbackCoupons?: Coupon[];
 }
 
 export default function HomePageClient({
@@ -27,6 +29,7 @@ export default function HomePageClient({
   initialProducts,
   initialPromotions,
   initialSettings,
+  previewFallbackCoupons,
 }: HomePageClientProps) {
   const { storeData } = useStore();
 
@@ -72,6 +75,7 @@ export default function HomePageClient({
       <SpecialOffersAndBoxesSection
         promotions={activePromotions}
         products={products}
+        previewFallbackCoupons={previewFallbackCoupons}
       />
       <StoreBranchAndVipSection />
       <ZainLandingSections products={products} />

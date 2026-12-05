@@ -9,7 +9,8 @@ import {
 } from 'lucide-react';
 import { Product } from '@/types/store';
 import { useStore } from '@/context/StoreContext';
-import { getCurrencySymbol } from '@/lib/defaults';
+import { getCurrencySymbol, getSafeImageUrl } from '@/lib/defaults';
+import { getResolvedFaqItems } from '@/lib/dynamic-storefront';
 import { getFreeShippingThresholdForMethod } from '@/lib/egypt-shipping';
 
 interface ZainLandingSectionsProps {
@@ -64,27 +65,8 @@ export default function ZainLandingSections({
   }, [products]);
 
   const faqItems: FaqItem[] = useMemo(
-    () => [
-      {
-        question: 'المكسرات والبن هيوصلوني طازة ومقرمشين؟',
-        answer:
-          'أكيد، في محمصة حفصة بنحمص ونعبّي طلبك طازج يومياً في أكياس محكمة الغلق حرارياً تحفظ القرمشة والريحة طول رحلة الشحن لحد باب بيتك.',
-      },
-      {
-        question: 'إزاي الشحن لكل محافظات مصر وبني مزار شغال؟',
-        answer: `عندنا مخزنين (مخزن ٦ أكتوبر للقاهرة الكبرى والوجه البحري، ومخزن بني مزار للمنيا والصعيد)؛ القاهرة والجيزة والمنيا خلال ٢٤ ساعة وباقي المحافظات من يوم ليومين عمل، وكمان في بني مزار توصيل فوري خلال ٣٠–٤٥ دقيقة ودورية يومية للقرى.`,
-      },
-      {
-        question: 'أقدر أعاين الطلب قبل ما أدفع للمندوب؟',
-        answer:
-          'طبعاً! الدفع عند الاستلام متاح لكل محافظات مصر، ومش هتدفع مليم غير لما تستلم وتعاين طلبك بنفسك، كما يتاح الدفع عبر فودافون كاش وإنستا باي.',
-      },
-      {
-        question: 'إمتى باخد شحن مجاني أو كاش باك VIP؟',
-        answer: `بتحصل على شحن مجاني تلقائياً داخل بني مزار للطلبات فوق ${localFreeThreshold} ${currency} ولكل المحافظات للطلبات فوق ${govFreeThreshold} ${currency}، وكمان ٥٪ كاش باك في محفظة VIP برقم موبايلك.`,
-      },
-    ],
-    [localFreeThreshold, govFreeThreshold, currency]
+    () => getResolvedFaqItems(settings),
+    [settings]
   );
 
   return (

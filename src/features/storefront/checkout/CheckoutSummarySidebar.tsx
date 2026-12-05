@@ -331,7 +331,7 @@ export default function CheckoutSummarySidebar({
             {sortProductsForStorefront(
               products.filter(
                 (p) =>
-                  (p.inStock || settings?.allowOutOfStockSale === true) &&
+                  (p.inStock || settings?.allowOutOfStockSale !== false) &&
                   p.showOnline !== false &&
                   p.weights?.length > 0
               ),

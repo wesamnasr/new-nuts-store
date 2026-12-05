@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   CreditCard,
@@ -10,18 +10,17 @@ import {
   MapPin,
   Palette,
   ShoppingBag,
+  Sliders,
 } from 'lucide-react';
 import type {
   Category,
   Order,
   Product,
   ShippingRate,
-  StorePageContent,
   StoreSettings,
   StoreThemeConfig,
 } from '@/types/store';
 import { useStore } from '@/context/StoreContext';
-import { formatCategoryName, getResolvedPageContent } from '@/lib/defaults';
 import { buildUrlWithParams, updateUrlQueryParams, useBrowserUrlSync } from '@/lib/url-sync';
 import type { AdminTab } from '@/features/admin/admin.constants';
 import StorefrontLandingTab from '@/features/storefront/cms/StorefrontLandingTab';
@@ -29,8 +28,17 @@ import StorefrontThemeTab from '@/features/storefront/cms/StorefrontThemeTab';
 import StorefrontProductsTab from '@/features/storefront/cms/StorefrontProductsTab';
 import StorefrontLocalDeliveryTab from '@/features/storefront/cms/StorefrontLocalDeliveryTab';
 import StorefrontCheckoutPaymentTab from '@/features/storefront/cms/StorefrontCheckoutPaymentTab';
+import StorefrontDynamicContentTab from '@/features/storefront/cms/StorefrontDynamicContentTab';
+import StorefrontLivePreviewPane from '@/features/storefront/cms/StorefrontLivePreviewPane';
+import { useStorefrontCmsDrafts } from '@/features/storefront/cms/useStorefrontCmsDrafts';
 
-export type CmsSubTab = 'landing' | 'theme' | 'products' | 'local_delivery' | 'checkout';
+export type CmsSubTab =
+  | 'landing'
+  | 'theme'
+  | 'products'
+  | 'local_delivery'
+  | 'checkout'
+  | 'content_pricing';
 
 const VALID_CMS_SUBTABS: ReadonlyArray<CmsSubTab> = [
   'landing',
@@ -38,6 +46,7 @@ const VALID_CMS_SUBTABS: ReadonlyArray<CmsSubTab> = [
   'products',
   'local_delivery',
   'checkout',
+  'content_pricing',
 ];
 
 function resolveCmsSubTab(
@@ -89,6 +98,7 @@ export default function StorefrontCmsWorkspace({
   const [subTab, setSubTab] = useState<CmsSubTab>(() =>
     resolveCmsSubTab(activeTab, null, initialSubTab)
   );
+  const [shippingResetSignal, setShippingResetSignal] = useState(0);
 
   useBrowserUrlSync((params) => {
     setSubTab(resolveCmsSubTab(activeTab, params.get('subtab'), initialSubTab));
@@ -102,101 +112,48 @@ export default function StorefrontCmsWorkspace({
     });
   };
 
-  const resolvedContent = useMemo(() => getResolvedPageContent(settings), [settings]);
-  const [pageDraft, setPageDraft] = useState<StorePageContent>(resolvedContent);
-  const [announcementText, setAnnouncementText] = useState(settings.announcementText || '');
-  const [showOutOfStock, setShowOutOfStock] = useState(
-    settings.storefrontShowOutOfStock !== false
-  );
-  const [defaultSort, setDefaultSort] = useState<
-    'featured' | 'price_asc' | 'price_desc' | 'newest'
-  >(settings.storefrontDefaultSort || 'featured');
-
-  const lastSyncedSigRef = useRef<string>('');
-  useEffect(() => {
-    const sig = JSON.stringify({
-      announcementText: settings.announcementText,
-      storefrontShowOutOfStock: settings.storefrontShowOutOfStock,
-      storefrontDefaultSort: settings.storefrontDefaultSort,
-      pageContent: settings.pageContent,
-    });
-    if (sig === lastSyncedSigRef.current) return;
-    lastSyncedSigRef.current = sig;
-    setPageDraft(resolvedContent);
-    setAnnouncementText(settings.announcementText || '');
-    setShowOutOfStock(settings.storefrontShowOutOfStock !== false);
-    setDefaultSort(settings.storefrontDefaultSort || 'featured');
-  }, [settings, resolvedContent]);
+  const drafts = useStorefrontCmsDrafts({
+    settings,
+    products,
+    categories,
+    shippingRates: effectiveShippingRates,
+    setThemeOverride: effectiveSetThemeOverride,
+    onUpdateStorePayload,
+  });
 
   const onlineVisibleCount = useMemo(
-    () => products.filter((p) => p.showOnline !== false).length,
-    [products]
+    () => drafts.productsDraft.filter((p) => p.showOnline !== false).length,
+    [drafts.productsDraft]
   );
 
-  const handleSaveLanding = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await onUpdateStorePayload(
-      {
-        settings: {
-          ...settings,
-          announcementText,
-          pageContent: pageDraft,
-        },
-      },
-      'تم حفظ إعدادات صفحة الهبوط للمتجر الإلكتروني بنجاح'
-    );
+  const handleResetActiveTab = () => {
+    drafts.resetTab(subTab);
+    if (subTab === 'checkout') {
+      setShippingResetSignal((n) => n + 1);
+    }
   };
 
-  const handleSaveStorefrontShopRules = async () => {
-    await onUpdateStorePayload(
-      {
-        settings: {
-          ...settings,
-          storefrontShowOutOfStock: showOutOfStock,
-          storefrontDefaultSort: defaultSort,
-        },
-      },
-      'تم حفظ إعدادات عرض المنتجات في المتجر الإلكتروني'
-    );
-  };
-
-  const toggleProductOnline = async (prodId: string) => {
-    const updated = products.map((p) =>
-      p.id === prodId ? { ...p, showOnline: p.showOnline === false ? true : false } : p
-    );
-    await onUpdateStorePayload({ products: updated }, 'تم تحديث ظهور المنتج على المتجر الأونلاين');
-  };
-
-  const bulkToggleProductsOnline = async (productIds: string[], showOnline: boolean) => {
-    if (productIds.length === 0) return;
-    const idSet = new Set(productIds);
-    const updated = products.map((p) => (idSet.has(p.id) ? { ...p, showOnline } : p));
-    await onUpdateStorePayload(
-      { products: updated },
-      showOnline
-        ? 'تم إظهار المنتجات المحددة على المتجر الإلكتروني'
-        : 'تم إخفاء المنتجات المحددة عن المتجر الإلكتروني'
-    );
-  };
-
-  const updateProductSlug = async (prodId: string, nextSlug: string) => {
-    const clean = nextSlug.trim();
-    if (!clean) return;
-    const updated = products.map((p) => (p.id === prodId ? { ...p, slug: clean } : p));
-    await onUpdateStorePayload({ products: updated }, 'تم تحديث رابط المنتج بالمتجر الإلكتروني');
-  };
-
-  const toggleCategoryOnline = async (cat: Category) => {
-    const nextOnline = cat.showOnline === false;
-    const updated = categories.map((c) =>
-      c.id === cat.id ? { ...c, showOnline: nextOnline } : c
-    );
-    await onUpdateStorePayload(
-      { categories: updated },
-      nextOnline
-        ? `تم إظهار قسم «${formatCategoryName(cat.name)}» على المتجر الإلكتروني`
-        : `تم إخفاء قسم «${formatCategoryName(cat.name)}» عن المتجر الإلكتروني`
-    );
+  const handleSaveActiveTab = async () => {
+    switch (subTab) {
+      case 'landing':
+        await drafts.saveLanding();
+        break;
+      case 'theme':
+        await drafts.saveTheme();
+        break;
+      case 'products':
+        await drafts.saveProductsAndRules();
+        break;
+      case 'local_delivery':
+        await drafts.saveLocalDelivery();
+        break;
+      case 'checkout':
+        await drafts.saveCheckoutPayment();
+        break;
+      case 'content_pricing':
+        await drafts.saveContentPricing();
+        break;
+    }
   };
 
   return (
@@ -212,7 +169,7 @@ export default function StorefrontCmsWorkspace({
               المتجر الإلكتروني (الهبوط • الهوية والثيمات • المنتجات والأقسام • التوصيل • الدفع والشحن)
             </h2>
             <p className="text-xs text-slate-500">
-              المنطقة الوحيدة والحصرية للتحكم في كل إعدادات الموقع الإلكتروني: الواجهة، المظهر، ظهور الأصناف والأقسام، التوصيل المحلي، والدفع والشحن.
+              المنطقة الوحيدة والحصرية للتحكم في كل إعدادات الموقع الإلكتروني: الواجهة، المظهر، ظهور الأصناف والأقسام، التوصيل المحلي، والدفع والشحن مع معاينة حية قبل النشر.
             </p>
           </div>
         </div>
@@ -236,26 +193,37 @@ export default function StorefrontCmsWorkspace({
             id: 'landing' as const,
             label: '١. صفحة الهبوط (الرئيسية)',
             icon: <LayoutTemplate className="w-4 h-4" />,
+            dirty: drafts.landingDirty,
           },
           {
             id: 'theme' as const,
             label: '٢. الهوية والسمات',
             icon: <Palette className="w-4 h-4" />,
+            dirty: drafts.themeDirty,
           },
           {
             id: 'products' as const,
-            label: `٣. المنتجات والأقسام (${onlineVisibleCount}/${products.length} ظاهر)`,
+            label: `٣. المنتجات والأقسام (${onlineVisibleCount}/${drafts.productsDraft.length} ظاهر)`,
             icon: <ShoppingBag className="w-4 h-4" />,
+            dirty: drafts.productsDirty,
           },
           {
             id: 'local_delivery' as const,
             label: '٤. التوصيل المحلي والقرى',
             icon: <MapPin className="w-4 h-4" />,
+            dirty: drafts.localDeliveryDirty,
           },
           {
             id: 'checkout' as const,
             label: '٥. الدفع والشحن والمحافظات',
             icon: <CreditCard className="w-4 h-4" />,
+            dirty: drafts.checkoutDirty,
+          },
+          {
+            id: 'content_pricing' as const,
+            label: '٦. البوكسات والبن والأسئلة والفرع',
+            icon: <Sliders className="w-4 h-4" />,
+            dirty: drafts.contentPricingDirty,
           },
         ] as const).map((tab) => (
           <a
@@ -276,68 +244,147 @@ export default function StorefrontCmsWorkspace({
           >
             {tab.icon}
             <span>{tab.label}</span>
+            {tab.dirty && (
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  subTab === tab.id ? 'bg-amber-300' : 'bg-amber-500'
+                }`}
+                title="تعديلات مسودة غير محفوظة"
+              />
+            )}
           </a>
         ))}
       </div>
 
-      {subTab === 'landing' && (
-        <StorefrontLandingTab
-          pageDraft={pageDraft}
-          setPageDraft={setPageDraft}
-          announcementText={announcementText}
-          setAnnouncementText={setAnnouncementText}
-          saving={saving}
-          onSubmit={handleSaveLanding}
-        />
-      )}
+      {/* Split-Screen Studio: Section Controls (Right) + Live Miniature Preview (Left) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <div className="xl:col-span-7 min-w-0 space-y-4">
+          {subTab === 'landing' && (
+            <StorefrontLandingTab
+              pageDraft={drafts.pageDraft}
+              setPageDraft={drafts.setPageDraft}
+              announcementText={drafts.announcementText}
+              setAnnouncementText={drafts.setAnnouncementText}
+              isDirty={drafts.landingDirty}
+              onReset={drafts.resetLandingDraft}
+              saving={saving}
+              onSubmit={drafts.saveLanding}
+            />
+          )}
 
-      {subTab === 'theme' && (
-        <StorefrontThemeTab
-          settings={settings}
-          saving={saving}
-          setThemeOverride={effectiveSetThemeOverride}
-          onUpdateStorePayload={onUpdateStorePayload}
-        />
-      )}
+          {subTab === 'theme' && (
+            <StorefrontThemeTab
+              settings={settings}
+              themeDraft={drafts.themeDraft}
+              setThemeDraft={drafts.setThemeDraft}
+              isDirty={drafts.themeDirty}
+              saving={saving}
+              onSave={() => void drafts.saveTheme()}
+              onReset={drafts.resetThemeDraft}
+            />
+          )}
 
-      {subTab === 'products' && (
-        <StorefrontProductsTab
-          products={products}
-          categories={categories}
-          showOutOfStock={showOutOfStock}
-          setShowOutOfStock={setShowOutOfStock}
-          defaultSort={defaultSort}
-          setDefaultSort={setDefaultSort}
-          saving={saving}
-          onSaveRules={() => void handleSaveStorefrontShopRules()}
-          onToggleProductOnline={(id) => void toggleProductOnline(id)}
-          onBulkToggleProductsOnline={(ids, showOnline) =>
-            void bulkToggleProductsOnline(ids, showOnline)
-          }
-          onUpdateProductSlug={(id, slug) => void updateProductSlug(id, slug)}
-          onToggleCategoryOnline={(cat) => void toggleCategoryOnline(cat)}
-        />
-      )}
+          {subTab === 'products' && (
+            <StorefrontProductsTab
+              products={drafts.productsDraft}
+              categories={drafts.categoriesDraft}
+              showOutOfStock={drafts.showOutOfStock}
+              setShowOutOfStock={drafts.setShowOutOfStock}
+              defaultSort={drafts.defaultSort}
+              setDefaultSort={drafts.setDefaultSort}
+              modifiedProductIds={drafts.modifiedProductIds}
+              modifiedCategoryIds={drafts.modifiedCategoryIds}
+              isDirty={drafts.productsDirty}
+              dirtyCount={drafts.productsDirtyCount}
+              saving={saving}
+              onSaveAll={() => void drafts.saveProductsAndRules()}
+              onResetDraft={drafts.resetProductsDraft}
+              onToggleProductOnline={drafts.toggleProductOnlineDraft}
+              onBulkToggleProductsOnline={drafts.bulkToggleProductsOnlineDraft}
+              onUpdateProductSlug={drafts.updateProductSlugDraft}
+              onToggleCategoryOnline={drafts.toggleCategoryOnlineDraft}
+            />
+          )}
 
-      {subTab === 'local_delivery' && (
-        <StorefrontLocalDeliveryTab
-          settings={settings}
-          saving={saving}
-          onUpdateStorePayload={onUpdateStorePayload}
-        />
-      )}
+          {subTab === 'local_delivery' && (
+            <StorefrontLocalDeliveryTab
+              settings={settings}
+              enableVillageBatchesDraft={drafts.enableVillageBatchesDraft}
+              setEnableVillageBatchesDraft={drafts.setEnableVillageBatchesDraft}
+              cityNameDraft={drafts.cityNameDraft}
+              setCityNameDraft={drafts.setCityNameDraft}
+              bandarShippingCostDraft={drafts.bandarShippingCostDraft}
+              setBandarShippingCostDraft={drafts.setBandarShippingCostDraft}
+              villagesShippingCostDraft={drafts.villagesShippingCostDraft}
+              setVillagesShippingCostDraft={drafts.setVillagesShippingCostDraft}
+              minOrderVillagesDraft={drafts.minOrderVillagesDraft}
+              setMinOrderVillagesDraft={drafts.setMinOrderVillagesDraft}
+              bandarZonesText={drafts.bandarZonesText}
+              setBandarZonesText={drafts.setBandarZonesText}
+              villageZonesText={drafts.villageZonesText}
+              setVillageZonesText={drafts.setVillageZonesText}
+              deliveryBatchesText={drafts.deliveryBatchesText}
+              setDeliveryBatchesText={drafts.setDeliveryBatchesText}
+              isDirty={drafts.localDeliveryDirty}
+              onReset={drafts.resetLocalDeliveryDraft}
+              saving={saving}
+              onSubmit={drafts.saveLocalDelivery}
+            />
+          )}
 
-      {subTab === 'checkout' && (
-        <StorefrontCheckoutPaymentTab
-          settings={settings}
-          shippingRates={effectiveShippingRates}
-          orders={effectiveOrders}
-          pageDraft={pageDraft}
-          setPageDraft={setPageDraft}
-          saving={saving}
-          onUpdateStorePayload={onUpdateStorePayload}
-        />
-      )}
+          {subTab === 'checkout' && (
+            <StorefrontCheckoutPaymentTab
+              settings={settings}
+              shippingRates={effectiveShippingRates}
+              orders={effectiveOrders}
+              pageDraft={drafts.pageDraft}
+              setPageDraft={drafts.setPageDraft}
+              minOnlineOrder={drafts.minOnlineOrder}
+              setMinOnlineOrder={drafts.setMinOnlineOrder}
+              freeShipLocal={drafts.freeShipLocal}
+              setFreeShipLocal={drafts.setFreeShipLocal}
+              freeShipGov={drafts.freeShipGov}
+              setFreeShipGov={drafts.setFreeShipGov}
+              instapayAddress={drafts.instapayAddress}
+              setInstapayAddress={drafts.setInstapayAddress}
+              vodafoneCashNumber={drafts.vodafoneCashNumber}
+              setVodafoneCashNumber={drafts.setVodafoneCashNumber}
+              checkoutSuccessNote={drafts.checkoutSuccessNote}
+              setCheckoutSuccessNote={drafts.setCheckoutSuccessNote}
+              onDraftShippingRatesChange={drafts.setShippingRatesDraft}
+              shippingResetSignal={shippingResetSignal}
+              isDirty={drafts.checkoutDirty}
+              onReset={handleResetActiveTab}
+              saving={saving}
+              onSubmit={drafts.saveCheckoutPayment}
+              onUpdateStorePayload={onUpdateStorePayload}
+            />
+          )}
+
+          {subTab === 'content_pricing' && (
+            <StorefrontDynamicContentTab
+              settings={settings}
+              pageDraft={drafts.pageDraft}
+              setPageDraft={drafts.setPageDraft}
+              isDirty={drafts.contentPricingDirty}
+              onReset={drafts.resetContentPricingDraft}
+              saving={saving}
+              onSubmit={drafts.saveContentPricing}
+            />
+          )}
+        </div>
+
+        <div className="xl:col-span-5 xl:sticky xl:top-4 min-w-0">
+          <StorefrontLivePreviewPane
+            section={subTab}
+            payload={drafts.previewPayload}
+            isDirty={drafts.isTabDirty(subTab)}
+            saving={saving}
+            onResetDraft={handleResetActiveTab}
+            onSaveDraft={() => void handleSaveActiveTab()}
+          />
+        </div>
+      </div>
     </div>
   );
 }

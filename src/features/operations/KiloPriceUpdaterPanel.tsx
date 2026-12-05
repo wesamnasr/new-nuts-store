@@ -1,12 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import {
-  generateWeightsFromKiloPrice,
-  isUnitProduct,
-  productMatchesBarcodeQuery,
-} from '@/lib/pricing';
-import { matchesArabicQuery } from '@/lib/arabic-search';
+import { generateWeightsFromKiloPrice, isUnitProduct } from '@/lib/pricing';
 import { Product } from '@/types/store';
 import {
   KiloEditDraft,
@@ -41,11 +36,11 @@ export default function KiloPriceUpdaterPanel({
 
   const filteredKiloProducts = useMemo(() => {
     if (!searchKilo.trim()) return weightProducts;
+    const q = searchKilo.trim().toLowerCase();
     return weightProducts.filter(
       (p) =>
-        matchesArabicQuery(p.name, searchKilo) ||
-        matchesArabicQuery(p.subCategory || '', searchKilo) ||
-        productMatchesBarcodeQuery(p, searchKilo)
+        p.name.toLowerCase().includes(q) ||
+        (p.subCategory || '').toLowerCase().includes(q)
     );
   }, [weightProducts, searchKilo]);
 
@@ -110,7 +105,7 @@ export default function KiloPriceUpdaterPanel({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#FAF6F0] p-3 rounded-xl border border-[#E8E0D5]">
         <div>
           <p className="text-xs text-[#231710] font-bold">
-            تحديث سريع لسعر وتكلفة الكيلو (عرض {filteredKiloProducts.length} من {weightProducts.length} صنف بالوزن)
+            تحديث سريع لسعر وتكلفة الكيلو ({weightProducts.length} صنف بالوزن)
           </p>
           <p className="text-[11px] text-[#6B5644]">
             أصناف القطعة والعلب مستثناة تلقائياً لحماية وحداتها من التحويل لأوزان جرامية — يتفعل زر التحديث فور تعديل سعر أو تكلفة أي صنف
@@ -127,7 +122,7 @@ export default function KiloPriceUpdaterPanel({
 
       <div className="overflow-x-auto rounded-xl border border-[#E8E0D5]">
         <table className="w-full text-right text-xs border-collapse">
-          <thead className="sticky top-0 z-10">
+          <thead>
             <tr className="bg-[#FAF6F0] text-[#231710] border-b border-[#E8E0D5] font-bold">
               <th className="p-3">الصنف</th>
               <th className="p-3">تكلفة الكيلو</th>
@@ -137,13 +132,6 @@ export default function KiloPriceUpdaterPanel({
             </tr>
           </thead>
           <tbody className="divide-y divide-[#F2ECE2]">
-            {filteredKiloProducts.length === 0 && (
-              <tr>
-                <td colSpan={5} className="p-6 text-center text-xs font-bold text-[#6B5644]">
-                  لا توجد أصناف بالوزن مطابقة لبحثك
-                </td>
-              </tr>
-            )}
             {filteredKiloProducts.map((prod) => {
               const rowState = resolveKiloRowState(prod, kiloEdits[prod.id]);
               const previewWeights = generateWeightsFromKiloPrice(rowState.previewPrice);

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -27,10 +27,6 @@ interface PosTopBarProps {
   currency: string;
   activePage: PosPageId;
   setActivePage: (p: PosPageId) => void;
-  boxTab: 'ready' | 'touch_builder';
-  setBoxTab: (t: 'ready' | 'touch_builder') => void;
-  coffeeTab: 'ready' | 'custom_bag';
-  setCoffeeTab: (t: 'ready' | 'custom_bag') => void;
   syncPosUrl: (updates: Record<string, string | null>) => void;
   featureFlags: StoreFeatureFlags;
   pendingOnlineCount: number;
@@ -63,10 +59,6 @@ export default function PosTopBar({
   currency,
   activePage,
   setActivePage,
-  boxTab,
-  setBoxTab,
-  coffeeTab,
-  setCoffeeTab,
   syncPosUrl,
   featureFlags,
   pendingOnlineCount,
@@ -90,28 +82,8 @@ export default function PosTopBar({
   posNetTotal,
   onLogout,
 }: PosTopBarProps) {
-  const [openNavMenu, setOpenNavMenu] = useState<null | 'boxes_coffee'>(null);
-  const topBarRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!openNavMenu) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (topBarRef.current && !topBarRef.current.contains(e.target as Node)) setOpenNavMenu(null);
-    };
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenNavMenu(null);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    window.addEventListener('keydown', handleEsc);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      window.removeEventListener('keydown', handleEsc);
-    };
-  }, [openNavMenu]);
-
   return (
     <header
-      ref={topBarRef}
       className={
         isEmbeddedInAdmin
           ? 'bg-white text-slate-900 border-b border-slate-200 px-2 sm:px-3 py-1.5 relative z-30 rounded-t-xl'
@@ -124,12 +96,6 @@ export default function PosTopBar({
           storeName={storeName}
           activePage={activePage}
           setActivePage={setActivePage}
-          boxTab={boxTab}
-          setBoxTab={setBoxTab}
-          coffeeTab={coffeeTab}
-          setCoffeeTab={setCoffeeTab}
-          openNavMenu={openNavMenu}
-          setOpenNavMenu={setOpenNavMenu}
           syncPosUrl={syncPosUrl}
           featureFlags={featureFlags}
           pendingOnlineCount={pendingOnlineCount}
@@ -167,7 +133,7 @@ export default function PosTopBar({
             </div>
           )}
 
-          {activePage !== 'direct_sales' && (posRole === 'super_admin' || posRole === 'admin') && (
+          {!isSellingPage && (posRole === 'super_admin' || posRole === 'admin') && (
             <button
               type="button"
               onClick={onOpenQuickAddProduct}
@@ -233,7 +199,6 @@ export default function PosTopBar({
             <button
               type="button"
               onClick={() => {
-                setOpenNavMenu(null);
                 setActivePage('shift_summary');
                 syncPosUrl({ posPage: 'shift_summary', posSub: null });
               }}
@@ -260,7 +225,6 @@ export default function PosTopBar({
             <button
               type="button"
               onClick={() => {
-                setOpenNavMenu(null);
                 setActivePage('shift_summary');
                 syncPosUrl({ posPage: 'shift_summary', posSub: null });
               }}
@@ -275,7 +239,6 @@ export default function PosTopBar({
             <button
               type="button"
               onClick={() => {
-                setOpenNavMenu(null);
                 setActivePage('direct_sales');
                 syncPosUrl({ posPage: null, posSub: null });
               }}

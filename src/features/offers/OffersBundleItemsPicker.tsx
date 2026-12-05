@@ -9,6 +9,7 @@ import {
   getResolvedProductWeights,
   isUnitProduct,
 } from '@/lib/pricing';
+import { matchesArabicQuery } from '@/lib/arabic-search';
 
 interface OffersBundleItemsPickerProps {
   products: Product[];
@@ -33,11 +34,9 @@ export default function OffersBundleItemsPicker({
   const [pickerQty, setPickerQty] = useState(1);
 
   const filteredProducts = useMemo(() => {
-    const q = pickerSearch.trim().toLowerCase();
-    if (!q) return products.slice(0, 40);
-    return products
-      .filter((p) => p.name.toLowerCase().includes(q) || (p.subtitle || '').toLowerCase().includes(q))
-      .slice(0, 40);
+    const q = pickerSearch.trim();
+    if (!q) return products;
+    return products.filter((p) => matchesArabicQuery(q, p.name, p.subtitle, p.barcode));
   }, [products, pickerSearch]);
 
   const selectedProduct = useMemo(

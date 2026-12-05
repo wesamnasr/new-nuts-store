@@ -24,6 +24,7 @@ import {
   getResolvedReceiptConfig,
   getResolvedThemeConfig,
 } from '@/lib/defaults';
+import { getResolvedBarcodeLabelConfig } from '@/lib/barcode-label-config';
 import { ensureConfigRowExists, mapPayloadRows } from './shared';
 
 /**
@@ -50,8 +51,9 @@ export async function queryStorefrontDirect(): Promise<DatabaseSchema> {
           pageContent: getResolvedPageContent(configSlice.settings),
           themeConfig: getResolvedThemeConfig(configSlice.settings),
           receiptConfig: getResolvedReceiptConfig(configSlice.settings),
+          barcodeLabelConfig: getResolvedBarcodeLabelConfig(configSlice.settings),
           posWorkMode: 'shift',
-          allowOutOfStockSale: Boolean(configSlice.settings.allowOutOfStockSale),
+          allowOutOfStockSale: configSlice.settings.allowOutOfStockSale !== false,
         }
       : configSlice.settings;
 

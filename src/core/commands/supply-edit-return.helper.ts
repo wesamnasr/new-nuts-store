@@ -8,20 +8,21 @@ import type {
   SupplierPaymentRecord,
   SupplyInvoice,
   SupplyInvoiceItem,
-  SupplyReturnRecord,
   TreasuryAccountId,
 } from '@/types/store';
 import { applyStockMovement } from '@/lib/inventory-ledger';
 import { recordTreasuryTransaction, TREASURY_ACCOUNT_META } from '@/lib/treasury';
 import {
-  postSupplierPaymentJournal, postSupplyApprovalJournal, postSupplyReturnJournal,
+  postSupplierPaymentJournal, postSupplyApprovalJournal,
   reverseJournalEntriesForReference,
 } from '@/lib/journal-engine';
 import { appendAuditLog } from '@/lib/audit-log';
+import { computeSupplyInvoiceTotals } from '@/core/domain/supply-pricing';
 import { CommandActor, CommandError, assertAccountingPeriodOpen } from './pipeline';
 import {
   materializeApprovedEditNewProductsInTx, parseAndValidateNewProductSpec,
 } from './supply-new-product.helper';
+export { runSupplyReturnInTx } from './supply-return.helper';
 
 export function syncInvoicePayableFields(inv: SupplyInvoice): void {
   const total = Math.max(0, Math.round((Number(inv.totalAmount) || 0) * 100) / 100);
@@ -64,8 +65,10 @@ export function runSupplyEditInTx(
     const isNewProd = !matchedProduct && Boolean(raw.isNewProduct || raw.newProductSpec);
     const newSpec = isNewProd ? parseAndValidateNewProductSpec(raw, db, seenBarcodes) : undefined;
     const isUnitMode = newSpec?.sellingMode === 'unit' || raw.sellingMode === 'unit' || matchedProduct?.sellingMode === 'unit';
+    const isGift = Boolean(raw.isGift);
     const qty = Number(isUnitMode ? raw.unitsCount ?? raw.quantityUnits ?? raw.quantityKg : raw.quantityKg ?? raw.unitsCount);
-    const cost = Number(isUnitMode ? raw.unitCost ?? raw.costPerKg : raw.costPerKg ?? raw.unitCost);
+    const rawCost = Number(isUnitMode ? raw.unitCost ?? raw.costPerKg : raw.costPerKg ?? raw.unitCost);
+    const cost = isGift ? 0 : rawCost;
     const prodName = String(newSpec?.name || raw.productName || matchedProduct?.name || '').trim();
     const prodId = String(raw.productId || (isNewProd ? `new-sup-${Date.now()}-${i}` : `custom-${Date.now()}`)).trim();
 
@@ -74,8 +77,13 @@ export function runSupplyEditInTx(
     }
 
     const cleanQty = isUnitMode ? Math.max(1, Math.round(qty)) : Math.round(qty * 1000) / 1000;
-    const cleanCost = Math.round(cost * 100) / 100;
-    const lineTotal = Math.round(cleanQty * cleanCost * 100) / 100;
+    const cleanCost = isGift ? 0 : Math.round(cost * 100) / 100;
+    const lineTotal = isGift ? 0 : Math.round(cleanQty * cleanCost * 100) / 100;
+    const rawGiftRef = Number(raw.giftReferenceUnitCost);
+    const giftReferenceUnitCost =
+      isGift && Number.isFinite(rawGiftRef) && rawGiftRef > 0
+        ? Math.round(rawGiftRef * 100) / 100
+        : undefined;
 
     nextItems.push({
       productId: prodId,
@@ -90,9 +98,24 @@ export function runSupplyEditInTx(
       weightVarianceKg: isUnitMode ? undefined : 0,
       costPerKg: cleanCost,
       totalCost: lineTotal,
+      ...(isGift ? { isGift: true, ...(giftReferenceUnitCost ? { giftReferenceUnitCost } : {}) } : {}),
       ...(isNewProd && newSpec ? { isNewProduct: true, newProductSpec: newSpec } : {}),
     });
   }
+
+  const editSubtotal =
+    Math.round(nextItems.reduce((sum, it) => sum + (Number(it.totalCost) || 0), 0) * 100) / 100;
+  const pricing = computeSupplyInvoiceTotals({
+    subtotalAmount: editSubtotal,
+    discountType: body.discountType !== undefined ? body.discountType : invoice.discountType,
+    discountValue:
+      body.discountValue !== undefined
+        ? body.discountValue
+        : body.discountAmount !== undefined
+          ? body.discountAmount
+          : (invoice.discountValue ?? invoice.discountAmount),
+    taxRatePercent: body.taxRatePercent !== undefined ? body.taxRatePercent : invoice.taxRatePercent,
+  });
 
   if (invoice.status === 'approved') {
     materializeApprovedEditNewProductsInTx(db, nextItems, {
@@ -109,16 +132,23 @@ export function runSupplyEditInTx(
     }
 
     const newQtyByProd: Record<string, number> = {};
-    const newCostByProd: Record<string, number> = {};
+    const newValByProd: Record<string, number> = {};
+    const newPaidCostByProd: Record<string, number> = {};
     for (const it of nextItems) {
       const p = db.products.find((x) => x.id === it.productId);
       if (!p) continue;
       const isU = p.sellingMode === 'unit' || it.sellingMode === 'unit';
       const q =
         Number(it.actualScaleQty ?? (isU ? it.unitsCount ?? it.quantityKg : it.quantityKg)) || 0;
-      const c = Number(isU ? it.unitCost ?? it.costPerKg : it.costPerKg) || 0;
+      const rawUnitC = Number(isU ? it.unitCost ?? it.costPerKg : it.costPerKg) || 0;
+      const effectiveLineUnitCost = it.isGift
+        ? 0
+        : Math.round(rawUnitC * pricing.landedCostFactor * 100) / 100;
       newQtyByProd[p.id] = (newQtyByProd[p.id] || 0) + q;
-      if (c > 0) newCostByProd[p.id] = c;
+      newValByProd[p.id] = (newValByProd[p.id] || 0) + q * effectiveLineUnitCost;
+      if (!it.isGift && effectiveLineUnitCost > 0) {
+        newPaidCostByProd[p.id] = effectiveLineUnitCost;
+      }
     }
 
     const allProdIds = new Set([...Object.keys(oldQtyByProd), ...Object.keys(newQtyByProd)]);
@@ -145,17 +175,18 @@ export function runSupplyEditInTx(
           notes: `تسوية تعديل فاتورة مشتريات #${invoice.invoiceNumber}`,
         });
       }
-      if (newCostByProd[pid] && newCostByProd[pid] > 0) {
-        const newUnitCost = newCostByProd[pid];
-        prod.lastPurchaseCostPerKg = newUnitCost;
+      if (newQty > 0) {
+        const newLineVal = newValByProd[pid] || 0;
+        const avgNewUnitCost = Math.round((newLineVal / newQty) * 100) / 100;
+        if (newPaidCostByProd[pid] && newPaidCostByProd[pid] > 0) {
+          prod.lastPurchaseCostPerKg = newPaidCostByProd[pid];
+        }
         const preExistingStock = Math.max(0, curr - oldQty);
         const combinedStock = preExistingStock + newQty;
         const recomputedWac =
           preExistingStock > 0 && currentWac > 0 && combinedStock > 0
-            ? Math.round(
-                ((preExistingStock * currentWac + newQty * newUnitCost) / combinedStock) * 100
-              ) / 100
-            : Math.round(newUnitCost * 100) / 100;
+            ? Math.round(((preExistingStock * currentWac + newLineVal) / combinedStock) * 100) / 100
+            : avgNewUnitCost;
         prod.costPerKg = recomputedWac;
         if (isU) prod.unitCost = recomputedWac;
       }
@@ -200,8 +231,13 @@ export function runSupplyEditInTx(
   }
 
   invoice.items = nextItems;
-  invoice.totalAmount =
-    Math.round(nextItems.reduce((sum, it) => sum + (Number(it.totalCost) || 0), 0) * 100) / 100;
+  invoice.subtotalAmount = pricing.subtotalAmount;
+  invoice.discountType = pricing.discountType;
+  invoice.discountValue = pricing.discountValue;
+  invoice.discountAmount = pricing.discountAmount;
+  invoice.taxRatePercent = pricing.taxRatePercent;
+  invoice.taxAmount = pricing.taxAmount;
+  invoice.totalAmount = pricing.totalAmount;
   syncInvoicePayableFields(invoice);
 
   if (invoice.status === 'approved') {
@@ -329,168 +365,6 @@ export function runSupplierPaymentInTx(
       invoice,
       payment: paymentRec,
       message: `تم تسجيل دفعة بمبلغ ${payAmount} ج.م للمورد بنجاح`,
-    },
-  };
-}
-
-export function runSupplyReturnInTx(
-  db: DatabaseSchema,
-  actor: CommandActor,
-  invoice: SupplyInvoice,
-  body: Record<string, any>
-): { status: number; payload: Record<string, unknown> } {
-  assertAccountingPeriodOpen(new Date().toISOString(), db.settings, 'مرتجع مشتريات للمورد');
-  if (invoice.status !== 'approved') {
-    throw new CommandError('لا يمكن عمل مرتجع مشتريات إلا لفاتورة توريد معتمدة', 400);
-  }
-
-  const rawReturnItems = Array.isArray(body.items) ? body.items : [];
-  if (rawReturnItems.length === 0) {
-    throw new CommandError('يرجى تحديد صنف واحد على الأقل لإرجاعه للمورد', 400);
-  }
-
-  const reviewerLabel = actor.displayName || actor.username || 'super_admin';
-  syncInvoicePayableFields(invoice);
-  const returnLines: SupplyReturnRecord['items'] = [];
-  let totalReturnAmount = 0;
-
-  for (const reqItem of rawReturnItems) {
-    const invItem = invoice.items.find((it) => it.productId === reqItem.productId);
-    if (!invItem) continue;
-    const returnQty = Number(reqItem.returnQty ?? reqItem.quantity ?? reqItem.quantityKg);
-    if (isNaN(returnQty) || returnQty <= 0) continue;
-
-    const existingReturns = invoice.supplyReturns || invoice.returns || [];
-    const prevReturnedQty = existingReturns.reduce((sum: number, sr: SupplyReturnRecord) => {
-      const m = sr.items.find((x) => x.productId === invItem.productId);
-      return sum + (m ? (m.returnQty ?? m.quantity ?? 0) : 0);
-    }, 0);
-
-    const effectiveReceivedQty =
-      Number(
-        invItem.actualScaleQty ??
-          (invItem.sellingMode === 'unit'
-            ? invItem.unitsCount ?? invItem.quantityUnits ?? invItem.quantityKg
-            : invItem.quantityKg)
-      ) || 0;
-    const maxReturnable = Math.max(0, effectiveReceivedQty - prevReturnedQty);
-    if (returnQty > maxReturnable + 0.001) {
-      throw new CommandError(
-        `الكمية المرتجعة من "${invItem.productName}" (${returnQty}) تتجاوز الكمية الموردة المتاحة للإرجاع (${maxReturnable})`,
-        400
-      );
-    }
-
-    const product = db.products.find((p) => p.id === invItem.productId);
-    const currentStock = typeof product?.stockKg === 'number' ? product.stockKg : 0;
-    if (product && currentStock < returnQty) {
-      throw new CommandError(
-        `رصيد المخزن الحالي من "${invItem.productName}" (${currentStock}) لا يكفي لإخراج مرتجع المورد (${returnQty})`,
-        400
-      );
-    }
-
-    if (product) {
-      applyStockMovement(db, {
-        product,
-        warehouseId: 'wh-pos',
-        movementType: 'supply_return_out',
-        qtyDelta: -Math.abs(returnQty),
-        referenceType: 'supply_invoice',
-        referenceId: invoice.invoiceNumber,
-        actorUsername: actor.username || reviewerLabel,
-        notes: `مرتجع مشتريات للمورد "${invoice.supplierName}" على فاتورة #${invoice.invoiceNumber}`,
-      });
-    }
-
-    const unitCost = invItem.unitCost ?? invItem.costPerKg;
-    const lineTotalCost = Math.round(returnQty * unitCost * 100) / 100;
-    totalReturnAmount = Math.round((totalReturnAmount + lineTotalCost) * 100) / 100;
-
-    returnLines.push({
-      productId: invItem.productId,
-      productName: invItem.productName,
-      sellingMode: invItem.sellingMode || (product?.sellingMode === 'unit' ? 'unit' : 'weight'),
-      unitLabel: invItem.unitLabel,
-      quantity: returnQty,
-      returnQty,
-      unitCost,
-      totalCost: lineTotalCost,
-    });
-  }
-
-  if (returnLines.length === 0 || totalReturnAmount <= 0) {
-    throw new CommandError('يرجى تحديد كميات مرتجعة صالحة أكبر من صفر', 400);
-  }
-
-  const returnRec: SupplyReturnRecord = {
-    id: `sup-ret-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
-    returnNumber: `SRET-${1001 + ((invoice.supplyReturns || invoice.returns)?.length || 0)}`,
-    invoiceId: invoice.id,
-    invoiceNumber: invoice.invoiceNumber,
-    supplierId: invoice.supplierId,
-    supplierName: invoice.supplierName,
-    items: returnLines,
-    totalReturnAmount,
-    reason: typeof body.reason === 'string' ? body.reason.trim() : undefined,
-    recordedBy: reviewerLabel,
-    recordedByUsername: actor.username || undefined,
-    createdAt: new Date().toISOString(),
-  };
-
-  if (!Array.isArray(invoice.supplyReturns)) invoice.supplyReturns = [];
-  invoice.supplyReturns.unshift(returnRec);
-  invoice.returns = invoice.supplyReturns;
-  if (!Array.isArray(db.supplyReturns)) db.supplyReturns = [];
-  db.supplyReturns.unshift(returnRec);
-
-  invoice.returnedAmount =
-    Math.round(((invoice.returnedAmount || 0) + totalReturnAmount) * 100) / 100;
-
-  let cashRefundFromSupplier = 0;
-  const netAfterReturn = Math.max(0, invoice.totalAmount - invoice.returnedAmount);
-  if ((invoice.paidAmount || 0) > netAfterReturn) {
-    cashRefundFromSupplier = Math.round(((invoice.paidAmount || 0) - netAfterReturn) * 100) / 100;
-    invoice.paidAmount = netAfterReturn;
-    recordTreasuryTransaction(db, {
-      accountId: 'main_safe',
-      direction: 'in',
-      category: 'supplier_payment',
-      amount: cashRefundFromSupplier,
-      referenceId: returnRec.returnNumber,
-      title: `استرداد نقدي من المورد "${invoice.supplierName}" مقابل مرتجع مشتريات #${returnRec.returnNumber}`,
-      recordedBy: reviewerLabel,
-    });
-  }
-
-  syncInvoicePayableFields(invoice);
-
-  postSupplyReturnJournal(
-    db,
-    invoice.invoiceNumber,
-    invoice.supplierName,
-    totalReturnAmount,
-    cashRefundFromSupplier,
-    'main_safe',
-    reviewerLabel
-  );
-
-  appendAuditLog(db, {
-    actorUsername: reviewerLabel,
-    actorRole: actor.role || 'super_admin',
-    action: 'supply_return',
-    targetType: 'supply_invoice',
-    targetId: invoice.invoiceNumber,
-    summary: `مرتجع مشتريات للمورد "${invoice.supplierName}" بقيمة ${totalReturnAmount} ج.م على فاتورة #${invoice.invoiceNumber} وخصم الكميات من المخزون`,
-  });
-
-  return {
-    status: 200,
-    payload: {
-      success: true,
-      invoice,
-      supplyReturn: returnRec,
-      message: `تم تسجيل مرتجع المورد بقيمة ${totalReturnAmount} ج.م وخصمه من المخزون وكشف حساب المورد`,
     },
   };
 }

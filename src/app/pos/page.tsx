@@ -287,10 +287,6 @@ export default function HafsaPosCashierPage() {
           currency={currency}
           activePage={layout.activePage}
           setActivePage={layout.setActivePage}
-          boxTab={layout.boxTab}
-          setBoxTab={layout.setBoxTab}
-          coffeeTab={layout.coffeeTab}
-          setCoffeeTab={layout.setCoffeeTab}
           syncPosUrl={syncPosUrl}
           featureFlags={featureFlags}
           pendingOnlineCount={pendingOnlineCount}
@@ -343,6 +339,8 @@ export default function HafsaPosCashierPage() {
           ) : (
             <PosWorkspaceBody
               activePage={layout.activePage}
+              setActivePage={layout.setActivePage}
+              syncPosUrl={syncPosUrl}
               isSellingPage={isSellingPage}
               isEmbeddedInAdmin={isEmbeddedInAdmin}
               isAdminFocusMode={layout.isAdminFocusMode}
@@ -354,6 +352,7 @@ export default function HafsaPosCashierPage() {
               products={products}
               categories={categories}
               promotions={promotions}
+              settings={settings}
               canSeeProfits={canSeeProfits}
               canAddProduct={session.posRole === 'super_admin' || session.posRole === 'admin'}
               selectedCategoryId={layout.selectedCategoryId}
