@@ -3968,9 +3968,9 @@ try {
     assert.equal(scanCashew5?.weightGrams, 250);
     assert.equal(scanCashew5?.calc.unitPrice, 205);
 
-    const scanCof1Legacy4 = pricingMod.parseScaleBarcode(`20${pad4(cof1Prod.pluCode)}0025008`, seedDb.products);
-    assert.equal(scanCof1Legacy4?.product.id, 'prod-cof-01', 'Legacy 4-digit padded PLU 1 sticker must map to prod-cof-01 (not PLU 10)');
-    assert.equal(scanCof1Legacy4?.weightGrams, 250);
+    const scanLegacyUncollided4 = pricingMod.parseScaleBarcode(`20${pad4(cashewProd.pluCode)}0025008`, seedDb.products);
+    assert.equal(scanLegacyUncollided4?.product.id, 'prod-b2-02', 'Uncollided legacy 4-digit PLU 8 sticker must still resolve to prod-b2-02');
+    assert.equal(scanLegacyUncollided4?.weightGrams, 250);
 
     const scanPlu10 = pricingMod.parseScaleBarcode(`20${pad5(10)}002505`, seedDb.products);
     assert.equal(scanPlu10?.product.id, plu10Prod.id, 'U-POS 5-digit PLU 10 sticker must map to PLU 10 product');
@@ -4189,6 +4189,127 @@ try {
     assert.ok(coffeePageSrc.includes('HafsaReadyCoffeeBlendsStrip'), '/coffee-blender must render HafsaReadyCoffeeBlendsStrip');
     const resolvedBarcodeCfg = barcodeCfgMod.getResolvedBarcodeLabelConfig(isolatedDb.settings);
     assert.ok(resolvedBarcodeCfg.widthMm >= 25 && resolvedBarcodeCfg.heightMm >= 15);
+  });
+
+  await h.runCheck('SMK-30: Zero hijack on U-POS PLUs ending in 0 (10/20/30/40 chickpeas/50), no random index fallback, and safe non-destructive canonical catalog merge', async () => {
+    const pricingMod = h.loadSrc('lib/pricing.ts');
+    const storeRoute = h.loadSrc('app/api/store/route.ts');
+
+    // 1. All 5 ending-in-zero PLUs at 500g & 1000g must resolve strictly to their 5-digit PLU (NEVER hijacked to PLU 1..5!)
+    const scanPlu10_500 = pricingMod.parseScaleBarcode('2000010005007', seedDb.products);
+    assert.equal(scanPlu10_500?.product.pluCode, 10, 'PLU 10 at 500g must resolve to PLU 10 (not PLU 1)');
+    assert.equal(scanPlu10_500?.weightGrams, 500);
+
+    const scanPlu30_500 = pricingMod.parseScaleBarcode('2000030005005', seedDb.products);
+    assert.equal(scanPlu30_500?.product.pluCode, 30, 'PLU 30 at 500g must resolve to PLU 30 (not PLU 3)');
+    assert.equal(scanPlu30_500?.weightGrams, 500);
+
+    const scanChickpeas40_500 = pricingMod.parseScaleBarcode('2000040005004', seedDb.products);
+    assert.equal(scanChickpeas40_500?.product.id, 'prod-hf-s4', 'PLU 40 at 500g must resolve strictly to Chickpeas (prod-hf-s4)');
+    assert.equal(scanChickpeas40_500?.weightGrams, 500);
+
+    const scanChickpeas40_1000 = pricingMod.parseScaleBarcode('2000040010000', seedDb.products);
+    assert.equal(scanChickpeas40_1000?.product.id, 'prod-hf-s4', 'PLU 40 at 1000g must resolve strictly to Chickpeas (prod-hf-s4)');
+    assert.equal(scanChickpeas40_1000?.weightGrams, 1000);
+
+    const scanPlu50_500 = pricingMod.parseScaleBarcode('2000050005003', seedDb.products);
+    assert.equal(scanPlu50_500?.product.pluCode, 50, 'PLU 50 at 500g must resolve to PLU 50 (not PLU 5)');
+    assert.equal(scanPlu50_500?.weightGrams, 500);
+
+    // 2. Unmapped PLU 99 must return null rather than picking a random product by array index
+    const scanUnmapped99 = pricingMod.parseScaleBarcode('2000099002504', seedDb.products);
+    assert.equal(scanUnmapped99, null, 'Unmapped scale PLU 99 must return null when explicit pluCodes exist');
+
+    // 3. Simulate stale 55-product live Neon DB with active reduced stock & live orders -> run safe canonical merge
+    const staleLiveDb = structuredClone(seedDb);
+    staleLiveDb.categories = staleLiveDb.categories.filter(
+      (c) => c.id !== 'cat-coffee-espresso' && c.id !== 'cat-candy-jelly'
+    );
+    staleLiveDb.products = staleLiveDb.products
+      .filter((p) => !p.id.startsWith('prod-b2-') && !p.id.startsWith('prod-cof-'))
+      .map((p) => {
+        if (p.id === 'prod-hf-s4') return { ...p, pluCode: 17, barcode: '200017', stockKg: 8.6 };
+        if (p.id === 'prod-hf-01') return { ...p, pluCode: 1, barcode: '290001', stockKg: 9 };
+        if (p.id === 'prod-hf-07a') return { ...p, name: 'موتشي \uFFFDويال فاميلي', stockKg: 0, inStock: false };
+        return p;
+      });
+    staleLiveDb.settings.allowOutOfStockSale = false;
+    staleLiveDb.orders = [
+      {
+        id: 'live-order-today-1',
+        orderNumber: 'POS-LIVE-1',
+        customerName: 'عميل اليوم',
+        customerPhone: '01000000000',
+        governorate: 'بني مزار',
+        address: 'الفرع',
+        items: [],
+        subtotal: 250,
+        shippingFee: 0,
+        discount: 0,
+        total: 250,
+        status: 'delivered',
+        paymentMethod: 'cash',
+        source: 'pos',
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    staleLiveDb.staffAccounts = [
+      {
+        id: 'staff-smk30-admin',
+        username: 'smk30_admin',
+        displayName: 'مدير المزامنة',
+        role: 'super_admin',
+        passwordHash: passwordHash.hashPasswordScrypt('Hafsa#Sync2026!'),
+        active: true,
+        isPrimary: true,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    dbStore.saveDb(staleLiveDb);
+
+    const loginReq = new NextRequest('http://localhost:3000/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000', Host: 'localhost:3000' },
+      body: JSON.stringify({ username: 'smk30_admin', password: 'Hafsa#Sync2026!' }),
+    });
+    const loginPayload = await (await loginRoute.POST(loginReq)).json();
+    assert.ok(loginPayload.token, 'Admin login must return session token');
+    const adminToken = loginPayload.token;
+    const mergeReq = new NextRequest('http://localhost:3000/api/store', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+        Origin: 'http://localhost:3000',
+        Host: 'localhost:3000',
+      },
+      body: JSON.stringify({ mergeCanonicalCatalog: true }),
+    });
+    const mergeRes = await storeRoute.PUT(mergeReq);
+    assert.equal(mergeRes.status, 200, 'Safe canonical catalog merge must return 200');
+    const mergeBody = await mergeRes.json();
+    assert.equal(mergeBody.canonicalSyncSummary.addedCount, 36, 'Must add all 36 missing Batch-2 & Coffee products');
+    assert.equal(mergeBody.canonicalSyncSummary.updatedCount, 55, 'Must update metadata on all 55 existing products');
+
+    const afterDb = dbStore.getDb();
+    assert.equal(afterDb.products.length, 91, 'Catalog must now contain all 91 products');
+    assert.equal(afterDb.categories.length, 6, 'Catalog must now contain all 6 categories');
+    assert.equal(afterDb.settings.allowOutOfStockSale, true, 'allowOutOfStockSale must be enabled');
+    assert.equal(afterDb.orders.length, 1, 'Live orders must be 100% preserved');
+    assert.equal(afterDb.orders[0].id, 'live-order-today-1');
+
+    const syncedChickpeas = afterDb.products.find((p) => p.id === 'prod-hf-s4');
+    assert.equal(syncedChickpeas.pluCode, 40, 'Chickpeas must be synced to PLU 40');
+    assert.equal(syncedChickpeas.barcode, '200040');
+    assert.equal(syncedChickpeas.stockKg, 8.6, 'Live reduced stock on Chickpeas (8.6 kg) must be preserved');
+
+    const syncedT3 = afterDb.products.find((p) => p.id === 'prod-hf-01');
+    assert.equal(syncedT3.pluCode, undefined, 'Unit snack must no longer hold colliding PLU 1');
+    assert.equal(syncedT3.stockKg, 9, 'Live reduced stock on T3 (9 pcs) must be preserved');
+
+    const syncedMochi = afterDb.products.find((p) => p.id === 'prod-hf-07a');
+    assert.equal(syncedMochi.name.includes('\uFFFD'), false, 'Corrupted Mochi name must be repaired');
+    assert.equal(syncedMochi.stockKg, 0, 'Live zero stock on sold-out Mochi must be preserved');
   });
 } finally {
   h.finish();

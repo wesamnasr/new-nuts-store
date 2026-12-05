@@ -1633,7 +1633,10 @@ export function parseScaleBarcode(
     const plu4 = scaleClean.slice(2, 6);
     const val4 = parseInt(scaleClean.slice(6, 11), 10) || 0;
 
-    // 1) Try explicit product barcode/PLU match on 5-digit PLU vs 4-digit PLU
+    // 1) Try explicit product barcode/PLU match on standard 5-digit GS1/U·POS PLU first,
+    //    falling back to legacy 4-digit PLU ONLY when no product owns the 5-digit PLU.
+    //    This prevents 5-digit PLUs ending in 0 (e.g. PLU 10/20/30/40/50 at 500g/1000g)
+    //    from ever being hijacked into PLU 1/2/3/4/5.
     const explicit5 =
       scaleClean.length >= 13
         ? findProductByScalePlu(plu5, products, {
@@ -1642,29 +1645,28 @@ export function parseScaleBarcode(
             expectedPrefix: prefix,
           })
         : null;
-    const explicit4 = findProductByScalePlu(plu4, products, {
-      allowIndexFallback: false,
-      preferMode,
-      expectedPrefix: prefix,
-    });
+    const canUseLegacy4Digit =
+      scaleClean.length === 12 ||
+      (scaleClean.length === 13 && scaleClean[11] === '0' && scaleClean[6] === '0');
+    const explicit4 =
+      explicit5 || !canUseLegacy4Digit
+        ? null
+        : findProductByScalePlu(plu4, products, {
+            allowIndexFallback: false,
+            preferMode,
+            expectedPrefix: prefix,
+          });
 
-    // Detect legacy 4-digit padded sticker (20PPPPWWWWW0C) where position 11 is a trailing pad '0',
-    // position 6 is the leading '0' of WWWWW (causing plu5 to accidentally read PPPP0 and val5 = val4 * 10).
-    const looksLikeLegacy4DigitPadded =
-      scaleClean.length === 13 &&
-      scaleClean[11] === '0' &&
-      scaleClean[6] === '0' &&
-      Boolean(explicit4) &&
-      val4 > 0 &&
-      (isPiecePrefix ? val4 <= 99 && val5 === val4 * 10 : val4 >= 50 && val5 === val4 * 10);
+    let resolvedFound = explicit5 || explicit4;
+    let use5DigitLayout = Boolean(explicit5);
 
-    let resolvedFound = looksLikeLegacy4DigitPadded ? explicit4 : explicit5 || explicit4;
-    let use5DigitLayout = looksLikeLegacy4DigitPadded ? false : Boolean(explicit5);
-
-    // 2) If no explicit PLU match, detect 5-digit vs 4-digit layout cleanly:
-    //    Our internal 4-digit barcodes pad position 11 with '0' (20PPPPWWWWW0C).
-    //    Standard 5-digit scale barcodes put the last gram/price digit at position 11 (20PPPPPWWWWWC).
-    if (!resolvedFound) {
+    // 2) Only use positional index fallback when the catalog has NO explicit pluCode mapping at all.
+    //    When products carry explicit pluCodes (production U·POS catalogs), an unmapped PLU MUST
+    //    fail cleanly ("unknown barcode") rather than silently ringing up an unrelated product!
+    const catalogUsesExplicitPlu = products.some(
+      (p) => typeof p.pluCode === 'number' && Number.isFinite(p.pluCode) && p.pluCode > 0
+    );
+    if (!resolvedFound && !catalogUsesExplicitPlu) {
       const looksLike5Digit = scaleClean.length >= 13 && scaleClean[11] !== '0';
       if (looksLike5Digit) {
         const f5 = findProductByScalePlu(plu5, products, {

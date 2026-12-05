@@ -30,6 +30,7 @@ import {
   syncCatalogImportBatchInTx,
   syncCatalogProductsStockInTx,
 } from './stock-catalog-sync.helper';
+import { runMergeCanonicalCatalogInTx } from './catalog-canonical-merge.helper';
 
 const MIN_SAFE_PROMO_MARGIN_PCT = 18;
 
@@ -448,11 +449,7 @@ export function runStoreConfigUpdateInTx(
         updatedRoleCredLabels.length > 0
           ? `تحديث إعدادات المتجر وبيانات الدخول (${updatedRoleCredLabels.join('، ')})`
           : `تحديث إعدادات المتجر (${db.settings.storeName})`,
-      beforeValue: {
-        storeName: prevStoreName,
-        enableTax: prevEnableTax,
-        enableCreditSales: prevEnableCredit,
-      },
+      beforeValue: { storeName: prevStoreName, enableTax: prevEnableTax, enableCreditSales: prevEnableCredit },
       afterValue: {
         storeName: db.settings.storeName,
         enableTax: db.settings.enableTax,
@@ -462,13 +459,21 @@ export function runStoreConfigUpdateInTx(
     });
   }
 
+  if (body.mergeCanonicalCatalog === true) {
+    if (role !== 'super_admin') {
+      throw new CommandError('عزل الأدوار: مزامنة الكتالوج المعتمد متاحة للمدير العام فقط (403)', 403);
+    }
+    const canonicalSyncSummary = runMergeCanonicalCatalogInTx(db, actor);
+    db.staffAccounts = preservedStaffAccounts;
+    return { ...(sanitizeStoreDataForRole(db, role) as unknown as Record<string, unknown>), canonicalSyncSummary };
+  }
+
   if (body.categories && !scopedCategoryApplied) db.categories = body.categories;
   if (body.catalogImportBatch && Array.isArray(body.catalogImportBatch.products)) {
     syncCatalogImportBatchInTx(db, actor, body.catalogImportBatch);
   }
   if (body.products && !supplierOnlyProductApplied && !scopedProductApplied) {
-    const incomingProds: Product[] = Array.isArray(body.products) ? body.products : [];
-    syncCatalogProductsStockInTx(db, actor, incomingProds);
+    syncCatalogProductsStockInTx(db, actor, Array.isArray(body.products) ? body.products : []);
   }
   if (body.shippingRates) db.shippingRates = body.shippingRates;
   if (body.coupons) db.coupons = body.coupons;
@@ -481,9 +486,7 @@ export function runStoreConfigUpdateInTx(
         : [];
     const marginCheck = validatePromotionsMarginSafety(incomingPromos, db.products || []);
     if (!marginCheck.ok) {
-      throw new CommandError(marginCheck.error, 400, {
-        suggestedSafePrice: marginCheck.suggestedSafePrice,
-      });
+      throw new CommandError(marginCheck.error, 400, { suggestedSafePrice: marginCheck.suggestedSafePrice });
     }
     db.promotions = incomingPromos;
     db.flashPromotions = incomingPromos;
