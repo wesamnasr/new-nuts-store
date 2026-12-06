@@ -28,11 +28,12 @@ All UI, POS, Storefront, Accounting, and Procurement changes MUST strictly follo
 
 # System Architecture & Engineering Governance (Permanent Rules)
 
-## 1. Single Source of Truth Database & Offline Rules
-- **Sole Operational Database:** PostgreSQL (Neon Dev/Prod or matching local Postgres with identical relational schema) is the single source of truth. NEVER build diverging database schemas between local development and production.
-- **Seed-Only JSON:** `data/store-db.json` is strictly an initial **Seed** file for bootstrapping empty installations. NEVER rely on silent fallback to local JSON in production when Postgres reads fail.
-- **Desktop Offline Boundary:** `desktop/local-sqlite-store.js` is strictly an **Offline Outbox Queue** (pending offline invoices + read-only catalog snapshot) that replays into the server's unified sale command with idempotency keys when online.
-- **Full-History SQL Reporting:** Historical reports (Trial Balance, General Ledger, Stock Card, Audit Logs, Sales Analytics) MUST query PostgreSQL directly via `src/core/queries/` (SQL aggregations), NEVER bounded in-memory hydration slices (`LIMIT 1500/2000/3000`).
+## 1. Single-Master Dual-Plane Database & Local-First Desktop Hub Rules
+- **Cloud Operational Database (`hafsahnuts.com`):** PostgreSQL (Neon Dev/Prod) is the sole Cloud database for the Online Storefront, Customer Orders, Mobile Monitoring (Reports/Sales/Shifts), and Storefront CMS. NEVER rely on silent fallback to local JSON in Vercel production when Postgres reads fail.
+- **Shop PC Local-First Desktop Hub (`v2.0.0+`):** On the single Shop PC running Electron Desktop, the local Next.js server (`http://127.0.0.1:3456`) runs authoritatively against durable **`node:sqlite` WAL (`hafsa-local.sqlite`)** (`HAFSA_LOCAL_SQLITE=1`), eliminating origin switching and enabling 100% offline operations (Login, POS, Scale, Printing, Shifts, Supply, Stocktake, Expenses, Accounting).
+- **Pull-Before-Push Background Cloud Sync (`desktop/sync-engine.js` + `/api/desktop-sync`):** Synchronizes bidirectionally with Neon PostgreSQL when online — pulling new Online Orders, Reviews, VIP signups & newer Mobile CMS edits (`cmsUpdatedAt`) FIRST, reconciling stock algebraically, and pushing Shop PC sales, catalog, shifts, supply & GL with an In-Flight Cloud Online Order Race Guard.
+- **Seed-Only JSON:** `data/store-db.json` is strictly an initial **Seed** file for bootstrapping empty installations.
+- **Full-History SQL Reporting:** Historical reports (Trial Balance, General Ledger, Stock Card, Audit Logs, Sales Analytics) MUST query PostgreSQL directly via `src/core/queries/` (SQL aggregations) on Cloud, NEVER bounded in-memory hydration slices (`LIMIT 1500/2000/3000`).
 
 ## 2. Unified Financial & Inventory Command Engine (Non-Negotiable)
 - **Strict Mutation Prohibition:** No API route (`src/app/api/**`) or UI component may directly mutate `product.stockKg`, treasury balances, general ledger entries, or VIP balances outside `src/core/commands/`.

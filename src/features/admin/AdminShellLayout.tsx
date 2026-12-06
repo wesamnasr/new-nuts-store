@@ -18,6 +18,7 @@ import type { AdminRole, StoreSettings } from '@/types/store';
 import { getSafeImageUrl } from '@/lib/defaults';
 import { buildUrlWithParams } from '@/lib/url-sync';
 import { LEGACY_OFFERS_TABS, LEGACY_STOREFRONT_TABS, type AdminTab } from './admin.constants';
+import CloudHubSyncStatusPill from './CloudHubSyncStatusPill';
 
 export interface AdminNavItem {
   id: AdminTab;
@@ -411,6 +412,7 @@ export default function AdminShellLayout({
               : 'p-3 sm:p-4 lg:px-5 space-y-4 w-full max-w-none min-w-0'
           }
         >
+          <CloudHubSyncStatusPill settings={settings} activeTab={activeTab} />
           {children}
         </main>
       </div>

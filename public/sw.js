@@ -1,8 +1,14 @@
-const SHELL_CACHE = 'mizan-pos-shell-v3';
-const STATIC_CACHE = 'mizan-pos-static-v3';
-const API_READ_CACHE = 'mizan-pos-api-v3';
+const SHELL_CACHE = 'mizan-pos-shell-v4';
+const STATIC_CACHE = 'mizan-pos-static-v4';
+const API_READ_CACHE = 'mizan-pos-api-v4';
 
-const PRECACHE_URLS = ['/pos', '/manifest.webmanifest'];
+const PRECACHE_URLS = ['/pos', '/admin', '/manifest.webmanifest'];
+
+function buildNormalizedApiCacheKey(url) {
+  const clean = new URL(url.toString());
+  clean.searchParams.delete('_t');
+  return new Request(clean.toString(), { method: 'GET' });
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -43,7 +49,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 1. Next.js Static JS/CSS/Font Chunks -> Stale-While-Revalidate so /pos reloads offline
+  // 1. Next.js Static JS/CSS/Font Chunks -> Stale-While-Revalidate so /pos & /admin reload offline
   if (url.pathname.startsWith('/_next/static/')) {
     event.respondWith(
       caches.open(STATIC_CACHE).then((cache) =>
@@ -63,18 +69,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Read-only Store & POS bootstrap GET APIs -> Network-First with Offline Cache Fallback
+  // 2. Read-only Store & POS bootstrap GET APIs -> Network-First with normalized cache key (ignores `_t=`)
   if (url.pathname === '/api/store' || url.pathname === '/api/pos') {
+    const cacheKey = buildNormalizedApiCacheKey(url);
     event.respondWith(
       fetch(event.request)
         .then((res) => {
           if (res && res.status === 200) {
             const copy = res.clone();
-            caches.open(API_READ_CACHE).then((c) => c.put(event.request, copy).catch(() => {}));
+            caches.open(API_READ_CACHE).then((c) => c.put(cacheKey, copy).catch(() => {}));
           }
           return res;
         })
-        .catch(() => caches.match(event.request))
+        .catch(() => caches.match(cacheKey))
     );
     return;
   }
@@ -102,6 +109,10 @@ self.addEventListener('fetch', (event) => {
         if (url.pathname.startsWith('/pos')) {
           const posShell = await caches.match('/pos');
           if (posShell) return posShell;
+        }
+        if (url.pathname.startsWith('/admin')) {
+          const adminShell = await caches.match('/admin');
+          if (adminShell) return adminShell;
         }
         return Response.error();
       })

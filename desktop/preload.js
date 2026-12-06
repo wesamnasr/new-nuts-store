@@ -64,4 +64,20 @@ contextBridge.exposeInMainWorld('mizanDesktop', {
     saveSnapshot: (snapshot) => ipcRenderer.invoke('mizan:offline-save-snapshot', snapshot),
     loadSnapshot: () => ipcRenderer.invoke('mizan:offline-load-snapshot'),
   },
+  // Local-First Desktop Hub <-> Cloud Background Sync Bridge (v2.0.0)
+  sync: {
+    getStatus: () => ipcRenderer.invoke('mizan:sync-status'),
+    syncNow: (forcePush = false) => ipcRenderer.invoke('mizan:sync-now', forcePush),
+    bootstrapFromCloud: (payload) => ipcRenderer.invoke('mizan:sync-bootstrap', payload),
+    markOfflineStarted: () => ipcRenderer.invoke('mizan:sync-offline-start'),
+    clearQuarantine: (id = '*') => ipcRenderer.invoke('mizan:sync-clear-quarantine', id),
+    notifyLocalMutation: () => ipcRenderer.invoke('mizan:sync-nudge'),
+    onSyncEvent: (callback) => {
+      const handler = (_event, payload) => {
+        if (typeof callback === 'function') callback(payload);
+      };
+      ipcRenderer.on('mizan:sync-event', handler);
+      return () => ipcRenderer.removeListener('mizan:sync-event', handler);
+    },
+  },
 });

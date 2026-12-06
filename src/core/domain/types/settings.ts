@@ -408,6 +408,12 @@ export interface StoreSettings {
   desktopBackupSecret?: string;      // Dedicated background backup secret for Desktop PC local 30-day backups (never exposed to cashiers)
   partnersList?: Array<{ id: string; name: string; sharePercent: number }>;
 
+  // Local-First Desktop Hub <-> Cloud Sync Metadata
+  cmsUpdatedAt?: string;             // Isolated timestamp for Storefront CMS edits (theme, pageContent, shipping)
+  lastDesktopSyncAt?: string;        // Last successful push timestamp received from Shop Desktop Hub
+  lastDesktopHubVersion?: string;    // App version of the paired Shop Desktop Hub
+  desktopHubPairedAt?: string;       // First pairing / bootstrap timestamp
+
   pageContent?: StorePageContent;
   themeConfig?: StoreThemeConfig;
   rolePermissions?: RolePermissionsConfig;

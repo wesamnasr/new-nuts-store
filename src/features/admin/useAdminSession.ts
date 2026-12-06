@@ -211,6 +211,7 @@ export function useAdminSession({
           }
         }
 
+        if (res.status >= 500) throw new TypeError('Transient server outage');
         if (isMounted) {
           clearAllAdminSessionStorage(false);
           setAdminToken('');
@@ -235,9 +236,7 @@ export function useAdminSession({
       }
     };
     void checkSession();
-    return () => {
-      isMounted = false;
-    };
+    return () => { isMounted = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshStore]);
 

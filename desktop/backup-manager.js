@@ -188,6 +188,47 @@ function buildRedactedLocalSnapshot(localDbPath) {
   }
 }
 
+function fetchLocalHubRedactedBackup(localBaseUrl, localIpcSecret, timeoutMs = 15000) {
+  return new Promise((resolve) => {
+    const cleanBase = String(localBaseUrl || '').trim().replace(/\/+$/, '');
+    if (!cleanBase || !localIpcSecret) {
+      return resolve({ ok: false, error: 'الخادم المحلي غير متاح للنسخ الاحتياطي' });
+    }
+    const targetUrl = `${cleanBase}/api/desktop-sync/local?action=redacted_backup`;
+    const client = targetUrl.startsWith('https://') ? https : http;
+    let settled = false;
+    const done = (resObj) => {
+      if (settled) return;
+      settled = true;
+      resolve(resObj);
+    };
+    try {
+      const req = client.get(
+        targetUrl,
+        { headers: { 'x-local-ipc-secret': localIpcSecret, Accept: 'application/json' } },
+        (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => {
+            const bodyStr = Buffer.concat(chunks).toString('utf-8');
+            if (res.statusCode !== 200) {
+              return done({ ok: false, error: `تعذر سحب النسخة المحلية (كود ${res.statusCode})` });
+            }
+            return done({ ok: true, jsonText: bodyStr });
+          });
+        }
+      );
+      req.on('error', (err) => done({ ok: false, error: err?.message || 'Local backup error' }));
+      req.setTimeout(timeoutMs, () => {
+        req.destroy();
+        done({ ok: false, error: 'انتهت مهلة النسخ الاحتياطي المحلي' });
+      });
+    } catch (err) {
+      done({ ok: false, error: err?.message || 'Local backup failed' });
+    }
+  });
+}
+
 /**
  * Writes an atomic daily backup snapshot to `backupDir` and enforces 30-day rolling retention.
  * NEVER sends any backup file to Telegram — strictly local PC storage only.
@@ -198,6 +239,7 @@ async function runLocalBackupNow({
   activeBaseUrl,
   activeConnectionKind,
   localDbPath,
+  localIpcSecret,
   force = false,
   maxKeep = MAX_RETENTION_FILES,
 }) {
@@ -224,7 +266,9 @@ async function runLocalBackupNow({
   }
 
   let fetchRes;
-  if (activeConnectionKind === 'remote') {
+  if (activeConnectionKind === 'local_hub' && localIpcSecret) {
+    fetchRes = await fetchLocalHubRedactedBackup(activeBaseUrl, localIpcSecret);
+  } else if (activeConnectionKind === 'remote') {
     fetchRes = await fetchCloudBackupJson(activeBaseUrl, backupSecret);
   } else {
     fetchRes = buildRedactedLocalSnapshot(localDbPath);

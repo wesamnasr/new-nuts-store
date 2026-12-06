@@ -194,5 +194,6 @@ export interface Order {
   riderCodSettledShiftId?: string; // POS shift ID that received the settled COD cash
   riderCodSettledBy?: string; // Cashier or Admin display name who received the cash
   status: OrderStatus;
+  statusUpdatedAt?: string;   // Monotonic timestamp of latest status/rider transition for safe bidirectional sync
   createdAt: string;
 }

@@ -82,6 +82,7 @@ export function runOrderStatusTransitionInTx(
     }
 
     order.status = status;
+    order.statusUpdatedAt = new Date().toISOString();
     if (status === 'delivery_failed' && typeof body.deliveryFailureReason === 'string') {
       order.deliveryFailureReason = body.deliveryFailureReason.trim() || undefined;
     }

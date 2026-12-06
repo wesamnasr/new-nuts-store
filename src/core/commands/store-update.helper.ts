@@ -31,6 +31,7 @@ import {
   syncCatalogProductsStockInTx,
 } from './stock-catalog-sync.helper';
 import { runMergeCanonicalCatalogInTx } from './catalog-canonical-merge.helper';
+import { stampCmsUpdatedAtIfTouched } from './desktop-sync.helper';
 
 const MIN_SAFE_PROMO_MARGIN_PCT = 18;
 
@@ -476,6 +477,7 @@ export function runStoreConfigUpdateInTx(
     syncCatalogProductsStockInTx(db, actor, Array.isArray(body.products) ? body.products : []);
   }
   if (body.shippingRates) db.shippingRates = body.shippingRates;
+  stampCmsUpdatedAtIfTouched(db, body);
   if (body.coupons) db.coupons = body.coupons;
 
   if (body.promotions || body.flashPromotions) {

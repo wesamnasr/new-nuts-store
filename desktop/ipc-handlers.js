@@ -28,6 +28,7 @@ function registerDesktopIpcHandlers(ctx) {
     getActiveConnectionKind,
     getLastUpdateInfo,
     getOfflinePosStore,
+    getDesktopSyncEngine,
     readConfig,
     saveConfig,
     resolveBackupDir,
@@ -154,9 +155,10 @@ function registerDesktopIpcHandlers(ctx) {
     const { backupSecret, ...safeCfg } = cfg;
     const backupDir = resolveBackupDir(cfg);
     const outboxInfo = getOfflinePosStore().getEngineInfo();
+    const syncState = getDesktopSyncEngine ? getDesktopSyncEngine().getState() : null;
     return {
       ...safeCfg,
-      mode: 'remote',
+      mode: 'local_hub',
       appVersion: app.getVersion(),
       persistentDbPath: PERSISTENT_DB_PATH,
       backupDir,
@@ -164,7 +166,8 @@ function registerDesktopIpcHandlers(ctx) {
       backupStatus: getBackupStatus(backupDir),
       activeBaseUrl: getActiveBaseUrl(),
       activeConnectionKind: getActiveConnectionKind(),
-      pendingOutboxCount: outboxInfo.totalPendingCount || 0,
+      pendingOutboxCount: (outboxInfo.totalPendingCount || 0) + (syncState?.pendingRevisions || 0),
+      syncState,
       lastUpdateInfo: getLastUpdateInfo(),
     };
   });
@@ -172,7 +175,7 @@ function registerDesktopIpcHandlers(ctx) {
   ipcMain.handle('mizan:update-config', async (_event, partial) => {
     const prev = readConfig();
     const cleanPartial = partial && typeof partial === 'object' ? { ...partial } : {};
-    cleanPartial.mode = 'remote';
+    cleanPartial.mode = 'local_hub';
     if (cleanPartial.backupSecret !== undefined && String(cleanPartial.backupSecret).trim() === '') {
       delete cleanPartial.backupSecret;
     }
@@ -181,18 +184,15 @@ function registerDesktopIpcHandlers(ctx) {
     if (typeof cleanPartial.openAtLogin === 'boolean') {
       applyAutoLaunch(cleanPartial.openAtLogin);
     }
-    const urlChanged = cleanPartial.remoteUrl && cleanPartial.remoteUrl !== prev.remoteUrl;
-    if (urlChanged) {
-      const resolvedUrl = await resolveTargetBaseUrl(next);
-      setActiveBaseUrl(resolvedUrl);
-      navigateTo(resolvedUrl, next.startRoute || '/admin?tab=overview');
+    if ((cleanPartial.remoteUrl && cleanPartial.remoteUrl !== prev.remoteUrl) || cleanPartial.backupSecret) {
+      getDesktopSyncEngine?.().runSyncCycle({ forcePush: false, reason: 'config_updated' }).catch(() => {});
     }
     const { backupSecret: _hidden, ...safeNext } = next;
     return {
       ok: true,
       config: {
         ...safeNext,
-        mode: 'remote',
+        mode: 'local_hub',
         appVersion: app.getVersion(),
         persistentDbPath: PERSISTENT_DB_PATH,
         backupDir: resolveBackupDir(next),
@@ -201,6 +201,7 @@ function registerDesktopIpcHandlers(ctx) {
         activeBaseUrl: getActiveBaseUrl(),
         activeConnectionKind: getActiveConnectionKind(),
         pendingOutboxCount: getOfflinePosStore().getEngineInfo().totalPendingCount || 0,
+        syncState: getDesktopSyncEngine ? getDesktopSyncEngine().getState() : null,
       },
     };
   });
@@ -348,6 +349,38 @@ function registerDesktopIpcHandlers(ctx) {
   ipcMain.handle('mizan:offline-list-auth', async () =>
     getOfflinePosStore().listOfflineAuthEntries()
   );
+
+  // Local-First Desktop Hub <-> Cloud Sync Engine IPC Handlers (`v2.0.0`)
+  ipcMain.handle('mizan:sync-status', async () => {
+    const engine = getDesktopSyncEngine?.();
+    if (!engine) return { ok: false, error: 'Sync engine unavailable' };
+    const state = await engine.refreshLocalStatus();
+    return { ok: true, state };
+  });
+  ipcMain.handle('mizan:sync-now', async (_event, forcePush) => {
+    const engine = getDesktopSyncEngine?.();
+    if (!engine) return { ok: false, error: 'Sync engine unavailable' };
+    return engine.runSyncCycle({ forcePush: Boolean(forcePush), reason: 'manual' });
+  });
+  ipcMain.handle('mizan:sync-bootstrap', async (_event, payload) => {
+    const engine = getDesktopSyncEngine?.();
+    if (!engine) return { ok: false, error: 'Sync engine unavailable' };
+    return engine.runCloudBootstrap(payload || {});
+  });
+  ipcMain.handle('mizan:sync-offline-start', async () => {
+    const engine = getDesktopSyncEngine?.();
+    if (!engine) return { ok: false };
+    return engine.markOfflineStarted();
+  });
+  ipcMain.handle('mizan:sync-clear-quarantine', async (_event, id) => {
+    const engine = getDesktopSyncEngine?.();
+    if (!engine) return { ok: false };
+    return engine.clearQuarantine(id || '*');
+  });
+  ipcMain.handle('mizan:sync-nudge', async () => {
+    getDesktopSyncEngine?.().nudgeLocalMutation(2500);
+    return { ok: true };
+  });
   ipcMain.handle('mizan:offline-last-auth', async () =>
     getOfflinePosStore().getLastOfflineAuthEntry()
   );

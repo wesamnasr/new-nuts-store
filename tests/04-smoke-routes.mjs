@@ -1859,9 +1859,9 @@ try {
       assert.equal(Number(dbStore.getDb().products.find((p) => p.id === prod.id).stockKg), Number(prodAfter.stockKg));
       assert.equal(dbStore.getDb().orders.length, 2);
 
-      // Structural Cloud-First guard: runtime-config auto-migrates legacy 'local' -> 'remote'
+      // Structural Local-First Hub guard (`v2.0.0`): runtime-config auto-migrates legacy modes -> 'local_hub'
       const runtimeCfgSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'desktop/runtime-config.js'), 'utf8');
-      assert.ok(runtimeCfgSrc.includes("merged.mode === 'local'") && runtimeCfgSrc.includes("merged.mode = 'remote'"));
+      assert.ok(runtimeCfgSrc.includes("merged.mode !== 'local_hub'") && runtimeCfgSrc.includes("merged.mode = 'local_hub'"));
 
       store2.close();
       store2 = null;
@@ -4310,6 +4310,229 @@ try {
     const syncedMochi = afterDb.products.find((p) => p.id === 'prod-hf-07a');
     assert.equal(syncedMochi.name.includes('\uFFFD'), false, 'Corrupted Mochi name must be repaired');
     assert.equal(syncedMochi.stockKg, 0, 'Live zero stock on sold-out Mochi must be preserved');
+  });
+
+  await h.runCheck('SMK-31: Local-First Desktop Hub (SQLite WAL), Pull-Before-Push Sync, In-Flight Race Guard, Mobile CMS LWW & Auto-Pairing Bootstrap', async () => {
+    const sqliteLocal = h.loadSrc('infra/db/sqlite-local.ts');
+    const syncHelper = h.loadSrc('core/commands/desktop-sync.helper.ts');
+    const inventoryLedger = h.loadSrc('lib/inventory-ledger.ts');
+    const journalEngine = h.loadSrc('lib/journal-engine.ts');
+    const syncRoute = h.loadSrc('app/api/desktop-sync/route.ts');
+    const bootstrapRoute = h.loadSrc('app/api/desktop-sync/bootstrap/route.ts');
+
+    // 1. Durable SQLite WAL persistence across connection close & reopen
+    const tmpSqliteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hafsa-smk31-sqlite-'));
+    const tmpSqlitePath = path.join(tmpSqliteDir, 'hafsa-local.sqlite');
+    const prevSqliteFlag = process.env.HAFSA_LOCAL_SQLITE;
+    const prevSqlitePath = process.env.HAFSA_SQLITE_PATH;
+    try {
+      process.env.HAFSA_LOCAL_SQLITE = '1';
+      process.env.HAFSA_SQLITE_PATH = tmpSqlitePath;
+      sqliteLocal.closeLocalSqliteConnection();
+
+      const snapA = structuredClone(seedDb);
+      snapA.settings.storeName = 'محمصة حفصة — محلي WAL';
+      const w1 = sqliteLocal.writeLocalSqliteSnapshot(snapA);
+      assert.equal(w1.revision, 1, 'First SQLite WAL write must advance revision to 1');
+      sqliteLocal.updateLocalSyncMeta({ lastPushedRevision: 0, bootstrapCompletedAt: '2026-12-06T12:00:00.000Z' });
+      sqliteLocal.recordSyncQuarantine({
+        id: 'q-test-1',
+        channel: 'push',
+        summary: 'اختبار حجر صحي',
+        errorMessage: 'خطأ تجريبي 400',
+        statusCode: 400,
+        payloadPreview: 'test',
+        createdAt: '2026-12-06T12:01:00.000Z',
+      });
+
+      // Simulate power-off / process restart by closing SQLite handle completely
+      sqliteLocal.closeLocalSqliteConnection();
+      const readBack = sqliteLocal.readLocalSqliteSnapshot((d) => d, '', () => structuredClone(seedDb));
+      assert.equal(readBack.revision, 1);
+      assert.equal(readBack.db.settings.storeName, 'محمصة حفصة — محلي WAL');
+      const metaAfter = sqliteLocal.readLocalSyncMeta();
+      assert.equal(metaAfter.localRevision, 1);
+      assert.equal(metaAfter.bootstrapCompletedAt, '2026-12-06T12:00:00.000Z');
+      assert.equal(sqliteLocal.listSyncQuarantine().length, 1);
+      sqliteLocal.removeSyncQuarantineItem('*');
+      assert.equal(sqliteLocal.listSyncQuarantine().length, 0);
+      sqliteLocal.closeLocalSqliteConnection();
+    } finally {
+      if (prevSqliteFlag === undefined) delete process.env.HAFSA_LOCAL_SQLITE;
+      else process.env.HAFSA_LOCAL_SQLITE = prevSqliteFlag;
+      if (prevSqlitePath === undefined) delete process.env.HAFSA_SQLITE_PATH;
+      else process.env.HAFSA_SQLITE_PATH = prevSqlitePath;
+      sqliteLocal.closeLocalSqliteConnection();
+      try { fs.rmSync(tmpSqliteDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
+    }
+
+    // 2. Pull-Before-Push Algebra + Idempotency + In-Flight Race Guard + Mobile CMS Preservation
+    const baseDb = structuredClone(seedDb);
+    const targetProd = baseDb.products.find((p) => p.sellingMode !== 'unit' && p.weights?.length > 0);
+    assert.ok(targetProd, 'Expected weight product for sync reconciliation check');
+    targetProd.stockKg = 10;
+    targetProd.warehouseStocks = { 'wh-pos': 10 };
+    baseDb.orders = [];
+    baseDb.journalEntries = [];
+    baseDb.stockMovements = [];
+    baseDb.settings.cmsUpdatedAt = '2026-12-06T08:00:00.000Z';
+
+    const desktopDb = structuredClone(baseDb);
+    const cloudDb = structuredClone(baseDb);
+
+    // Offline on Shop PC: sell 3.000 kg on POS (10 -> 7 kg) + post balanced GL
+    const desktopProd = desktopDb.products.find((p) => p.id === targetProd.id);
+    inventoryLedger.applyStockMovement(desktopDb, {
+      product: desktopProd,
+      warehouseId: 'wh-pos',
+      movementType: 'pos_sale_out',
+      qtyDelta: -3.0,
+      referenceType: 'order',
+      referenceId: 'POS-OFF-3001',
+      actorUsername: 'cash',
+    });
+    const posOrder = {
+      id: 'ord-pos-3001',
+      orderNumber: 'POS-OFF-3001',
+      orderSource: 'pos',
+      customerName: 'عميل محل أوفلاين',
+      customerPhone: '01011112222',
+      governorate: 'المنيا',
+      address: 'الفرع',
+      items: [{ productId: targetProd.id, productName: targetProd.name, weightId: 'w-1000', weightLabel: '1 كيلو', customWeightGrams: 1000, roastOption: 'مملح', unitPrice: 300, quantity: 3 }],
+      subtotal: 900,
+      shippingCost: 0,
+      discountAmount: 0,
+      total: 900,
+      rawCostTotal: 540,
+      paymentMethod: 'cod',
+      status: 'delivered',
+      createdAt: '2026-12-06T10:00:00.000Z',
+    };
+    desktopDb.orders.unshift(posOrder);
+    journalEngine.postSaleOrderJournal(desktopDb, posOrder, 'cash');
+    assert.equal(desktopProd.stockKg, 7);
+
+    // Simultaneously on Cloud: 1.000 kg Online Order + Mobile CMS edit
+    const cloudProd = cloudDb.products.find((p) => p.id === targetProd.id);
+    inventoryLedger.applyStockMovement(cloudDb, {
+      product: cloudProd,
+      warehouseId: 'wh-pos',
+      movementType: 'online_order_out',
+      qtyDelta: -1.0,
+      referenceType: 'order',
+      referenceId: 'HFS-ONL-9001',
+      actorUsername: 'storefront',
+    });
+    cloudDb.orders.unshift({
+      id: 'ord-onl-9001',
+      orderNumber: 'HFS-ONL-9001',
+      orderSource: 'online',
+      customerName: 'عميل متجر إلكتروني ١',
+      customerPhone: '01099998888',
+      governorate: 'المنيا',
+      address: 'بني مزار',
+      items: [{ cartItemId: 'ci-onl-1', productId: targetProd.id, productName: targetProd.name, productImage: targetProd.image, weightId: 'w-1000', weightLabel: '1 كيلو', customWeightGrams: 1000, roastOption: 'مملح', unitPrice: 300, quantity: 1 }],
+      subtotal: 300,
+      shippingCost: 20,
+      discountAmount: 0,
+      total: 320,
+      paymentMethod: 'cod',
+      status: 'pending',
+      createdAt: '2026-12-06T10:05:00.000Z',
+    });
+    cloudDb.settings.announcementText = 'تعديل شكل المتجر من الموبايل — شحن مجاني';
+    cloudDb.settings.cmsUpdatedAt = '2026-12-06T10:10:00.000Z';
+
+    // Step A: PULL from Cloud to Desktop (plus replay idempotency check!)
+    const pullPayload = syncHelper.buildCloudPullPayloadForDesktop(cloudDb);
+    const pull1 = syncHelper.applyCloudPullToLocalDb(desktopDb, pullPayload);
+    assert.equal(pull1.newlyPulledOnlineOrders.length, 1, 'Must pull the new online order onto Desktop');
+    assert.equal(pull1.cmsApplied, true, 'Newer Mobile CMS edit must apply onto Desktop');
+    assert.equal(desktopDb.settings.announcementText, 'تعديل شكل المتجر من الموبايل — شحن مجاني');
+    assert.equal(desktopProd.stockKg, 6, 'Desktop stock must reconcile exactly: 10 - 3 (POS) - 1 (Online) = 6.000 kg');
+
+    const pull2 = syncHelper.applyCloudPullToLocalDb(desktopDb, pullPayload);
+    assert.equal(pull2.newlyPulledOnlineOrders.length, 0, 'Duplicate pull replay must NOT duplicate online order');
+    assert.equal(desktopProd.stockKg, 6, 'Duplicate pull replay must NOT double-deduct stock');
+
+    // Simulate 500ms Race Condition: a 2nd online order (0.500 kg) arrives on Cloud BEFORE Desktop Push lands!
+    cloudDb.orders.unshift({
+      id: 'ord-onl-9002-inflight',
+      orderNumber: 'HFS-ONL-9002',
+      orderSource: 'online',
+      customerName: 'عميل سباق لحظي',
+      customerPhone: '01077776666',
+      governorate: 'المنيا',
+      address: 'بني مزار',
+      items: [{ cartItemId: 'ci-onl-2', productId: targetProd.id, productName: targetProd.name, productImage: targetProd.image, weightId: 'w-500', weightLabel: '500 جم', customWeightGrams: 500, roastOption: 'مملح', unitPrice: 150, quantity: 1 }],
+      subtotal: 150,
+      shippingCost: 20,
+      discountAmount: 0,
+      total: 170,
+      paymentMethod: 'cod',
+      status: 'pending',
+      createdAt: '2026-12-06T10:11:00.000Z',
+    });
+
+    // Step B: PUSH Desktop reconciled state to Cloud
+    const pushPayload = syncHelper.buildDesktopPushPayload(desktopDb, '2.0.0');
+    const pushRes = syncHelper.applyDesktopPushBatchToCloud(cloudDb, pushPayload);
+    assert.equal(pushRes.inFlightOnlineOrdersPreserved, 1, 'In-flight Cloud online order must NEVER be overwritten');
+    assert.equal(cloudDb.orders.length, 3, 'Cloud must hold POS order + Online #1 + In-flight Online #2');
+    const finalCloudProd = cloudDb.products.find((p) => p.id === targetProd.id);
+    assert.equal(finalCloudProd.stockKg, 5.5, 'Cloud stock must equal exact 10 - 3 - 1 - 0.5 = 5.500 kg');
+    assert.equal(cloudDb.settings.announcementText, 'تعديل شكل المتجر من الموبايل — شحن مجاني');
+    assert.ok(cloudDb.settings.lastDesktopSyncAt, 'Cloud must record lastDesktopSyncAt for Mobile Monitor');
+
+    const cloudTrial = journalEngine.buildAccountingStatements(cloudDb.journalEntries, { preset: 'all' });
+    const desktopTrial = journalEngine.buildAccountingStatements(desktopDb.journalEntries, { preset: 'all' });
+    assert.equal(desktopTrial.trialBalance.isBalanced, true, 'Desktop Trial Balance must stay balanced');
+    assert.equal(cloudTrial.trialBalance.isBalanced, true, 'Cloud Trial Balance must stay balanced');
+
+    // 3. API Auth, Auto-Pairing Bootstrap & Structural Local-First / PWA Guards
+    const apiDb = structuredClone(seedDb);
+    apiDb.settings.desktopBackupSecret = '';
+    apiDb.staffAccounts = [
+      {
+        id: 'st-smk31-admin',
+        username: 'smk31_admin',
+        displayName: 'مدير التفعيل',
+        role: 'super_admin',
+        passwordHash: passwordHash.hashPasswordScrypt('Hafsa#Hub2026!'),
+        active: true,
+        isPrimary: true,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    dbStore.saveDb(apiDb);
+
+    const unauthGet = await syncRoute.GET(new NextRequest('http://localhost:3000/api/desktop-sync'));
+    assert.equal(unauthGet.status, 401, 'GET /api/desktop-sync must reject unauthenticated requests');
+
+    const bootRes = await bootstrapRoute.POST(
+      new NextRequest('http://localhost:3000/api/desktop-sync/bootstrap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'smk31_admin', password: 'Hafsa#Hub2026!' }),
+      })
+    );
+    assert.equal(bootRes.status, 200, 'POST /api/desktop-sync/bootstrap must succeed with super_admin credentials');
+    const bootData = await bootRes.json();
+    assert.ok(bootData.pairingSecret?.startsWith('HFSB-') && bootData.pairingSecret.length >= 24, 'Bootstrap must auto-provision permanent pairing secret');
+    assert.ok(Array.isArray(bootData.snapshot?.staffAccounts) && bootData.snapshot.staffAccounts[0]?.passwordHash, 'Bootstrap snapshot must include staff password hashes for immediate offline login');
+
+    const authGet = await syncRoute.GET(
+      new NextRequest('http://localhost:3000/api/desktop-sync', {
+        headers: { 'x-desktop-sync-secret': bootData.pairingSecret },
+      })
+    );
+    assert.equal(authGet.status, 200, 'GET /api/desktop-sync must authorize with newly paired secret');
+
+    const mainJsSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'desktop/main.js'), 'utf8');
+    const swSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'public/sw.js'), 'utf8');
+    assert.ok(mainJsSrc.includes("HAFSA_LOCAL_SQLITE: '1'") && mainJsSrc.includes("activeConnectionKind = 'local_hub'"), 'desktop/main.js must boot directly in Local-First SQLite WAL Hub mode');
+    assert.ok(swSrc.includes("'/admin'") && swSrc.includes("delete('_t')"), 'public/sw.js must precache /admin and strip _t cache buster');
   });
 } finally {
   h.finish();

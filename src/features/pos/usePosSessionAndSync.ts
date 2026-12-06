@@ -356,8 +356,10 @@ export function usePosSessionAndSync({
             void refreshStore({ force: true });
             void fetchPosData(activeToken);
           }
+        } else if (res.status >= 500) {
+          await restoreOfflineSession();
         } else {
-          // Expired token after multi-day outage: clear token ONLY (SQLite outbox remains untouched!)
+          // Expired/rejected token (401/403): clear token ONLY (SQLite outbox remains untouched!)
           clearStoredPosSession();
           setPosAuthenticated(false);
         }

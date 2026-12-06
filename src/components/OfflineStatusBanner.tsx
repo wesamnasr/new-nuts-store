@@ -234,6 +234,32 @@ export default function OfflineStatusBanner({
             آخر تحديث: {formattedLastSync}
           </span>
         )}
+        {isOffline && pendingTotal === 0 && (
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={async () => {
+              setSyncing(true);
+              try {
+                const res = await fetch('/api/desktop-update', { method: 'HEAD', cache: 'no-store' });
+                if (res.ok) {
+                  markNetworkConnectivityState(true);
+                  refreshLocalCounts();
+                  await refreshStore({ force: true });
+                  showToast('تم استعادة الاتصال بالسحابة', 'البيانات محدثة الآن');
+                }
+              } catch {
+                showToast('لا يزال الجهاز أوفلاين', 'سيتم الاتصال تلقائياً فور عودة الإنترنت');
+              } finally {
+                setSyncing(false);
+              }
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-black transition cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin' : ''}`} />
+            <span>{syncing ? 'جاري الفحص...' : 'إعادة الاتصال الآن'}</span>
+          </button>
+        )}
         {pendingTotal > 0 && (
           <button
             type="button"

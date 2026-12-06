@@ -27,6 +27,11 @@ import {
 } from './hydration';
 import { ensurePostgresSchema, resetSchemaReadyFlag } from './schema';
 import { initialDatabase, normalizeDatabase } from './seed';
+import {
+  isLocalSqliteModeEnabled,
+  readLocalSqliteSnapshot,
+  writeLocalSqliteSnapshot,
+} from './sqlite-local';
 
 const DB_PATH =
   process.env.HAFSA_DB_PATH?.trim() || path.join(process.cwd(), 'data', 'store-db.json');
@@ -50,6 +55,8 @@ declare global {
   var __newNutsLocalFileSize: bigint | undefined;
   // eslint-disable-next-line no-var
   var __newNutsLocalCleanSnapshot: DatabaseSchema | undefined;
+  // eslint-disable-next-line no-var
+  var __newNutsLocalSqliteRev: number | undefined;
   // eslint-disable-next-line no-var
   var __newNutsWriteMutex: Promise<void> | undefined;
 }
@@ -78,6 +85,19 @@ function readLocalFileWithMtimeCache(filePath: string): DatabaseSchema {
 function ensureLocalSeedOrDevDbFile(): DatabaseSchema {
   if (getPostgresUrl() && globalThis.__newNutsMemoryDb) {
     return globalThis.__newNutsMemoryDb;
+  }
+
+  // Local-First Desktop Hub SQLite WAL Engine (`HAFSA_LOCAL_SQLITE=1`)
+  if (isLocalSqliteModeEnabled()) {
+    const snap = readLocalSqliteSnapshot(
+      normalizeDatabase,
+      DB_PATH,
+      () => normalizeDatabase(structuredClone(initialDatabase))
+    );
+    globalThis.__newNutsLocalCleanSnapshot = structuredClone(snap.db);
+    globalThis.__newNutsLocalSqliteRev = snap.revision;
+    globalThis.__newNutsMemoryDb = snap.db;
+    return snap.db;
   }
 
   try {
@@ -116,13 +136,21 @@ export function getDb(): DatabaseSchema {
   return ensureLocalSeedOrDevDbFile();
 }
 
-export function saveDb(data: DatabaseSchema): void {
+export function saveDb(data: DatabaseSchema, options?: { bumpRevision?: boolean; setRevision?: number }): void {
   const normalized = normalizeDatabase(data);
   globalThis.__newNutsMemoryDb = normalized;
   globalThis.__newNutsPgCacheTs = 0;
 
   // Never mutate local seed JSON when connected to Cloud Postgres on Vercel
   if (process.env.VERCEL === '1' && getPostgresUrl()) {
+    return;
+  }
+
+  // Local-First Desktop Hub SQLite WAL Engine (`HAFSA_LOCAL_SQLITE=1`)
+  if (isLocalSqliteModeEnabled()) {
+    const { revision } = writeLocalSqliteSnapshot(normalized, options);
+    globalThis.__newNutsLocalCleanSnapshot = structuredClone(normalized);
+    globalThis.__newNutsLocalSqliteRev = revision;
     return;
   }
 
