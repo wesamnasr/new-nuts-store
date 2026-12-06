@@ -383,6 +383,8 @@ try {
     }
     const builderCfg = JSON.parse(fs.readFileSync(path.join(h.ROOT_DIR, 'desktop/electron-builder.json'), 'utf8'));
     assert.equal(builderCfg.win.target.length, 1, 'electron-builder.json must emit ONE canonical Windows installer');
+    assert.equal(builderCfg.appId, 'com.hafsaroastery.pos.desktop', 'appId must stay stable so every new installer upgrades in place');
+    assert.equal(builderCfg.nsis.perMachine, true, 'NSIS must install per-machine (no per-user/all-users choice page) so upgrades replace the previous copy instead of duplicating it');
     assert.equal(builderCfg.win.target[0].target, 'nsis');
 
     // 2. End-to-End Desktop SQLite Outbox -> POST /api/pos (execute-sale offline_sync) Integration
