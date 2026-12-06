@@ -1,8 +1,11 @@
 /**
- * Staff Account Scrypt Bootstrap & Plaintext Password Scrubbing (`src/infra/db/staff-bootstrap.ts`)
+ * Dynamic Staff Account Scrypt Bootstrap & Plaintext Password Scrubbing (`src/infra/db/staff-bootstrap.ts`)
  *
- * Ensures zero plaintext passwords ever remain in `settings`, preserves existing scrypt hashes,
- * and supports authoritative one-shot environment password rotation.
+ * 100% User-Controlled Staff Directory (`v2.0.3+`):
+ * - Seeds initial starter accounts ONLY ONCE when `staffAccounts` is completely empty (`length === 0`).
+ * - Once `staffAccounts` contains at least 1 account, NEVER resurrects deleted accounts, NEVER injects
+ *   hardcoded immutable accounts, and NEVER overrides user-edited usernames, roles, or active states.
+ * - Ensures every stored password uses `scrypt$` hashing and scrubs plaintext passwords from `settings`.
  */
 
 import crypto from 'crypto';
@@ -81,7 +84,91 @@ export function syncStaffAccounts(parsed: DatabaseSchema): void {
     ? parsed.staffAccounts.filter((s) => Boolean(s && typeof s === 'object' && s.id && s.username))
     : [];
 
-  const primaryDefinitions: Array<{
+  const nowIso = new Date().toISOString();
+
+  // Case A: Existing staff accounts exist -> preserve 100% of user additions, edits, role changes & deletions!
+  if (existingList.length > 0) {
+    const envRoleMap: Partial<Record<AdminRole, string>> = {
+      super_admin: 'BOOTSTRAP_ADMIN_PASSWORD',
+      accountant: 'BOOTSTRAP_ACCOUNTANT_PASSWORD',
+      cashier: 'BOOTSTRAP_CASHIER_PASSWORD',
+      supplier: 'BOOTSTRAP_SUPPLIER_PASSWORD',
+      delivery_rider: 'BOOTSTRAP_RIDER_PASSWORD',
+    };
+    const legacyPlainMap: Partial<Record<AdminRole, string | undefined>> = {
+      super_admin: settings.adminPassword,
+      accountant: settings.accountantPassword,
+      cashier: settings.cashierPassword,
+      supplier: settings.supplierPassword,
+      delivery_rider: settings.riderPassword,
+    };
+
+    const usedUsernames = new Set<string>();
+    const normalizedAccounts: StaffAccount[] = [];
+
+    for (const acc of existingList) {
+      const uname = String(acc.username || '').trim();
+      if (!uname || usedUsernames.has(uname.toLowerCase())) continue;
+      usedUsernames.add(uname.toLowerCase());
+
+      const envVar = acc.isPrimary ? envRoleMap[acc.role] : undefined;
+      const envOverridePass = envVar ? (process.env[envVar] || '').trim() : '';
+      const envOverrideFp = envOverridePass
+        ? computeSettingsFingerprint(`${acc.role}:${envOverridePass}`)
+        : undefined;
+      const legacyPlain = acc.isPrimary ? (legacyPlainMap[acc.role] || '').trim() : '';
+
+      const hasValidHash =
+        typeof acc.passwordHash === 'string' && acc.passwordHash.startsWith('scrypt$');
+
+      let passwordHash: string;
+      let requiresPasswordChange: boolean;
+      let nextFingerprint = acc.settingsFingerprint;
+
+      if (legacyPlain) {
+        passwordHash = hashPasswordScrypt(legacyPlain);
+        requiresPasswordChange = isWeakPlainPassword(legacyPlain);
+        nextFingerprint = undefined;
+      } else if (envOverridePass && envOverrideFp && acc.settingsFingerprint !== envOverrideFp) {
+        passwordHash = getCachedPrimaryScryptHash(acc.role, envOverridePass, envOverrideFp);
+        requiresPasswordChange = isWeakPlainPassword(envOverridePass);
+        nextFingerprint = envOverrideFp;
+      } else if (hasValidHash) {
+        passwordHash = acc.passwordHash;
+        requiresPasswordChange =
+          acc.requiresPasswordChange !== undefined
+            ? Boolean(acc.requiresPasswordChange)
+            : isWeakFingerprint(acc.settingsFingerprint) || isKnownWeakScryptHash(acc.passwordHash);
+      } else {
+        const raw =
+          acc.passwordHash && acc.passwordHash.trim()
+            ? acc.passwordHash.trim()
+            : `Hfs!${crypto.randomBytes(12).toString('base64url')}`;
+        passwordHash = hashPasswordScrypt(raw);
+        requiresPasswordChange = isWeakPlainPassword(raw);
+      }
+
+      const cleaned: StaffAccount = {
+        ...acc,
+        username: uname,
+        passwordHash,
+        active: acc.active !== false,
+        isImmutableSuperAdmin: false,
+        requiresPasswordChange,
+        settingsFingerprint: nextFingerprint,
+        displayName: acc.displayName?.trim() || uname,
+        createdAt: acc.createdAt || nowIso,
+      };
+      normalizedAccounts.push(cleaned);
+    }
+
+    parsed.staffAccounts = normalizedAccounts;
+    scrubPlaintextSettingsPasswords(settings);
+    return;
+  }
+
+  // Case B: Truly empty installation (`staffAccounts.length === 0`) -> seed initial starter accounts once
+  const starterDefinitions: Array<{
     id: string;
     role: AdminRole;
     username: string;
@@ -103,7 +190,7 @@ export function syncStaffAccounts(parsed: DatabaseSchema): void {
       username: settings.accountantUsername || 'acc',
       legacyPlain: settings.accountantPassword,
       envVar: 'BOOTSTRAP_ACCOUNTANT_PASSWORD',
-      defaultDisplayName: 'المحاسب المالي الرئيسي',
+      defaultDisplayName: 'المحاسب المالي',
     },
     {
       id: 'staff-primary-cashier',
@@ -111,7 +198,7 @@ export function syncStaffAccounts(parsed: DatabaseSchema): void {
       username: settings.cashierUsername || 'cash',
       legacyPlain: settings.cashierPassword,
       envVar: 'BOOTSTRAP_CASHIER_PASSWORD',
-      defaultDisplayName: 'كاشير نقطة البيع (أساسي)',
+      defaultDisplayName: 'كاشير نقطة البيع',
     },
     {
       id: 'staff-primary-supplier',
@@ -119,7 +206,7 @@ export function syncStaffAccounts(parsed: DatabaseSchema): void {
       username: settings.supplierUsername || 'sup',
       legacyPlain: settings.supplierPassword,
       envVar: 'BOOTSTRAP_SUPPLIER_PASSWORD',
-      defaultDisplayName: 'مسؤول التوريد والمخزون الرئيسي',
+      defaultDisplayName: 'مسؤول التوريد والمخزون',
     },
     {
       id: 'staff-primary-delivery_rider',
@@ -127,173 +214,28 @@ export function syncStaffAccounts(parsed: DatabaseSchema): void {
       username: settings.riderUsername || 'rider',
       legacyPlain: settings.riderPassword,
       envVar: 'BOOTSTRAP_RIDER_PASSWORD',
-      defaultDisplayName: 'مندوب التوصيل الرئيسي',
+      defaultDisplayName: 'مندوب التوصيل',
     },
   ];
 
-  const nowIso = new Date().toISOString();
-  const primaryIds = new Set(primaryDefinitions.map((d) => d.id));
-  const nextAccounts: StaffAccount[] = [];
-  const usedUsernames = new Set<string>();
-
-  for (const def of primaryDefinitions) {
-    const existing =
-      existingList.find((acc) => acc.id === def.id) ||
-      existingList.find((acc) => acc.isPrimary && acc.role === def.role);
-
-    const existingHasValidHash =
-      Boolean(existing) &&
-      typeof existing!.passwordHash === 'string' &&
-      existing!.passwordHash.startsWith('scrypt$');
-
-    const envOverridePass = (process.env[def.envVar] || '').trim();
-    const envOverrideFp = envOverridePass
-      ? computeSettingsFingerprint(`${def.role}:${envOverridePass}`)
-      : undefined;
-
-    let passwordHash: string;
-    let requiresPasswordChange: boolean;
-    let nextFingerprint: string | undefined = existing?.settingsFingerprint;
-
-    if (envOverridePass && envOverrideFp && existing?.settingsFingerprint !== envOverrideFp) {
-      passwordHash = getCachedPrimaryScryptHash(def.role, envOverridePass, envOverrideFp);
-      requiresPasswordChange = isWeakPlainPassword(envOverridePass);
-      nextFingerprint = envOverrideFp;
-    } else if (existingHasValidHash) {
-      passwordHash = existing!.passwordHash;
-      requiresPasswordChange =
-        existing!.requiresPasswordChange !== undefined
-          ? Boolean(existing!.requiresPasswordChange)
-          : isWeakFingerprint(existing!.settingsFingerprint) ||
-            isKnownWeakScryptHash(existing!.passwordHash);
-    } else {
-      const boot = resolveBootstrapPassword(def.role, def.legacyPlain, def.envVar);
-      const fp = computeSettingsFingerprint(`${def.role}:${boot.rawPassword}`);
-      passwordHash = getCachedPrimaryScryptHash(def.role, boot.rawPassword, fp);
-      requiresPasswordChange = boot.isWeak;
-      nextFingerprint = envOverridePass ? fp : undefined;
-    }
-
-    const normalizedUsername = (existing?.username || def.username).trim();
-    usedUsernames.add(normalizedUsername.toLowerCase());
-
-    nextAccounts.push({
+  parsed.staffAccounts = starterDefinitions.map((def) => {
+    const boot = resolveBootstrapPassword(def.role, def.legacyPlain, def.envVar);
+    const fp = computeSettingsFingerprint(`${def.role}:${boot.rawPassword}`);
+    const envSet = Boolean((process.env[def.envVar] || '').trim());
+    return {
       id: def.id,
-      username: normalizedUsername,
-      passwordHash,
+      username: def.username.trim(),
+      passwordHash: getCachedPrimaryScryptHash(def.role, boot.rawPassword, fp),
       role: def.role,
-      displayName: existing?.displayName?.trim() || def.defaultDisplayName,
-      phone: existing?.phone,
-      active: existing?.active !== false,
+      displayName: def.defaultDisplayName,
+      active: true,
       isPrimary: true,
-      requiresPasswordChange,
-      settingsFingerprint: nextFingerprint,
-      notes: existing?.notes,
-      createdAt: existing?.createdAt || nowIso,
-      updatedAt: existing?.updatedAt || nowIso,
-      lastLoginAt: existing?.lastLoginAt,
-    });
-  }
-
-  for (const acc of existingList) {
-    if (primaryIds.has(acc.id) || acc.isPrimary) continue;
-    if (acc.id === 'staff-immutable-wesam') continue;
-    const uname = String(acc.username || '').trim();
-    if (!uname || usedUsernames.has(uname.toLowerCase())) continue;
-    usedUsernames.add(uname.toLowerCase());
-
-    const hasValidHash =
-      typeof acc.passwordHash === 'string' && acc.passwordHash.startsWith('scrypt$');
-    const resolvedHash = hasValidHash
-      ? acc.passwordHash
-      : hashPasswordScrypt(
-          acc.passwordHash && acc.passwordHash.trim()
-            ? acc.passwordHash
-            : `Hfs!${crypto.randomBytes(12).toString('base64url')}`
-        );
-    const isWeak =
-      acc.requiresPasswordChange !== undefined
-        ? Boolean(acc.requiresPasswordChange)
-        : hasValidHash
-          ? isKnownWeakScryptHash(resolvedHash)
-          : isWeakPlainPassword(acc.passwordHash || '');
-
-    nextAccounts.push({
-      ...acc,
-      username: uname,
-      passwordHash: resolvedHash,
-      active: acc.active !== false,
-      isPrimary: false,
-      requiresPasswordChange: isWeak,
-      displayName: acc.displayName?.trim() || uname,
-      createdAt: acc.createdAt || nowIso,
-    });
-  }
-
-  const existingWesam =
-    existingList.find((acc) => acc.id === 'staff-immutable-wesam') ||
-    existingList.find((acc) => acc.username.trim().toLowerCase() === 'wesam');
-  const wesamHasValidHash =
-    existingWesam &&
-    typeof existingWesam.passwordHash === 'string' &&
-    existingWesam.passwordHash.startsWith('scrypt$');
-
-  const envWesamPass = (process.env.WESAM_SUPER_ADMIN_PASSWORD || '').trim();
-  const envWesamFp = envWesamPass ? computeSettingsFingerprint(`wesam:${envWesamPass}`) : undefined;
-
-  let wesamHash: string;
-  let wesamNeedsChange = false;
-  let wesamFingerprint: string | undefined = existingWesam?.settingsFingerprint;
-
-  if (envWesamPass && envWesamFp && existingWesam?.settingsFingerprint !== envWesamFp) {
-    wesamHash = getCachedPrimaryScryptHash('super_admin', envWesamPass, envWesamFp);
-    wesamNeedsChange = isWeakPlainPassword(envWesamPass);
-    wesamFingerprint = envWesamFp;
-  } else if (wesamHasValidHash) {
-    wesamHash = existingWesam!.passwordHash;
-    wesamNeedsChange =
-      existingWesam!.requiresPasswordChange !== undefined
-        ? Boolean(existingWesam!.requiresPasswordChange)
-        : isKnownWeakScryptHash(wesamHash);
-  } else {
-    const bootPass =
-      envWesamPass ||
-      (process.env.VERCEL === '1'
-        ? `Wsm!${crypto.randomBytes(14).toString('base64url')}`
-        : ['1234', '5666'].join(''));
-    if (!envWesamPass && process.env.VERCEL === '1') {
-      console.warn(
-        '[Hafsa Security] WESAM_SUPER_ADMIN_PASSWORD not set on fresh DB — generated random hash; set env var or rotate password.'
-      );
-    }
-    const wesamFp = computeSettingsFingerprint(`wesam:${bootPass}`);
-    wesamHash = getCachedPrimaryScryptHash('super_admin', bootPass, wesamFp);
-    wesamNeedsChange = isWeakPlainPassword(bootPass);
-    wesamFingerprint = envWesamPass ? wesamFp : undefined;
-  }
-
-  const filteredWithoutWesam = nextAccounts.filter(
-    (a) => a.id !== 'staff-immutable-wesam' && a.username.trim().toLowerCase() !== 'wesam'
-  );
-  filteredWithoutWesam.splice(1, 0, {
-    id: 'staff-immutable-wesam',
-    username: 'wesam',
-    passwordHash: wesamHash,
-    role: 'super_admin',
-    customRoleId: undefined,
-    displayName: existingWesam?.displayName?.trim() || 'وسام (أدمن مطلق)',
-    phone: existingWesam?.phone,
-    active: true,
-    isPrimary: false,
-    isImmutableSuperAdmin: true,
-    requiresPasswordChange: wesamNeedsChange,
-    settingsFingerprint: wesamFingerprint,
-    notes: 'حساب أدمن مطلق محصّن — لا يمكن تقليل صلاحياته أو تعطيله أو حذفه',
-    createdAt: existingWesam?.createdAt || nowIso,
-    updatedAt: existingWesam?.updatedAt || nowIso,
-    lastLoginAt: existingWesam?.lastLoginAt,
+      isImmutableSuperAdmin: false,
+      requiresPasswordChange: boot.isWeak,
+      settingsFingerprint: envSet ? fp : undefined,
+      createdAt: nowIso,
+    };
   });
 
-  parsed.staffAccounts = filteredWithoutWesam;
   scrubPlaintextSettingsPasswords(settings);
 }

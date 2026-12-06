@@ -54,6 +54,7 @@ export interface CloudPullPayload {
 export interface DesktopPushPayload {
   hubVersion: string;
   pushedAt: string;
+  lastPullAt?: string;
   cmsUpdatedAt: string;
   settings: StoreSettings;
   categories: DatabaseSchema['categories'];
@@ -206,6 +207,56 @@ export function applyCmsSnapshotToDb(db: DatabaseSchema, cms: CloudCmsSnapshot):
   if (Array.isArray(cms.shippingRates) && cms.shippingRates.length > 0) {
     db.shippingRates = structuredClone(cms.shippingRates);
   }
+}
+
+export function buildDesktopPushPayload(
+  localDb: DatabaseSchema,
+  hubVersion = '2.0.3',
+  lastPullAt = ''
+): DesktopPushPayload {
+  const safeSettings = structuredClone(localDb.settings);
+  delete safeSettings.desktopBackupSecret;
+  return {
+    hubVersion,
+    pushedAt: new Date().toISOString(),
+    ...(lastPullAt ? { lastPullAt } : {}),
+    cmsUpdatedAt: localDb.settings?.cmsUpdatedAt || '',
+    settings: safeSettings,
+    categories: localDb.categories || [],
+    products: localDb.products || [],
+    shippingRates: localDb.shippingRates || [],
+    coupons: localDb.coupons || [],
+    promotions: localDb.promotions || localDb.flashPromotions || [],
+    orders: localDb.orders || [],
+    vipMembers: localDb.vipMembers || [],
+    posShifts: localDb.posShifts || [],
+    posExpenses: localDb.posExpenses || [],
+    posReturns: localDb.posReturns || [],
+    supplyInvoices: localDb.supplyInvoices || [],
+    supplierPayments: localDb.supplierPayments || [],
+    supplyReturns: localDb.supplyReturns || [],
+    treasuryTransactions: localDb.treasuryTransactions || [],
+    staffAccounts: localDb.staffAccounts || [],
+    inventoryAdjustments: localDb.inventoryAdjustments || [],
+    auditLogs: localDb.auditLogs || [],
+    warehouses: localDb.warehouses || [],
+    warehouseTransfers: localDb.warehouseTransfers || [],
+    bomRecipes: localDb.bomRecipes || [],
+    prepMethods: localDb.prepMethods || [],
+    productAddons: localDb.productAddons || [],
+    deliveryCompanies: localDb.deliveryCompanies || [],
+    suppliers: localDb.suppliers || [],
+    employees: localDb.employees || [],
+    diningHalls: localDb.diningHalls || [],
+    expenseCategories: localDb.expenseCategories || [],
+    partnerWithdrawals: localDb.partnerWithdrawals || [],
+    roastingBatches: localDb.roastingBatches || [],
+    stockMovements: localDb.stockMovements || [],
+    inventoryBatches: localDb.inventoryBatches || [],
+    journalEntries: localDb.journalEntries || [],
+    sequences: localDb.sequences || {},
+    idempotencyKeys: localDb.idempotencyKeys || {},
+  };
 }
 
 export function buildRedactedLocalBackupPayload(db: DatabaseSchema): Record<string, unknown> {

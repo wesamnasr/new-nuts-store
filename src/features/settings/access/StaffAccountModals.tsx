@@ -276,9 +276,8 @@ export default function StaffAccountModals({
                   </label>
                   <select
                     value={editRoleChoice}
-                    disabled={Boolean(editingAccount.isPrimary)}
                     onChange={(e) => setEditRoleChoice(e.target.value)}
-                    className="w-full rounded-xl border border-[#E8E0D5] bg-white px-3 py-2 text-xs font-bold text-[#231710] outline-none focus:border-[#231710] disabled:bg-[#FAF6F0]"
+                    className="w-full rounded-xl border border-[#E8E0D5] bg-white px-3 py-2 text-xs font-bold text-[#231710] outline-none focus:border-[#231710]"
                   >
                     <optgroup label="الأدوار الأساسية للنظام">
                       <option value="cashier">الكاشير ونقطة البيع</option>

@@ -4,7 +4,6 @@ import React from 'react';
 import {
   BadgeCheck,
   Edit3,
-  ShieldCheck,
   Trash2,
   UserCheck,
   UserMinus,
@@ -117,17 +116,6 @@ export default function StaffAccountsView({
                       <td>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-[#231710]">{acc.displayName}</span>
-                          {(acc.isImmutableSuperAdmin || acc.id === 'staff-immutable-wesam') && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-extrabold text-blue-800">
-                              <ShieldCheck className="w-3 h-3" />
-                              أدمن مطلق محصّن
-                            </span>
-                          )}
-                          {acc.isPrimary && (
-                            <span className="rounded-md bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[11px] font-bold text-[#9A6836]">
-                              تأسيسي
-                            </span>
-                          )}
                           {acc.requiresPasswordChange && (
                             <span className="rounded-md bg-rose-50 border border-rose-300 px-2 py-0.5 text-[11px] font-extrabold text-rose-800">
                               كلمة مرور ضعيفة — يلزم التغيير
@@ -197,69 +185,49 @@ export default function StaffAccountsView({
                       </td>
 
                       <td>
-                        {acc.isImmutableSuperAdmin || acc.id === 'staff-immutable-wesam' ? (
-                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            <span className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold text-blue-900">
-                              <ShieldCheck className="h-3.5 w-3.5" />
-                              <span>محصّن ضد الحذف أو الإيقاف</span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => onOpenEditModal(acc)}
-                              className="min-h-[30px] inline-flex items-center gap-1 rounded-lg border border-[#E8E0D5] bg-white hover:bg-[#FAF6F0] px-2.5 py-1 text-[11px] font-bold text-[#231710] transition cursor-pointer"
-                              title="تغيير كلمة المرور (متاح لصاحب الحساب فقط)"
-                            >
-                              <Edit3 className="h-3 w-3 text-[#9A6836]" />
-                              <span>كلمة المرور</span>
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => onOpenEditModal(acc)}
-                              className="min-h-[30px] inline-flex items-center gap-1 rounded-lg border border-[#E8E0D5] bg-white hover:bg-[#FAF6F0] px-2.5 py-1 text-[11px] font-bold text-[#231710] transition cursor-pointer"
-                            >
-                              <Edit3 className="h-3 w-3 text-[#9A6836]" />
-                              <span>تعديل / الدور</span>
-                            </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onOpenEditModal(acc)}
+                            className="min-h-[30px] inline-flex items-center gap-1 rounded-lg border border-[#E8E0D5] bg-white hover:bg-[#FAF6F0] px-2.5 py-1 text-[11px] font-bold text-[#231710] transition cursor-pointer"
+                          >
+                            <Edit3 className="h-3 w-3 text-[#9A6836]" />
+                            <span>تعديل / الدور</span>
+                          </button>
 
-                            <button
-                              type="button"
-                              disabled={submitting}
-                              onClick={() => onToggleActive(acc)}
-                              className={`min-h-[30px] inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
-                                acc.active !== false
-                                  ? 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
-                                  : 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
-                              }`}
-                            >
-                              {acc.active !== false ? (
-                                <>
-                                  <UserMinus className="h-3 w-3" />
-                                  <span>إيقاف</span>
-                                </>
-                              ) : (
-                                <>
-                                  <UserCheck className="h-3 w-3" />
-                                  <span>تفعيل</span>
-                                </>
-                              )}
-                            </button>
-
-                            {!acc.isPrimary && (
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={() => onDeleteStaff(acc)}
-                                className="min-h-[30px] inline-flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-rose-700 hover:bg-rose-100 transition cursor-pointer"
-                                title="حذف الحساب نهائياً"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => onToggleActive(acc)}
+                            className={`min-h-[30px] inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                              acc.active !== false
+                                ? 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                                : 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                            }`}
+                          >
+                            {acc.active !== false ? (
+                              <>
+                                <UserMinus className="h-3 w-3" />
+                                <span>إيقاف</span>
+                              </>
+                            ) : (
+                              <>
+                                <UserCheck className="h-3 w-3" />
+                                <span>تفعيل</span>
+                              </>
                             )}
-                          </div>
-                        )}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => onDeleteStaff(acc)}
+                            className="min-h-[30px] inline-flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-rose-700 hover:bg-rose-100 transition cursor-pointer"
+                            title="حذف الحساب نهائياً"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

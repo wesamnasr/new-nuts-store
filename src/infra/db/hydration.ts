@@ -124,6 +124,7 @@ export async function hydrateDatabaseFromRelationalTables(
     }
 
     const assembled: DatabaseSchema = {
+      isSeeded: true,
       ...configSlice,
       staffAccounts: extractPayloads(tableResults[0]),
       categories: extractPayloads(tableResults[1]),

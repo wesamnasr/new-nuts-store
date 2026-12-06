@@ -238,46 +238,6 @@ export async function PATCH(request: NextRequest) {
         );
       }
 
-      // Task 18: Strict protection for Immutable Super Admin ("وسام" / wesam)
-      const isImmutableTarget =
-        Boolean(target.isImmutableSuperAdmin) ||
-        target.id === 'staff-immutable-wesam' ||
-        target.username.trim().toLowerCase() === 'wesam';
-
-      if (isImmutableTarget) {
-        const isSelfWesam =
-          auth.staffId === target.id ||
-          String(auth.username || '').trim().toLowerCase() === 'wesam';
-        if (
-          body.active === false ||
-          (typeof body.role === 'string' && normalizeAdminRole(body.role) !== 'super_admin') ||
-          (typeof body.customRoleId === 'string' && body.customRoleId.trim().length > 0)
-        ) {
-          return NextResponse.json(
-            {
-              error:
-                'حماية مطلقة: حساب «وسام» أدمن مطلق محصّن — لا يمكن تقليل صلاحياته أو تغيير دوره أو إيقافه أبداً',
-            },
-            { status: 403 }
-          );
-        }
-        if (
-          typeof body.username === 'string' &&
-          body.username.trim().toLowerCase() !== 'wesam'
-        ) {
-          return NextResponse.json(
-            { error: 'حماية مطلقة: لا يمكن تغيير اسم المستخدم لحساب الأدمن المطلق المحصّن' },
-            { status: 403 }
-          );
-        }
-        if (!isSelfWesam) {
-          return NextResponse.json(
-            { error: 'حماية مطلقة: لا يمكن لأي حساب آخر تعديل بيانات حساب الأدمن المطلق «وسام»' },
-            { status: 403 }
-          );
-        }
-      }
-
       const isCurrentlyActiveAdmin =
         normalizeAdminRole(target.role) === 'super_admin' && target.active !== false;
       const nextRole =
@@ -300,16 +260,6 @@ export async function PATCH(request: NextRequest) {
             { status: 400 }
           );
         }
-      }
-
-      if (target.isPrimary && nextRole !== normalizeAdminRole(target.role)) {
-        return NextResponse.json(
-          {
-            error:
-              'الحسابات التأسيسية الخمسة مرتبطة بأدوارها الأساسية — أنشئ حساب موظف إضافي للدور الآخر بدلاً من ذلك',
-          },
-          { status: 400 }
-        );
       }
 
       let updatedUsername = target.username;
@@ -353,29 +303,27 @@ export async function PATCH(request: NextRequest) {
       }
 
       target.username = updatedUsername;
-      if (!target.isPrimary) {
-        if ('customRoleId' in body) {
-          const incomingCustomId =
-            typeof body.customRoleId === 'string' ? body.customRoleId.trim() : '';
-          if (incomingCustomId) {
-            const matchedCustom = getResolvedCustomRoles(db.settings).find(
-              (r) => r.id === incomingCustomId
+      if ('customRoleId' in body) {
+        const incomingCustomId =
+          typeof body.customRoleId === 'string' ? body.customRoleId.trim() : '';
+        if (incomingCustomId) {
+          const matchedCustom = getResolvedCustomRoles(db.settings).find(
+            (r) => r.id === incomingCustomId
+          );
+          if (!matchedCustom) {
+            return NextResponse.json(
+              { error: 'الدور المخصص المحدد غير موجود' },
+              { status: 400 }
             );
-            if (!matchedCustom) {
-              return NextResponse.json(
-                { error: 'الدور المخصص المحدد غير موجود' },
-                { status: 400 }
-              );
-            }
-            target.customRoleId = matchedCustom.id;
-            target.role = normalizeAdminRole(matchedCustom.baseRole);
-          } else {
-            target.customRoleId = undefined;
-            target.role = nextRole;
           }
+          target.customRoleId = matchedCustom.id;
+          target.role = normalizeAdminRole(matchedCustom.baseRole);
         } else {
+          target.customRoleId = undefined;
           target.role = nextRole;
         }
+      } else {
+        target.role = nextRole;
       }
       target.active = nextActive;
 
@@ -477,29 +425,6 @@ export async function DELETE(request: NextRequest) {
       }
 
       const target = db.staffAccounts[idx];
-      if (
-        target.isImmutableSuperAdmin ||
-        target.id === 'staff-immutable-wesam' ||
-        target.username.trim().toLowerCase() === 'wesam'
-      ) {
-        return NextResponse.json(
-          {
-            error:
-              'حماية مطلقة: حساب «وسام» أدمن مطلق محصّن ولا يمكن حذفه أو تعطيله نهائياً',
-          },
-          { status: 403 }
-        );
-      }
-      if (target.isPrimary) {
-        return NextResponse.json(
-          {
-            error:
-              'الحسابات التأسيسية الخمسة محمية من الحذف — يمكنك إيقاف الموظفين الإضافيين أو حذفهم فقط',
-          },
-          { status: 400 }
-        );
-      }
-
       if (auth.staffId && target.id === auth.staffId) {
         return NextResponse.json(
           { error: 'لا يمكنك حذف حسابك الشخصي أثناء الجلسة الحالية' },

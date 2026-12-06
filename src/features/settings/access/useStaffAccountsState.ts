@@ -310,7 +310,6 @@ export function useStaffAccountsState({
   };
 
   const handleDeleteStaff = async (acc: StaffAccountPublic) => {
-    if (acc.isPrimary) return;
     setSubmitting(true);
     try {
       const res = await fetch(`/api/admin/staff?id=${encodeURIComponent(acc.id)}`, {

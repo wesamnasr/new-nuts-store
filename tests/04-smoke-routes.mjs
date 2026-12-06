@@ -4544,6 +4544,40 @@ try {
       const src = fs.readFileSync(path.join(h.ROOT_DIR, rel), 'utf8');
       assert.equal(/navigator\.onLine/.test(src), false, `${rel} must use hub-aware isBrowserNetworkOffline() instead of raw navigator.onLine`);
     }
+
+    // 4. 100% Dynamic User Control: zero resurrected staff accounts, zero re-injected products/expenses, and 1:1 deletion sync to Cloud
+    const dynDb = structuredClone(seedDb);
+    dynDb.isSeeded = true;
+    dynDb.staffAccounts = [
+      {
+        id: 'custom-owner-1',
+        username: 'hafsa_owner',
+        displayName: 'المالك الوحيد',
+        role: 'super_admin',
+        passwordHash: passwordHash.hashPasswordScrypt('Owner#Dynamic2026!'),
+        active: true,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    dynDb.products = [];
+    dynDb.categories = [];
+    dynDb.expenseCategories = [];
+    dynDb.prepMethods = [];
+    dbStore.saveDb(dynDb);
+    const savedDyn = dbStore.getDb();
+    assert.equal(savedDyn.staffAccounts.length, 1, 'Deleted starter/wesam staff accounts must NEVER resurrect');
+    assert.equal(savedDyn.staffAccounts[0].username, 'hafsa_owner');
+    assert.equal(savedDyn.products.length, 0, 'Emptied product catalog must NEVER be overwritten with static seed items');
+    assert.equal(savedDyn.categories.length, 0, 'Emptied categories must NEVER be overwritten with static seed items');
+    assert.equal(savedDyn.expenseCategories.length, 0, 'Emptied expenseCategories must stay user-controlled');
+
+    // Deleting an invoice or expense on Desktop must delete it on Cloud when pushed
+    desktopDb.orders = desktopDb.orders.filter((o) => o.id !== 'ord-pos-3001');
+    desktopDb.posExpenses = [];
+    const delPush = syncHelper.buildDesktopPushPayload(desktopDb, '2.0.3', '2026-12-06T10:12:00.000Z');
+    syncHelper.applyDesktopPushBatchToCloud(cloudDb, delPush);
+    assert.equal(cloudDb.orders.some((o) => o.id === 'ord-pos-3001'), false, 'Deleted Desktop order must be removed from Cloud on sync');
+    assert.equal(cloudDb.posExpenses.length, 0, 'Deleted Desktop expenses must reflect 1:1 on Cloud');
   });
 } finally {
   h.finish();

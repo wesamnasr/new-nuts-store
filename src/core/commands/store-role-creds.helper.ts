@@ -6,23 +6,16 @@ import { CommandActor, CommandError } from './pipeline';
 const USERNAME_REGEX = /^[a-zA-Z0-9_.-]{3,40}$/;
 
 const ROLE_CRED_SPECS = [
-  { roleMatch: 'super_admin', userKey: 'adminUsername', passKey: 'adminPassword', label: 'المدير العام' },
-  { roleMatch: 'supplier', userKey: 'supplierUsername', passKey: 'supplierPassword', label: 'مسؤول المشتريات والتوريد' },
-  { roleMatch: 'cashier', userKey: 'cashierUsername', passKey: 'cashierPassword', label: 'الكاشير' },
-  { roleMatch: 'accountant', userKey: 'accountantUsername', passKey: 'accountantPassword', label: 'المحاسب' },
+  { roleMatch: 'super_admin', userKey: 'adminUsername', passKey: 'adminPassword', defaultUser: 'admin', label: 'المدير العام' },
+  { roleMatch: 'supplier', userKey: 'supplierUsername', passKey: 'supplierPassword', defaultUser: 'sup', label: 'مسؤول المشتريات والتوريد' },
+  { roleMatch: 'cashier', userKey: 'cashierUsername', passKey: 'cashierPassword', defaultUser: 'cash', label: 'الكاشير' },
+  { roleMatch: 'accountant', userKey: 'accountantUsername', passKey: 'accountantPassword', defaultUser: 'acc', label: 'المحاسب' },
 ] as const;
 
-function isImmutableAccount(acc: { id?: string; username?: string; isImmutableSuperAdmin?: boolean }): boolean {
-  return (
-    Boolean(acc.isImmutableSuperAdmin) ||
-    acc.id === 'staff-immutable-wesam' ||
-    String(acc.username || '').trim().toLowerCase() === 'wesam'
-  );
-}
-
 /**
- * Syncs primary role usernames & scrypt-hashed passwords submitted from Admin Settings -> Security
- * directly onto `db.staffAccounts` (never storing plaintext passwords in `db.settings`).
+ * Syncs role usernames & scrypt-hashed passwords submitted from Admin Settings -> Security
+ * directly onto `db.staffAccounts` (creating the role account dynamically if previously deleted,
+ * and never storing plaintext passwords in `db.settings`).
  */
 export function applyPrimaryRoleCredentialsInTx(
   role: StaffRole,
@@ -52,17 +45,48 @@ export function applyPrimaryRoleCredentialsInTx(
         : '';
     if (!rawUser && !rawPass) continue;
 
+    if (rawPass) {
+      const passCheck = validateNewStaffPassword(rawPass);
+      if (!passCheck.ok) {
+        throw new CommandError(`كلمة مرور ${spec.label}: ${passCheck.error}`, 400);
+      }
+    }
+
     const matchRole = (r?: string) =>
       r === spec.roleMatch || (spec.roleMatch === 'super_admin' && r === 'admin');
     const target =
-      staffAccounts.find((acc) => !isImmutableAccount(acc) && acc.isPrimary && matchRole(acc.role)) ||
-      staffAccounts.find((acc) => !isImmutableAccount(acc) && acc.active !== false && matchRole(acc.role));
-    if (!target) continue;
+      staffAccounts.find((acc) => acc.isPrimary && matchRole(acc.role)) ||
+      staffAccounts.find((acc) => acc.active !== false && matchRole(acc.role));
+
+    if (!target) {
+      if (!rawPass) continue;
+      const desiredUser = rawUser || spec.defaultUser;
+      if (!USERNAME_REGEX.test(desiredUser)) {
+        throw new CommandError(
+          `اسم مستخدم ${spec.label} يجب أن يتكون من 3 إلى 40 حرفاً إنجليزياً أو أرقاماً أو (_) فقط بدون مسافات`,
+          400
+        );
+      }
+      if (staffAccounts.some((acc) => acc.username.trim().toLowerCase() === desiredUser.toLowerCase())) {
+        throw new CommandError(`اسم المستخدم «${desiredUser}» مستخدم بالفعل لحساب موظف آخر`, 409);
+      }
+      staffAccounts.push({
+        id: `staff-primary-${spec.roleMatch}`,
+        username: desiredUser,
+        displayName: spec.label,
+        role: spec.roleMatch,
+        passwordHash: hashPasswordScrypt(rawPass),
+        active: true,
+        isPrimary: true,
+        requiresPasswordChange: false,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+      updatedLabels.push(`${spec.label} (إنشاء وتعيين كلمة المرور)`);
+      continue;
+    }
 
     let changed = false;
-    // Only rename the primary staff account when the caller actually changed the role username
-    // relative to the persisted db.settings value — prevents unrelated PUT /api/store saves
-    // (which re-send existing db.settings) from overwriting a staff username changed via /api/admin/staff.
     const isIntentionalRename = Boolean(rawUser && rawUser !== prevUser && rawUser !== target.username);
     if (isIntentionalRename) {
       if (!USERNAME_REGEX.test(rawUser)) {
@@ -82,10 +106,6 @@ export function applyPrimaryRoleCredentialsInTx(
     }
 
     if (rawPass) {
-      const passCheck = validateNewStaffPassword(rawPass);
-      if (!passCheck.ok) {
-        throw new CommandError(`كلمة مرور ${spec.label}: ${passCheck.error}`, 400);
-      }
       target.passwordHash = hashPasswordScrypt(rawPass);
       target.requiresPasswordChange = false;
       delete target.settingsFingerprint;

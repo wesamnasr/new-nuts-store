@@ -49,6 +49,8 @@ export default function PreLaunchResetSafeguard({
   const [clearSupplyInvoices, setClearSupplyInvoices] = useState(true);
   const [clearVipMembers, setClearVipMembers] = useState(true);
   const [clearTreasury, setClearTreasury] = useState(true);
+  const [resetStockToZero, setResetStockToZero] = useState(false);
+  const [clearCatalog, setClearCatalog] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [modalError, setModalError] = useState('');
@@ -116,6 +118,8 @@ export default function PreLaunchResetSafeguard({
           clearSupplyInvoices,
           clearVipMembers,
           clearTreasury,
+          resetStockToZero,
+          clearCatalog,
         }),
       });
 
@@ -342,6 +346,14 @@ export default function PreLaunchResetSafeguard({
                 <label className="flex items-center gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer">
                   <input type="checkbox" checked={clearVipMembers} onChange={(e) => setClearVipMembers(e.target.checked)} />
                   <span>سجل عملاء كاش باك VIP التجريبيين</span>
+                </label>
+                <label className="flex items-center gap-2 p-2.5 bg-amber-50/70 rounded-xl border border-amber-200 cursor-pointer">
+                  <input type="checkbox" checked={resetStockToZero} onChange={(e) => setResetStockToZero(e.target.checked)} />
+                  <span>تصفير أرصدة كميات المخزون الحالية إلى صفر (اختياري)</span>
+                </label>
+                <label className="flex items-center gap-2 p-2.5 bg-rose-50/70 rounded-xl border border-rose-200 cursor-pointer">
+                  <input type="checkbox" checked={clearCatalog} onChange={(e) => setClearCatalog(e.target.checked)} />
+                  <span>حذف جميع المنتجات والأقسام للبدء بكتالوج فارغ (اختياري)</span>
                 </label>
               </div>
             </div>

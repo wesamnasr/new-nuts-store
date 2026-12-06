@@ -17,6 +17,8 @@ export interface ResetTransactionsRequestPayload {
   clearSupplyInvoices?: boolean;
   clearVipMembers?: boolean;
   clearTreasury?: boolean;
+  resetStockToZero?: boolean;
+  clearCatalog?: boolean;
 }
 
 export async function POST(request: NextRequest) {
@@ -90,6 +92,8 @@ export async function POST(request: NextRequest) {
     const clearSupplyInvoices = body.clearSupplyInvoices !== false;
     const clearVipMembers = body.clearVipMembers !== false;
     const clearTreasury = body.clearTreasury !== false;
+    const resetStockToZero = body.resetStockToZero === true;
+    const clearCatalog = body.clearCatalog === true;
 
     // 4. Atomic Database Purge Transaction (Neon Postgres + Local State)
     const outcome = await withDbTransaction(async (db: DatabaseSchema) => {
@@ -131,6 +135,23 @@ export async function POST(request: NextRequest) {
       if (clearTreasury) {
         db.treasuryTransactions = [];
       }
+      if (clearCatalog) {
+        db.products = [];
+        db.categories = [];
+        db.promotions = [];
+        db.flashPromotions = [];
+        db.coupons = [];
+        db.bomRecipes = [];
+        db.isSeeded = true;
+      } else if (resetStockToZero && Array.isArray(db.products)) {
+        db.products = db.products.map((p) => ({
+          ...p,
+          stockKg: 0,
+          inStock: false,
+          warehouseStocks: {},
+        }));
+      }
+      db.isSeeded = true;
       db.inventoryAdjustments = [];
       db.roastingBatches = [];
       db.partnerWithdrawals = [];

@@ -66,33 +66,11 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
     }
     parsed.settings.pageContent = getResolvedPageContent(parsed.settings);
     parsed.settings.themeConfig = getResolvedThemeConfig(parsed.settings);
-    if (!parsed.settings.adminUsername || parsed.settings.adminUsername === 'admin_hafsa') {
-      parsed.settings.adminUsername = 'admin';
-    }
-    if (
-      !parsed.settings.supplierUsername ||
-      parsed.settings.supplierUsername === 'supplier' ||
-      parsed.settings.supplierUsername === 'supplier_arafat'
-    ) {
-      parsed.settings.supplierUsername = 'sup';
-    }
-    if (
-      !parsed.settings.cashierUsername ||
-      parsed.settings.cashierUsername === 'cashier' ||
-      parsed.settings.cashierUsername === 'cashier_pos'
-    ) {
-      parsed.settings.cashierUsername = 'cash';
-    }
-    if (
-      !parsed.settings.accountantUsername ||
-      parsed.settings.accountantUsername === 'accountant' ||
-      parsed.settings.accountantUsername === 'accountant_fin'
-    ) {
-      parsed.settings.accountantUsername = 'acc';
-    }
-    if (!parsed.settings.riderUsername || parsed.settings.riderUsername === 'rider_delivery') {
-      parsed.settings.riderUsername = 'rider';
-    }
+    if (!parsed.settings.adminUsername) parsed.settings.adminUsername = 'admin';
+    if (!parsed.settings.supplierUsername) parsed.settings.supplierUsername = 'sup';
+    if (!parsed.settings.cashierUsername) parsed.settings.cashierUsername = 'cash';
+    if (!parsed.settings.accountantUsername) parsed.settings.accountantUsername = 'acc';
+    if (!parsed.settings.riderUsername) parsed.settings.riderUsername = 'rider';
     if (typeof parsed.settings.vipCashbackPercent !== 'number') {
       parsed.settings.vipCashbackPercent =
         typeof parsed.settings.vipCashbackPercentage === 'number'
@@ -139,7 +117,7 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
     if (typeof parsed.settings.allowOutOfStockSale !== 'boolean') {
       parsed.settings.allowOutOfStockSale = true;
     }
-    if (!Array.isArray(parsed.settings.posRegisters) || parsed.settings.posRegisters.length === 0) {
+    if (!Array.isArray(parsed.settings.posRegisters)) {
       parsed.settings.posRegisters = [
         { id: 'reg-1', name: 'ماكينة كاشير 1 (الرئيسية)', active: true },
         { id: 'reg-2', name: 'ماكينة كاشير 2 (الفرعية)', active: true },
@@ -171,47 +149,16 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
   if (!Array.isArray(parsed.vipMembers)) {
     parsed.vipMembers = structuredClone(initialDatabase.vipMembers || []);
   }
-  if (!Array.isArray(parsed.promotions) || (!alreadySeeded && parsed.promotions.length === 0)) {
-    parsed.promotions = alreadySeeded
-      ? (Array.isArray(parsed.promotions) ? parsed.promotions : [])
-      : structuredClone(initialDatabase.promotions || []);
+  if (!Array.isArray(parsed.promotions)) {
+    parsed.promotions = alreadySeeded ? [] : structuredClone(initialDatabase.promotions || []);
   }
-  const seedDemoPromoIds = new Set([
-    'promo-thursday-bundle',
-    'promo-roqan-coffee',
-    'promo-vip-secret-1',
-  ]);
-  const allowSeedPromoExtend = process.env.MIZAN_DISABLE_DEMO_PROMO_EXTEND !== '1';
-  if (allowSeedPromoExtend) {
-    for (const promo of parsed.promotions) {
-      if (
-        seedDemoPromoIds.has(promo.id) &&
-        promo.active !== false &&
-        promo.endsAt &&
-        Date.parse(promo.endsAt) < Date.now()
-      ) {
-        promo.endsAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-      }
-    }
-  }
-  if (!Array.isArray(parsed.flashPromotions) || (!alreadySeeded && parsed.flashPromotions.length === 0)) {
+  if (!Array.isArray(parsed.flashPromotions)) {
     parsed.flashPromotions = structuredClone(parsed.promotions);
-  } else if (allowSeedPromoExtend) {
-    for (const promo of parsed.flashPromotions) {
-      if (
-        seedDemoPromoIds.has(promo.id) &&
-        promo.active !== false &&
-        promo.endsAt &&
-        Date.parse(promo.endsAt) < Date.now()
-      ) {
-        promo.endsAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-      }
-    }
   }
-  if (!Array.isArray(parsed.posShifts)) parsed.posShifts = structuredClone(initialDatabase.posShifts || []);
-  if (!Array.isArray(parsed.posExpenses)) parsed.posExpenses = structuredClone(initialDatabase.posExpenses || []);
+  if (!Array.isArray(parsed.posShifts)) parsed.posShifts = alreadySeeded ? [] : structuredClone(initialDatabase.posShifts || []);
+  if (!Array.isArray(parsed.posExpenses)) parsed.posExpenses = alreadySeeded ? [] : structuredClone(initialDatabase.posExpenses || []);
   if (!Array.isArray(parsed.posReturns)) parsed.posReturns = [];
-  if (!Array.isArray(parsed.supplyInvoices)) parsed.supplyInvoices = structuredClone(initialDatabase.supplyInvoices || []);
+  if (!Array.isArray(parsed.supplyInvoices)) parsed.supplyInvoices = alreadySeeded ? [] : structuredClone(initialDatabase.supplyInvoices || []);
   if (!Array.isArray(parsed.supplierPayments)) parsed.supplierPayments = [];
   if (!Array.isArray(parsed.supplyReturns)) parsed.supplyReturns = [];
   if (!Array.isArray(parsed.treasuryTransactions)) parsed.treasuryTransactions = [];
@@ -242,8 +189,8 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
   }
   if (!Array.isArray(parsed.warehouseTransfers)) parsed.warehouseTransfers = [];
   if (!Array.isArray(parsed.bomRecipes)) parsed.bomRecipes = [];
-  if (!Array.isArray(parsed.prepMethods) || parsed.prepMethods.length === 0) {
-    parsed.prepMethods = [
+  if (!Array.isArray(parsed.prepMethods)) {
+    parsed.prepMethods = alreadySeeded ? [] : [
       { id: 'pm-1', name: 'تحميص فاتح', groupName: 'درجة التحميص', extraPrice: 0, active: true },
       { id: 'pm-2', name: 'تحميص وسط', groupName: 'درجة التحميص', extraPrice: 0, active: true },
       { id: 'pm-3', name: 'تحميص غامق', groupName: 'درجة التحميص', extraPrice: 0, active: true },
@@ -254,8 +201,8 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
       { id: 'pm-8', name: 'بدون ملح (صحي)', groupName: 'المكسرات واللب', extraPrice: 0, active: true },
     ];
   }
-  if (!Array.isArray(parsed.productAddons) || parsed.productAddons.length === 0) {
-    parsed.productAddons = [
+  if (!Array.isArray(parsed.productAddons)) {
+    parsed.productAddons = alreadySeeded ? [] : [
       { id: 'ad-1', name: 'حبهان أخضر إضافي', extraPrice: 15, extraCost: 8, active: true },
       { id: 'ad-2', name: 'مستكة وقرنفل', extraPrice: 10, extraCost: 5, active: true },
       { id: 'ad-3', name: 'شوت إسبريسو إضافي', extraPrice: 15, extraCost: 6, active: true },
@@ -286,8 +233,8 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
     parsed.suppliers = Array.from(derived.values());
   }
   if (!Array.isArray(parsed.employees)) parsed.employees = [];
-  if (!Array.isArray(parsed.diningHalls) || parsed.diningHalls.length === 0) {
-    parsed.diningHalls = [
+  if (!Array.isArray(parsed.diningHalls)) {
+    parsed.diningHalls = alreadySeeded ? [] : [
       {
         id: 'hall-bar',
         name: 'بار القهوة والزجاج',
@@ -301,7 +248,7 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
       },
     ];
   }
-  if (!Array.isArray(parsed.expenseCategories) || parsed.expenseCategories.length === 0) {
+  if (!Array.isArray(parsed.expenseCategories)) {
     parsed.expenseCategories = [
       { id: 'ec-1', key: 'raw_materials', label: 'خامات وتوريدات', active: true },
       { id: 'ec-2', key: 'packaging', label: 'أكياس وعبوات تغليف', active: true },
@@ -389,25 +336,14 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
             },
           ];
         }
-      } else if (
-        Array.isArray(parsed.products) &&
-        Array.isArray(prod.weights) &&
-        !prod.weights.some((w) => (w.weightGrams || w.grams) === 125)
-      ) {
-        const w1000 = prod.weights.find((w) => (w.weightGrams || w.grams) === 1000);
-        const w250 = prod.weights.find((w) => (w.weightGrams || w.grams) === 250);
-        const w125Price = w1000
-          ? Math.round(w1000.price * 0.125)
-          : w250
-            ? Math.round(w250.price * 0.5)
-            : 50;
-        prod.weights.unshift({
-          id: 'w-125',
-          label: 'ثمن كيلو (125 جم)',
-          grams: 125,
-          weightGrams: 125,
-          price: w125Price,
-        });
+      } else if (!Array.isArray(prod.weights) || prod.weights.length === 0) {
+        const kilo = prod.pricePerKg || 400;
+        prod.weights = [
+          { id: 'w-125', label: 'ثمن كيلو (125 جم)', grams: 125, weightGrams: 125, price: Math.round(kilo * 0.125) },
+          { id: 'w-250', label: 'ربع كيلو (250 جم)', grams: 250, weightGrams: 250, price: Math.round(kilo * 0.25) },
+          { id: 'w-500', label: 'نصف كيلو (500 جم)', grams: 500, weightGrams: 500, price: Math.round(kilo * 0.5) },
+          { id: 'w-1000', label: 'كيلو (1000 جم)', grams: 1000, weightGrams: 1000, price: kilo },
+        ];
       }
     }
   }

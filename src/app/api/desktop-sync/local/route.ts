@@ -110,14 +110,15 @@ export async function POST(request: NextRequest) {
       const localRevision = refreshedMeta.localRevision;
       const needsPush = forcePush || hadLocalChangesBeforePull;
 
+      const effectivePullAt = pull?.serverNow || new Date().toISOString();
       if (needsPush) {
         const latestDb = await getDbAsync();
-        pushPayload = buildDesktopPushPayload(latestDb, hubVersion);
+        pushPayload = buildDesktopPushPayload(latestDb, hubVersion, effectivePullAt);
       }
 
       const nextMeta = updateLocalSyncMeta({
         ...(hasPullChanges && !needsPush ? { lastPushedRevision: localRevision } : {}),
-        lastPullAt: pull?.serverNow || new Date().toISOString(),
+        lastPullAt: effectivePullAt,
         lastCloudOnlineAt: new Date().toISOString(),
         lastSyncError: '',
         totalOnlineOrdersPulled:

@@ -17,7 +17,6 @@ import AdminProductEditorModal from './AdminProductEditorModal';
 import AdminProductsTable from './AdminProductsTable';
 import AdminProductDetailDrawer from './AdminProductDetailDrawer';
 import CatalogPendingSyncBanner from './CatalogPendingSyncBanner';
-import CatalogCanonicalSyncBanner from './CatalogCanonicalSyncBanner';
 import ProductBarcodePrintModal from './ProductBarcodePrintModal';
 import { createBlankProductDraft, finalizeProductFromEditor } from './product-editor.helpers';
 
@@ -221,21 +220,11 @@ export default function AdminProductsTab({
   return (
     <div className="space-y-4">
       {isFullAdmin && refreshStore && (
-        <>
-          <CatalogCanonicalSyncBanner
-            products={products}
-            categories={categories}
-            settings={settings}
-            adminToken={adminToken}
-            refreshStore={refreshStore}
-            showToast={showToast}
-          />
-          <CatalogPendingSyncBanner
-            adminToken={adminToken}
-            refreshStore={refreshStore}
-            showToast={showToast}
-          />
-        </>
+        <CatalogPendingSyncBanner
+          adminToken={adminToken}
+          refreshStore={refreshStore}
+          showToast={showToast}
+        />
       )}
 
       <FilterToolbar

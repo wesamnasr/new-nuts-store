@@ -270,54 +270,6 @@ export function applyCloudPullToLocalDb(
   return { newlyPulledOnlineOrders, updatedOnlineOrdersCount, cmsApplied, reviewsMergedCount };
 }
 
-export function buildDesktopPushPayload(
-  localDb: DatabaseSchema,
-  hubVersion = '2.0.0'
-): DesktopPushPayload {
-  const safeSettings = structuredClone(localDb.settings);
-  delete safeSettings.desktopBackupSecret;
-  return {
-    hubVersion,
-    pushedAt: new Date().toISOString(),
-    cmsUpdatedAt: localDb.settings?.cmsUpdatedAt || '',
-    settings: safeSettings,
-    categories: localDb.categories || [],
-    products: localDb.products || [],
-    shippingRates: localDb.shippingRates || [],
-    coupons: localDb.coupons || [],
-    promotions: localDb.promotions || localDb.flashPromotions || [],
-    orders: localDb.orders || [],
-    vipMembers: localDb.vipMembers || [],
-    posShifts: localDb.posShifts || [],
-    posExpenses: localDb.posExpenses || [],
-    posReturns: localDb.posReturns || [],
-    supplyInvoices: localDb.supplyInvoices || [],
-    supplierPayments: localDb.supplierPayments || [],
-    supplyReturns: localDb.supplyReturns || [],
-    treasuryTransactions: localDb.treasuryTransactions || [],
-    staffAccounts: localDb.staffAccounts || [],
-    inventoryAdjustments: localDb.inventoryAdjustments || [],
-    auditLogs: localDb.auditLogs || [],
-    warehouses: localDb.warehouses || [],
-    warehouseTransfers: localDb.warehouseTransfers || [],
-    bomRecipes: localDb.bomRecipes || [],
-    prepMethods: localDb.prepMethods || [],
-    productAddons: localDb.productAddons || [],
-    deliveryCompanies: localDb.deliveryCompanies || [],
-    suppliers: localDb.suppliers || [],
-    employees: localDb.employees || [],
-    diningHalls: localDb.diningHalls || [],
-    expenseCategories: localDb.expenseCategories || [],
-    partnerWithdrawals: localDb.partnerWithdrawals || [],
-    roastingBatches: localDb.roastingBatches || [],
-    stockMovements: localDb.stockMovements || [],
-    inventoryBatches: localDb.inventoryBatches || [],
-    journalEntries: localDb.journalEntries || [],
-    sequences: localDb.sequences || {},
-    idempotencyKeys: localDb.idempotencyKeys || {},
-  };
-}
-
 function mergeById<T extends { id: string }>(existing: T[] | undefined, incoming: T[] | undefined): T[] {
   const map = new Map<string, T>();
   for (const item of existing || []) if (item?.id) map.set(item.id, item);
@@ -343,15 +295,18 @@ export function applyDesktopPushBatchToCloud(
       (!push.cmsUpdatedAt || Date.parse(cloudCms.cmsUpdatedAt) > Date.parse(push.cmsUpdatedAt))
   );
 
-  // Race Guard: detect online orders placed on Cloud in the milliseconds between Pull and Push
+  // Race Guard: preserve ONLY online orders created on Cloud AFTER Desktop's last Pull!
+  // Any older order missing from `push.orders` was intentionally deleted/purged on Desktop.
+  const lastPullMs = push.lastPullAt ? Date.parse(push.lastPullAt) || 0 : 0;
+  const inFlightCutoffMs = lastPullMs > 0 ? lastPullMs - 5_000 : 0;
   const incomingOrderIds = new Set((push.orders || []).map((o) => o.id));
   const incomingOrderNumbers = new Set((push.orders || []).map((o) => o.orderNumber));
-  const inFlightCloudOrders = (cloudDb.orders || []).filter(
-    (o) =>
-      isOnlineStorefrontOrder(o) &&
-      !incomingOrderIds.has(o.id) &&
-      !incomingOrderNumbers.has(o.orderNumber)
-  );
+  const inFlightCloudOrders = (cloudDb.orders || []).filter((o) => {
+    if (!isOnlineStorefrontOrder(o)) return false;
+    if (incomingOrderIds.has(o.id) || incomingOrderNumbers.has(o.orderNumber)) return false;
+    if (inFlightCutoffMs <= 0) return true;
+    return (Date.parse(o.createdAt || '') || 0) >= inFlightCutoffMs;
+  });
 
   const existingReviewsMap = new Map<string, NonNullable<Product['reviews']>>();
   for (const p of cloudDb.products || []) {
@@ -388,7 +343,7 @@ export function applyDesktopPushBatchToCloud(
   cloudDb.employees = structuredClone(push.employees || []);
   cloudDb.diningHalls = structuredClone(push.diningHalls || []);
   cloudDb.expenseCategories = structuredClone(push.expenseCategories || []);
-  if (Array.isArray(push.staffAccounts) && push.staffAccounts.length > 0) {
+  if (Array.isArray(push.staffAccounts)) {
     cloudDb.staffAccounts = structuredClone(push.staffAccounts);
   }
 
@@ -406,37 +361,53 @@ export function applyDesktopPushBatchToCloud(
     cloudDb.shippingRates = structuredClone(push.shippingRates);
   }
 
-  const mergedOrderMap = new Map<string, Order>();
-  for (const existing of cloudDb.orders || []) if (existing?.id) mergedOrderMap.set(existing.id, existing);
+  // Authoritative Order Mirror: Desktop orders + newer Cloud online status + preserved in-flight Cloud orders
+  const cloudOnlineById = new Map<string, Order>();
+  for (const existing of cloudDb.orders || []) {
+    if (existing?.id && isOnlineStorefrontOrder(existing)) cloudOnlineById.set(existing.id, existing);
+  }
+  const nextOrderMap = new Map<string, Order>();
   for (const inc of push.orders || []) {
     if (!inc?.id) continue;
-    const prev = mergedOrderMap.get(inc.id);
-    if (prev && isOnlineStorefrontOrder(prev) && getOrderTimestampMs(prev) > getOrderTimestampMs(inc)) {
-      continue;
+    const cloudOnline = cloudOnlineById.get(inc.id);
+    if (cloudOnline && getOrderTimestampMs(cloudOnline) > getOrderTimestampMs(inc)) {
+      nextOrderMap.set(inc.id, structuredClone(cloudOnline));
+    } else {
+      nextOrderMap.set(inc.id, structuredClone(inc));
     }
-    mergedOrderMap.set(inc.id, structuredClone(inc));
   }
-  cloudDb.orders = Array.from(mergedOrderMap.values()).sort(
+  for (const inFlight of inFlightCloudOrders) {
+    if (inFlight?.id) nextOrderMap.set(inFlight.id, structuredClone(inFlight));
+  }
+  cloudDb.orders = Array.from(nextOrderMap.values()).sort(
     (a, b) => (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0)
   );
 
-  cloudDb.posShifts = mergeById(cloudDb.posShifts, push.posShifts);
-  cloudDb.posExpenses = mergeById(cloudDb.posExpenses, push.posExpenses);
-  cloudDb.posReturns = mergeById(cloudDb.posReturns, push.posReturns);
-  cloudDb.supplyInvoices = mergeById(cloudDb.supplyInvoices, push.supplyInvoices);
-  cloudDb.supplierPayments = mergeById(cloudDb.supplierPayments, push.supplierPayments);
-  cloudDb.supplyReturns = mergeById(cloudDb.supplyReturns, push.supplyReturns);
-  cloudDb.treasuryTransactions = mergeById(cloudDb.treasuryTransactions, push.treasuryTransactions);
-  cloudDb.inventoryAdjustments = mergeById(cloudDb.inventoryAdjustments, push.inventoryAdjustments);
-  cloudDb.warehouseTransfers = mergeById(cloudDb.warehouseTransfers, push.warehouseTransfers);
-  cloudDb.partnerWithdrawals = mergeById(cloudDb.partnerWithdrawals, push.partnerWithdrawals);
-  cloudDb.roastingBatches = mergeById(cloudDb.roastingBatches, push.roastingBatches);
-  cloudDb.stockMovements = mergeById(cloudDb.stockMovements, push.stockMovements);
-  cloudDb.inventoryBatches = mergeById(cloudDb.inventoryBatches, push.inventoryBatches);
-  cloudDb.journalEntries = mergeById(cloudDb.journalEntries, push.journalEntries);
+  // Authoritative 1:1 Desktop Mirror for shop collections so deletions & resets reflect on Cloud immediately
+  cloudDb.posShifts = structuredClone(push.posShifts || []);
+  cloudDb.posExpenses = structuredClone(push.posExpenses || []);
+  cloudDb.posReturns = structuredClone(push.posReturns || []);
+  cloudDb.supplyInvoices = structuredClone(push.supplyInvoices || []);
+  cloudDb.supplierPayments = structuredClone(push.supplierPayments || []);
+  cloudDb.supplyReturns = structuredClone(push.supplyReturns || []);
+  cloudDb.treasuryTransactions = structuredClone(push.treasuryTransactions || []);
+  cloudDb.inventoryAdjustments = structuredClone(push.inventoryAdjustments || []);
+  cloudDb.warehouseTransfers = structuredClone(push.warehouseTransfers || []);
+  cloudDb.partnerWithdrawals = structuredClone(push.partnerWithdrawals || []);
+  cloudDb.roastingBatches = structuredClone(push.roastingBatches || []);
+  cloudDb.stockMovements = structuredClone(push.stockMovements || []);
+  cloudDb.inventoryBatches = structuredClone(push.inventoryBatches || []);
+  cloudDb.journalEntries = structuredClone(push.journalEntries || []);
   cloudDb.auditLogs = mergeById(cloudDb.auditLogs, push.auditLogs).slice(0, 2000);
+
   const vipMap = new Map<string, NonNullable<DatabaseSchema['vipMembers']>[number]>();
-  for (const m of cloudDb.vipMembers || []) if (m?.phone) vipMap.set(m.phone, m);
+  for (const m of cloudDb.vipMembers || []) {
+    if (!m?.phone) continue;
+    const mTs = Date.parse((m as { joinedAt?: string; createdAt?: string }).joinedAt || (m as { createdAt?: string }).createdAt || '') || 0;
+    if (inFlightCutoffMs <= 0 || mTs >= inFlightCutoffMs) {
+      vipMap.set(m.phone, m);
+    }
+  }
   for (const m of push.vipMembers || []) {
     if (!m?.phone) continue;
     const prev = vipMap.get(m.phone);
@@ -444,12 +415,17 @@ export function applyDesktopPushBatchToCloud(
   }
   cloudDb.vipMembers = Array.from(vipMap.values());
 
-  const nextSeq: Record<string, number> = { ...(cloudDb.sequences || {}) };
-  for (const [k, v] of Object.entries(push.sequences || {})) {
-    nextSeq[k] = Math.max(Number(nextSeq[k]) || 0, Number(v) || 0);
+  if (!push.sequences || Object.keys(push.sequences).length === 0) {
+    cloudDb.sequences = {};
+    cloudDb.idempotencyKeys = {};
+  } else {
+    const nextSeq: Record<string, number> = { ...(cloudDb.sequences || {}) };
+    for (const [k, v] of Object.entries(push.sequences)) {
+      nextSeq[k] = Math.max(Number(nextSeq[k]) || 0, Number(v) || 0);
+    }
+    cloudDb.sequences = nextSeq;
+    cloudDb.idempotencyKeys = { ...(cloudDb.idempotencyKeys || {}), ...(push.idempotencyKeys || {}) };
   }
-  cloudDb.sequences = nextSeq;
-  cloudDb.idempotencyKeys = { ...(cloudDb.idempotencyKeys || {}), ...(push.idempotencyKeys || {}) };
 
   // Re-apply stock deduction for in-flight Cloud online orders so stock stays 100% accurate
   for (const inFlight of inFlightCloudOrders) {
