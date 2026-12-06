@@ -3,6 +3,7 @@ import {
   calculateNetOrderTax,
   calculateOrderCogs,
   calculateRestockedReturnsCogs,
+  getOrderGrossSettlementTotal,
   isPosOrder,
   isRealizedRevenueOrder,
   roundCurrency,
@@ -138,9 +139,11 @@ export function computeDailyIncomeCards(
 
   for (const ord of filteredOrders) {
     if (!isRealizedRevenueOrder(ord)) continue;
-    const grossAmt = Math.max(0, Number(ord.total) || 0);
+    const grossAmt = getOrderGrossSettlementTotal(ord);
+    const paidCashOrDigitalTotal = Math.max(0, Number(ord.total) || 0);
     const returnedAmt = Math.max(0, Number(ord.returnedAmountTotal) || 0);
     const netCollected = Math.max(0, grossAmt - returnedAmt);
+    const netPaidExclOutsideVip = Math.max(0, paidCashOrDigitalTotal - returnedAmt);
     const netTax = calculateNetOrderTax(ord);
     const netRevenueExclTax = roundCurrency(Math.max(0, netCollected - netTax));
     const rawCogs = calculateOrderCogs(ord, products);
@@ -162,27 +165,19 @@ export function computeDailyIncomeCards(
       bucket.onlineRevenue = roundCurrency(bucket.onlineRevenue + netRevenueExclTax);
       bucket.onlineCount += 1;
     }
-    if (
-      ord.paymentMethod === 'instapay' ||
-      ord.paymentMethod === 'vodafone_cash' ||
-      ord.paymentMethod === 'card'
-    ) {
-      bucket.digitalRevenue = roundCurrency(bucket.digitalRevenue + netCollected);
+    if (ord.paymentMethod === 'instapay' || ord.paymentMethod === 'vodafone_cash' || ord.paymentMethod === 'card') {
+      bucket.digitalRevenue = roundCurrency(bucket.digitalRevenue + netPaidExclOutsideVip);
     } else if (ord.paymentMethod === 'split' && Array.isArray(ord.paymentSplits)) {
-      const ratio = grossAmt > 0 ? netCollected / grossAmt : 0;
+      const ratio = paidCashOrDigitalTotal > 0 ? netPaidExclOutsideVip / paidCashOrDigitalTotal : 0;
       for (const sp of ord.paymentSplits) {
         const spNet = roundCurrency((Number(sp.amount) || 0) * ratio);
         if (sp.method === 'cod') bucket.cashRevenue = roundCurrency(bucket.cashRevenue + spNet);
-        else if (
-          sp.method === 'card' ||
-          sp.method === 'instapay' ||
-          sp.method === 'vodafone_cash'
-        ) {
+        else if (sp.method === 'card' || sp.method === 'instapay' || sp.method === 'vodafone_cash') {
           bucket.digitalRevenue = roundCurrency(bucket.digitalRevenue + spNet);
         }
       }
     } else if (ord.paymentMethod === 'cod') {
-      bucket.cashRevenue = roundCurrency(bucket.cashRevenue + netCollected);
+      bucket.cashRevenue = roundCurrency(bucket.cashRevenue + netPaidExclOutsideVip);
     }
   }
 
@@ -192,6 +187,7 @@ export function computeDailyIncomeCards(
   }
 
   for (const tx of filteredTreasuryTx) {
+    if (tx.reversed || tx.reversalOfTxId) continue;
     if (tx.direction === 'out' && tx.category === 'general_expense') {
       const bucket = ensureDay(tx.createdAt);
       bucket.expenses = roundCurrency(bucket.expenses + (Number(tx.amount) || 0));
@@ -232,7 +228,10 @@ export function computeTodaySnapshot(
 ): TodaySnapshot {
   const todayKey = getCairoTodaySlug();
   const todayCard = dailyIncomeCards.find((d) => d.dateKey === todayKey);
-  const openShift = posShifts.find((s) => s.status === 'open') || null;
+  const openShifts = (posShifts || []).filter((s) => s.status === 'open');
+  const drawerCash = roundCurrency(
+    openShifts.reduce((sum, s) => sum + (Number(s.expectedCashInDrawer ?? s.expectedCash ?? 0) || 0), 0)
+  );
   return {
     revenue: todayCard?.totalRevenue || 0,
     posRevenue: todayCard?.posRevenue || 0,
@@ -240,8 +239,8 @@ export function computeTodaySnapshot(
     expenses: todayCard?.expenses || 0,
     netProfit: todayCard?.netProfit || 0,
     ordersCount: todayCard?.ordersCount || 0,
-    drawerCash: openShift?.expectedCashInDrawer || 0,
-    hasOpenShift: Boolean(openShift),
+    drawerCash,
+    hasOpenShift: openShifts.length > 0,
   };
 }
 
@@ -255,9 +254,10 @@ export function computeRiderCodCustodyAudit(
   let settledAmount = 0;
 
   for (const o of filteredOrders) {
-    if (o.orderSource === 'pos') continue;
+    if (o.orderSource === 'pos' && o.posOrderType !== 'phone_delivery') continue;
     if (o.paymentMethod !== 'cod') continue;
     if (o.status !== 'delivered') continue;
+    if (o.riderPaymentMethod === 'instapay' || o.riderPaymentMethod === 'vodafone_cash') continue;
     const amt = Math.max(0, Math.round(Number(o.cashCollected ?? o.total ?? 0)));
     if (o.riderCodSettled) {
       settledOrdersCount += 1;

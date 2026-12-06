@@ -7,10 +7,11 @@
 
 import type { PosShift } from '@/types/store';
 import { reconcileShiftPackagingOnClose } from '@/lib/packaging-custody';
-import { recordTreasuryTransaction } from '@/lib/treasury';
+import { recordOrderElectronicTreasury, recordTreasuryTransaction } from '@/lib/treasury';
 import { postShiftCloseJournal } from '@/lib/journal-engine';
 import { sendStoreTelegramAlert } from '@/lib/telegram';
 import { appendAuditLog } from '@/lib/audit-log';
+import { verifyOfflineManagerPinDigest } from '@/lib/manager-pin';
 import {
   computeExpectedDrawerCash,
   resolveActiveShift,
@@ -19,6 +20,7 @@ import {
 import {
   CommandActor,
   CommandError,
+  assertManagerPinOrAdmin,
   executeAtomicCommand,
 } from './pipeline';
 import {
@@ -100,14 +102,44 @@ export async function executeShift(command: ShiftCommand): Promise<any> {
       const maskShift = (s: PosShift | null) =>
         canSeeProfits ? s : sanitizeShiftForCashier(s, isBlindCloseEnabled);
 
+      const reqShiftId = typeof body.shiftId === 'string' ? body.shiftId.trim() : '';
+      if (reqShiftId) {
+        const matchedOpen = db.posShifts.find(
+          (s) => s.status === 'open' && (s.id === reqShiftId || s.shiftNumber === reqShiftId)
+        );
+        if (!matchedOpen) {
+          throw new CommandError('الوردية المطلوبة غير مفتوحة أو غير موجودة', 404);
+        }
+      }
+
       const activeShift = resolveActiveShift(
         db.posShifts,
         body.registerId,
-        body.shiftId,
+        reqShiftId || undefined,
         actor.username || actor.staffId
       );
       if (!activeShift) {
         throw new CommandError('لا توجد وردية مفتوحة حالياً لتقفيلها', 400);
+      }
+
+      const actorIds = new Set(
+        [actor.username, actor.staffId]
+          .map((v) => String(v || '').trim().toLowerCase())
+          .filter(Boolean)
+      );
+      const shiftOwnerId = String(activeShift.cashierId || '').trim().toLowerCase();
+      const isShiftOwner = Boolean(shiftOwnerId && actorIds.has(shiftOwnerId));
+      if (!isShiftOwner && !canSeeProfits) {
+        const validOfflineDigest =
+          Boolean(body.offlinePinDigest) && verifyOfflineManagerPinDigest(db, body.offlinePinDigest);
+        if (!validOfflineDigest) {
+          assertManagerPinOrAdmin(
+            db,
+            body.managerPin,
+            actor,
+            `تقفيل وردية الموظف ${activeShift.cashierName || activeShift.cashierId} (#${activeShift.shiftNumber})`
+          );
+        }
       }
 
       const expectedCash = computeExpectedDrawerCash(activeShift);
@@ -186,11 +218,15 @@ export async function executeShift(command: ShiftCommand): Promise<any> {
           });
         }
 
-        const shiftOrderNums = new Set(
-          (db.orders || [])
-            .filter((o) => o.shiftId === activeShift.id && o.status !== 'cancelled')
-            .map((o) => o.orderNumber)
+        const shiftOrders = (db.orders || []).filter(
+          (o) => o.shiftId === activeShift.id && o.status !== 'cancelled' && o.status !== 'delivery_failed'
         );
+        for (const ord of shiftOrders) {
+          if (ord.status === 'delivered') {
+            recordOrderElectronicTreasury(db, ord, recorder);
+          }
+        }
+        const shiftOrderNums = new Set(shiftOrders.map((o) => o.orderNumber));
         const alreadyPostedForAccount = (
           accId: 'instapay_bank' | 'vodafone_wallet' | 'card_bank'
         ) =>
@@ -207,11 +243,36 @@ export async function executeShift(command: ShiftCommand): Promise<any> {
               )
               .reduce((s, t) => s + (Number(t.amount) || 0), 0) * 100
           ) / 100;
+        const undeliveredElectronicForAccount = (
+          accId: 'instapay_bank' | 'vodafone_wallet' | 'card_bank'
+        ) => {
+          const targetMethod =
+            accId === 'instapay_bank'
+              ? 'instapay'
+              : accId === 'vodafone_wallet'
+                ? 'vodafone_cash'
+                : 'card';
+          let sum = 0;
+          for (const ord of shiftOrders) {
+            if (ord.status === 'delivered') continue;
+            if (ord.paymentMethod === 'split' && Array.isArray(ord.paymentSplits)) {
+              for (const sp of ord.paymentSplits) {
+                if (sp.method === targetMethod) sum += Number(sp.amount) || 0;
+              }
+            } else if (ord.paymentMethod === targetMethod) {
+              sum += Number(ord.total) || 0;
+            }
+          }
+          return Math.round(sum * 100) / 100;
+        };
 
         const remainingInstapay = Math.max(
           0,
           Math.round(
-            ((activeShift.instapayTotal || 0) - alreadyPostedForAccount('instapay_bank')) * 100
+            ((activeShift.instapayTotal || 0) -
+              alreadyPostedForAccount('instapay_bank') -
+              undeliveredElectronicForAccount('instapay_bank')) *
+              100
           ) / 100
         );
         if (remainingInstapay > 0.01) {
@@ -228,7 +289,9 @@ export async function executeShift(command: ShiftCommand): Promise<any> {
         const remainingVodafone = Math.max(
           0,
           Math.round(
-            ((activeShift.vodafoneCashTotal || 0) - alreadyPostedForAccount('vodafone_wallet')) *
+            ((activeShift.vodafoneCashTotal || 0) -
+              alreadyPostedForAccount('vodafone_wallet') -
+              undeliveredElectronicForAccount('vodafone_wallet')) *
               100
           ) / 100
         );
@@ -249,7 +312,12 @@ export async function executeShift(command: ShiftCommand): Promise<any> {
         );
         const remainingCard = Math.max(
           0,
-          Math.round((pureCardAmount - alreadyPostedForAccount('card_bank')) * 100) / 100
+          Math.round(
+            (pureCardAmount -
+              alreadyPostedForAccount('card_bank') -
+              undeliveredElectronicForAccount('card_bank')) *
+              100
+          ) / 100
         );
         if (remainingCard > 0.01) {
           recordTreasuryTransaction(db, {

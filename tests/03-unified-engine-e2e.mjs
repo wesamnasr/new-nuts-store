@@ -659,6 +659,168 @@ try {
       assert.ok(mvTypes.has('stock_adjustment'));
     }
   );
+
+  await h.runCheck(
+    'ENG-07: Daily workflow invariants (VIP split/summary, WhatsApp/phone delivery, multi-register/shift guard, duplicate return lines, cross-shift return, VAT edit, rider shortage/fail/displayName, transfer parity & reversed expense)',
+    async () => {
+      const riderQueries = h.loadSrc('core/queries/rider.queries.ts');
+      const managerPinLib = h.loadSrc('lib/manager-pin.ts');
+      const passwordHash = h.loadSrc('lib/password-hash.ts');
+      const MANAGER_PIN = '951753';
+      const C1_PASS = 'Cash1#Reg2026!';
+      const C2_PASS = 'Cash2#Reg2026!';
+
+      const cash1Actor = { role: 'cashier', username: 'cash_1', displayName: 'كاشير أول', staffId: 'staff-c1', clientIp: '127.0.0.1' };
+      const cash2Actor = { role: 'cashier', username: 'cash_2', displayName: 'كاشير ثاني', staffId: 'staff-c2', clientIp: '127.0.0.1' };
+
+      const seedRegDb = () => {
+        const db = makeBaseDb();
+        db.products[0].id = 'prod-pistachio';
+        db.products[0].name = 'فستق';
+        db.products[0].pricePerKg = 900;
+        db.products[0].costPerKg = 400;
+        db.products[0].stockKg = 10;
+        db.products[0].warehouseStocks = { 'wh-pos': 10, 'wh-main': 0 };
+        db.products[0].weights = [
+          { id: 'w-250', label: 'ربع 250 جم', weightGrams: 250, price: 225 },
+          { id: 'w-500', label: 'نصف 500 جم', weightGrams: 500, price: 450 },
+        ];
+        db.warehouses = [
+          { id: 'wh-pos', name: 'مخزن الفرع', isPosBranch: true, active: true },
+          { id: 'wh-main', name: 'المخزن الرئيسي', isPosBranch: false, active: true },
+        ];
+        db.settings.posWorkMode = 'shift';
+        db.settings.enableTax = false;
+        db.settings.requireShiftOpenCash = true;
+        db.settings.enableDeliveryCod = true;
+        db.settings.managerPin = MANAGER_PIN;
+        db.settings.managerPinHash = passwordHash.hashPasswordScrypt(MANAGER_PIN);
+        db.settings.posRegisters = [
+          { id: 'reg-1', name: 'ماكينة 1', active: true },
+          { id: 'reg-2', name: 'ماكينة 2', active: true },
+        ];
+        db.staffAccounts = [
+          { id: 'staff-admin', username: 'owner_test', displayName: 'مدير النظام', role: 'super_admin', passwordHash: passwordHash.hashPasswordScrypt('Owner#E2E2026!'), active: true, isPrimary: true, createdAt: new Date().toISOString() },
+          { id: 'staff-c1', username: 'cash_1', displayName: 'كاشير أول', role: 'cashier', passwordHash: passwordHash.hashPasswordScrypt(C1_PASS), active: true, createdAt: new Date().toISOString() },
+          { id: 'staff-c2', username: 'cash_2', displayName: 'كاشير ثاني', role: 'cashier', passwordHash: passwordHash.hashPasswordScrypt(C2_PASS), active: true, createdAt: new Date().toISOString() },
+          { id: 'staff-rider-1', username: 'rider_1', displayName: 'مندوب التوصيل', role: 'delivery_rider', passwordHash: passwordHash.hashPasswordScrypt('Rider#12026!'), active: true, createdAt: new Date().toISOString() },
+        ];
+        db.vipMembers = [
+          { id: 'vip-1', phone: '01099887766', customerName: 'عميل VIP', pointsBalance: 200, walletBalance: 200, walletBalanceEgp: 200, totalSpent: 0, ordersCount: 0, tier: 'gold', joinedAt: new Date().toISOString(), transactions: [], creditTransactions: [] },
+        ];
+        dbStore.saveDb(db);
+        return db;
+      };
+
+      const netAcc = (db, code) => {
+        let d = 0, c = 0;
+        for (const je of db.journalEntries || []) for (const l of je.lines || []) if (l.accountCode === code) { d += Number(l.debit) || 0; c += Number(l.credit) || 0; }
+        return Math.round((c - d) * 100) / 100;
+      };
+
+      // 1. S014 + S015 + S102 + S093
+      seedRegDb();
+      const sh1 = (await commands.executeShift({ mode: 'open_shift', actor: cash1Actor, body: { registerId: 'reg-1', openingCash: 500, cupsOpeningCount: 20, employeePassword: C1_PASS } })).payload.activeShift;
+      // Split VIP wallet 100 + cash 350 -> GL 4110 must equal 450 (not 550)
+      await commands.executeSale({
+        channel: 'pos_checkout', actor: cash1Actor,
+        body: { registerId: 'reg-1', shiftId: sh1.id, paymentMethod: 'split', cashTendered: 350, customerPhone: '01099887766', paymentSplits: [{ method: 'vip_wallet', amount: 100 }, { method: 'cod', amount: 350 }], items: [{ productId: 'prod-pistachio', productName: 'فستق', weightId: 'w-500', customWeightGrams: 500, unitPrice: 450, quantity: 1 }] },
+      });
+      assert.equal(netAcc(dbStore.getDb(), '4110'), 450);
+
+      // Reversed general_expense must NOT remain in FinancialSummary or DailyIncomeCards (S102)
+      const expRes = await commands.executeTreasury({ mode: 'treasury_post', actor: adminActor, body: { direction: 'out', category: 'general_expense', accountId: 'main_safe', amount: 500, title: 'صيانة' } });
+      await commands.executeTreasury({ mode: 'treasury_post', actor: adminActor, body: { action: 'reverse_transaction', txId: expRes.payload.transaction.id, reason: 'إلغاء' } });
+      const db1 = dbStore.getDb();
+      const rep1 = financials.calculateFinancialSummary({ orders: db1.orders, products: db1.products, posShifts: db1.posShifts, posExpenses: db1.posExpenses, posReturns: db1.posReturns, supplyInvoices: db1.supplyInvoices, treasuryTransactions: db1.treasuryTransactions, inventoryAdjustments: db1.inventoryAdjustments, vipMembers: db1.vipMembers });
+      const daily1 = accountingMetrics.computeDailyIncomeCards(db1.orders, db1.posExpenses, db1.supplyInvoices, db1.products, db1.treasuryTransactions, db1.inventoryAdjustments);
+      assert.equal(rep1.treasuryExpensesTotal, 0);
+      assert.equal(daily1[0].expenses, 0);
+
+      // Warehouse transfer creates opening_balance anchor so ledger parity holds (S093)
+      await commands.executeStockOps({ mode: 'warehouse_transfer', actor: adminActor, body: { productId: 'prod-pistachio', fromWarehouseId: 'wh-pos', toWarehouseId: 'wh-main', quantityKg: 2 } });
+      assert.equal(inventoryLedger.verifyInventoryLedgerParity(dbStore.getDb()).ok, true);
+
+      // 2. Multi-register snapshot (S046), non-owner close guard (S047) & float shortfall modes (S045)
+      seedRegDb();
+      const reg1Sh = (await commands.executeShift({ mode: 'open_shift', actor: cash1Actor, body: { registerId: 'reg-1', openingCash: 300, cupsOpeningCount: 10, employeePassword: C1_PASS } })).payload.activeShift;
+      const reg2Sh = (await commands.executeShift({ mode: 'open_shift', actor: cash2Actor, body: { registerId: 'reg-2', openingCash: 400, cupsOpeningCount: 10, employeePassword: C2_PASS } })).payload.activeShift;
+      const snapBoth = accountingMetrics.computeTodaySnapshot([], dbStore.getDb().posShifts);
+      assert.equal(snapBoth.drawerCash, 700);
+      await assert.rejects(() => commands.executeShift({ mode: 'close_shift', actor: cash2Actor, body: { registerId: 'reg-1', shiftId: reg1Sh.id, actualClosingCash: 300, cupsActualRemaining: 10 } }), (e) => e?.status === 403);
+      await assert.rejects(() => commands.executeShift({ mode: 'close_shift', actor: cash1Actor, body: { registerId: 'reg-1', shiftId: 'missing-shift', actualClosingCash: 300, cupsActualRemaining: 10 } }), (e) => e?.status === 404);
+      await commands.executeShift({ mode: 'close_shift', actor: cash1Actor, body: { registerId: 'reg-1', shiftId: reg1Sh.id, actualClosingCash: 300, floatCarriedForward: 300, cupsActualRemaining: 10 } });
+      await commands.executeShift({ mode: 'close_shift', actor: cash2Actor, body: { registerId: 'reg-2', shiftId: reg2Sh.id, actualClosingCash: 400, floatCarriedForward: 0, cupsActualRemaining: 10 } });
+      await assert.rejects(() => commands.executeShift({ mode: 'open_shift', actor: cash2Actor, body: { registerId: 'reg-1', openingCash: 200, cupsOpeningCount: 10, employeePassword: C2_PASS } }), (e) => e?.status === 403);
+      const shortOpen = await commands.executeShift({ mode: 'open_shift', actor: cash2Actor, body: { registerId: 'reg-1', openingCash: 200, floatDifferenceReason: 'opening_shortage', cupsOpeningCount: 10, employeePassword: C2_PASS, managerPin: MANAGER_PIN } });
+      await commands.executeShift({ mode: 'close_shift', actor: cash2Actor, body: { registerId: 'reg-1', shiftId: shortOpen.payload.activeShift.id, actualClosingCash: 200, floatCarriedForward: 0, cupsActualRemaining: 10 } });
+      assert.equal(netAcc(dbStore.getDb(), '1110'), 0);
+      assert.equal(-netAcc(dbStore.getDb(), '5230'), 100);
+
+      // 3. WhatsApp COD + Phone Delivery + Rider Shortage + Delivery Failed + Return Matching + Cross-Shift Return + VAT Full Edit
+      seedRegDb();
+      const sA = (await commands.executeShift({ mode: 'open_shift', actor: cash1Actor, body: { registerId: 'reg-1', openingCash: 500, cupsOpeningCount: 10, employeePassword: C1_PASS } })).payload.activeShift;
+      const waOrd = (await commands.executeSale({
+        channel: 'pos_checkout', actor: cash1Actor,
+        body: { registerId: 'reg-1', shiftId: sA.id, posOrderType: 'whatsapp_online', paymentMethod: 'cod', customerPhone: '01099887766', customerName: 'عميل واتساب', shippingCost: 20, items: [{ productId: 'prod-pistachio', productName: 'فستق', weightId: 'w-500', customWeightGrams: 500, unitPrice: 450, quantity: 1 }] },
+      })).payload.order;
+      assert.notEqual(waOrd.status, 'delivered');
+      assert.equal(financials.isRealizedRevenueOrder(waOrd), false);
+
+      const pdInsta = (await commands.executeSale({
+        channel: 'pos_checkout', actor: cash1Actor,
+        body: { registerId: 'reg-1', shiftId: sA.id, posOrderType: 'phone_delivery', paymentMethod: 'instapay', paymentReference: 'IP-PD-1', shippingCost: 20, items: [{ productId: 'prod-pistachio', productName: 'فستق', weightId: 'w-500', customWeightGrams: 500, unitPrice: 450, quantity: 1 }] },
+      })).payload.order;
+      const dupSale = (await commands.executeSale({
+        channel: 'pos_checkout', actor: cash1Actor,
+        body: { registerId: 'reg-1', shiftId: sA.id, paymentMethod: 'cod', cashTendered: 675, items: [{ cartItemId: 'l1', productId: 'prod-pistachio', productName: 'فستق', weightId: 'w-250', weightLabel: 'ربع', customWeightGrams: 250, unitPrice: 225, quantity: 1 }, { cartItemId: 'l2', productId: 'prod-pistachio', productName: 'فستق', weightId: 'w-500', weightLabel: 'نصف', customWeightGrams: 500, unitPrice: 450, quantity: 1 }] },
+      })).payload.order;
+      // Return line 2 without cartItemId -> matches 500g (450 EGP), NOT 250g (225 EGP) (S051)
+      const retDup = await commands.executeReturn({
+        mode: 'pos_return', actor: cash1Actor,
+        body: { orderId: dupSale.id, registerId: 'reg-1', shiftId: sA.id, refundMethod: 'cash', reason: 'صنف مكرر', offlinePinDigest: managerPinLib.computeOfflineManagerPinVerifier(dbStore.getDb()).verifier, items: [{ productId: 'prod-pistachio', weightGrams: 500, returnQty: 1, condition: 'restock' }] },
+      });
+      assert.equal(retDup.payload.returnRecord.totalRefundAmount, 450);
+
+      // Assign waOrd by displayName (S071), deliver pdInsta before/after close (S027), fail waOrd (S070)
+      await commands.executeReturn({ mode: 'order_status_transition', sourceChannel: 'admin_orders', actor: adminActor, body: { orderId: waOrd.id, riderName: 'مندوب التوصيل' } });
+      assert.equal(riderQueries.buildRiderOrdersQueryPayload(dbStore.getDb(), { staffId: 'staff-rider-1', username: 'rider_1', displayName: 'مندوب التوصيل', role: 'delivery_rider' }, new URLSearchParams()).payload.orders.filter((o) => o.id === waOrd.id).length, 1);
+      await commands.executeTreasury({ mode: 'rider_order_update', actor: riderActor, body: { orderId: waOrd.id, status: 'delivery_failed', deliveryFailureReason: 'لم يرد' } });
+      assert.equal(dbStore.getDb().products[0].stockKg, 9.25);
+
+      await commands.executeShift({ mode: 'close_shift', actor: cash1Actor, body: { registerId: 'reg-1', shiftId: sA.id, actualClosingCash: 725, floatCarriedForward: 0, cupsActualRemaining: 10 } });
+      await commands.executeTreasury({ mode: 'rider_order_update', actor: riderActor, body: { orderId: pdInsta.id, status: 'delivered' } });
+      assert.equal(dbStore.getDb().treasuryTransactions.filter((t) => t.accountId === 'instapay_bank' && !t.reversed).reduce((s, t) => s + t.amount, 0), 470);
+
+      // Cross-shift cash return keeps today's shift revenue intact (S057) & VAT full edit recalculates taxAmount (S061)
+      const sB = (await commands.executeShift({ mode: 'open_shift', actor: cash1Actor, body: { registerId: 'reg-1', openingCash: 500, cupsOpeningCount: 10, employeePassword: C1_PASS } })).payload.activeShift;
+      const vatSale = (await commands.executeSale({
+        channel: 'pos_checkout', actor: cash1Actor,
+        body: { registerId: 'reg-1', shiftId: sB.id, paymentMethod: 'cod', cashTendered: 450, taxInclusive: true, taxRatePercent: 14, items: [{ productId: 'prod-pistachio', productName: 'فستق', weightId: 'w-500', customWeightGrams: 500, unitPrice: 450, quantity: 1 }] },
+      })).payload.order;
+      vatSale.taxAmount = 55.26; vatSale.taxRatePercent = 14; vatSale.taxInclusive = true;
+      const dbf = dbStore.getDb(); dbf.orders[0].taxAmount = 55.26; dbf.orders[0].taxRatePercent = 14; dbf.orders[0].taxInclusive = true; dbStore.saveDb(dbf);
+      await commands.executeReturn({ mode: 'order_full_edit', actor: adminActor, body: { orderId: vatSale.id, items: [{ productId: 'prod-pistachio', productName: 'فستق', customWeightGrams: 500, unitPrice: 700, quantity: 1 }] } });
+      assert.equal(Math.round(dbStore.getDb().orders.find((o) => o.id === vatSale.id).taxAmount * 100) / 100, 85.96);
+
+      await commands.executeReturn({ mode: 'pos_return', actor: cash1Actor, body: { orderId: dupSale.id, registerId: 'reg-1', shiftId: sB.id, refundMethod: 'cash', reason: 'مرتجع وردية قديمة', managerPin: MANAGER_PIN, items: [{ cartItemId: 'l1', productId: 'prod-pistachio', returnQty: 1, condition: 'restock' }] } });
+      assert.equal(dbStore.getDb().posShifts.find((s) => s.id === sB.id).totalRevenue, 700);
+
+      // Phone delivery COD custody audit (S073) & shortage clearing 1160 into 5230 (S068)
+      const pdCod = (await commands.executeSale({
+        channel: 'pos_checkout', actor: cash1Actor,
+        body: { registerId: 'reg-1', shiftId: sB.id, posOrderType: 'phone_delivery', paymentMethod: 'cod', shippingCost: 20, items: [{ productId: 'prod-pistachio', productName: 'فستق', weightId: 'w-500', customWeightGrams: 500, unitPrice: 450, quantity: 1 }] },
+      })).payload.order;
+      assert.equal(financials.isRealizedRevenueOrder(pdCod), false);
+      await commands.executeTreasury({ mode: 'rider_order_update', actor: riderActor, body: { orderId: pdCod.id, status: 'delivered', cashCollected: 450, riderNotes: 'إعفاء مصاريف شحن' } });
+      const custodyBefore = accountingMetrics.computeRiderCodCustodyAudit(dbStore.getDb().orders, dbStore.getDb().posShifts);
+      assert.equal(custodyBefore.unsettledOrdersCount, 1);
+      await commands.executeTreasury({ mode: 'settle_rider_cod', actor: cash1Actor, body: { registerId: 'reg-1', shiftId: sB.id, orderId: pdCod.id } });
+      const dbEnd = dbStore.getDb();
+      assert.equal(netAcc(dbEnd, '1160'), 0);
+      assert.equal(-netAcc(dbEnd, '5230'), 20);
+    }
+  );
 } finally {
   h.finish();
 }

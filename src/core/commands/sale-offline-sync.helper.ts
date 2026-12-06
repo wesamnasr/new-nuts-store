@@ -190,6 +190,14 @@ export function processOfflineInvoiceSyncBatch(ctx: OfflineSyncContext): Offline
         ? ` [مزامنة متأخرة بعد إغلاق الوردية الأصلية ${origShift.shiftNumber}]`
         : '';
 
+    const isDeliveryDispatchOffline = inv.posOrderType === 'phone_delivery' || isWhatsappOffline;
+    const isDeliveryDispatchCodOffline =
+      isDeliveryDispatchOffline &&
+      (paymentMethod === 'cod' ||
+        (paymentMethod === 'split' &&
+          Array.isArray(paymentSplits) &&
+          paymentSplits.some((sp) => sp.method === 'cod')));
+
     const newOrder: Order = {
       id: inv.id || `pos-ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       orderNumber,
@@ -250,10 +258,8 @@ export function processOfflineInvoiceSyncBatch(ctx: OfflineSyncContext): Offline
       paymentMethod,
       paymentSplits,
       paymentReference: inv.paymentReference,
-      ...(inv.posOrderType === 'phone_delivery' && paymentMethod === 'cod'
-        ? { riderCodSettled: false }
-        : {}),
-      status: inv.posOrderType === 'phone_delivery' ? 'roasting_packing' : 'delivered',
+      ...(isDeliveryDispatchCodOffline ? { riderCodSettled: false } : {}),
+      status: isDeliveryDispatchOffline ? 'roasting_packing' : 'delivered',
       createdAt: invoiceCreatedAt,
     };
 
@@ -371,11 +377,11 @@ export function processOfflineInvoiceSyncBatch(ctx: OfflineSyncContext): Offline
     }
 
     const syncPoster = ctx.actorDisplayName || ctx.actorUsername;
-    recordOrderElectronicTreasury(db, newOrder, syncPoster);
+    if (newOrder.status === 'delivered') {
+      recordOrderElectronicTreasury(db, newOrder, syncPoster);
+    }
 
-    const isPhoneDeliveryCodOffline =
-      newOrder.posOrderType === 'phone_delivery' && paymentMethod === 'cod';
-    if (!targetShiftForSync && !isPhoneDeliveryCodOffline) {
+    if (!targetShiftForSync && !isDeliveryDispatchCodOffline && newOrder.status === 'delivered') {
       let offlineCashAmt = 0;
       if (paymentMethod === 'split' && Array.isArray(paymentSplits)) {
         offlineCashAmt = paymentSplits
@@ -397,13 +403,14 @@ export function processOfflineInvoiceSyncBatch(ctx: OfflineSyncContext): Offline
       }
     }
 
-    postSaleOrderJournal(db, newOrder, syncPoster, {
-      cashToMainSafe: !targetShiftForSync,
-    });
+    if (newOrder.status === 'delivered') {
+      postSaleOrderJournal(db, newOrder, syncPoster, {
+        cashToMainSafe: !targetShiftForSync,
+      });
+    }
 
     if (targetShiftForSync) {
-      const isPhoneDeliveryCod =
-        newOrder.posOrderType === 'phone_delivery' && paymentMethod === 'cod';
+      const isPhoneDeliveryCod = isDeliveryDispatchCodOffline;
       const offlineCups = countCupsFn(
         verifiedItems,
         db.products,

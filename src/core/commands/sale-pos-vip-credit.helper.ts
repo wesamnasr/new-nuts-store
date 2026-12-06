@@ -200,7 +200,11 @@ export function resolvePosPaymentVipAndCreditInTx(params: {
     });
   }
 
-  const isPhoneDeliveryCod = posOrderType === 'phone_delivery' && paymentMethod === 'cod';
+  const isDeliveryDispatch = posOrderType === 'phone_delivery' || isWhatsappOnline;
+  const isPhoneDeliveryCod =
+    isDeliveryDispatch &&
+    (paymentMethod === 'cod' ||
+      (paymentMethod === 'split' && rawSplits.some((sp) => sp.method === 'cod')));
   const cashbackPct = db.settings.vipCashbackPercent ?? db.settings.vipCashbackPercentage ?? 5;
   if (updatedVipMember) {
     const currentBal = updatedVipMember.pointsBalance ?? updatedVipMember.walletBalance ?? 0;

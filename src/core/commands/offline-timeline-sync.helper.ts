@@ -311,6 +311,7 @@ export function processOfflineTimelineBatch(
       const rawRet = ev.payload || {};
       const res = runPosReturnInTx(db, actor, {
         ...rawRet,
+        offlinePinDigest: rawRet.offlinePinDigest ?? ev.offlinePinDigest,
         registerId: rawRet.registerId || defaults.registerId,
         shiftId: rawRet.shiftId || defaults.shiftId,
         allowNoShiftRefund: true,

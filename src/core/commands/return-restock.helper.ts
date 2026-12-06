@@ -9,10 +9,47 @@ import type {
   InventoryAdjustment,
   Order,
   PosReturnItem,
+  Product,
 } from '@/types/store';
-import { isUnitProduct } from '@/lib/pricing';
+import { getResolvedProductWeights, isUnitProduct } from '@/lib/pricing';
 import { applyStockMovement } from '@/lib/inventory-ledger';
 import { asAdminRole, type CommandActor } from './pipeline';
+
+export function resolveOrderItemGramsForReturn(
+  products: Product[],
+  oi: CartItem
+): number | undefined {
+  if (oi.customWeightGrams) return oi.customWeightGrams;
+  const prod = products.find((p) => p.id === oi.productId);
+  const w = prod
+    ? getResolvedProductWeights(prod).find(
+        (wt) => wt.id === oi.weightId || wt.label === oi.weightLabel
+      )
+    : undefined;
+  return w?.weightGrams || w?.grams;
+}
+
+export function computePreviouslyReturnedQtyForItem(
+  order: Order,
+  origItem: CartItem,
+  origGrams: number | undefined
+): number {
+  const hasMultiLines = order.items.filter((oi) => oi.productId === origItem.productId).length > 1;
+  return (order.returnRecords || []).reduce((sum, rec) => {
+    const matchedPrev = (rec.items || []).find((pi) => {
+      if (origItem.cartItemId && pi.cartItemId) {
+        return pi.cartItemId === origItem.cartItemId;
+      }
+      if (pi.productId !== origItem.productId) return false;
+      if (!hasMultiLines) return true;
+      if (pi.weightGrams && origGrams) {
+        return Math.abs(pi.weightGrams - origGrams) < 0.5;
+      }
+      return !pi.unitLabel || pi.unitLabel === origItem.weightLabel;
+    });
+    return sum + (matchedPrev?.returnQty || 0);
+  }, 0);
+}
 
 export function applyPosReturnStockAndSpoilageInTx(
   db: DatabaseSchema,

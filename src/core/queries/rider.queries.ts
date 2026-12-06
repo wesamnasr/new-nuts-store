@@ -59,11 +59,12 @@ export function buildRiderOrdersQueryPayload(
   let riderOrders = allOrders.filter((ord) => {
     if (!isDeliveryOrder(ord)) return false;
     if (isRider) {
-      return (
-        ord.riderId === auth.staffId ||
-        ord.riderName === auth.username ||
-        (!ord.riderId && ord.status !== 'cancelled')
-      );
+      const isAssigned =
+        (Boolean(auth.staffId) && ord.riderId === auth.staffId) ||
+        (Boolean(auth.username) && ord.riderName === auth.username) ||
+        (Boolean(auth.displayName) && ord.riderName === auth.displayName);
+      const isUnassigned = !ord.riderId && !ord.riderName;
+      return isAssigned || (isUnassigned && ord.status !== 'cancelled');
     }
     return true;
   });
@@ -106,11 +107,12 @@ export function buildRiderOrdersQueryPayload(
   const baseRiderPool = allOrders.filter((o) => {
     if (!isDeliveryOrder(o)) return false;
     if (isRider) {
-      return (
-        o.riderId === auth.staffId ||
-        o.riderName === auth.username ||
-        (!o.riderId && o.status !== 'cancelled')
-      );
+      const isAssigned =
+        (Boolean(auth.staffId) && o.riderId === auth.staffId) ||
+        (Boolean(auth.username) && o.riderName === auth.username) ||
+        (Boolean(auth.displayName) && o.riderName === auth.displayName);
+      const isUnassigned = !o.riderId && !o.riderName;
+      return isAssigned || (isUnassigned && o.status !== 'cancelled');
     }
     return true;
   });

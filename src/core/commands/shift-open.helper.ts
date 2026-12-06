@@ -5,9 +5,13 @@
 
 import type { DatabaseSchema, PosShift } from '@/types/store';
 import { getRolePasswordFromSettings, verifyPasswordConstantTime } from '@/lib/auth';
+import { verifyOfflineManagerPinDigest } from '@/lib/manager-pin';
 import { buildInitialPackagingCounts } from '@/lib/packaging-custody';
 import { recordTreasuryTransaction } from '@/lib/treasury';
-import { postShiftOpenFloatJournal } from '@/lib/journal-engine';
+import {
+  postShiftOpenFloatJournal,
+  postShiftOpenFloatReturnOrShortageJournal,
+} from '@/lib/journal-engine';
 import { appendAuditLog } from '@/lib/audit-log';
 import {
   getConfiguredRegisters,
@@ -17,6 +21,7 @@ import {
   CommandActor,
   CommandError,
   assertAccountingPeriodOpen,
+  assertManagerPinOrAdmin,
 } from './pipeline';
 
 export function runOpenShiftInTx(
@@ -129,12 +134,29 @@ export function runOpenShiftInTx(
   const openingCash = Math.round(Number(rawOpening) * 100) / 100;
   const startTime = new Date().toISOString();
   const carriedFloatFromPrev = Math.max(0, Number(prevClosedOnReg?.floatCarriedForward) || 0);
-  const floatTakenFromSafe = Math.max(
-    0,
-    Math.round((openingCash - carriedFloatFromPrev) * 100) / 100
-  );
+  const floatDelta = Math.round((openingCash - carriedFloatFromPrev) * 100) / 100;
+  const floatTakenFromSafe = Math.max(0, floatDelta);
+  const floatShortfall = floatDelta < 0 ? Math.abs(floatDelta) : 0;
+  const floatDiffReason: 'returned_to_safe' | 'opening_shortage' =
+    body.floatDifferenceReason === 'opening_shortage' ? 'opening_shortage' : 'returned_to_safe';
+
   if (floatTakenFromSafe > 0) {
     assertAccountingPeriodOpen(startTime, db.settings, 'صرف عهدة افتتاحية لفتح الوردية');
+  } else if (floatShortfall > 0) {
+    if (!canSeeProfits) {
+      const validOfflineDigest =
+        Boolean(body.offlinePinDigest) && verifyOfflineManagerPinDigest(db, body.offlinePinDigest);
+      if (!validOfflineDigest) {
+        assertManagerPinOrAdmin(
+          db,
+          body.managerPin,
+          actor,
+          `فتح وردية بمبلغ (${openingCash} ج.م) أقل من الفكة المرحّلة (${carriedFloatFromPrev} ج.م)`,
+          { carriedFloatFromPrev, openingCash, floatShortfall }
+        );
+      }
+    }
+    assertAccountingPeriodOpen(startTime, db.settings, 'تسوية فرق فكة افتتاحية عند فتح الوردية');
   }
 
   const packagingCounts = buildInitialPackagingCounts(
@@ -209,6 +231,26 @@ export function runOpenShiftInTx(
       floatTakenFromSafe,
       verifiedShiftCashierName
     );
+  } else if (floatShortfall > 0) {
+    if (floatDiffReason === 'returned_to_safe') {
+      recordTreasuryTransaction(db, {
+        accountId: 'main_safe',
+        direction: 'in',
+        category: 'cash_drop',
+        amount: floatShortfall,
+        referenceId: newShift.shiftNumber,
+        title: `رد فرق فكّة مرحّلة للخزينة عند فتح الوردية #${newShift.shiftNumber} (${registerName})`,
+        recordedBy: verifiedShiftCashierName,
+      });
+    }
+    postShiftOpenFloatReturnOrShortageJournal(
+      db,
+      newShift.shiftNumber,
+      floatShortfall,
+      floatDiffReason,
+      verifiedShiftCashierName,
+      `مرحّل ${carriedFloatFromPrev} ج.م مقابل افتتاح ${openingCash} ج.م — ${verifiedShiftCashierName}`
+    );
   }
 
   appendAuditLog(db, {
@@ -219,12 +261,16 @@ export function runOpenShiftInTx(
     targetType: 'pos_shift',
     targetId: newShift.id,
     summary: `فتح وردية ${newShift.shiftNumber} على «${registerName}» بعهدة افتتاحية ${openingCash} ج.م${
-      cupsOpeningCount > 0 ? ` | عهدة الأكواب: ${cupsOpeningCount}` : ''
-    }`,
+      floatShortfall > 0
+        ? ` | تسوية فرق فكّة (${floatShortfall} ج.م: ${floatDiffReason === 'opening_shortage' ? 'عجز تسليم' : 'رد للخزينة'})`
+        : ''
+    }${cupsOpeningCount > 0 ? ` | عهدة الأكواب: ${cupsOpeningCount}` : ''}`,
     afterValue: {
       shiftNumber: newShift.shiftNumber,
       registerId,
       openingCash,
+      carriedFloatFromPrev,
+      ...(floatShortfall > 0 ? { floatShortfall, floatDiffReason } : {}),
       cupsOpeningCount,
     },
     ipAddress: actor.clientIp,

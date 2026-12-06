@@ -10,7 +10,8 @@ import {
   reapplyOrderEffects,
   reverseOrderEffects,
 } from '@/lib/order-reversal';
-import { calculateOrderCogs, roundCurrency } from '@/lib/financials';
+import { calculateOrderCogs, isRealizedRevenueOrder, roundCurrency } from '@/lib/financials';
+import { calculateOrderTaxBreakdown } from '@/lib/tax';
 import { getSafeImageUrl } from '@/lib/defaults';
 import { stripOrderCosts } from '@/lib/order-sanitize';
 import { sanitizeOrderForCashier } from '@/services/pos/shift-helpers.service';
@@ -65,7 +66,14 @@ export function runOrderStatusTransitionInTx(
         summary: `إلغاء الطلب #${order.orderNumber} واسترداد الرصيد للمخزون (الإجمالي: ${order.total} ج.م)`,
         ipAddress: actor.clientIp,
       });
-    } else if (status !== 'cancelled' && prevStatus === 'cancelled') {
+    } else if (status === 'delivery_failed' && prevStatus !== 'delivery_failed' && prevStatus !== 'cancelled') {
+      assertAccountingPeriodOpen(order.createdAt, db.settings, `تعذر تسليم الطلب #${order.orderNumber}`);
+      reverseOrderEffects(db, order);
+    } else if (
+      status !== 'cancelled' &&
+      status !== 'delivery_failed' &&
+      (prevStatus === 'cancelled' || prevStatus === 'delivery_failed')
+    ) {
       assertAccountingPeriodOpen(order.createdAt, db.settings, `إعادة تفعيل الطلب #${order.orderNumber}`);
       const reapply = reapplyOrderEffects(db, order);
       if (!reapply.ok) {
@@ -239,20 +247,52 @@ export function runOrderFullEditInTx(
     0,
     Number(order.vipWalletRedeemed ?? order.vipRedeemedAmount ?? 0) || 0
   );
+  const hadOrderTax = (Number(order.taxRatePercent) || 0) > 0 || (Number(order.taxAmount) || 0) > 0;
+  const taxSettings = hadOrderTax
+    ? {
+        ...db.settings,
+        enableTax: true,
+        taxRatePercent:
+          typeof order.taxRatePercent === 'number' && order.taxRatePercent > 0
+            ? order.taxRatePercent
+            : db.settings.taxRatePercent ?? 14,
+        taxPricingMode:
+          order.taxInclusive === false
+            ? ('exclusive' as const)
+            : ('inclusive' as const),
+      }
+    : db.settings;
+  const taxBreakdown = calculateOrderTaxBreakdown(
+    order.items || [],
+    db.products || [],
+    nextDiscount,
+    taxSettings
+  );
   const nextTotal = Math.max(
     0,
-    roundCurrency(nextSubtotal - nextDiscount - vipRedeemed + nextShipping)
+    roundCurrency(nextSubtotal - nextDiscount + taxBreakdown.totalAddition - vipRedeemed + nextShipping)
   );
 
   order.subtotal = nextSubtotal;
   order.discountAmount = nextDiscount;
   order.shippingCost = nextShipping;
+  if (taxBreakdown.taxEnabled) {
+    order.taxAmount = taxBreakdown.taxAmount;
+    order.taxRatePercent = taxBreakdown.taxRatePercent;
+    order.taxInclusive = taxBreakdown.taxInclusive;
+  } else {
+    order.taxAmount = undefined;
+    order.taxRatePercent = undefined;
+    order.taxInclusive = undefined;
+  }
   order.total = nextTotal;
   const cogs = calculateOrderCogs(order, db.products);
   order.rawCostTotal = cogs;
-  order.netProfitEgp = roundCurrency(Math.max(0, nextTotal - nextShipping) - cogs);
+  order.netProfitEgp = roundCurrency(
+    Math.max(0, nextTotal - nextShipping - (order.taxAmount || 0)) - cogs
+  );
 
-  if (order.status !== 'cancelled') {
+  if (order.status !== 'cancelled' && order.status !== 'delivery_failed') {
     const reapply = reapplyOrderEffects(db, order);
     if (!reapply.ok) {
       throw new CommandError(reapply.error || 'تعذر إعادة تطبيق أثر الطلب المعدّل', 400);
@@ -260,11 +300,7 @@ export function runOrderFullEditInTx(
     if (order.status === 'delivered') {
       awardPendingVipCashback(db, order);
     }
-    const isRealized =
-      order.orderSource === 'pos' ||
-      order.orderNumber?.startsWith('POS-') ||
-      order.status === 'delivered';
-    if (isRealized) {
+    if (isRealizedRevenueOrder(order)) {
       const poster = actor.displayName || actor.username || 'super_admin';
       recordOrderElectronicTreasury(db, order, poster);
       postSaleOrderJournal(db, order, poster);

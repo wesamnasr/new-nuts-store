@@ -15,6 +15,7 @@ import type {
 import { isUnitProduct } from '@/lib/pricing';
 import {
   applyStockMovement,
+  ensureOpeningBalanceAnchor,
   getProductEffectiveWac,
   nextDocumentSequence,
 } from '@/lib/inventory-ledger';
@@ -309,6 +310,7 @@ export function runWarehouseTransferInTx(
     notes, transferredBy: actor.displayName || actor.username || 'الإدارة', createdAt: nowIso,
   };
   if (!Array.isArray(db.stockMovements)) db.stockMovements = [];
+  ensureOpeningBalanceAnchor(db, prod, fromWh.id, nowIso);
   const unitWac = getProductEffectiveWac(prod);
   const costVal = Math.round(qty * unitWac * 100) / 100;
   db.stockMovements.unshift(

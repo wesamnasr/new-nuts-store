@@ -102,7 +102,10 @@ export function persistPosSaleAndShift(
     ...(prep.isPhoneDeliveryCod ? { riderCodSettled: false } : {}),
     paymentReference: body.paymentReference?.trim() || undefined,
     ...(cleanClientOrderId ? { clientIdempotencyKey: cleanClientOrderId } : {}),
-    status: prep.posOrderType === 'phone_delivery' ? 'roasting_packing' : 'delivered',
+    status:
+      prep.posOrderType === 'phone_delivery' || prep.isWhatsappOnline
+        ? 'roasting_packing'
+        : 'delivered',
     createdAt: prep.nowIso,
   };
 

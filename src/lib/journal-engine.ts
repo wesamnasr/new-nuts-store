@@ -31,7 +31,7 @@ import {
 import { getAccountingLockError } from '@/lib/accounting-lock';
 import { isTimestampInCairoDateRange, toCairoDateSlug } from '@/lib/cairo-time';
 import { nextDocumentSequence } from '@/lib/inventory-ledger';
-import type { FinancialDateRangeFilter } from '@/lib/financials';
+import { getOrderExtraVipOutsideTotal, type FinancialDateRangeFilter } from '@/lib/financials';
 
 function r2(n: number): number {
   if (!Number.isFinite(n)) return 0;
@@ -157,10 +157,10 @@ export function postSaleOrderJournal(
   }
 
   const totalPaidByCustomer = r2(Math.max(0, Number(order.total) || 0));
-  const vipRedeemed = r2(Math.max(0, Number(order.vipWalletRedeemed ?? order.vipRedeemedAmount) || 0));
+  const extraVipOutsideTotal = getOrderExtraVipOutsideTotal(order);
   const taxAmt = r2(Math.max(0, Number(order.taxAmount) || 0));
   const shippingAmt = r2(Math.max(0, Number(order.shippingCost) || 0));
-  const grossSettlement = r2(totalPaidByCustomer + vipRedeemed);
+  const grossSettlement = r2(totalPaidByCustomer + extraVipOutsideTotal);
   const netProductSales = r2(Math.max(0, grossSettlement - taxAmt - shippingAmt));
 
   const lines: PostJournalInput['lines'] = [];
@@ -210,10 +210,10 @@ export function postSaleOrderJournal(
     pushPaymentDebit(order.paymentMethod || 'cod', totalPaidByCustomer);
   }
 
-  if (vipRedeemed > 0 && order.paymentMethod !== 'vip_wallet') {
+  if (extraVipOutsideTotal > 0) {
     lines.push({
       accountCode: COA_CODES.VIP_WALLET_LIABILITY,
-      debit: vipRedeemed,
+      debit: extraVipOutsideTotal,
       memo: `استبدال رصيد VIP على فاتورة #${order.orderNumber}`,
     });
   }
@@ -541,6 +541,33 @@ export function postShiftOpenFloatJournal(
   });
 }
 
+export function postShiftOpenFloatReturnOrShortageJournal(
+  db: DatabaseSchema,
+  shiftNumber: string,
+  shortfallAmount: number,
+  reasonMode: 'returned_to_safe' | 'opening_shortage',
+  postedBy: string,
+  memo?: string
+): JournalEntry | null {
+  const clean = r2(Math.max(0, shortfallAmount));
+  if (clean <= 0) return null;
+  const debitCode =
+    reasonMode === 'opening_shortage' ? COA_CODES.CASH_OVER_SHORT : COA_CODES.MAIN_SAFE;
+  return postJournalEntry(db, {
+    referenceType: 'shift_open',
+    referenceId: shiftNumber,
+    description:
+      reasonMode === 'opening_shortage'
+        ? `تسوية عجز فكّة مرحّلة عند فتح الوردية #${shiftNumber}${memo ? ` (${memo})` : ''}`
+        : `رد فائض فكّة مرحّلة للخزينة عند فتح الوردية #${shiftNumber}`,
+    lines: [
+      { accountCode: debitCode, debit: clean, memo },
+      { accountCode: COA_CODES.POS_CASH_DRAWER, credit: clean },
+    ],
+    postedBy,
+  });
+}
+
 export function postCashMovementJournal(
   db: DatabaseSchema,
   type: 'cash_drop' | 'cash_topup',
@@ -576,18 +603,40 @@ export function postRiderCodSettlementJournal(
   referenceId: string,
   totalAmount: number,
   toDrawer: boolean,
-  postedBy: string
+  postedBy: string,
+  options?: { expectedCodTotal?: number; riderSummary?: string }
 ): JournalEntry | null {
   const clean = r2(Math.max(0, totalAmount));
-  if (clean <= 0) return null;
+  const expected = r2(Math.max(0, options?.expectedCodTotal ?? clean));
+  const creditCustody = expected > 0 ? expected : clean;
+  if (clean <= 0 && creditCustody <= 0) return null;
+
+  const diff = r2(clean - creditCustody);
+  const lines: PostJournalInput['lines'] = [];
+  if (clean > 0) {
+    lines.push({ accountCode: toDrawer ? COA_CODES.POS_CASH_DRAWER : COA_CODES.MAIN_SAFE, debit: clean });
+  }
+  if (diff < -0.005) {
+    lines.push({
+      accountCode: COA_CODES.CASH_OVER_SHORT,
+      debit: Math.abs(diff),
+      memo: `عجز تحصيل مندوب (${options?.riderSummary || referenceId})`,
+    });
+  }
+  lines.push({ accountCode: COA_CODES.RIDER_COD_CUSTODY, credit: creditCustody });
+  if (diff > 0.005) {
+    lines.push({
+      accountCode: COA_CODES.CASH_OVER_SHORT,
+      credit: diff,
+      memo: `فائض تحصيل مندوب (${options?.riderSummary || referenceId})`,
+    });
+  }
+
   return postJournalEntry(db, {
     referenceType: 'rider_cod_settlement',
     referenceId,
-    description: `قيد توريد وتحصيل عهدة مناديب التوصيل (${referenceId})`,
-    lines: [
-      { accountCode: toDrawer ? COA_CODES.POS_CASH_DRAWER : COA_CODES.MAIN_SAFE, debit: clean },
-      { accountCode: COA_CODES.RIDER_COD_CUSTODY, credit: clean },
-    ],
+    description: `قيد توريد وتحصيل عهدة مناديب التوصيل (${referenceId})${options?.riderSummary ? ` — ${options.riderSummary}` : ''}`,
+    lines,
     postedBy,
   });
 }

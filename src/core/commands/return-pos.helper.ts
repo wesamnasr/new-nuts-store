@@ -11,6 +11,7 @@ import type {
   PosShift,
   VipMember,
 } from '@/types/store';
+import { matchOrderItemForReturn } from '@/lib/financials';
 import { getResolvedProductWeights } from '@/lib/pricing';
 import { validateEgyptianPhone } from '@/lib/validation';
 import { applyOrderPackagingDeltaToShift } from '@/lib/packaging-custody';
@@ -31,7 +32,11 @@ import {
   assertAccountingPeriodOpen,
   assertManagerPinOrAdmin,
 } from './pipeline';
-import { applyPosReturnStockAndSpoilageInTx } from './return-restock.helper';
+import {
+  applyPosReturnStockAndSpoilageInTx,
+  computePreviouslyReturnedQtyForItem,
+  resolveOrderItemGramsForReturn,
+} from './return-restock.helper';
 
 export function runPosReturnInTx(
   db: DatabaseSchema,
@@ -145,26 +150,20 @@ export function runPosReturnInTx(
   const prorationRatio =
     (order.subtotal || 0) > 0 && netItemsPayable > 0 ? netItemsPayable / order.subtotal : 1;
 
+  const resolveOrigGrams = (oi: CartItem) => resolveOrderItemGramsForReturn(db.products, oi);
+
   for (const ri of rawReturnItems) {
     const rQty = Math.max(0, Number(ri.returnQty) || 0);
     if (rQty <= 0) continue;
-    const origItem = order.items.find(
-      (oi) => (ri.cartItemId && oi.cartItemId === ri.cartItemId) || oi.productId === ri.productId
-    );
+    const origItem = matchOrderItemForReturn(order.items, ri, resolveOrigGrams);
     if (!origItem) {
       throw new CommandError(
         `الصنف «${ri.productName || ri.productId}» غير موجود في الفاتورة الأصلية`,
         400
       );
     }
-    const previouslyReturnedQty = (order.returnRecords || []).reduce((sum, rec) => {
-      const matchedPrev = (rec.items || []).find(
-        (pi) =>
-          (origItem.cartItemId && pi.cartItemId === origItem.cartItemId) ||
-          pi.productId === origItem.productId
-      );
-      return sum + (matchedPrev?.returnQty || 0);
-    }, 0);
+    const origGrams = resolveOrigGrams(origItem);
+    const previouslyReturnedQty = computePreviouslyReturnedQtyForItem(order, origItem, origGrams);
     if (rQty + previouslyReturnedQty > origItem.quantity + 1e-6) {
       throw new CommandError(
         `الكمية المرتجعة (${rQty}) للصنف «${origItem.productName}» تتجاوز المتبقي القابل للاسترجاع (${Math.max(0, origItem.quantity - previouslyReturnedQty)})`,
@@ -279,37 +278,42 @@ export function runPosReturnInTx(
   }
 
   if (refundMethod === 'cash' && activeShift) {
+    const isSameShiftOrder = Boolean(order.shiftId && order.shiftId === activeShift.id);
     activeShift.cashReturnsTotal =
       Math.round(((activeShift.cashReturnsTotal || 0) + totalRefundAmount) * 100) / 100;
-    activeShift.totalRevenue = Math.max(
-      0,
-      Math.round((activeShift.totalRevenue - totalRefundAmount) * 100) / 100
-    );
+    if (isSameShiftOrder) {
+      activeShift.totalRevenue = Math.max(
+        0,
+        Math.round((activeShift.totalRevenue - totalRefundAmount) * 100) / 100
+      );
+    }
     activeShift.expectedCash = computeExpectedDrawerCash(activeShift);
     activeShift.expectedCashInDrawer = activeShift.expectedCash;
-    const returnedAsCartItems: CartItem[] = processedItems.map((ri) => ({
-      cartItemId: `ret-${ri.productId}`,
-      productId: ri.productId,
-      productName: ri.productName,
-      productImage: '',
-      weightId: 'ret',
-      weightLabel: ri.unitLabel || '',
-      roastOption: '',
-      unitPrice: ri.returnQty > 0 ? Math.round(ri.refundAmount / ri.returnQty) : 0,
-      quantity: ri.returnQty,
-    }));
-    const revCupDelta = applyOrderPackagingDeltaToShift(
-      activeShift,
-      returnedAsCartItems,
-      db.products,
-      -1
-    );
-    if (revCupDelta < 0) {
-      activeShift.cupsSoldCount = Math.max(0, (activeShift.cupsSoldCount || 0) + revCupDelta);
-      activeShift.cupsExpectedRemaining = Math.max(
-        0,
-        (activeShift.cupsOpeningCount || 0) - activeShift.cupsSoldCount
+    if (isSameShiftOrder) {
+      const returnedAsCartItems: CartItem[] = processedItems.map((ri) => ({
+        cartItemId: `ret-${ri.productId}`,
+        productId: ri.productId,
+        productName: ri.productName,
+        productImage: '',
+        weightId: 'ret',
+        weightLabel: ri.unitLabel || '',
+        roastOption: '',
+        unitPrice: ri.returnQty > 0 ? Math.round(ri.refundAmount / ri.returnQty) : 0,
+        quantity: ri.returnQty,
+      }));
+      const revCupDelta = applyOrderPackagingDeltaToShift(
+        activeShift,
+        returnedAsCartItems,
+        db.products,
+        -1
       );
+      if (revCupDelta < 0) {
+        activeShift.cupsSoldCount = Math.max(0, (activeShift.cupsSoldCount || 0) + revCupDelta);
+        activeShift.cupsExpectedRemaining = Math.max(
+          0,
+          (activeShift.cupsOpeningCount || 0) - activeShift.cupsSoldCount
+        );
+      }
     }
   } else if (refundMethod === 'cash' && !activeShift) {
     recordTreasuryTransaction(db, {

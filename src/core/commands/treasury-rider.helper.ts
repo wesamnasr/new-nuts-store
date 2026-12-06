@@ -13,7 +13,7 @@ import {
   postRiderCodSettlementJournal,
   postSaleOrderJournal,
 } from '@/lib/journal-engine';
-import { awardPendingVipCashback } from '@/lib/order-reversal';
+import { awardPendingVipCashback, reapplyOrderEffects, reverseOrderEffects } from '@/lib/order-reversal';
 import { appendAuditLog } from '@/lib/audit-log';
 import {
   computeExpectedDrawerCash,
@@ -111,11 +111,21 @@ export function runSettleRiderCodInTx(
   const receiverLabel =
     actor.displayName || actor.username || activeShift?.cashierName || 'كاشير الفرع';
   let settledAmount = 0;
+  let expectedCodTotal = 0;
+  const riderNames = new Set<string>();
 
   for (const ord of eligibleOrders) {
+    const orderExpectedCod =
+      ord.paymentMethod === 'split' && Array.isArray(ord.paymentSplits)
+        ? Math.round(
+            ord.paymentSplits
+              .filter((sp) => sp.method === 'cod')
+              .reduce((sum, sp) => sum + Math.max(0, Number(sp.amount) || 0), 0) * 100
+          ) / 100
+        : Math.max(0, Math.round(Number(ord.total ?? 0) * 100) / 100);
     const collected = Math.max(
       0,
-      Math.round(Number(ord.cashCollected ?? ord.total ?? 0) * 100) / 100
+      Math.round(Number(ord.cashCollected ?? orderExpectedCod) * 100) / 100
     );
     ord.cashCollected = collected;
     ord.riderCodSettled = true;
@@ -123,7 +133,11 @@ export function runSettleRiderCodInTx(
     ord.riderCodSettledShiftId = activeShift?.id;
     ord.riderCodSettledBy = receiverLabel;
     settledAmount = Math.round((settledAmount + collected) * 100) / 100;
+    expectedCodTotal = Math.round((expectedCodTotal + orderExpectedCod) * 100) / 100;
+    if (ord.riderName) riderNames.add(ord.riderName);
   }
+  const codShortageAmount = Math.max(0, Math.round((expectedCodTotal - settledAmount) * 100) / 100);
+  const riderSummary = Array.from(riderNames).join('، ') || undefined;
 
   const settlementRef =
     eligibleOrders.length === 1
@@ -152,7 +166,8 @@ export function runSettleRiderCodInTx(
     settlementRef,
     settledAmount,
     Boolean(activeShift),
-    receiverLabel
+    receiverLabel,
+    { expectedCodTotal, riderSummary }
   );
 
   appendAuditLog(db, {
@@ -162,12 +177,15 @@ export function runSettleRiderCodInTx(
     actorRole: actor.role || 'cashier',
     targetType: 'rider_cod',
     targetId: settlementRef,
-    summary: `توريد عهدة مناديب التوصيل (${eligibleOrders.length} طلب) بإجمالي ${settledAmount} ج.م إلى ${
-      activeShift ? `درج الوردية #${activeShift.shiftNumber}` : 'الخزينة الرئيسية'
-    }`,
+    summary: `توريد عهدة مناديب التوصيل (${eligibleOrders.length} طلب) بإجمالي ${settledAmount} ج.م${
+      codShortageAmount > 0 ? ` (عجز تحصيل مُسوى على 5230: ${codShortageAmount} ج.م)` : ''
+    } إلى ${activeShift ? `درج الوردية #${activeShift.shiftNumber}` : 'الخزينة الرئيسية'}`,
     afterValue: {
       settledCount: eligibleOrders.length,
       settledAmount,
+      expectedCodTotal,
+      shortageAmount: codShortageAmount,
+      riderSummary,
       orderNumbers: eligibleOrders.map((o) => o.orderNumber),
     },
     ipAddress: actor.clientIp,
@@ -180,6 +198,8 @@ export function runSettleRiderCodInTx(
       success: true,
       settledCount: eligibleOrders.length,
       settledAmount,
+      expectedCodTotal,
+      shortageAmount: codShortageAmount,
       settledOrders: canSeeProfits
         ? eligibleOrders
         : eligibleOrders.map(sanitizeOrderForCashier),
@@ -223,9 +243,10 @@ export function runRiderOrderUpdateInTx(
   const status = body.status as OrderStatus | undefined;
   if (isRider) {
     const isAssigned =
-      targetOrder.riderId === actor.staffId ||
-      targetOrder.riderName === actor.username ||
-      !targetOrder.riderId;
+      (Boolean(actor.staffId) && targetOrder.riderId === actor.staffId) ||
+      (Boolean(actor.username) && targetOrder.riderName === actor.username) ||
+      (Boolean(actor.displayName) && targetOrder.riderName === actor.displayName) ||
+      (!targetOrder.riderId && !targetOrder.riderName);
     if (!isAssigned) {
       throw new CommandError('عزل الأدوار: هذا الطلب مسند لمندوب توصيل آخر', 403);
     }
@@ -261,6 +282,9 @@ export function runRiderOrderUpdateInTx(
         'يرجى تحديد سبب تعذر التسليم (مثل: لم يرد، رفض الاستلام، عنوان خاطئ)',
         400
       );
+    }
+    if (targetOrder.status !== 'delivery_failed') {
+      reverseOrderEffects(db, targetOrder);
     }
     targetOrder.status = 'delivery_failed';
     targetOrder.deliveryFailureReason = failReason;
@@ -341,6 +365,12 @@ export function runRiderOrderUpdateInTx(
   }
 
   if (status) {
+    if (targetOrder.status === 'delivery_failed') {
+      const reapply = reapplyOrderEffects(db, targetOrder);
+      if (!reapply.ok) {
+        throw new CommandError(reapply.error || 'تعذر إعادة خصم مخزون الطلب المتعذر تسليمه', 400);
+      }
+    }
     targetOrder.status = status;
     if (status === 'delivered') {
       if (!targetOrder.deliveredAt) targetOrder.deliveredAt = nowIso;

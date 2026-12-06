@@ -81,6 +81,44 @@ export interface ApplyStockMovementInput {
   createdAt?: string;
 }
 
+export function ensureOpeningBalanceAnchor(
+  db: DatabaseSchema,
+  product: Product,
+  warehouseId: string,
+  createdAt?: string
+): StockMovementRecord | null {
+  if (!Array.isArray(db.stockMovements)) {
+    db.stockMovements = [];
+  }
+  const nowIso = createdAt || new Date().toISOString();
+  const prevStock = round3(typeof product.stockKg === 'number' ? product.stockKg : 0);
+  const prevWac = getProductEffectiveWac(product);
+  const hasPriorMovements = db.stockMovements.some((m) => m.productId === product.id);
+  if (hasPriorMovements || Math.abs(prevStock) < 0.0005) {
+    return null;
+  }
+  const anchorRecord: StockMovementRecord = {
+    id: `sm-open-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`,
+    movementNumber: nextDocumentSequence(db, 'stock_movement', 'SM'),
+    productId: product.id,
+    productName: product.name,
+    warehouseId,
+    movementType: 'opening_balance',
+    qtyDelta: prevStock,
+    balanceBefore: 0,
+    balanceAfter: prevStock,
+    unitCostWac: prevWac,
+    totalCostValue: round2(prevStock * prevWac),
+    referenceType: 'system',
+    referenceId: 'OPENING-ANCHOR',
+    notes: 'رصيد افتتاحي تلقائي لبدء كارت الصنف الثابت',
+    actorUsername: 'system',
+    createdAt: new Date(Date.parse(nowIso) - 1000).toISOString(),
+  };
+  db.stockMovements.unshift(anchorRecord);
+  return anchorRecord;
+}
+
 /**
  * Single authoritative inventory mutation gateway:
  * - Anchors legacy stock with a one-time `opening_balance` ledger entry if needed.
@@ -110,28 +148,7 @@ export function applyStockMovement(
   const prevWac = getProductEffectiveWac(product);
 
   // Anchor legacy product stock once so SUM(qtyDelta) === product.stockKg ALWAYS holds
-  const hasPriorMovements = db.stockMovements.some((m) => m.productId === product.id);
-  if (!hasPriorMovements && Math.abs(prevStock) >= 0.0005) {
-    const anchorRecord: StockMovementRecord = {
-      id: `sm-open-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`,
-      movementNumber: nextDocumentSequence(db, 'stock_movement', 'SM'),
-      productId: product.id,
-      productName: product.name,
-      warehouseId,
-      movementType: 'opening_balance',
-      qtyDelta: prevStock,
-      balanceBefore: 0,
-      balanceAfter: prevStock,
-      unitCostWac: prevWac,
-      totalCostValue: round2(prevStock * prevWac),
-      referenceType: 'system',
-      referenceId: 'OPENING-ANCHOR',
-      notes: 'رصيد افتتاحي تلقائي لبدء كارت الصنف الثابت',
-      actorUsername: 'system',
-      createdAt: new Date(Date.parse(nowIso) - 1000).toISOString(),
-    };
-    db.stockMovements.unshift(anchorRecord);
-  }
+  ensureOpeningBalanceAnchor(db, product, warehouseId, nowIso);
 
   // Exact algebraic stock update — NEVER clamp negative shortages to 0
   const nextStock = round3(prevStock + cleanDelta);

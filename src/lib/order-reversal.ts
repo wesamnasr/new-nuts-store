@@ -83,7 +83,11 @@ function syncOrderWithShift(db: DatabaseSchema, order: Order, sign: 1 | -1): voi
   const vipRedeemed = Number(order.vipWalletRedeemed ?? order.vipRedeemedAmount ?? 0) || 0;
   const vipEarned = Number(order.vipCashbackEarned ?? 0) || 0;
   const isUnpaidPhoneDeliveryCod =
-    order.posOrderType === 'phone_delivery' && order.paymentMethod === 'cod';
+    (order.posOrderType === 'phone_delivery' || order.posOrderType === 'whatsapp_online') &&
+    (order.paymentMethod === 'cod' ||
+      (order.paymentMethod === 'split' &&
+        Array.isArray(order.paymentSplits) &&
+        order.paymentSplits.some((s) => s.method === 'cod')));
 
   shift.ordersCount = Math.max(0, (shift.ordersCount || 0) + sign);
   shift.totalRevenue = Math.max(0, Math.round(((shift.totalRevenue || 0) + sign * total) * 100) / 100);

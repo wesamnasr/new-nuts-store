@@ -15,6 +15,7 @@
  */
 
 import {
+  CartItem,
   InventoryAdjustment,
   Order,
   Product,
@@ -164,6 +165,35 @@ export function roundPercentage(val: number): number {
 }
 
 /**
+ * Computes any VIP wallet redemption amount not already included inside `order.total`
+ * (when `paymentMethod === 'split'`, `vip_wallet` leg is already inside `order.total`).
+ */
+export function getOrderExtraVipOutsideTotal(order: Order): number {
+  if (!order) return 0;
+  const vipRedeemed = roundCurrency(
+    Math.max(0, Number(order.vipWalletRedeemed ?? order.vipRedeemedAmount) || 0)
+  );
+  if (vipRedeemed <= 0) return 0;
+  const splitVip =
+    order.paymentMethod === 'split' && Array.isArray(order.paymentSplits)
+      ? roundCurrency(
+          order.paymentSplits
+            .filter((sp) => sp.method === 'vip_wallet')
+            .reduce((sum, sp) => sum + Math.max(0, Number(sp.amount) || 0), 0)
+        )
+      : 0;
+  return roundCurrency(Math.max(0, vipRedeemed - splitVip));
+}
+
+/**
+ * Authoritative gross order settlement total (cash/electronic/credit due + any VIP wallet redeemed outside `order.total`).
+ */
+export function getOrderGrossSettlementTotal(order: Order): number {
+  if (!order) return 0;
+  return roundCurrency(Math.max(0, Number(order.total) || 0) + getOrderExtraVipOutsideTotal(order));
+}
+
+/**
  * Determines whether an order originated from the online customer storefront.
  */
 export function isOnlineOrder(order: Order): boolean {
@@ -188,6 +218,9 @@ export function isPosOrder(order: Order): boolean {
 export function isRealizedRevenueOrder(order: Order): boolean {
   if (!order) return false;
   if (order.status === 'cancelled' || order.status === 'delivery_failed') return false;
+  if (order.posOrderType === 'phone_delivery' || order.posOrderType === 'whatsapp_online') {
+    return order.status === 'delivered';
+  }
   if (isPosOrder(order)) return true;
   return order.status === 'delivered';
 }
@@ -338,6 +371,36 @@ export function calculateOrderCogs(order: Order, products?: Product[]): number {
 }
 
 /**
+ * Deterministically matches a return line item to the right line on the original order,
+ * distinguishing duplicate product lines with different weights/pack sizes.
+ */
+export function matchOrderItemForReturn(
+  orderItems: CartItem[],
+  ri: { cartItemId?: string; productId: string; weightGrams?: number; unitLabel?: string },
+  resolveItemGrams?: (oi: CartItem) => number | undefined
+): CartItem | undefined {
+  if (!Array.isArray(orderItems) || orderItems.length === 0) return undefined;
+  if (ri.cartItemId) {
+    return orderItems.find((oi) => oi.cartItemId === ri.cartItemId);
+  }
+  const candidates = orderItems.filter((oi) => oi.productId === ri.productId);
+  if (candidates.length <= 1) return candidates[0];
+
+  if (typeof ri.weightGrams === 'number' && ri.weightGrams > 0) {
+    const byGrams = candidates.find((oi) => {
+      const g = oi.customWeightGrams || resolveItemGrams?.(oi) || 0;
+      return g > 0 && Math.abs(g - ri.weightGrams!) < 0.5;
+    });
+    if (byGrams) return byGrams;
+  }
+  if (ri.unitLabel) {
+    const byLabel = candidates.find((oi) => oi.weightLabel === ri.unitLabel);
+    if (byLabel) return byLabel;
+  }
+  return candidates[0];
+}
+
+/**
  * Computes COGS of items physically restocked via returns so returned-to-stock inventory
  * is credited back out of Cost of Goods Sold (damaged returns stay in COGS/shrinkage).
  */
@@ -351,15 +414,18 @@ export function calculateRestockedReturnsCogs(order: Order, products?: Product[]
       if (p.id) productsMap.set(p.id, p);
     }
   }
+  const resolveGrams = (oi: CartItem): number | undefined => {
+    const prod = productsMap.get(oi.productId);
+    const w = prod?.weights?.find((wt) => wt.id === oi.weightId || wt.label === oi.weightLabel);
+    return oi.customWeightGrams || w?.weightGrams || w?.grams;
+  };
   let restockedCogs = 0;
   for (const rec of order.returnRecords) {
     for (const ri of rec.items || []) {
       if (ri.condition !== 'restock') continue;
       const qty = Math.max(0, Number(ri.returnQty) || 0);
       if (qty <= 0) continue;
-      const origItem = (order.items || []).find(
-        (oi) => (ri.cartItemId && oi.cartItemId === ri.cartItemId) || oi.productId === ri.productId
-      );
+      const origItem = matchOrderItemForReturn(order.items || [], ri, resolveGrams);
       if (origItem && typeof origItem.rawCostEgp === 'number' && origItem.rawCostEgp > 0) {
         restockedCogs += origItem.rawCostEgp * qty;
         continue;
@@ -456,7 +522,8 @@ export function calculateChannelMetrics(
   let cogs = 0;
 
   for (const o of eligible) {
-    const netOrderCollected = Math.max(0, (o.total || 0) - (o.returnedAmountTotal || 0));
+    const grossSettlement = getOrderGrossSettlementTotal(o);
+    const netOrderCollected = Math.max(0, grossSettlement - (o.returnedAmountTotal || 0));
     const netOrderTax = calculateNetOrderTax(o);
     const orderShipping = Math.min(netOrderCollected, Math.max(0, o.shippingCost || 0));
     const orderNetRevenueExclTax = Math.max(0, netOrderCollected - netOrderTax);
@@ -467,7 +534,7 @@ export function calculateChannelMetrics(
     grossRevenue += orderNetRevenueExclTax;
     netProductSales += orderNetProductSales;
     subtotal += o.subtotal || 0;
-    discountTotal += (o.discountAmount || 0) + (o.vipRedeemedAmount || o.vipWalletRedeemed || 0);
+    discountTotal += o.discountAmount || 0;
     shippingRevenue += orderShipping;
     const rawCogs = calculateOrderCogs(o, products);
     const restockedReturnCogs = calculateRestockedReturnsCogs(o, products);
@@ -719,6 +786,7 @@ export function calculateFinancialSummary(params: {
 
   let treasuryExpensesTotal = 0;
   for (const tx of filteredTreasuryTx) {
+    if (tx.reversed || tx.reversalOfTxId) continue;
     if (tx.direction === 'out' && tx.category === 'general_expense') {
       treasuryExpensesTotal += tx.amount || 0;
     }
