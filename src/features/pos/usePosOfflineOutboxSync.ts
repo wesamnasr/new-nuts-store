@@ -23,7 +23,7 @@ import {
 } from '@/lib/pos-offline-returns';
 import { projectOfflineOperationsState } from '@/lib/pos-offline-state';
 import { HYBRID_SYNC_CONFIG } from '@/lib/admin-offline-outbox';
-import { markNetworkConnectivityState } from '@/lib/offline-data-cache';
+import { markNetworkConnectivityState, isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 
 interface UsePosOfflineOutboxSyncParams {
   posAuthenticated: boolean;
@@ -169,7 +169,7 @@ export function usePosOfflineOutboxSync({
     void detectDesktopLocalFailover().then((inFailover) => {
       if (!active) return;
       setIsLocalFailover(inFailover);
-      setIsOnline(inFailover ? false : navigator.onLine);
+      setIsOnline(inFailover ? false : !isBrowserNetworkOffline());
     });
 
     reloadLocalQueues();
@@ -216,6 +216,8 @@ export function usePosOfflineOutboxSync({
       });
     };
     const handleOffline = () => {
+      // Local-First Hub: the loopback server stays reachable without internet
+      if (!isBrowserNetworkOffline()) return;
       setIsOnline(false);
       reloadLocalQueues();
     };

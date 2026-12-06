@@ -97,12 +97,22 @@ declare global {
 }
 
 function loadNodeSqliteModule(): { DatabaseSync?: new (filePath: string) => SqliteDatabaseLike } | null {
+  type SqliteModule = { DatabaseSync?: new (filePath: string) => SqliteDatabaseLike };
+  // 1) Preferred: Node >= 22.3 `process.getBuiltinModule` works inside bundled Next.js server chunks
   try {
-    // Dynamic require prevents Next.js webpack from trying to bundle Node's built-in `node:sqlite`
+    const getBuiltin = (process as unknown as { getBuiltinModule?: (id: string) => unknown })
+      .getBuiltinModule;
+    if (typeof getBuiltin === 'function') {
+      const mod = getBuiltin('node:sqlite') as SqliteModule | undefined;
+      if (mod && typeof mod.DatabaseSync === 'function') return mod;
+    }
+  } catch {
+    // fall through
+  }
+  // 2) Fallback: non-bundled CommonJS runtime (tests / scripts)
+  try {
     const dynamicRequire = Function('return require')() as (mod: string) => unknown;
-    const mod = dynamicRequire('node:sqlite') as {
-      DatabaseSync?: new (filePath: string) => SqliteDatabaseLike;
-    };
+    const mod = dynamicRequire('node:sqlite') as SqliteModule;
     return mod && typeof mod.DatabaseSync === 'function' ? mod : null;
   } catch {
     return null;

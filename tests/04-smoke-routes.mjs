@@ -4335,6 +4335,7 @@ try {
       const snapA = structuredClone(seedDb);
       snapA.settings.storeName = 'محمصة حفصة — محلي WAL';
       const w1 = sqliteLocal.writeLocalSqliteSnapshot(snapA);
+      assert.equal(sqliteLocal.getLocalSqliteEngineInfo().engine, 'node_sqlite_wal', 'Local Hub must use real node:sqlite WAL engine (not JSON fallback)');
       assert.equal(w1.revision, 1, 'First SQLite WAL write must advance revision to 1');
       sqliteLocal.updateLocalSyncMeta({ lastPushedRevision: 0, bootstrapCompletedAt: '2026-12-06T12:00:00.000Z' });
       sqliteLocal.recordSyncQuarantine({
@@ -4535,6 +4536,14 @@ try {
     const swSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'public/sw.js'), 'utf8');
     assert.ok(mainJsSrc.includes("HAFSA_LOCAL_SQLITE: '1'") && mainJsSrc.includes("activeConnectionKind = 'local_hub'"), 'desktop/main.js must boot directly in Local-First SQLite WAL Hub mode');
     assert.ok(swSrc.includes("'/admin'") && swSrc.includes("delete('_t')"), 'public/sw.js must precache /admin and strip _t cache buster');
+
+    // Local Hub connectivity guard: loopback server is always reachable, so raw navigator.onLine must never gate POS/Admin flows
+    const offlineCacheSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/lib/offline-data-cache.ts'), 'utf8');
+    assert.ok(offlineCacheSrc.includes('export function isDesktopLocalHubRuntime') && offlineCacheSrc.includes('if (isDesktopLocalHubRuntime()) return false;'), 'isAppOfflineNow must be Local-Hub aware');
+    for (const rel of ['src/features/pos/usePosSessionAndSync.ts', 'src/features/pos/usePosCheckout.ts', 'src/features/pos/usePosOperations.ts', 'src/features/pos/usePosOfflineOutboxSync.ts', 'src/lib/catalog-offline-outbox.ts', 'src/lib/admin-offline-outbox.ts']) {
+      const src = fs.readFileSync(path.join(h.ROOT_DIR, rel), 'utf8');
+      assert.equal(/navigator\.onLine/.test(src), false, `${rel} must use hub-aware isBrowserNetworkOffline() instead of raw navigator.onLine`);
+    }
   });
 } finally {
   h.finish();

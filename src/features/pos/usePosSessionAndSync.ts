@@ -27,6 +27,7 @@ import {
 import type { OfflineManagerPinVerifier } from '@/lib/pos-offline-returns';
 import { usePosRealtimeSse } from '@/lib/use-pos-realtime-sse';
 import { HYBRID_SYNC_CONFIG } from '@/lib/admin-offline-outbox';
+import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 import {
   DEFAULT_POS_REGISTERS,
   POS_REGISTER_STORAGE_KEY,
@@ -399,7 +400,7 @@ export function usePosSessionAndSync({
       showToast(`تم فتح نقطة البيع أوفلاين (${check.entry.displayName})`, 'ستُزامن كل العمليات تلقائياً فور عودة الإنترنت');
     };
 
-    if (offlineSync.isLocalFailover || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    if (offlineSync.isLocalFailover || isBrowserNetworkOffline()) {
       await tryOfflineUnlock();
       return;
     }

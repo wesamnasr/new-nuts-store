@@ -7,6 +7,7 @@ import {
   buildOfflineReturnRecord,
   enqueuePosOfflineReturn,
 } from '@/lib/pos-offline-returns';
+import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 
 interface OrderReturnModalProps {
   order: Order | null;
@@ -108,7 +109,7 @@ export default function OrderReturnModal({
   if (!order) return null;
 
   const isOfflineOrder =
-    Boolean(order.offlinePendingSync) || (typeof navigator !== 'undefined' && !navigator.onLine);
+    Boolean(order.offlinePendingSync) || isBrowserNetworkOffline();
   const netOrderGoods = Math.max(0, (order.total || 0) - (order.shippingCost || 0));
   const prorationRatio =
     order.subtotal > 0 ? Math.min(1, Math.max(0, netOrderGoods / order.subtotal)) : 1;

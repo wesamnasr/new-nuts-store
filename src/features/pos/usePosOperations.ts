@@ -10,6 +10,7 @@ import { getPosOfflineReturnsQueue, type OfflineManagerPinVerifier } from '@/lib
 import type { PosPinChallenge } from './pos.types';
 import { createPosOnlineAndRiderHandlers } from './pos-online-rider.helpers';
 import { executeAddExpenseOffline, executeCashMovementOffline, executeCloseShiftOffline, executeOpenShiftOffline } from './pos-offline-ops.helpers';
+import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 
 interface UsePosOperationsParams {
   posAuthenticated: boolean;
@@ -88,7 +89,7 @@ export function usePosOperations({
     [posAuthenticated, isOnline, posToken, selectedRegisterId, activeShift?.id]
   );
 
-  const isCurrentlyOffline = () => !isOnline || (typeof navigator !== 'undefined' && !navigator.onLine);
+  const isCurrentlyOffline = () => !isOnline || isBrowserNetworkOffline();
 
   const handleOpenNewShift = async (
     cashierName: string,

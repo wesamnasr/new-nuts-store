@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 
 interface UsePosRealtimeSseParams {
   enabled: boolean;
@@ -29,7 +30,7 @@ export function usePosRealtimeSse({ enabled, onOrderEvent }: UsePosRealtimeSsePa
     };
 
     const openStream = () => {
-      if (es || !navigator.onLine) return;
+      if (es || isBrowserNetworkOffline()) return;
       try {
         es = new EventSource('/api/pos/events', { withCredentials: true });
         const handleIncoming =
@@ -48,9 +49,11 @@ export function usePosRealtimeSse({ enabled, onOrderEvent }: UsePosRealtimeSsePa
       }
     };
 
-    if (navigator.onLine) openStream();
+    if (!isBrowserNetworkOffline()) openStream();
 
-    const onOffline = () => closeStream();
+    const onOffline = () => {
+      if (isBrowserNetworkOffline()) closeStream();
+    };
     const onOnline = () => openStream();
     window.addEventListener('offline', onOffline);
     window.addEventListener('online', onOnline);

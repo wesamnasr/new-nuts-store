@@ -7,6 +7,7 @@ import {
   syncPendingCatalogBatches,
 } from '@/lib/catalog-offline-outbox';
 import { OFFLINE_OUTBOX_CHANGED_EVENT } from '@/lib/pos-offline-returns';
+import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 
 interface CatalogPendingSyncBannerProps {
   adminToken?: string;
@@ -37,7 +38,7 @@ export default function CatalogPendingSyncBanner({
       if (lockRef.current) return;
       const info = await refreshPendingCount();
       if (info.batchesCount === 0) return;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (isBrowserNetworkOffline()) {
         if (explicitClick) {
           showToast('لا يوجد اتصال بالإنترنت حالياً — سيتم الرفع تلقائياً فور عودة الاتصال', 'error');
         }

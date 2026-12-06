@@ -7,6 +7,7 @@ import {
 } from '@/lib/pos-offline-returns';
 import type { PosPinChallenge } from './pos.types';
 import { broadcastLiveSync } from '@/lib/live-sync';
+import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 
 export interface PosOnlineAndRiderDeps {
   isOnline: boolean;
@@ -166,7 +167,7 @@ export function createPosOnlineAndRiderHandlers(deps: PosOnlineAndRiderDeps) {
     );
     const isOrderPendingOffline = Boolean(matchedOrder?.offlinePendingSync);
     const currentlyOffline =
-      !deps.isOnline || (typeof navigator !== 'undefined' && !navigator.onLine);
+      !deps.isOnline || isBrowserNetworkOffline();
 
     const saveOfflineReturnFallback = async (): Promise<PosReturnRecord | null> => {
       let offlinePinDigest: string | undefined;

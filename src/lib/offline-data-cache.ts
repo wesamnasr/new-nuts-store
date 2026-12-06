@@ -191,8 +191,28 @@ export async function clearStaffOfflineMirror(): Promise<void> {
   }
 }
 
+/**
+ * True when running inside the Electron Local-First Desktop Hub (`http://127.0.0.1:3456`).
+ * The local API server lives on loopback, so it is ALWAYS reachable even with zero internet —
+ * browser `navigator.onLine` must never block local login, sales or operations in this mode.
+ */
+export function isDesktopLocalHubRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  const bridge = (window as unknown as { mizanDesktop?: { isDesktop?: boolean } }).mizanDesktop;
+  if (!bridge?.isDesktop) return false;
+  const host = window.location?.hostname || '';
+  return host === '127.0.0.1' || host === 'localhost';
+}
+
+/** Hub-aware replacement for `!navigator.onLine` (always false on the Desktop Local Hub). */
+export function isBrowserNetworkOffline(): boolean {
+  if (typeof navigator === 'undefined' || isDesktopLocalHubRuntime()) return false;
+  return navigator.onLine === false;
+}
+
 export function isAppOfflineNow(): boolean {
   if (typeof window === 'undefined') return false;
+  if (isDesktopLocalHubRuntime()) return false;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
   return softOfflineFlag;
 }

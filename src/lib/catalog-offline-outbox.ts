@@ -23,6 +23,7 @@ import {
 } from './pos-offline-ops';
 import { loadPosOfflineSnapshot, savePosOfflineSnapshot } from './pos-offline';
 import { notifyOfflineOutboxChanged } from './pos-offline-returns';
+import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 
 export const CATALOG_OFFLINE_BATCHES_STORAGE_KEY = 'hafsa_catalog_offline_batches_v1';
 
@@ -222,7 +223,7 @@ export async function commitCatalogBatchOrQueueOffline(params: {
   const key = generateCatalogImportIdempotencyKey();
 
   const isLocalFailover = await detectDesktopLocalFailover();
-  const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const isOfflineNow = isBrowserNetworkOffline();
 
   if (isLocalFailover || isOfflineNow) {
     await enqueueOfflineCatalogBatch({
@@ -333,7 +334,7 @@ export async function syncPendingCatalogBatches(token?: string): Promise<{
     return { success: true, syncedBatchesCount: 0, syncedProductsCount: 0, remainingBatchesCount: 0 };
   }
   const isLocalFailover = await detectDesktopLocalFailover();
-  if (isLocalFailover || navigator.onLine === false) {
+  if (isLocalFailover || isBrowserNetworkOffline()) {
     const pending = await listPendingCatalogBatches();
     return {
       success: false,

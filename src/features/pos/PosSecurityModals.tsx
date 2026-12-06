@@ -10,6 +10,7 @@ import {
 } from '@/lib/pos-offline-returns';
 import type { AdminRole } from '@/types/store';
 import type { PosPinChallenge } from './pos.types';
+import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 
 interface PosSecurityModalsProps {
   currency: string;
@@ -120,7 +121,7 @@ export default function PosSecurityModals({
                 actionLabel: 'اعتماد الخصم',
                 onVerify: async (pin) => {
                   const currentlyOffline =
-                    !isOnline || (typeof navigator !== 'undefined' && !navigator.onLine);
+                    !isOnline || isBrowserNetworkOffline();
                   const verifyOffline = async () => {
                     const offCheck = await verifyOfflineManagerPinLocally(pin, offlinePinVerifier);
                     if (!offCheck.ok) {
@@ -306,7 +307,7 @@ export default function PosSecurityModals({
                 return false;
               };
               const currentlyOffline =
-                !isOnline || (typeof navigator !== 'undefined' && !navigator.onLine);
+                !isOnline || isBrowserNetworkOffline();
               try {
                 if (currentlyOffline) {
                   await tryOfflineUnlock();

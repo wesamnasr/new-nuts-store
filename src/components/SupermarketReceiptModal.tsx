@@ -16,6 +16,7 @@ import {
   openCashDrawerDirect,
   printReceiptElementEscPos,
 } from '@/lib/escpos-printer';
+import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 
 export interface StickerPreviewData {
   title: string;
@@ -121,7 +122,7 @@ export default function SupermarketReceiptModal({
   // `desktop/printer.js` reads local `public/images/...` straight from disk with zero network delay!
   const buildInlinedReceiptHtml = async (el: HTMLElement): Promise<string> => {
     const clone = el.cloneNode(true) as HTMLElement;
-    const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+    const isOfflineNow = isBrowserNetworkOffline();
     if (isDesktopEnv || isOfflineNow) {
       return clone.innerHTML;
     }

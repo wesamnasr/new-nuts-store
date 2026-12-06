@@ -29,6 +29,7 @@ import {
   buildOfflinePosOrder,
   validatePosCheckoutPreFlight,
 } from './pos-checkout-actions.helpers';
+import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 
 interface UsePosCheckoutParams {
   posAuthenticated: boolean;
@@ -312,7 +313,7 @@ export function usePosCheckout({
         return { ok: false, error: preFlightError.error };
       }
 
-      const currentlyOffline = !isOnline || (typeof navigator !== 'undefined' && !navigator.onLine);
+      const currentlyOffline = !isOnline || isBrowserNetworkOffline();
       const selectedRegObj = posRegisters.find((r) => r.id === selectedRegisterId);
       const clientOrderId =
         extraAuth?.clientOrderId ||

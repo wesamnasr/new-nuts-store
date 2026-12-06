@@ -24,6 +24,7 @@ import {
   writeOfflineCache,
 } from './offline-data-cache';
 import { broadcastLiveSync } from './live-sync';
+import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 
 export const ADMIN_OFFLINE_OUTBOX_KEY = 'hafsa_admin_offline_outbox_v1';
 const ADMIN_OUTBOX_IDB_KEY = 'admin_offline_outbox_mirror';
@@ -261,7 +262,7 @@ export async function syncPendingAdminMutations(
     if (queue.length === 0) {
       return { success: true, syncedCount: 0, remainingCount: 0 };
     }
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (isBrowserNetworkOffline()) {
       return {
         success: false,
         syncedCount: 0,
