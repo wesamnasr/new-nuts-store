@@ -126,14 +126,15 @@ export interface PosWorkspaceBodyProps {
     openingCash: number,
     cupsOpeningCount?: number,
     packagingOpeningCounts?: Record<string, number>,
-    credentials?: { employeeUsername?: string; employeePassword?: string }
+    credentials?: { employeeUsername?: string; employeePassword?: string; managerPin?: string; floatDifferenceReason?: 'returned_to_safe' | 'opening_shortage' }
   ) => Promise<{ ok: boolean; error?: string }>;
   onCloseShift: (
     actualClosingCash: number,
     notes?: string,
     cupsActualRemaining?: number,
     floatCarriedForward?: number,
-    packagingActualCounts?: Record<string, number>
+    packagingActualCounts?: Record<string, number>,
+    managerPin?: string
   ) => Promise<boolean | void>;
   onAddExpense: (
     title: string,

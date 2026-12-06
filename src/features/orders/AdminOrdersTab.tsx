@@ -279,7 +279,12 @@ export default function AdminOrdersTab({
       if (res.ok) {
         await refreshStore({ force: true });
         broadcastLiveSync('treasury');
-        showToast(data.message || 'تم توريد نقدية المندوب إلى الدرج بنجاح');
+        const shortage = Number(data.shortageAmount) || 0;
+        showToast(
+          shortage > 0
+            ? `تم توريد ${data.settledAmount} ج.م مع تسوية عجز تحصيل ${shortage} ج.م على حساب 5230`
+            : data.message || 'تم توريد نقدية المندوب إلى الدرج بنجاح'
+        );
       } else {
         showToast(data.error || 'تعذر توريد عهدة المندوب', 'error');
       }

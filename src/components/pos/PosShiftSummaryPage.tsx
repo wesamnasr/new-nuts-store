@@ -37,14 +37,20 @@ interface PosShiftSummaryPageProps {
     openingCash: number,
     cupsOpeningCount?: number,
     packagingOpeningCounts?: Record<string, number>,
-    credentials?: { employeeUsername?: string; employeePassword?: string }
+    credentials?: {
+      employeeUsername?: string;
+      employeePassword?: string;
+      managerPin?: string;
+      floatDifferenceReason?: 'returned_to_safe' | 'opening_shortage';
+    }
   ) => Promise<void | { ok: boolean; error?: string }>;
   onCloseShift: (
     actualClosingCash: number,
     notes?: string,
     cupsActualRemaining?: number,
     floatCarriedForward?: number,
-    packagingActualCounts?: Record<string, number>
+    packagingActualCounts?: Record<string, number>,
+    managerPin?: string
   ) => Promise<boolean | void>;
   onAddExpense: (
     title: string,
@@ -91,6 +97,9 @@ export default function PosShiftSummaryPage({
   const lockedCashierName = (defaultCashierName || defaultCashierUsername || 'الموظف الحالي').trim();
   const lockedCashierUsername = (defaultCashierUsername || '').trim();
   const [newShiftEmpPassword, setNewShiftEmpPassword] = useState<string>('');
+  const [openManagerPin, setOpenManagerPin] = useState<string>('');
+  const [openFloatDiffReason, setOpenFloatDiffReason] = useState<'returned_to_safe' | 'opening_shortage'>('returned_to_safe');
+  const [closeManagerPin, setCloseManagerPin] = useState<string>('');
   const [openShiftError, setOpenShiftError] = useState<string>('');
   const [newShiftPeriod, setNewShiftPeriod] = useState<
     'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل'
@@ -204,6 +213,22 @@ export default function PosShiftSummaryPage({
   const cashDiff = activeShift
     ? Math.round(closingActualCash - activeShift.expectedCashInDrawer)
     : 0;
+  const hasOpenFloatShortfall =
+    suggestedOpeningFloat > 0 &&
+    Number.isFinite(newShiftOpeningCash) &&
+    newShiftOpeningCash >= 0 &&
+    newShiftOpeningCash < suggestedOpeningFloat;
+  const openFloatShortfallAmt = hasOpenFloatShortfall
+    ? Math.round((suggestedOpeningFloat - newShiftOpeningCash) * 100) / 100
+    : 0;
+  const isClosingOtherCashierShift = Boolean(
+    activeShift &&
+      activeShift.status === 'open' &&
+      !canSeeProfits &&
+      activeShift.cashierId &&
+      lockedCashierUsername &&
+      activeShift.cashierId.trim().toLowerCase() !== lockedCashierUsername.trim().toLowerCase()
+  );
 
   const selectedRegObj = posRegisters.find((r) => r.id === selectedRegisterId);
   void selectedRegObj;
@@ -488,13 +513,15 @@ export default function PosShiftSummaryPage({
               closingNotes,
               derivedActualCups,
               Math.max(0, Math.min(closingActualCash, closingFloatCarryForward)),
-              hasAnyPkgActual ? parsedPkgActual : undefined
+              hasAnyPkgActual ? parsedPkgActual : undefined,
+              isClosingOtherCashierShift ? closeManagerPin.trim() || undefined : undefined
             );
             if (closedOk !== false) {
               setClosingNotes('');
               setClosingActualCashInput('');
               setClosingActualCups('');
               setClosingFloatCarryForward(0);
+              setCloseManagerPin('');
               setDenomCounts({ 200: 0, 100: 0, 50: 0, 20: 0, 10: 0, 5: 0, 1: 0 });
               setClosingPkgActual({
                 turkish_cup: '',
@@ -737,6 +764,24 @@ export default function PosShiftSummaryPage({
               placeholder="ملاحظات تقفيل الوردية (اختياري)..."
               className="w-full bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-1.5 text-xs font-medium outline-none"
             />
+
+            {isClosingOtherCashierShift && (
+              <div className="bg-amber-50 border border-amber-300 rounded-xl p-2.5 space-y-1.5">
+                <div className="text-[11px] font-bold text-amber-900">
+                  هذه الوردية مفتوحة باسم «{activeShift?.cashierName || activeShift?.cashierId}» — إقفالها من حسابك يتطلب كود المدير السري:
+                </div>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  dir="ltr"
+                  required
+                  value={closeManagerPin}
+                  onChange={(e) => setCloseManagerPin(e.target.value)}
+                  placeholder="كود المدير السري للاعتماد..."
+                  className="w-full bg-white border border-amber-400 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold outline-none"
+                />
+              </div>
+            )}
           </div>
 
           <button
@@ -768,6 +813,12 @@ export default function PosShiftSummaryPage({
               {
                 employeeUsername: lockedCashierUsername || undefined,
                 employeePassword: newShiftEmpPassword,
+                ...(hasOpenFloatShortfall
+                  ? {
+                      floatDifferenceReason: openFloatDiffReason,
+                      ...(canSeeProfits ? {} : { managerPin: openManagerPin.trim() }),
+                    }
+                  : {}),
               }
             );
             if (openRes && openRes.ok === false) {
@@ -776,6 +827,8 @@ export default function PosShiftSummaryPage({
             }
             setOpenShiftError('');
             setNewShiftEmpPassword('');
+            setOpenManagerPin('');
+            setOpenFloatDiffReason('returned_to_safe');
             setNewShiftCupsOpening(0);
             setNewShiftPkgOpening({
               turkish_cup: 0,
@@ -850,6 +903,35 @@ export default function PosShiftSummaryPage({
                 />
               </div>
             </div>
+
+            {hasOpenFloatShortfall && (
+              <div className="bg-amber-50 border border-amber-300 rounded-xl p-2.5 space-y-1.5">
+                <div className="text-[11px] font-bold text-amber-900">
+                  المبلغ الافتتاحي أقل من الفكة المرحّلة بمقدار{' '}
+                  <span className="tabular-nums">{openFloatShortfallAmt} ج.م</span> (المرحّل: {suggestedOpeningFloat} ج.م)
+                </div>
+                <select
+                  value={openFloatDiffReason}
+                  onChange={(e) => setOpenFloatDiffReason(e.target.value as 'returned_to_safe' | 'opening_shortage')}
+                  className="w-full bg-white border border-amber-300 rounded-lg px-2 py-1.5 text-xs font-bold text-[#231710] outline-none"
+                >
+                  <option value="returned_to_safe">رد الفرق للخزينة الرئيسية (1120)</option>
+                  <option value="opening_shortage">عجز تسليم بين الورديتين (5230)</option>
+                </select>
+                {!canSeeProfits && (
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    dir="ltr"
+                    required
+                    value={openManagerPin}
+                    onChange={(e) => setOpenManagerPin(e.target.value)}
+                    placeholder="كود المدير السري لفتح الوردية بأقل من المرحّل..."
+                    className="w-full bg-white border border-amber-400 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold outline-none"
+                  />
+                )}
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold block text-[#231710]">

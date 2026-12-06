@@ -94,7 +94,12 @@ interface PosShiftGateCardProps {
     openingCash: number,
     cupsOpeningCount?: number,
     packagingOpeningCounts?: Record<string, number>,
-    credentials?: { employeeUsername?: string; employeePassword?: string }
+    credentials?: {
+      employeeUsername?: string;
+      employeePassword?: string;
+      managerPin?: string;
+      floatDifferenceReason?: 'returned_to_safe' | 'opening_shortage';
+    }
   ) => Promise<{ ok: boolean; error?: string }>;
 }
 
@@ -111,6 +116,8 @@ export function PosShiftGateCard({
   onOpenNewShift,
 }: PosShiftGateCardProps) {
   const [gateEmpPassword, setGateEmpPassword] = useState<string>('');
+  const [gateManagerPin, setGateManagerPin] = useState<string>('');
+  const [gateFloatDiffReason, setGateFloatDiffReason] = useState<'returned_to_safe' | 'opening_shortage'>('returned_to_safe');
   const [gateOpeningCash, setGateOpeningCash] = useState<string>(
     suggestedOpeningFloat > 0 ? String(suggestedOpeningFloat) : ''
   );
@@ -128,6 +135,16 @@ export function PosShiftGateCard({
   const resolvedName = (posStaffDisplayName || posStaffUsername || 'الموظف الحالي').trim();
   const resolvedUsername = (posStaffUsername || '').trim();
   const roleLabel = ROLE_LABELS_AR[posRole] || 'موظف النظام';
+  const isAdminRole = posRole === 'super_admin' || posRole === 'admin';
+  const parsedGateOpening = gateOpeningCash.trim() === '' ? NaN : Number(gateOpeningCash);
+  const hasGateFloatShortfall =
+    suggestedOpeningFloat > 0 &&
+    Number.isFinite(parsedGateOpening) &&
+    parsedGateOpening >= 0 &&
+    parsedGateOpening < suggestedOpeningFloat;
+  const gateFloatShortfallAmt = hasGateFloatShortfall
+    ? Math.round((suggestedOpeningFloat - parsedGateOpening) * 100) / 100
+    : 0;
 
   if (activeShiftOwnerConflict) {
     return (
@@ -173,6 +190,10 @@ export function PosShiftGateCard({
       setGateError('يرجى إدخال كلمة سر حسابك للتحقق وفتح الوردية');
       return;
     }
+    if (hasGateFloatShortfall && !isAdminRole && !gateManagerPin.trim()) {
+      setGateError('فتح وردية بمبلغ أقل من الفكة المرحّلة يتطلب إدخال كود المدير السري');
+      return;
+    }
     const res = await onOpenNewShift(
       resolvedName,
       gateShiftPeriod,
@@ -182,10 +203,18 @@ export function PosShiftGateCard({
       {
         employeeUsername: resolvedUsername || undefined,
         employeePassword: gateEmpPassword,
+        ...(hasGateFloatShortfall
+          ? {
+              floatDifferenceReason: gateFloatDiffReason,
+              ...(isAdminRole ? {} : { managerPin: gateManagerPin.trim() }),
+            }
+          : {}),
       }
     );
     if (res?.ok) {
       setGateEmpPassword('');
+      setGateManagerPin('');
+      setGateFloatDiffReason('returned_to_safe');
       setGateError('');
     } else if (res?.error) {
       setGateError(res.error);
@@ -281,6 +310,41 @@ export function PosShiftGateCard({
             className="w-full min-h-[44px] bg-[#FAF6F0] focus:bg-white border-2 border-[#9A6836]/60 focus:border-[#231710] rounded-xl px-3.5 py-2 text-sm font-mono font-bold text-[#231710] outline-none"
           />
         </div>
+
+        {hasGateFloatShortfall && (
+          <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2">
+            <div className="text-[11px] font-bold text-amber-900">
+              المبلغ الافتتاحي أقل من الفكة المرحّلة من الوردية السابقة بمقدار{' '}
+              <span className="tabular-nums">{gateFloatShortfallAmt} {currency}</span> (مرحّل {suggestedOpeningFloat} {currency})
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-[#231710] mb-1">سبب فرق الفكة:</label>
+              <select
+                value={gateFloatDiffReason}
+                onChange={(e) => setGateFloatDiffReason(e.target.value as 'returned_to_safe' | 'opening_shortage')}
+                className="w-full min-h-[38px] bg-white border border-amber-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#231710] outline-none"
+              >
+                <option value="returned_to_safe">رد الفرق للخزينة الرئيسية (1120)</option>
+                <option value="opening_shortage">عجز تسليم بين الورديتين (5230)</option>
+              </select>
+            </div>
+            {!isAdminRole && (
+              <div>
+                <label className="block text-[11px] font-bold text-[#231710] mb-1">كود المدير السري للاعتماد *:</label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  dir="ltr"
+                  required
+                  value={gateManagerPin}
+                  onChange={(e) => setGateManagerPin(e.target.value)}
+                  placeholder="أدخل كود المدير..."
+                  className="w-full min-h-[40px] bg-white border border-amber-400 rounded-xl px-3 py-1.5 text-xs font-mono font-bold text-[#231710] outline-none"
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         {gateError && (
           <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-3 py-2 text-xs font-bold">

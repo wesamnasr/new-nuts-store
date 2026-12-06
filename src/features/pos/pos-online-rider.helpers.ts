@@ -135,9 +135,12 @@ export function createPosOnlineAndRiderHandlers(deps: PosOnlineAndRiderDeps) {
       await deps.fetchPosData();
       await deps.refreshStore({ force: true });
       broadcastLiveSync('treasury');
+      const shortage = Number(data.shortageAmount) || 0;
       deps.showToast(
         `تم استلام وتوريد ${data.settledAmount} ج.م (${data.settledCount} طلب) في درج الكاشير`,
-        'تم تحديث النقدية المتوقعة بالدرج وتصفية عهدة المندوب'
+        shortage > 0
+          ? `تم تحديث الدرج وتسوية عجز تحصيل (${shortage} ج.م) على حساب فروقات الصندوق 5230`
+          : 'تم تحديث النقدية المتوقعة بالدرج وتصفية عهدة المندوب'
       );
     } catch {
       deps.showToast('خطأ في الاتصال أثناء توريد عهدة المندوب');

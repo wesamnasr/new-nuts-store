@@ -1,14 +1,7 @@
 'use client';
 
 import { useCallback } from 'react';
-import type {
-  Order,
-  PaymentMethod,
-  PosRegisterConfig,
-  PosReturnItem,
-  PosReturnRecord,
-  PosShift,
-} from '@/types/store';
+import type { Order, PaymentMethod, PosRegisterConfig, PosReturnItem, PosReturnRecord, PosShift } from '@/types/store';
 import { openCashDrawerDirect } from '@/lib/escpos-printer';
 import { broadcastLiveSync } from '@/lib/live-sync';
 import { getPosOfflineQueue, syncPosOfflineQueue } from '@/lib/pos-offline';
@@ -16,12 +9,7 @@ import { getPosOfflineOpsQueue } from '@/lib/pos-offline-ops';
 import { getPosOfflineReturnsQueue, type OfflineManagerPinVerifier } from '@/lib/pos-offline-returns';
 import type { PosPinChallenge } from './pos.types';
 import { createPosOnlineAndRiderHandlers } from './pos-online-rider.helpers';
-import {
-  executeAddExpenseOffline,
-  executeCashMovementOffline,
-  executeCloseShiftOffline,
-  executeOpenShiftOffline,
-} from './pos-offline-ops.helpers';
+import { executeAddExpenseOffline, executeCashMovementOffline, executeCloseShiftOffline, executeOpenShiftOffline } from './pos-offline-ops.helpers';
 
 interface UsePosOperationsParams {
   posAuthenticated: boolean;
@@ -108,7 +96,10 @@ export function usePosOperations({
     openingCash: number,
     cupsOpeningCount?: number,
     packagingOpeningCounts?: Record<string, number>,
-    credentials?: { employeeUsername?: string; employeePassword?: string }
+    credentials?: {
+      employeeUsername?: string; employeePassword?: string;
+      managerPin?: string; floatDifferenceReason?: 'returned_to_safe' | 'opening_shortage';
+    }
   ): Promise<{ ok: boolean; error?: string }> => {
     setPosLoading(true);
     const selectedRegObj = posRegisters.find((r) => r.id === selectedRegisterId);
@@ -138,6 +129,8 @@ export function usePosOperations({
           cashierName, shiftPeriod, openingCash, cupsOpeningCount, packagingOpeningCounts,
           employeeUsername: credentials?.employeeUsername,
           employeePassword: credentials?.employeePassword,
+          managerPin: credentials?.managerPin,
+          floatDifferenceReason: credentials?.floatDifferenceReason,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -163,7 +156,8 @@ export function usePosOperations({
     notes?: string,
     cupsActualRemaining?: number,
     floatCarriedForward?: number,
-    packagingActualCounts?: Record<string, number>
+    packagingActualCounts?: Record<string, number>,
+    managerPin?: string
   ): Promise<boolean> => {
     if (!activeShift) return false;
     setPosLoading(true);
@@ -207,6 +201,7 @@ export function usePosOperations({
           registerId: selectedRegisterId,
           shiftId: activeShift.id,
           actualClosingCash, notes, cupsActualRemaining, floatCarriedForward, packagingActualCounts,
+          ...(managerPin ? { managerPin } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -437,17 +432,9 @@ export function usePosOperations({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return { ok: false, error: data.error || 'تعذر اعتماد فتح الدرج اليدوي' };
-      const desk =
-        typeof window !== 'undefined'
-          ? (window as unknown as {
-              mizanDesktop?: {
-                openCashDrawer?: (
-                  printerName?: string,
-                  profileId?: string
-                ) => Promise<{ ok: boolean; error?: string }>;
-              };
-            }).mizanDesktop
-          : undefined;
+      const desk = typeof window !== 'undefined'
+        ? (window as unknown as { mizanDesktop?: { openCashDrawer?: (p?: string, id?: string) => Promise<{ ok: boolean; error?: string }> } }).mizanDesktop
+        : undefined;
       if (desk?.openCashDrawer) {
         const drawerRes = await desk.openCashDrawer();
         if (drawerRes && !drawerRes.ok) {
