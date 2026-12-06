@@ -362,7 +362,12 @@ export default function AdminDashboardPage() {
           ? 'storefront_cms'
           : activeTab;
   const currentNav = allNavItems.find((n) => n.id === effectiveNavTab) || navItems[0];
-  const roleHeaderBadge = getRoleHeaderBadge(session.currentRole, session.currentCustomRoleName);
+  const roleHeaderBadge = getRoleHeaderBadge(
+    session.currentRole,
+    session.currentCustomRoleName,
+    session.currentUsername,
+    session.currentDisplayName
+  );
 
   const openPrintInvoice = (ord: Order) => {
     setSelectedInvoiceOrder(ord);

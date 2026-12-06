@@ -3,6 +3,7 @@
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAudioMuted, playOrderAlertChime, toggleAudioMuted } from '@/lib/audio-chime';
+import { ensureFreshDesktopLaunchSession } from '@/lib/offline-data-cache';
 import type { Order, OrderStatus } from '@/types/store';
 
 export type RiderFilterTab =
@@ -75,6 +76,7 @@ export function useRiderPortal() {
     async (tokenOverride?: string) => {
       let savedToken = tokenOverride || '';
       if (!savedToken && typeof window !== 'undefined') {
+        ensureFreshDesktopLaunchSession();
         savedToken =
           sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token') || '';
         if (!savedToken) {

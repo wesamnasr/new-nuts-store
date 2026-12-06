@@ -2,42 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { broadcastLiveSync, subscribeLiveSync } from '@/lib/live-sync';
-import type {
-  AdminPermissionId,
-  AdminRole,
-  Category,
-  DatabaseSchema,
-  Product,
-  SupplyInvoice,
-} from '@/types/store';
+import type { AdminPermissionId, AdminRole, Category, DatabaseSchema, Product, SupplyInvoice } from '@/types/store';
 import { hasRolePermission } from '@/lib/permissions';
 import { saveOfflineStaffAuthEntry } from '@/lib/pos-offline-ops';
 import { commitCatalogBatchOrQueueOffline } from '@/lib/catalog-offline-outbox';
 import {
-  isAppOfflineNow,
-  markNetworkConnectivityState,
-  OFFLINE_MIRROR_KEYS,
-  prefetchAdminOfflineMirrorOnce,
-  readOfflineCache,
-  writeOfflineCache,
+  isAppOfflineNow, markNetworkConnectivityState, OFFLINE_MIRROR_KEYS,
+  prefetchAdminOfflineMirrorOnce, readOfflineCache, writeOfflineCache,
 } from '@/lib/offline-data-cache';
 import { syncAllOfflineQueuesUnified } from '@/lib/admin-offline-outbox';
 import {
-  clearAllAdminSessionStorage,
-  isLikelyOfflineError,
-  persistAdminSessionStorage,
-  queueOfflineStoreUpdate,
-  queueOfflineSupplyReview,
-  readStoredAdminToken,
-  tryOfflineAdminLogin,
-  tryRestoreOfflineAdminSession,
+  ADMIN_SESSION_UNAUTHORIZED_EVENT, ADMIN_SESSION_UPDATED_EVENT,
+  clearAllAdminSessionStorage, isLikelyOfflineError, notifyAdminSessionUnauthorized,
+  persistAdminSessionStorage, queueOfflineStoreUpdate, queueOfflineSupplyReview,
+  readStoredAdminToken, recheckAdminSessionOn401, tryOfflineAdminLogin, tryRestoreOfflineAdminSession,
 } from './admin-offline.helpers';
 import { updateUrlQueryParams } from '@/lib/url-sync';
-import {
-  getDefaultTabForRole,
-  getRequestedTabFromUrl,
-  type AdminTab,
-} from './admin.constants';
+import { getDefaultTabForRole, getRequestedTabFromUrl, type AdminTab } from './admin.constants';
 
 interface UseAdminSessionParams {
   storeData: DatabaseSchema | null;
@@ -47,13 +28,7 @@ interface UseAdminSessionParams {
   onInitialTabResolved: (tab: AdminTab) => void;
 }
 
-export function useAdminSession({
-  storeData,
-  refreshStore,
-  applyStoreSnapshot,
-  showToast,
-  onInitialTabResolved,
-}: UseAdminSessionParams) {
+export function useAdminSession({ storeData, refreshStore, applyStoreSnapshot, showToast, onInitialTabResolved }: UseAdminSessionParams) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [adminToken, setAdminToken] = useState('');
@@ -61,16 +36,12 @@ export function useAdminSession({
   const [currentCustomRoleId, setCurrentCustomRoleId] = useState('');
   const [currentCustomRoleName, setCurrentCustomRoleName] = useState('');
   const [currentUsername, setCurrentUsername] = useState('');
+  const [currentDisplayName, setCurrentDisplayName] = useState('');
   const [loginUsername, setLoginUsername] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loginSubmitting, setLoginSubmitting] = useState(false);
-  const [unauthorizedAccess, setUnauthorizedAccess] = useState<{
-    role: AdminRole;
-    message: string;
-    returnHref: string;
-    returnLabel: string;
-  } | null>(null);
+  const [unauthorizedAccess, setUnauthorizedAccess] = useState<{ role: AdminRole; message: string; returnHref: string; returnLabel: string } | null>(null);
 
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -88,6 +59,7 @@ export function useAdminSession({
         setLoadingSupplyInvoices(true);
         const res = await fetch('/api/supply-invoices', {
           headers: { Authorization: `Bearer ${activeTok}`, 'x-admin-token': activeTok },
+          credentials: 'same-origin',
           cache: 'no-store',
         });
         if (res.ok) {
@@ -96,6 +68,8 @@ export function useAdminSession({
           const list: SupplyInvoice[] = Array.isArray(data.invoices) ? data.invoices : [];
           setSupplyInvoices(list);
           void writeOfflineCache(OFFLINE_MIRROR_KEYS.SUPPLY_INVOICES, list);
+        } else if (res.status === 401) {
+          notifyAdminSessionUnauthorized();
         }
       } catch (err) {
         if (isLikelyOfflineError(err)) {
@@ -152,7 +126,7 @@ export function useAdminSession({
         const headers: Record<string, string> = savedToken
           ? { Authorization: `Bearer ${savedToken}`, 'x-admin-token': savedToken }
           : {};
-        const res = await fetch('/api/admin/login', { method: 'GET', headers, cache: 'no-store' });
+        const res = await fetch('/api/admin/login', { method: 'GET', headers, credentials: 'same-origin', cache: 'no-store' });
 
         if (res.ok) {
           const data = await res.json();
@@ -160,11 +134,7 @@ export function useAdminSession({
             const resolvedRole: AdminRole = data.role || 'super_admin';
             const activeToken = data.token || savedToken || '';
             if (activeToken) {
-              persistAdminSessionStorage({
-                token: activeToken,
-                role: resolvedRole,
-                username: data.username || currentUsername,
-              });
+              persistAdminSessionStorage({ token: activeToken, role: resolvedRole, username: data.username || currentUsername, displayName: data.displayName || currentDisplayName });
             }
             const resolvedCustomRoleId = typeof data.customRoleId === 'string' ? data.customRoleId : '';
             const resolvedCustomRoleName = typeof data.customRoleName === 'string' ? data.customRoleName : '';
@@ -196,6 +166,7 @@ export function useAdminSession({
             setCurrentCustomRoleId(resolvedCustomRoleId);
             setCurrentCustomRoleName(resolvedCustomRoleName);
             if (data.username) setCurrentUsername(data.username);
+            if (data.displayName) setCurrentDisplayName(data.displayName);
             const serverPerms: AdminPermissionId[] = Array.isArray(data.permissions) ? data.permissions : [];
             const initialTab = resolveLandingTab(resolvedRole, resolvedCustomRoleId, serverPerms);
             onInitialTabResolved(initialTab);
@@ -240,38 +211,59 @@ export function useAdminSession({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshStore]);
 
+  useEffect(() => {
+    const onUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ token: string; role: AdminRole; username?: string; displayName?: string }>).detail;
+      if (!detail?.token) return;
+      setAdminToken(detail.token);
+      setCurrentRole(detail.role || 'super_admin');
+      if (detail.username) setCurrentUsername(detail.username);
+      if (detail.displayName) setCurrentDisplayName(detail.displayName);
+      setLoginError('');
+      setUnauthorizedAccess(null);
+      setIsAuthenticated(true);
+      void fetchSupplyInvoices(detail.token);
+    };
+    const onUnauthorized = () => {
+      void recheckAdminSessionOn401().then((res) => {
+        if (!res.valid) {
+          clearAllAdminSessionStorage(false);
+          setAdminToken('');
+          setIsAuthenticated(false);
+          setLoginError('انتهت صلاحية الجلسة أو تم تحديث بيانات الحساب — يرجى تسجيل الدخول مجدداً');
+        } else if (res.token) {
+          setAdminToken(res.token);
+        }
+      });
+    };
+    window.addEventListener(ADMIN_SESSION_UPDATED_EVENT, onUpdated);
+    window.addEventListener(ADMIN_SESSION_UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => {
+      window.removeEventListener(ADMIN_SESSION_UPDATED_EVENT, onUpdated);
+      window.removeEventListener(ADMIN_SESSION_UNAUTHORIZED_EVENT, onUnauthorized);
+    };
+  }, [fetchSupplyInvoices]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
     setUnauthorizedAccess(null);
-    if (!loginUsername.trim() || !loginPassword.trim()) {
-      setLoginError('يرجى إدخال اسم المستخدم وكلمة المرور');
-      return;
-    }
+    if (!loginUsername.trim() || !loginPassword.trim()) { setLoginError('يرجى إدخال اسم المستخدم وكلمة المرور'); return; }
     setLoginSubmitting(true);
     try {
       const res = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
         body: JSON.stringify({ username: loginUsername.trim(), password: loginPassword }),
       });
       const data = await res.json();
       if (res.ok && data.success && data.token) {
         const resolvedRole: AdminRole = data.role || 'super_admin';
-        persistAdminSessionStorage({
-          token: data.token,
-          role: resolvedRole,
-          username: data.username,
-          expiresAt: data.expiresAt,
-        });
+        persistAdminSessionStorage({ token: data.token, role: resolvedRole, username: data.username, displayName: data.displayName, expiresAt: data.expiresAt });
         if (data.offlineStaffVerifier?.salt && data.offlineStaffVerifier?.verifier && data.username) {
           saveOfflineStaffAuthEntry({
-            username: data.username,
-            displayName: data.displayName || data.username,
-            role: resolvedRole,
-            staffId: data.staffId,
-            salt: data.offlineStaffVerifier.salt,
-            verifier: data.offlineStaffVerifier.verifier,
+            username: data.username, displayName: data.displayName || data.username,
+            role: resolvedRole, staffId: data.staffId,
+            salt: data.offlineStaffVerifier.salt, verifier: data.offlineStaffVerifier.verifier,
           });
         }
         const resolvedCustomRoleId = typeof data.customRoleId === 'string' ? data.customRoleId : '';
@@ -289,6 +281,7 @@ export function useAdminSession({
         setCurrentCustomRoleId(resolvedCustomRoleId);
         setCurrentCustomRoleName(resolvedCustomRoleName);
         if (data.username) setCurrentUsername(data.username);
+        if (data.displayName) setCurrentDisplayName(data.displayName);
         const serverPerms: AdminPermissionId[] = Array.isArray(data.permissions) ? data.permissions : [];
         const initialTab = resolveLandingTab(resolvedRole, resolvedCustomRoleId, serverPerms);
         onInitialTabResolved(initialTab);
@@ -310,6 +303,7 @@ export function useAdminSession({
           setAdminToken(offLogin.token);
           setCurrentRole(offLogin.role);
           setCurrentUsername(offLogin.username);
+          if (offLogin.displayName) setCurrentDisplayName(offLogin.displayName);
           onInitialTabResolved(resolveLandingTab(offLogin.role, '', []));
           setSupplyInvoices(offLogin.cachedSupplyInvoices);
           setIsAuthenticated(true);
@@ -488,7 +482,7 @@ export function useAdminSession({
 
   return {
     isAuthenticated, authLoading, adminToken, currentRole, currentCustomRoleId,
-    currentCustomRoleName, currentUsername, loginUsername, setLoginUsername,
+    currentCustomRoleName, currentUsername, currentDisplayName, loginUsername, setLoginUsername,
     loginPassword, setLoginPassword, loginError, loginSubmitting, unauthorizedAccess,
     saving, savingRef, supplyInvoices, setSupplyInvoices, loadingSupplyInvoices,
     invoiceReviewNotes, setInvoiceReviewNotes, actionLoadingInvoiceId,

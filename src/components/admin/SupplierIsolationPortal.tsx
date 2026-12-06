@@ -349,18 +349,22 @@ export function SupplierIsolationPortal({
         queueSupplyOffline();
         return;
       }
-      const token =
-        typeof window !== 'undefined' ? sessionStorage.getItem('admin_token') || '' : '';
+      const { readStoredAdminToken, notifyAdminSessionUnauthorized } = await import(
+        '@/features/admin/admin-offline.helpers'
+      );
+      const token = readStoredAdminToken();
       const res = await fetch('/api/supply-invoices', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { Authorization: `Bearer ${token}`, 'x-admin-token': token } : {}),
         },
         body: JSON.stringify(requestBody),
       });
       const data = await res.json();
       if (!res.ok) {
+        if (res.status === 401) notifyAdminSessionUnauthorized();
         setInvoiceFeedback({
           type: 'error',
           message: data.error || 'تعذر إرسال فاتورة التوريد',

@@ -9,7 +9,7 @@ import type {
 } from '@/types/store';
 
 export interface DbHealthInfo {
-  engine: 'neon_postgres' | 'local_json';
+  engine: 'neon_postgres' | 'sqlite_local_wal' | 'local_seed_dev' | 'local_json';
   connected: boolean;
   version?: number;
   tables: string[];
@@ -193,7 +193,13 @@ export const CUSTOM_ROLE_TEMPLATES: Array<{
   },
 ];
 
+import { ensureFreshDesktopLaunchSession } from '@/lib/offline-data-cache';
+import { notifyAdminSessionUnauthorized } from '@/features/admin/admin-offline.helpers';
+
 export function getAdminAuthHeaders(overrideToken?: string): Record<string, string> {
+  if (typeof window !== 'undefined') {
+    ensureFreshDesktopLaunchSession();
+  }
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
@@ -222,3 +228,6 @@ export function getAdminAuthHeaders(overrideToken?: string): Record<string, stri
   } catch {}
   return headers;
 }
+
+export { notifyAdminSessionUnauthorized };
+

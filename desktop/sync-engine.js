@@ -371,7 +371,7 @@ function createDesktopSyncEngine({
       const applyRes = await httpJsonRequest(`${localUrl}/api/desktop-sync/local`, {
         method: 'POST',
         headers: localHeaders(),
-        body: { action: 'apply_bootstrap', snapshot: bootRes.data.snapshot },
+        body: { action: 'apply_bootstrap', snapshot: bootRes.data.snapshot, username },
         timeoutMs: 25000,
       });
 
@@ -385,8 +385,8 @@ function createDesktopSyncEngine({
       state.bootstrapCompleted = true;
       state.lastSyncError = '';
       backoffStep = 0;
-      emit('bootstrap_completed', { counts: applyRes.data.counts });
-      return { ok: true, counts: applyRes.data.counts, state: { ...state } };
+      emit('bootstrap_completed', { counts: applyRes.data.counts, freshSession: applyRes.data.freshSession || null });
+      return { ok: true, counts: applyRes.data.counts, freshSession: applyRes.data.freshSession || null, state: { ...state } };
     } finally {
       state.syncing = false;
       emit('status_updated');

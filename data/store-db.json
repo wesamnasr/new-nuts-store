@@ -3121,6 +3121,58 @@
       "badge": "ملكي مختوم"
     },
     {
+      "id": "prod-hf-h1-1kg",
+      "slug": "hafsa-sidr-honey-1kg",
+      "name": "عسل سدر جبلي ملكي حفصة (1 كجم)",
+      "subtitle": "برطمان زجاجي عائلي مختوم بملصق وشريط أمان محمصة حفصة — 1 كجم",
+      "categoryId": "cat-honey-spices",
+      "subCategoryName": "عسل نحل حفصة",
+      "subCategory": "عسل نحل حفصة",
+      "description": "عسل سدر جبلي طبيعي 100% في البرطمان العائلي المختوم بشريط ضمان محمصة حفصة — وزن صافي 1 كجم.",
+      "image": "/images/products/supplied/honey_01_sidr_500g.webp",
+      "gallery": [
+        "/images/products/supplied/honey_07_collection_4jars.webp"
+      ],
+      "origin": "عسل سدر جبلي نقي",
+      "nutritionalHighlight": "منتج أصلي مختار بعناية ومتاح فوراً بمحمصة حفصة ببني مزار",
+      "caloriesPer100g": 420,
+      "proteinPer100g": "6 جم",
+      "sellingMode": "unit",
+      "unitLabel": "برطمان 1 كجم",
+      "unitPrice": 950,
+      "unitCost": 768,
+      "pricePerKg": 950,
+      "costPerKg": 768,
+      "packagingCost": 10,
+      "stockKg": 0,
+      "warehouseStocks": {
+        "wh-pos": 0
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "u-1",
+          "label": "برطمان 1 كجم",
+          "unitsCount": 1,
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 950
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": false,
+      "featured": true,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 60,
+      "barcode": "290060",
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 768,
+      "badge": "ملكي عائلي"
+    },
+    {
       "id": "prod-hf-h2",
       "slug": "hafsa-citrus-honey-500g",
       "name": "عسل زهور الموالح الذهبي حفصة (500 جم)",
@@ -3171,6 +3223,58 @@
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 99,
       "badge": "طبيعي 100%"
+    },
+    {
+      "id": "prod-hf-h2-1kg",
+      "slug": "hafsa-citrus-honey-1kg",
+      "name": "عسل زهور الموالح الذهبي حفصة (1 كجم)",
+      "subtitle": "عسل موالح ذهبي صافي مختوم بشريط أمان حفصة — برطمان عائلي 1 كجم",
+      "categoryId": "cat-honey-spices",
+      "subCategoryName": "عسل نحل حفصة",
+      "subCategory": "عسل نحل حفصة",
+      "description": "عسل زهور الموالح الذهبي الفاتح بطعمه العطري النقي في البرطمان العائلي المختوم — وزن صافي 1 كجم.",
+      "image": "/images/products/supplied/honey_02_citrus_golden_500g.webp",
+      "gallery": [
+        "/images/products/supplied/honey_07_collection_4jars.webp"
+      ],
+      "origin": "مناحل طبيعية 100%",
+      "nutritionalHighlight": "منتج أصلي مختار بعناية ومتاح فوراً بمحمصة حفصة ببني مزار",
+      "caloriesPer100g": 420,
+      "proteinPer100g": "6 جم",
+      "sellingMode": "unit",
+      "unitLabel": "برطمان 1 كجم",
+      "unitPrice": 290,
+      "unitCost": 198,
+      "pricePerKg": 290,
+      "costPerKg": 198,
+      "packagingCost": 10,
+      "stockKg": 0,
+      "warehouseStocks": {
+        "wh-pos": 0
+      },
+      "roastOptions": [],
+      "weights": [
+        {
+          "id": "u-1",
+          "label": "برطمان 1 كجم",
+          "unitsCount": 1,
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 290
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": false,
+      "featured": true,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 61,
+      "barcode": "290061",
+      "lastRestockedAt": "2026-11-29T11:24:00.000Z",
+      "lastPurchaseCostPerKg": 198,
+      "badge": "عائلي 100%"
     },
     {
       "id": "prod-hf-h3",
@@ -5985,7 +6089,8 @@
     "requireElectronicPaymentRef": true,
     "maxCashierExpenseWithoutPin": 100,
     "governoratesFreeShippingThreshold": 650,
-    "allowOutOfStockSale": true
+    "allowOutOfStockSale": true,
+    "honey1kgSeededV1": true
   },
   "posShifts": [],
   "categories": [

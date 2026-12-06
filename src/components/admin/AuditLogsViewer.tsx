@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ShieldAlert,
   Search,
@@ -15,6 +15,10 @@ import {
 import { AuditActionType, AuditLogEntry } from '@/types/store';
 import CashierExceptionsReport from '@/components/admin/CashierExceptionsReport';
 import { subscribeLiveSync } from '@/lib/live-sync';
+import {
+  notifyAdminSessionUnauthorized,
+  readStoredAdminToken,
+} from '@/features/admin/admin-offline.helpers';
 import {
   isAppOfflineNow,
   isLikelyOfflineError,
@@ -54,6 +58,8 @@ export default function AuditLogsViewer({
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [inspectedLog, setInspectedLog] = useState<AuditLogEntry | null>(null);
+  const initialLogsRef = useRef<AuditLogEntry[]>(initialLogs);
+  initialLogsRef.current = initialLogs;
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
@@ -62,7 +68,7 @@ export default function AuditLogsViewer({
       const cached = await readOfflineCache<{ logs?: AuditLogEntry[]; actionLabels?: Record<string, string> }>(
         OFFLINE_MIRROR_KEYS.AUDIT_LOGS
       );
-      const sourceLogs = Array.isArray(cached?.logs) ? cached.logs : initialLogs;
+      const sourceLogs = Array.isArray(cached?.logs) ? cached.logs : initialLogsRef.current;
       const q = searchQuery.trim().toLowerCase();
       const filtered = sourceLogs.filter((entry) => {
         if (selectedAction && selectedAction !== 'all' && entry.action !== selectedAction) return false;
@@ -89,18 +95,21 @@ export default function AuditLogsViewer({
       }
       params.set('limit', compact ? '100' : '300');
 
+      const resolvedTok = adminToken || readStoredAdminToken();
       const headers: Record<string, string> = {};
-      if (adminToken) {
-        headers.Authorization = `Bearer ${adminToken}`;
+      if (resolvedTok) {
+        headers.Authorization = `Bearer ${resolvedTok}`;
+        headers['x-admin-token'] = resolvedTok;
       }
 
       const res = await fetch(`/api/admin/audit-logs?${params.toString()}`, {
-        credentials: 'include',
+        credentials: 'same-origin',
         headers,
         cache: 'no-store',
       });
       const data = await res.json();
       if (!res.ok) {
+        if (res.status === 401) notifyAdminSessionUnauthorized();
         throw new Error(data.error || 'تعذر تحميل سجل الرقابة الأمني');
       }
       markNetworkConnectivityState(true);
@@ -125,7 +134,7 @@ export default function AuditLogsViewer({
     } finally {
       setLoading(false);
     }
-  }, [adminToken, selectedAction, searchQuery, compact, initialLogs]);
+  }, [adminToken, selectedAction, searchQuery, compact]);
 
   useEffect(() => {
     void fetchLogs();

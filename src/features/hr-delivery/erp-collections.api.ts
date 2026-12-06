@@ -24,9 +24,14 @@ export interface ErpModulesSnapshot {
   expenseCategories: CustomExpenseCategory[];
 }
 
-export function getErpAuthHeaders(): Record<string, string> {
+export function getErpAuthHeaders(explicitToken?: string): Record<string, string> {
   if (typeof window === 'undefined') return {};
-  let token = sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token') || '';
+  ensureFreshDesktopLaunchSession();
+  let token =
+    (explicitToken || '').trim() ||
+    sessionStorage.getItem('admin_token') ||
+    localStorage.getItem('admin_token') ||
+    '';
   if (!token) {
     try {
       const raw = localStorage.getItem('nuts_admin_session');
@@ -40,6 +45,7 @@ export function getErpAuthHeaders(): Record<string, string> {
 }
 
 import {
+  ensureFreshDesktopLaunchSession,
   isAppOfflineNow,
   isLikelyOfflineError,
   markNetworkConnectivityState,
@@ -48,6 +54,7 @@ import {
   writeOfflineCache,
 } from '@/lib/offline-data-cache';
 import { enqueueAdminOfflineMutation } from '@/lib/admin-offline-outbox';
+import { notifyAdminSessionUnauthorized } from '@/features/admin/admin-offline.helpers';
 
 const EMPTY_ERP_SNAPSHOT: ErpModulesSnapshot = {
   warehouses: [],
@@ -62,7 +69,7 @@ const EMPTY_ERP_SNAPSHOT: ErpModulesSnapshot = {
   expenseCategories: [],
 };
 
-export async function fetchErpModulesSnapshot(): Promise<{
+export async function fetchErpModulesSnapshot(adminToken?: string): Promise<{
   ok: boolean;
   data?: ErpModulesSnapshot;
   fromCache?: boolean;
@@ -75,11 +82,13 @@ export async function fetchErpModulesSnapshot(): Promise<{
   if (isAppOfflineNow()) return loadFromCache();
   try {
     const res = await fetch('/api/admin/erp-modules', {
-      headers: getErpAuthHeaders(),
+      headers: getErpAuthHeaders(adminToken),
+      credentials: 'same-origin',
       cache: 'no-store',
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
+      if (res.status === 401) notifyAdminSessionUnauthorized();
       return { ok: false, error: json.error || 'تعذر تحميل البيانات' };
     }
     markNetworkConnectivityState(true);
@@ -108,7 +117,8 @@ export async function fetchErpModulesSnapshot(): Promise<{
 
 export async function saveErpCollection<T>(
   collection: keyof ErpModulesSnapshot,
-  items: T[]
+  items: T[],
+  adminToken?: string
 ): Promise<{ ok: boolean; items?: T[]; queuedOffline?: boolean; error?: string }> {
   const queueOfflineSave = async () => {
     enqueueAdminOfflineMutation({
@@ -125,11 +135,13 @@ export async function saveErpCollection<T>(
   try {
     const res = await fetch('/api/admin/erp-modules', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...getErpAuthHeaders() },
+      headers: { 'Content-Type': 'application/json', ...getErpAuthHeaders(adminToken) },
+      credentials: 'same-origin',
       body: JSON.stringify({ action: 'save_collection', collection, items }),
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
+      if (res.status === 401) notifyAdminSessionUnauthorized();
       return { ok: false, error: json.error || 'تعذر حفظ البيانات' };
     }
     markNetworkConnectivityState(true);

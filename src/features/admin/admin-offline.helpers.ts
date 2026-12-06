@@ -8,7 +8,9 @@ import { broadcastLiveSync } from '@/lib/live-sync';
 import { verifyOfflineStaffCredentialsLocally } from '@/lib/pos-offline-ops';
 import {
   clearStaffOfflineMirror,
+  ensureFreshDesktopLaunchSession,
   isAppOfflineNow,
+  isDesktopLocalHubRuntime,
   isLikelyOfflineError,
   markNetworkConnectivityState,
   OFFLINE_MIRROR_KEYS,
@@ -21,8 +23,82 @@ import {
   restoreOfflineAdminSessionFallback,
 } from '@/lib/admin-offline-outbox';
 
+export const ADMIN_SESSION_UPDATED_EVENT = 'hafsa:admin-session-updated';
+export const ADMIN_SESSION_UNAUTHORIZED_EVENT = 'hafsa:admin-session-unauthorized';
+
+export function notifyAdminSessionUpdated(session: {
+  token: string;
+  role: AdminRole;
+  username?: string;
+  displayName?: string;
+  expiresAt?: number;
+}): void {
+  persistAdminSessionStorage(session);
+  if (typeof window !== 'undefined') {
+    void fetch('/api/admin/login', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${session.token}`, 'x-admin-token': session.token },
+      credentials: 'same-origin',
+      cache: 'no-store',
+    }).catch(() => null);
+    window.dispatchEvent(new CustomEvent(ADMIN_SESSION_UPDATED_EVENT, { detail: session }));
+  }
+}
+
+export function notifyAdminSessionUnauthorized(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ADMIN_SESSION_UNAUTHORIZED_EVENT));
+  }
+}
+
+export async function recheckAdminSessionOn401(): Promise<{
+  valid: boolean;
+  token?: string;
+  role?: AdminRole;
+  username?: string;
+  displayName?: string;
+}> {
+  if (typeof window === 'undefined' || isAppOfflineNow()) return { valid: true };
+  try {
+    const savedToken = readStoredAdminToken();
+    const headers: Record<string, string> = savedToken
+      ? { Authorization: `Bearer ${savedToken}`, 'x-admin-token': savedToken }
+      : {};
+    const res = await fetch('/api/admin/login', {
+      method: 'GET',
+      headers,
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (data?.authenticated && data?.token) {
+        const role: AdminRole = data.role || 'super_admin';
+        persistAdminSessionStorage({
+          token: data.token,
+          role,
+          username: data.username,
+          displayName: data.displayName,
+        });
+        return {
+          valid: true,
+          token: data.token,
+          role,
+          username: data.username,
+          displayName: data.displayName,
+        };
+      }
+    }
+    if (res.status === 401 || res.status === 403) return { valid: false };
+    return { valid: true };
+  } catch {
+    return { valid: true };
+  }
+}
+
 export function readStoredAdminToken(): string {
   if (typeof window === 'undefined') return '';
+  ensureFreshDesktopLaunchSession();
   let tok = sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token') || '';
   if (!tok) {
     try {
@@ -42,6 +118,7 @@ export function persistAdminSessionStorage(params: {
   token: string;
   role: AdminRole;
   username?: string;
+  displayName?: string;
   expiresAt?: number;
 }): void {
   if (typeof window === 'undefined' || !params.token) return;
@@ -56,6 +133,7 @@ export function persistAdminSessionStorage(params: {
       expiresAt: params.expiresAt || Date.now() + 24 * 60 * 60 * 1000,
       role: params.role,
       username: params.username || '',
+      displayName: params.displayName || '',
     })
   );
 }
@@ -79,9 +157,10 @@ export async function tryRestoreOfflineAdminSession(): Promise<{
   username: string;
   cachedSupplyInvoices: SupplyInvoice[];
 } | null> {
+  if (isDesktopLocalHubRuntime()) return null;
   markNetworkConnectivityState(false);
   const offlineSess = await restoreOfflineAdminSessionFallback();
-  if (!offlineSess) return null;
+  if (!offlineSess || !offlineSess.token) return null;
   const cachedSup =
     (await readOfflineCache<SupplyInvoice[]>(OFFLINE_MIRROR_KEYS.SUPPLY_INVOICES)) || [];
   return { ...offlineSess, cachedSupplyInvoices: cachedSup };
@@ -95,6 +174,7 @@ export async function tryOfflineAdminLogin(
   token: string;
   role: AdminRole;
   username: string;
+  displayName?: string;
   cachedSupplyInvoices: SupplyInvoice[];
 } | { ok: false; error: string }> {
   markNetworkConnectivityState(false);
@@ -121,7 +201,14 @@ export async function tryOfflineAdminLogin(
   );
   const cachedSupplyInvoices =
     (await readOfflineCache<SupplyInvoice[]>(OFFLINE_MIRROR_KEYS.SUPPLY_INVOICES)) || [];
-  return { ok: true, token, role, username: entry.username, cachedSupplyInvoices };
+  return {
+    ok: true,
+    token,
+    role,
+    username: entry.username,
+    displayName: entry.displayName,
+    cachedSupplyInvoices,
+  };
 }
 
 export function queueOfflineStoreUpdate(params: {

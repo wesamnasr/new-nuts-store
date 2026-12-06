@@ -196,6 +196,33 @@ export async function clearStaffOfflineMirror(): Promise<void> {
  * The local API server lives on loopback, so it is ALWAYS reachable even with zero internet —
  * browser `navigator.onLine` must never block local login, sales or operations in this mode.
  */
+const DESKTOP_LAUNCH_STORAGE_KEY = 'hafsa_desktop_launch_id';
+
+/**
+ * Ensures closing & reopening the Electron Desktop App ALWAYS requires a fresh password login:
+ * compares Electron's per-launch `launchSessionId` against `sessionStorage` and purges any
+ * leftover auth tokens from `localStorage`/`sessionStorage` on a new launch.
+ */
+export function ensureFreshDesktopLaunchSession(): void {
+  if (typeof window === 'undefined') return;
+  const bridge = (
+    window as unknown as { mizanDesktop?: { isDesktop?: boolean; launchSessionId?: string } }
+  ).mizanDesktop;
+  const launchId = bridge?.isDesktop ? String(bridge.launchSessionId || '').trim() : '';
+  if (!launchId) return;
+  try {
+    const seen = sessionStorage.getItem(DESKTOP_LAUNCH_STORAGE_KEY);
+    if (seen !== launchId) {
+      localStorage.removeItem('nuts_admin_session');
+      localStorage.removeItem('admin_token');
+      sessionStorage.removeItem('admin_token');
+      sessionStorage.removeItem('hafsa_pos_token_v1');
+      sessionStorage.removeItem('hafsa_pos_role_v1');
+      sessionStorage.setItem(DESKTOP_LAUNCH_STORAGE_KEY, launchId);
+    }
+  } catch {}
+}
+
 export function isDesktopLocalHubRuntime(): boolean {
   if (typeof window === 'undefined') return false;
   const bridge = (window as unknown as { mizanDesktop?: { isDesktop?: boolean } }).mizanDesktop;

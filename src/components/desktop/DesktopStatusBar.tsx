@@ -26,6 +26,7 @@ import {
   markNetworkConnectivityState,
 } from '@/lib/offline-data-cache';
 import { HYBRID_SYNC_CONFIG } from '@/lib/admin-offline-outbox';
+import { notifyAdminSessionUpdated } from '@/features/admin/admin-offline.helpers';
 
 interface DesktopBridgeSnapshot {
   isDesktop?: boolean;
@@ -49,7 +50,13 @@ interface DesktopBridgeSnapshot {
       password?: string;
       syncSecret?: string;
       cloudUrl?: string;
-    }) => Promise<{ ok: boolean; error?: string; counts?: { products?: number; orders?: number }; state?: DesktopSyncStateSnapshot }>;
+    }) => Promise<{
+      ok: boolean;
+      error?: string;
+      counts?: { products?: number; orders?: number };
+      freshSession?: { token: string; role: 'super_admin'; username?: string; displayName?: string; expiresAt?: number } | null;
+      state?: DesktopSyncStateSnapshot;
+    }>;
     markOfflineStarted?: () => Promise<{ ok: boolean; state?: DesktopSyncStateSnapshot }>;
     clearQuarantine?: (id?: string) => Promise<{ ok: boolean; state?: DesktopSyncStateSnapshot }>;
     notifyLocalMutation?: () => Promise<{ ok: boolean }>;
@@ -57,6 +64,7 @@ interface DesktopBridgeSnapshot {
       cb: (ev: {
         type: string;
         state?: DesktopSyncStateSnapshot;
+        freshSession?: { token: string; role: 'super_admin'; username?: string; displayName?: string; expiresAt?: number } | null;
         orders?: Array<{ id: string; orderNumber: string; customerName: string; total: number }>;
       }) => void
     ) => () => void;
@@ -179,6 +187,15 @@ export default function DesktopStatusBar() {
         );
         void refreshStore({ force: true });
       } else if (ev.type === 'pull_applied' || ev.type === 'bootstrap_completed') {
+        if (ev.type === 'bootstrap_completed' && ev.freshSession?.token) {
+          notifyAdminSessionUpdated({
+            token: ev.freshSession.token,
+            role: 'super_admin',
+            username: ev.freshSession.username,
+            displayName: ev.freshSession.displayName,
+            expiresAt: ev.freshSession.expiresAt,
+          });
+        }
         void refreshStore({ force: true });
       }
     });
@@ -236,6 +253,15 @@ export default function DesktopStatusBar() {
     const res = await bridge.sync.bootstrapFromCloud(payload);
     if (res?.state) setSyncState(res.state);
     if (res?.ok) {
+      if (res.freshSession?.token) {
+        notifyAdminSessionUpdated({
+          token: res.freshSession.token,
+          role: 'super_admin',
+          username: res.freshSession.username,
+          displayName: res.freshSession.displayName,
+          expiresAt: res.freshSession.expiresAt,
+        });
+      }
       await refreshStatus(bridge);
       await refreshStore({ force: true });
       showToast(

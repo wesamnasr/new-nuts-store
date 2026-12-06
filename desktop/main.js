@@ -1,8 +1,8 @@
 const crypto = require('crypto');
-const { app, BrowserWindow, dialog, Menu, shell } = require('electron');
+const { app, BrowserWindow, dialog, Menu, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { spawn } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { warmupDrawerWorker, shutdownDrawerWorker } = require('./printer');
 const { runLocalBackupNow } = require('./backup-manager');
 const { checkForDesktopUpdate } = require('./updater');
@@ -18,6 +18,8 @@ const {
 
 const LOCAL_PORT = Number(process.env.MIZAN_DESKTOP_PORT || 3456);
 const LOCAL_IPC_SECRET = crypto.randomBytes(24).toString('hex');
+const LAUNCH_SESSION_ID = crypto.randomBytes(16).toString('hex');
+const LAUNCH_SIGNING_SECRET = crypto.randomBytes(32).toString('hex');
 const APP_ROOT = app.isPackaged ? path.join(process.resourcesPath, 'app') : path.resolve(__dirname, '..');
 const PUBLIC_ROOT = path.join(APP_ROOT, 'public');
 const BUNDLED_SEED_DB_PATH = path.join(APP_ROOT, 'data', 'store-db.json');
@@ -125,7 +127,7 @@ async function triggerLocalAutoBackup(force = false) {
     backupSecret: cfg.backupSecret,
     activeBaseUrl,
     activeConnectionKind,
-    localDbPath: PERSISTENT_DB_PATH,
+    localDbPath: PERSISTENT_SQLITE_PATH,
     localIpcSecret: LOCAL_IPC_SECRET,
     force,
   });
@@ -181,6 +183,7 @@ async function ensureLocalServer() {
     HAFSA_LOCAL_SQLITE: '1',
     HAFSA_LOCAL_IPC_SECRET: LOCAL_IPC_SECRET,
     HAFSA_DESKTOP_HUB: '1',
+    ADMIN_SESSION_SECRET: LAUNCH_SIGNING_SECRET,
   };
 
   let stderrTail = '';
@@ -249,6 +252,7 @@ function openHardwareWizardWindow() {
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      additionalArguments: [`--hafsa-launch-id=${LAUNCH_SESSION_ID}`],
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -283,6 +287,20 @@ async function switchConnectionMode() {
   return reconnectToCloud();
 }
 
+async function clearDesktopAuthCookies() {
+  try {
+    const ses = session.defaultSession;
+    if (!ses) return;
+    const cookies = await ses.cookies.get({ name: 'admin_session' });
+    for (const c of cookies) {
+      const host = String(c.domain || '127.0.0.1').replace(/^\./, '');
+      const scheme = c.secure ? 'https' : 'http';
+      await ses.cookies.remove(`${scheme}://${host}${c.path || '/'}`, 'admin_session').catch(() => {});
+    }
+    await ses.cookies.remove(`${activeBaseUrl}/`, 'admin_session').catch(() => {});
+  } catch {}
+}
+
 async function createMainWindow() {
   ensurePersistentLocalDb();
   createSplashWindow();
@@ -312,6 +330,7 @@ async function createMainWindow() {
     backgroundColor: '#FAF6F0',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      additionalArguments: [`--hafsa-launch-id=${LAUNCH_SESSION_ID}`],
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -360,7 +379,9 @@ async function createMainWindow() {
     return { action: 'deny' };
   });
 
-  const initialRoute = cfg.startRoute || '/admin?tab=overview';
+  await clearDesktopAuthCookies();
+  const initialRoute =
+    cfg.startRoute && cfg.startRoute !== '/' ? cfg.startRoute : '/admin?tab=overview';
   await mainWindow.loadURL(`${activeBaseUrl}${initialRoute}`);
   splashWindow?.close();
   splashWindow = null;
@@ -421,8 +442,13 @@ function killChildServer() {
   }
   shutdownDrawerWorker();
   if (serverProcess && !serverProcess.killed) {
+    const pid = serverProcess.pid;
     try {
-      serverProcess.kill();
+      if (process.platform === 'win32' && pid) {
+        execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {});
+      } else {
+        serverProcess.kill();
+      }
     } catch {}
     serverProcess = null;
   }

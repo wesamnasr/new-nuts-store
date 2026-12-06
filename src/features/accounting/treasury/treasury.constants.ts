@@ -50,8 +50,11 @@ export const CATEGORY_LABELS: Record<TreasuryTransaction['category'], string> = 
   transfer: 'تحويل داخلي بين الحسابات',
 };
 
+import { ensureFreshDesktopLaunchSession } from '@/lib/offline-data-cache';
+
 export function getTokenHeader(): Record<string, string> {
   if (typeof window === 'undefined') return {};
+  ensureFreshDesktopLaunchSession();
   let token = sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token') || '';
   if (!token) {
     try {

@@ -29,6 +29,10 @@ import {
 } from '@/lib/actor-label';
 import { downloadExcelWorkbook, type ExcelCellInput } from '@/lib/excel-export';
 import {
+  notifyAdminSessionUnauthorized,
+  readStoredAdminToken,
+} from '@/features/admin/admin-offline.helpers';
+import {
   isAppOfflineNow,
   OFFLINE_MIRROR_KEYS,
   readOfflineCache,
@@ -75,14 +79,7 @@ export default function AdvancedCompetitorReports({
   const [printTab, setPrintTab] = useState<'items' | 'customers'>('items');
 
   useEffect(() => {
-    let token = '';
-    try {
-      token =
-        sessionStorage.getItem('admin_token') ||
-        localStorage.getItem('admin_token') ||
-        JSON.parse(localStorage.getItem('nuts_admin_session') || '{}')?.token ||
-        '';
-    } catch {}
+    const token = readStoredAdminToken();
     const headers: Record<string, string> = token
       ? { Authorization: `Bearer ${token}`, 'x-admin-token': token }
       : {};
@@ -106,12 +103,14 @@ export default function AdvancedCompetitorReports({
     }
 
     Promise.all([
-      fetch('/api/admin/inventory-adjustments', { headers }).then((r) =>
-        r.ok ? r.json() : ({} as Record<string, unknown>)
-      ),
-      fetch('/api/admin/erp-modules', { headers }).then((r) =>
-        r.ok ? r.json() : ({} as Record<string, unknown>)
-      ),
+      fetch('/api/admin/inventory-adjustments', { headers, credentials: 'same-origin' }).then((r) => {
+        if (r.status === 401) notifyAdminSessionUnauthorized();
+        return r.ok ? r.json() : ({} as Record<string, unknown>);
+      }),
+      fetch('/api/admin/erp-modules', { headers, credentials: 'same-origin' }).then((r) => {
+        if (r.status === 401) notifyAdminSessionUnauthorized();
+        return r.ok ? r.json() : ({} as Record<string, unknown>);
+      }),
     ])
       .then(([adjRes, erpRes]: [Record<string, unknown>, Record<string, unknown>]) => {
         if (Array.isArray(adjRes?.adjustments)) {

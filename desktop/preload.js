@@ -1,7 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+const launchArg = (process.argv || []).find((a) => String(a).startsWith('--hafsa-launch-id='));
+const launchSessionId = launchArg ? String(launchArg).slice('--hafsa-launch-id='.length) : '';
+
 contextBridge.exposeInMainWorld('mizanDesktop', {
   isDesktop: true,
+  launchSessionId,
   printSilent: (payload) => ipcRenderer.invoke('mizan:print-silent', payload),
   openCashDrawer: (printerName, profileId) =>
     ipcRenderer.invoke('mizan:open-drawer', printerName, profileId),

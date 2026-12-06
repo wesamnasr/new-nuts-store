@@ -34,7 +34,9 @@ export default function SystemHealthView({ dbHealth, staffCount }: SystemHealthV
             />
             {dbHealth?.engine === 'neon_postgres'
               ? 'قاعدة بيانات سحابية متصلة'
-              : 'تخزين محلي مؤمّن'}
+              : dbHealth?.engine === 'sqlite_local_wal'
+                ? 'قاعدة بيانات محلية مؤمّنة (SQLite WAL)'
+                : 'تخزين محلي مؤمّن'}
           </span>
         </div>
 

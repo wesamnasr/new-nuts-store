@@ -88,8 +88,8 @@ function getPermissionsForRole(
 }
 
 export async function GET(request: NextRequest) {
-  const token = extractAdminToken(request);
-  if (!token) {
+  const rawToken = extractAdminToken(request);
+  if (!rawToken) {
     return NextResponse.json(
       { authenticated: false, error: 'Missing admin session token' },
       { status: 401 }
@@ -100,6 +100,7 @@ export async function GET(request: NextRequest) {
   if (!auth.isAuthenticated) {
     return NextResponse.json({ authenticated: false, error: auth.error }, { status: 401 });
   }
+  const token = auth.verifiedToken || rawToken;
   const role = auth.role || 'super_admin';
   const rolePermissions = getResolvedRolePermissions(db.settings);
   const customRoles = getResolvedCustomRoles(db.settings);
@@ -150,7 +151,8 @@ export async function GET(request: NextRequest) {
     {
       success: true,
       authenticated: true,
-      ...(refreshedToken ? { token: refreshedToken, expiresAt: refreshedExpiresAt } : {}),
+      token: refreshedToken || token,
+      ...(refreshedExpiresAt ? { expiresAt: refreshedExpiresAt } : {}),
       role,
       customRoleId: customRole?.id,
       customRoleName: customRole?.name,
@@ -169,16 +171,20 @@ export async function GET(request: NextRequest) {
       },
     }
   );
+  const activeCookieToken = refreshedToken || token;
+  const incomingCookieToken = request.cookies.get('admin_session')?.value || '';
   if (refreshedToken) {
     response.headers.set('x-new-admin-token', refreshedToken);
+  }
+  if (refreshedToken || incomingCookieToken !== activeCookieToken) {
     response.cookies.set({
       name: 'admin_session',
-      value: refreshedToken,
+      value: activeCookieToken,
       httpOnly: true,
       secure: isHttpsRequest(request),
       sameSite: 'lax',
       path: '/',
-      maxAge: 24 * 60 * 60,
+      ...(process.env.HAFSA_DESKTOP_HUB === '1' ? {} : { maxAge: 24 * 60 * 60 }),
     });
   }
   return response;
@@ -364,7 +370,7 @@ export async function POST(request: NextRequest) {
         secure: isHttpsRequest(request),
         sameSite: 'lax',
         path: '/',
-        maxAge: 24 * 60 * 60,
+        ...(process.env.HAFSA_DESKTOP_HUB === '1' ? {} : { maxAge: 24 * 60 * 60 }),
       });
 
       return response;

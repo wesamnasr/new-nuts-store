@@ -261,7 +261,8 @@ export function resolveDefaultProductBarcode(product: Product): {
     }
   }
   if (typeof product.pluCode === 'number' && Number.isFinite(product.pluCode) && product.pluCode > 0) {
-    const code = String(200000 + Math.trunc(product.pluCode));
+    const basePrefix = isUnitProduct(product) ? 290000 : 200000;
+    const code = String(basePrefix + Math.trunc(product.pluCode));
     return { barcode: code, isFallback: true };
   }
   const cleanId = product.id.replace(/[^A-Za-z0-9]/g, '').slice(-6).toUpperCase() || '000001';

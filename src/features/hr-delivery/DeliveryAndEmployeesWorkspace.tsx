@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Truck, Users } from 'lucide-react';
+import { AlertCircle, RefreshCw, Truck, Users } from 'lucide-react';
 import type { DeliveryCompany, EmployeeRecord } from '@/types/store';
 import { buildUrlWithParams, updateUrlQueryParams, useBrowserUrlSync } from '@/lib/url-sync';
 import { fetchErpModulesSnapshot, saveErpCollection } from './erp-collections.api';
@@ -11,6 +11,9 @@ import EmployeesPayrollTab from './EmployeesPayrollTab';
 type HrDeliverySubTab = 'delivery_partners' | 'employees';
 
 interface DeliveryAndEmployeesWorkspaceProps {
+  adminToken?: string;
+  initialDeliveryCompanies?: DeliveryCompany[];
+  initialEmployees?: EmployeeRecord[];
   currency: string;
   canMutate: boolean;
   onRefreshStore: () => void;
@@ -18,45 +21,64 @@ interface DeliveryAndEmployeesWorkspaceProps {
 }
 
 export default function DeliveryAndEmployeesWorkspace({
+  adminToken,
+  initialDeliveryCompanies,
+  initialEmployees,
   currency,
   canMutate,
   onRefreshStore,
   showToast,
 }: DeliveryAndEmployeesWorkspaceProps) {
   const [subTab, setSubTab] = useState<HrDeliverySubTab>('delivery_partners');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    !Array.isArray(initialDeliveryCompanies) && !Array.isArray(initialEmployees)
+  );
+  const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
 
-  const [deliveryCompanies, setDeliveryCompanies] = useState<DeliveryCompany[]>([]);
-  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  // Ref-stabilized callbacks prevent parent re-renders (e.g. toast updates) from re-triggering useEffect!
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
+  const onRefreshRef = useRef(onRefreshStore);
+  onRefreshRef.current = onRefreshStore;
+
+  const [deliveryCompanies, setDeliveryCompanies] = useState<DeliveryCompany[]>(
+    initialDeliveryCompanies || []
+  );
+  const [employees, setEmployees] = useState<EmployeeRecord[]>(initialEmployees || []);
 
   useBrowserUrlSync((params) => {
     const st = params.get('subtab');
     if (st === 'employees' || st === 'delivery_partners') {
-      setSubTab(st);
+      setSubTab((prev) => (prev === st ? prev : st));
     } else if (!st) {
-      setSubTab('delivery_partners');
+      setSubTab((prev) => (prev === 'delivery_partners' ? prev : 'delivery_partners'));
     }
   });
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    setLoadError('');
     try {
-      const res = await fetchErpModulesSnapshot();
+      const res = await fetchErpModulesSnapshot(adminToken);
       if (res.ok && res.data) {
         setDeliveryCompanies(res.data.deliveryCompanies);
         setEmployees(res.data.employees);
+        setLoadError('');
       } else if (res.error) {
-        showToast('تعذر تحميل البيانات', res.error);
+        setLoadError(res.error);
       }
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [adminToken]);
 
   useEffect(() => {
-    void loadData();
+    const hasSeed =
+      Array.isArray(initialDeliveryCompanies) || Array.isArray(initialEmployees);
+    void loadData(hasSeed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadData]);
 
   const handleSaveCompanies = async (
@@ -67,14 +89,14 @@ export default function DeliveryAndEmployeesWorkspace({
     savingRef.current = true;
     setSaving(true);
     try {
-      const res = await saveErpCollection('deliveryCompanies', next);
+      const res = await saveErpCollection('deliveryCompanies', next, adminToken);
       if (!res.ok) {
-        showToast('تعذر حفظ شركاء التوصيل', res.error || 'error');
+        showToastRef.current('تعذر حفظ شركاء التوصيل', res.error || 'error');
         return false;
       }
       setDeliveryCompanies(res.items || next);
-      showToast(successMsg);
-      onRefreshStore();
+      showToastRef.current(successMsg);
+      onRefreshRef.current();
       return true;
     } finally {
       savingRef.current = false;
@@ -90,14 +112,14 @@ export default function DeliveryAndEmployeesWorkspace({
     savingRef.current = true;
     setSaving(true);
     try {
-      const res = await saveErpCollection('employees', next);
+      const res = await saveErpCollection('employees', next, adminToken);
       if (!res.ok) {
-        showToast('تعذر حفظ بيانات الموظفين', res.error || 'error');
+        showToastRef.current('تعذر حفظ بيانات الموظفين', res.error || 'error');
         return false;
       }
       setEmployees(res.items || next);
-      showToast(successMsg);
-      onRefreshStore();
+      showToastRef.current(successMsg);
+      onRefreshRef.current();
       return true;
     } finally {
       savingRef.current = false;
@@ -174,6 +196,23 @@ export default function DeliveryAndEmployeesWorkspace({
           );
         })}
       </div>
+
+      {loadError && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-center justify-between gap-3 text-xs text-amber-900">
+          <div className="flex items-center gap-2 font-bold">
+            <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>تعذر تحديث البيانات من الخادم: {loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadData(false)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D4AF37] hover:bg-[#c49f2e] text-[#231710] font-extrabold cursor-pointer shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>إعادة المحاولة</span>
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="p-8 text-center text-xs font-bold text-[#6B5644]">

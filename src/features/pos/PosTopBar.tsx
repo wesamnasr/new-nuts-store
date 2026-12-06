@@ -10,12 +10,14 @@ import {
   Plus,
   Printer,
   ShoppingBag,
+  UserCheck,
   Volume2,
   VolumeX,
   Wallet,
 } from 'lucide-react';
 import type { AdminRole, PosShift, StoreFeatureFlags } from '@/types/store';
 import { toggleAudioMuted } from '@/lib/audio-chime';
+import { formatLoggedUserHeaderLabel } from '@/features/admin/admin.nav';
 import { POS_AUTO_PRINT_STORAGE_KEY, type PosPageId } from './pos.types';
 import PosTopBarNavMenus from './PosTopBarNavMenus';
 
@@ -37,6 +39,8 @@ interface PosTopBarProps {
   catalogWidthPct: number;
   onUpdateCatalogSplitPct: (pct: number) => void;
   posRole: AdminRole;
+  posStaffUsername?: string;
+  posStaffDisplayName?: string;
   canSeeProfits: boolean;
   onOpenQuickAddProduct: () => void;
   isPosAudioMuted: boolean;
@@ -69,6 +73,8 @@ export default function PosTopBar({
   catalogWidthPct,
   onUpdateCatalogSplitPct,
   posRole,
+  posStaffUsername,
+  posStaffDisplayName,
   canSeeProfits,
   onOpenQuickAddProduct,
   isPosAudioMuted,
@@ -275,6 +281,19 @@ export default function PosTopBar({
                 {isAdminFocusMode ? 'إظهار القائمة' : 'ملء الشاشة'}
               </span>
             </button>
+          )}
+
+          {!isEmbeddedInAdmin && (posStaffUsername || posStaffDisplayName) && (
+            <span
+              dir="auto"
+              title="المستخدم المسجّل دخوله حالياً"
+              className="min-h-[36px] py-1.5 px-2.5 rounded-lg text-xs font-cairo font-bold bg-slate-100 text-slate-800 border border-slate-200 inline-flex items-center gap-1.5 max-w-[170px] truncate shrink-0"
+            >
+              <UserCheck className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+              <span className="truncate">
+                {formatLoggedUserHeaderLabel(posStaffUsername, posStaffDisplayName, 'كاشير')}
+              </span>
+            </span>
           )}
 
           {!isEmbeddedInAdmin && canSeeProfits && (

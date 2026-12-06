@@ -136,6 +136,7 @@ import {
   subscribeLiveSync,
 } from '@/lib/live-sync';
 import {
+  ensureFreshDesktopLaunchSession,
   isAppOfflineNow,
   isLikelyOfflineError,
   markNetworkConnectivityState,
@@ -391,6 +392,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let savedToken = '';
     if (typeof window !== 'undefined') {
       try {
+        ensureFreshDesktopLaunchSession();
         savedToken =
           sessionStorage.getItem('admin_token') ||
           sessionStorage.getItem('hafsa_pos_token_v1') ||

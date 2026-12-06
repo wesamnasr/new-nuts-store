@@ -147,12 +147,30 @@ function fetchCloudBackupJson(baseUrl, backupSecret, timeoutMs = 20000) {
   });
 }
 
+function readRawLocalDbPayload(localDbPath) {
+  if (String(localDbPath).toLowerCase().endsWith('.sqlite')) {
+    const sqlite =
+      typeof process.getBuiltinModule === 'function'
+        ? process.getBuiltinModule('node:sqlite')
+        : require('node:sqlite');
+    const db = new sqlite.DatabaseSync(localDbPath, { readOnly: true });
+    try {
+      const row = db.prepare('SELECT payload_json FROM kv_snapshot LIMIT 1').get();
+      if (!row || !row.payload_json) throw new Error('قاعدة البيانات المحلية فارغة');
+      return JSON.parse(String(row.payload_json));
+    } finally {
+      try { db.close(); } catch {}
+    }
+  }
+  return JSON.parse(fs.readFileSync(localDbPath, 'utf-8'));
+}
+
 function buildRedactedLocalSnapshot(localDbPath) {
   if (!localDbPath || !fs.existsSync(localDbPath)) {
     return { ok: false, error: 'ملف قاعدة البيانات المحلي غير موجود' };
   }
   try {
-    const raw = JSON.parse(fs.readFileSync(localDbPath, 'utf-8'));
+    const raw = readRawLocalDbPayload(localDbPath);
     const safeSettings = { ...(raw.settings || {}) };
     delete safeSettings.adminPassword;
     delete safeSettings.supplierPassword;

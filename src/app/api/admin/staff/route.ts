@@ -71,7 +71,29 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const dbHealth = await inspectPostgresRelationalHealth();
+    const rawHealth = await inspectPostgresRelationalHealth();
+    const dbHealth = rawHealth.counts
+      ? rawHealth
+      : {
+          ...rawHealth,
+          engine:
+            process.env.HAFSA_LOCAL_SQLITE === '1' ? 'sqlite_local_wal' : rawHealth.engine,
+          counts: {
+            staff_accounts: db.staffAccounts?.length || 0,
+            products: db.products?.length || 0,
+            orders: db.orders?.length || 0,
+            pos_shifts: db.posShifts?.length || 0,
+            supply_invoices: db.supplyInvoices?.length || 0,
+            supplier_payments: db.supplierPayments?.length || 0,
+            vip_members: db.vipMembers?.length || 0,
+            pos_returns: db.posReturns?.length || 0,
+            roasting_batches: db.roastingBatches?.length || 0,
+            treasury_transactions: db.treasuryTransactions?.length || 0,
+            stock_movements: db.stockMovements?.length || 0,
+            journal_entries: db.journalEntries?.length || 0,
+            audit_logs: db.auditLogs?.length || 0,
+          },
+        };
     const staffAccounts = Array.isArray(db.staffAccounts)
       ? db.staffAccounts.map(toPublicStaffAccount)
       : [];

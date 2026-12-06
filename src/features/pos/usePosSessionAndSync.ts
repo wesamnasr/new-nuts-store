@@ -2,43 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
-  AdminRole,
-  Category,
-  Coupon,
-  DatabaseSchema,
-  Order,
-  PosExpense,
-  PosRegisterConfig,
-  PosReturnRecord,
-  PosShift,
-  PrepMethodOption,
-  Product,
-  ProductAddonOption,
-  VipMember,
+  AdminRole, Category, Coupon, DatabaseSchema, Order, PosExpense, PosRegisterConfig,
+  PosReturnRecord, PosShift, PrepMethodOption, Product, ProductAddonOption, VipMember,
 } from '@/types/store';
 import { playOrderAlertChime } from '@/lib/audio-chime';
 import { loadPosOfflineSnapshot, savePosOfflineSnapshot } from '@/lib/pos-offline';
-import {
-  detectDesktopLocalFailover,
-  getLastOfflineStaffSession,
-  saveOfflineStaffAuthEntry,
-  verifyOfflineStaffCredentialsLocally,
-} from '@/lib/pos-offline-ops';
+import { detectDesktopLocalFailover, saveOfflineStaffAuthEntry, verifyOfflineStaffCredentialsLocally } from '@/lib/pos-offline-ops';
 import type { OfflineManagerPinVerifier } from '@/lib/pos-offline-returns';
 import { usePosRealtimeSse } from '@/lib/use-pos-realtime-sse';
 import { HYBRID_SYNC_CONFIG } from '@/lib/admin-offline-outbox';
 import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
-import {
-  DEFAULT_POS_REGISTERS,
-  POS_REGISTER_STORAGE_KEY,
-  type PosCreditConfig,
-  type PosTaxConfig,
-} from './pos.types';
-import {
-  clearStoredPosSession,
-  persistPosSession,
-  readStoredPosSession,
-} from './pos-session-storage';
+import { ADMIN_SESSION_UPDATED_EVENT, notifyAdminSessionUnauthorized } from '@/features/admin/admin-offline.helpers';
+import { DEFAULT_POS_REGISTERS, POS_REGISTER_STORAGE_KEY, type PosCreditConfig, type PosTaxConfig } from './pos.types';
+import { clearStoredPosSession, persistPosSession, readStoredPosSession } from './pos-session-storage';
 import { usePosOfflineOutboxSync } from './usePosOfflineOutboxSync';
 
 interface UsePosSessionAndSyncParams {
@@ -110,7 +86,7 @@ export function usePosSessionAndSync({
 
   const getPosAuthHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (posToken) headers['Authorization'] = `Bearer ${posToken}`;
+    if (posToken) { headers['Authorization'] = `Bearer ${posToken}`; headers['x-admin-token'] = posToken; }
     return headers;
   }, [posToken]);
 
@@ -142,9 +118,9 @@ export function usePosSessionAndSync({
             ? localStorage.getItem(POS_REGISTER_STORAGE_KEY) || selectedRegisterId
             : selectedRegisterId);
         const headers: Record<string, string> = {};
-        if (tokenToUse) headers['Authorization'] = `Bearer ${tokenToUse}`;
+        if (tokenToUse) { headers['Authorization'] = `Bearer ${tokenToUse}`; headers['x-admin-token'] = tokenToUse; }
         const query = regToUse ? `?registerId=${encodeURIComponent(regToUse)}` : '';
-        const res = await fetch(`/api/pos${query}`, { cache: 'no-store', headers });
+        const res = await fetch(`/api/pos${query}`, { cache: 'no-store', credentials: 'same-origin', headers });
         if (res.ok) {
           const data = await res.json();
           setActiveShift(data.activeShift || null);
@@ -282,18 +258,17 @@ export function usePosSessionAndSync({
   // Verify Cashier Session on Mount (with 30-Day Offline & Desktop Local Failover Resilience)
   useEffect(() => {
     const restoreOfflineSession = async () => {
-      const storedExpiredOk = readStoredPosSession({ allowExpired: true });
-      const cachedStaff = await getLastOfflineStaffSession();
-      const role = storedExpiredOk.role || cachedStaff?.role;
-      const username = storedExpiredOk.username || cachedStaff?.username || '';
-      const displayName = storedExpiredOk.displayName || cachedStaff?.displayName || username;
+      const storedActive = readStoredPosSession({ allowExpired: false });
+      const role = storedActive.role;
+      const username = storedActive.username || '';
+      const displayName = storedActive.displayName || username;
       const hasOfflineIdentity = Boolean(
-        (storedExpiredOk.token || cachedStaff?.username) &&
+        storedActive.token &&
           (!role || role === 'cashier' || role === 'super_admin' || role === 'admin' || role === 'accountant')
       );
       await hydrateOfflineSnapshot();
       if (hasOfflineIdentity) {
-        setPosToken(storedExpiredOk.token || '');
+        setPosToken(storedActive.token);
         setPosRole(role || 'cashier');
         if (displayName) setPosStaffDisplayName(displayName);
         if (username) setPosStaffUsername(username);
@@ -322,7 +297,7 @@ export function usePosSessionAndSync({
           headers['Authorization'] = `Bearer ${savedToken}`;
           headers['x-admin-token'] = savedToken;
         }
-        const res = await fetch('/api/admin/login', { headers, cache: 'no-store' });
+        const res = await fetch('/api/admin/login', { headers, credentials: 'same-origin', cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
           const verifiedRole: AdminRole = data.role || savedRole || 'cashier';
@@ -363,6 +338,7 @@ export function usePosSessionAndSync({
           // Expired/rejected token (401/403): clear token ONLY (SQLite outbox remains untouched!)
           clearStoredPosSession();
           setPosAuthenticated(false);
+          if (isEmbeddedInAdmin && res.status === 401) notifyAdminSessionUnauthorized();
         }
       } catch {
         await restoreOfflineSession();
@@ -371,6 +347,18 @@ export function usePosSessionAndSync({
       }
     };
     void verifyPosSession();
+    const onAdminSessionUpdated = (ev: Event) => {
+      const d = (ev as CustomEvent<{ token: string; role: AdminRole; username?: string }>).detail;
+      if (!d?.token) return;
+      persistPosSession({ token: d.token, role: d.role || 'super_admin', username: d.username, includePosSessionKeys: true });
+      setPosToken(d.token);
+      setPosRole(d.role || 'super_admin');
+      if (d.username) { setPosStaffUsername(d.username); setPosStaffDisplayName(d.username); }
+      setPosAuthenticated(true);
+      void fetchPosData(d.token);
+    };
+    window.addEventListener(ADMIN_SESSION_UPDATED_EVENT, onAdminSessionUpdated);
+    return () => window.removeEventListener(ADMIN_SESSION_UPDATED_EVENT, onAdminSessionUpdated);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

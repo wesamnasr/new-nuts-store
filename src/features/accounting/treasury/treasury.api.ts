@@ -13,6 +13,7 @@ import {
   readOfflineCache,
   writeOfflineCache,
 } from '@/lib/offline-data-cache';
+import { notifyAdminSessionUnauthorized } from '@/features/admin/admin-offline.helpers';
 import { enqueueAdminOfflineMutation, getAdminOfflineOutbox } from '@/lib/admin-offline-outbox';
 import { projectTreasurySnapshotWithOfflineOutbox } from '@/lib/admin-offline-projection';
 
@@ -109,10 +110,11 @@ export async function postTreasuryJson(
   try {
     const res = await fetch(url, {
       method,
-      credentials: 'include',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', ...getTokenHeader() },
       body: JSON.stringify(payload),
     });
+    if (res.status === 401) notifyAdminSessionUnauthorized();
     markNetworkConnectivityState(true);
     const data = await res.json();
     return { ok: res.ok, data };
@@ -141,9 +143,10 @@ export async function fetchTreasuryAndCreditSnapshot() {
   try {
     const headers = getTokenHeader();
     const [trsRes, crdRes] = await Promise.all([
-      fetch('/api/admin/treasury', { headers, credentials: 'include', cache: 'no-store' }),
-      fetch('/api/admin/credit', { headers, credentials: 'include', cache: 'no-store' }),
+      fetch('/api/admin/treasury', { headers, credentials: 'same-origin', cache: 'no-store' }),
+      fetch('/api/admin/credit', { headers, credentials: 'same-origin', cache: 'no-store' }),
     ]);
+    if (trsRes.status === 401 || crdRes.status === 401) notifyAdminSessionUnauthorized();
     markNetworkConnectivityState(true);
     const trsData = trsRes.ok ? await trsRes.json() : null;
     const crdData = crdRes.ok ? await crdRes.json() : null;

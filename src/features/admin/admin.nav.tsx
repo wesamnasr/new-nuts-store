@@ -40,21 +40,68 @@ export function buildAdminNavItems(params: {
   ];
 }
 
-export function getRoleHeaderBadge(currentRole: AdminRole, currentCustomRoleName?: string | null) {
+const GENERIC_SEED_DISPLAY_NAMES = new Set([
+  'المدير العام',
+  'مدير النظام',
+  'إدارة المتجر',
+  'إدارة المتجر (المدير العام)',
+  'إدارة إدارة المتجر (المدير العام)',
+  'المحاسب',
+  'الكاشير',
+  'المورد',
+  'مندوب التوصيل',
+]);
+
+export function formatLoggedUserHeaderLabel(
+  username?: string | null,
+  displayName?: string | null,
+  fallbackRoleLabel = 'مستخدم النظام'
+): string {
+  const cleanUser = String(username || '').trim();
+  const rawDisplay = String(displayName || '')
+    .trim()
+    .split(/\s+/)
+    .filter((w, i, arr) => i === 0 || w !== arr[i - 1])
+    .join(' ');
+  const isCustomDisplay =
+    Boolean(rawDisplay) &&
+    !GENERIC_SEED_DISPLAY_NAMES.has(rawDisplay) &&
+    rawDisplay.toLowerCase() !== cleanUser.toLowerCase();
+
+  if (isCustomDisplay && cleanUser) return `${rawDisplay} (${cleanUser})`;
+  if (cleanUser) return cleanUser;
+  if (rawDisplay) return rawDisplay;
+  return fallbackRoleLabel;
+}
+
+export function getRoleHeaderBadge(
+  currentRole: AdminRole,
+  currentCustomRoleName?: string | null,
+  currentUsername?: string | null,
+  currentDisplayName?: string | null
+) {
+  let roleLabel = 'المدير العام';
+  let cls = 'bg-blue-50 text-blue-800 border-blue-200';
   if (currentCustomRoleName) {
-    return { label: currentCustomRoleName, cls: 'bg-slate-100 text-slate-800 border-slate-300' };
+    roleLabel = currentCustomRoleName;
+    cls = 'bg-slate-100 text-slate-800 border-slate-300';
+  } else if (currentRole === 'supplier') {
+    roleLabel = 'مسؤول التوريدات والمخزون';
+    cls = 'bg-amber-50 text-amber-800 border-amber-200';
+  } else if (currentRole === 'accountant') {
+    roleLabel = 'المحاسب';
+    cls = 'bg-emerald-50 text-emerald-800 border-emerald-200';
+  } else if (currentRole === 'cashier') {
+    roleLabel = 'الكاشير';
+    cls = 'bg-blue-50 text-blue-800 border-blue-200';
+  } else if (currentRole === 'delivery_rider') {
+    roleLabel = 'مندوب التوصيل';
+    cls = 'bg-slate-100 text-slate-800 border-slate-300';
   }
-  if (currentRole === 'supplier') {
-    return { label: 'مسؤول التوريدات والمخزون', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
-  }
-  if (currentRole === 'accountant') {
-    return { label: 'المحاسب', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
-  }
-  if (currentRole === 'cashier') {
-    return { label: 'الكاشير', cls: 'bg-blue-50 text-blue-800 border-blue-200' };
-  }
-  if (currentRole === 'delivery_rider') {
-    return { label: 'مندوب التوصيل', cls: 'bg-slate-100 text-slate-800 border-slate-300' };
-  }
-  return { label: 'المدير العام', cls: 'bg-blue-50 text-blue-800 border-blue-200' };
+
+  return {
+    label: formatLoggedUserHeaderLabel(currentUsername, currentDisplayName, roleLabel),
+    roleLabel,
+    cls,
+  };
 }

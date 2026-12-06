@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -19,6 +19,10 @@ import { getCairoTodaySlug, shiftDateSlugDays, toCairoDateSlug } from '@/lib/cai
 import { broadcastLiveSync, subscribeLiveSync } from '@/lib/live-sync';
 import ManualJournalModal from '@/features/accounting/ManualJournalModal';
 import { useStore } from '@/context/StoreContext';
+import {
+  notifyAdminSessionUnauthorized,
+  readStoredAdminToken,
+} from '@/features/admin/admin-offline.helpers';
 import {
   buildOfflineStockCardFallback,
   isAppOfflineNow,
@@ -107,11 +111,17 @@ export default function TrialBalanceAndLedgerPanel({
   const [showManualModal, setShowManualModal] = useState(false);
   const [reversingId, setReversingId] = useState<string | null>(null);
 
+  const productsRef = useRef(products);
+  productsRef.current = products;
+  const stockMovementsRef = useRef(storeData?.stockMovements);
+  stockMovementsRef.current = storeData?.stockMovements;
+
   const authHeaders = useCallback((): Record<string, string> => {
     const h: Record<string, string> = {};
-    if (adminToken) {
-      h['Authorization'] = `Bearer ${adminToken}`;
-      h['x-admin-token'] = adminToken;
+    const tok = adminToken || readStoredAdminToken();
+    if (tok) {
+      h['Authorization'] = `Bearer ${tok}`;
+      h['x-admin-token'] = tok;
     }
     return h;
   }, [adminToken]);
@@ -141,12 +151,15 @@ export default function TrialBalanceAndLedgerPanel({
       if (dateFilter.startDate) qs.set('startDate', dateFilter.startDate);
       if (dateFilter.endDate) qs.set('endDate', dateFilter.endDate);
       const res = await fetch(`/api/admin/accounting?${qs.toString()}`, {
-        credentials: 'include',
+        credentials: 'same-origin',
         headers: authHeaders(),
         cache: 'no-store',
       });
       const data = await res.json();
-      if (!res.ok || !data.success) setError(data.error || 'تعذر تحميل ميزان المراجعة');
+      if (!res.ok || !data.success) {
+        if (res.status === 401) notifyAdminSessionUnauthorized();
+        setError(data.error || 'تعذر تحميل ميزان المراجعة');
+      }
       else {
         markNetworkConnectivityState(true);
         setAccounting(data);
@@ -176,8 +189,8 @@ export default function TrialBalanceAndLedgerPanel({
           return;
         }
         const fallback = buildOfflineStockCardFallback(
-          products,
-          storeData?.stockMovements || [],
+          productsRef.current,
+          stockMovementsRef.current || [],
           pid
         );
         setStockCard(fallback as StockCardPayload);
@@ -207,12 +220,15 @@ export default function TrialBalanceAndLedgerPanel({
           if (toSlug) qs.set('toDate', toSlug);
         }
         const res = await fetch(`/api/admin/stock-card?${qs.toString()}`, {
-          credentials: 'include',
+          credentials: 'same-origin',
           headers: authHeaders(),
           cache: 'no-store',
         });
         const data = await res.json();
-        if (!res.ok || !data.success) setError(data.error || 'تعذر تحميل كارت الصنف');
+        if (!res.ok || !data.success) {
+          if (res.status === 401) notifyAdminSessionUnauthorized();
+          setError(data.error || 'تعذر تحميل كارت الصنف');
+        }
         else {
           markNetworkConnectivityState(true);
           setStockCard(data);
@@ -229,7 +245,7 @@ export default function TrialBalanceAndLedgerPanel({
         setLoading(false);
       }
     },
-    [authHeaders, dateFilter.endDate, dateFilter.preset, dateFilter.startDate, products, storeData?.stockMovements]
+    [authHeaders, dateFilter.endDate, dateFilter.preset, dateFilter.startDate]
   );
 
   useEffect(() => {
@@ -255,7 +271,7 @@ export default function TrialBalanceAndLedgerPanel({
     try {
       const res = await fetch('/api/admin/accounting', {
         method: 'POST',
-        credentials: 'include',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           action: 'reverse_entry',
@@ -265,6 +281,7 @@ export default function TrialBalanceAndLedgerPanel({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
+        if (res.status === 401) notifyAdminSessionUnauthorized();
         setError(data.error || 'تعذر عكس القيد');
       } else {
         setNotice(data.message || 'تم إنشاء القيد العكسي بنجاح');

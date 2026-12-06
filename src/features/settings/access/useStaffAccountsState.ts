@@ -1,13 +1,15 @@
 'use client';
 
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AdminRole, CustomRoleDefinition, StaffAccountPublic } from '@/types/store';
 import {
   DbHealthInfo,
   getAdminAuthHeaders,
+  notifyAdminSessionUnauthorized,
   StaffStatsSummary,
 } from './access.constants';
+import { notifyAdminSessionUpdated } from '@/features/admin/admin-offline.helpers';
 import {
   isAppOfflineNow,
   isLikelyOfflineError,
@@ -53,18 +55,21 @@ export function useStaffAccountsState({
   const [editPhone, setEditPhone] = useState<string>('');
   const [editNotes, setEditNotes] = useState<string>('');
 
+  const onNotifyRef = useRef(onNotify);
+  onNotifyRef.current = onNotify;
+
   const notify = useCallback(
     (msg: string, type: 'success' | 'error' = 'success') => {
       setFeedback({ msg, type });
-      if (onNotify) onNotify(msg, type);
+      if (onNotifyRef.current) onNotifyRef.current(msg, type);
       setTimeout(() => {
         setFeedback((curr) => (curr?.msg === msg ? null : curr));
       }, 4500);
     },
-    [onNotify]
+    []
   );
 
-  const loadStaffAndHealth = useCallback(async () => {
+  const loadStaffAndHealth = useCallback(async (tokenOverride?: string) => {
     setLoading(true);
     const loadCachedStaff = async () => {
       const cached = await readOfflineCache<{ staffAccounts?: StaffAccountPublic[]; dbHealth?: DbHealthInfo | null }>(
@@ -82,7 +87,8 @@ export function useStaffAccountsState({
     }
     try {
       const res = await fetch('/api/admin/staff', {
-        headers: getAdminAuthHeaders(adminToken),
+        headers: getAdminAuthHeaders(tokenOverride || adminToken),
+        credentials: 'same-origin',
         cache: 'no-store',
       });
       const data = await res.json();
@@ -97,6 +103,7 @@ export function useStaffAccountsState({
           dbHealth: health,
         });
       } else {
+        if (res.status === 401) notifyAdminSessionUnauthorized();
         notify(data.error || 'تعذر تحميل حسابات الموظفين', 'error');
       }
     } catch (err) {
@@ -112,7 +119,7 @@ export function useStaffAccountsState({
   }, [adminToken, notify]);
 
   useEffect(() => {
-    loadStaffAndHealth();
+    void loadStaffAndHealth();
   }, [loadStaffAndHealth]);
 
   const staffStats: StaffStatsSummary = useMemo(() => {
@@ -186,6 +193,7 @@ export function useStaffAccountsState({
       const res = await fetch('/api/admin/staff', {
         method: 'POST',
         headers: getAdminAuthHeaders(adminToken),
+        credentials: 'same-origin',
         body: JSON.stringify({
           displayName: newDisplayName.trim(),
           username: newUsername.trim(),
@@ -198,6 +206,7 @@ export function useStaffAccountsState({
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
+        if (res.status === 401) notifyAdminSessionUnauthorized();
         notify(data.error || 'تعذر إنشاء حساب الموظف', 'error');
         return;
       }
@@ -241,6 +250,7 @@ export function useStaffAccountsState({
       const res = await fetch('/api/admin/staff', {
         method: 'PATCH',
         headers: getAdminAuthHeaders(adminToken),
+        credentials: 'same-origin',
         body: JSON.stringify({
           id: editingAccount.id,
           displayName: editDisplayName.trim(),
@@ -254,28 +264,39 @@ export function useStaffAccountsState({
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
+        if (res.status === 401) notifyAdminSessionUnauthorized();
         notify(data.error || 'تعذر حفظ التعديلات', 'error');
         return;
       }
+      const resolvedEditedRole: AdminRole =
+        data.account?.role === 'admin' ? 'super_admin' : data.account?.role || 'super_admin';
       if (data.rotatedToken) {
-        sessionStorage.setItem('admin_token', data.rotatedToken);
-        localStorage.setItem('admin_token', data.rotatedToken);
+        notifyAdminSessionUpdated({
+          token: data.rotatedToken,
+          role: resolvedEditedRole,
+          username: data.account?.username,
+          displayName: data.account?.displayName,
+        });
+      } else if (adminToken) {
         try {
-          const raw = localStorage.getItem('hafsa_admin_session_v1');
-          const parsed = raw ? JSON.parse(raw) : {};
-          localStorage.setItem(
-            'hafsa_admin_session_v1',
-            JSON.stringify({
-              ...parsed,
-              token: data.rotatedToken,
-              username: data.account.username,
-            })
-          );
+          const sessRaw = localStorage.getItem('nuts_admin_session');
+          const sessObj = sessRaw ? JSON.parse(sessRaw) : null;
+          if (
+            sessObj?.username &&
+            String(sessObj.username).toLowerCase() === editingAccount.username.toLowerCase()
+          ) {
+            notifyAdminSessionUpdated({
+              token: adminToken,
+              role: resolvedEditedRole,
+              username: data.account?.username,
+              displayName: data.account?.displayName,
+            });
+          }
         } catch {}
       }
       notify(`تم تحديث بيانات حساب «${data.account.displayName}» بنجاح`);
       setEditingAccount(null);
-      await loadStaffAndHealth();
+      await loadStaffAndHealth(data.rotatedToken || undefined);
     } catch {
       notify('حدث خطأ أثناء حفظ تعديلات الموظف', 'error');
     } finally {
@@ -289,10 +310,12 @@ export function useStaffAccountsState({
       const res = await fetch('/api/admin/staff', {
         method: 'PATCH',
         headers: getAdminAuthHeaders(adminToken),
+        credentials: 'same-origin',
         body: JSON.stringify({ id: acc.id, active: !acc.active }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
+        if (res.status === 401) notifyAdminSessionUnauthorized();
         notify(data.error || 'تعذر تحديث حالة الحساب', 'error');
         return;
       }
@@ -315,9 +338,11 @@ export function useStaffAccountsState({
       const res = await fetch(`/api/admin/staff?id=${encodeURIComponent(acc.id)}`, {
         method: 'DELETE',
         headers: getAdminAuthHeaders(adminToken),
+        credentials: 'same-origin',
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
+        if (res.status === 401) notifyAdminSessionUnauthorized();
         notify(data.error || 'تعذر حذف الحساب', 'error');
         return;
       }

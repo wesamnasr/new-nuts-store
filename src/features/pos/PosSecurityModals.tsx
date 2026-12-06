@@ -10,6 +10,7 @@ import {
 } from '@/lib/pos-offline-returns';
 import type { AdminRole } from '@/types/store';
 import type { PosPinChallenge } from './pos.types';
+import { notifyAdminSessionUpdated } from '@/features/admin/admin-offline.helpers';
 import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 
 interface PosSecurityModalsProps {
@@ -315,11 +316,21 @@ export default function PosSecurityModals({
                 }
                 const res = await fetch('/api/admin/login', {
                   method: 'POST',
+                  credentials: 'same-origin',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ username: lockedStaffUsername, password: pwd }),
                 });
                 const data = await res.json().catch(() => ({}));
                 if (res.ok && (data.success || data.authenticated)) {
+                  if (data.token) {
+                    notifyAdminSessionUpdated({
+                      token: data.token,
+                      role: data.role || 'cashier',
+                      username: data.username || lockedStaffUsername,
+                      displayName: data.displayName,
+                      expiresAt: data.expiresAt,
+                    });
+                  }
                   setUnlockPassword('');
                   setUnlockError('');
                   onUnlockScreen();

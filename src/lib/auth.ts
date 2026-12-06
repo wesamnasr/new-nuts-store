@@ -53,7 +53,6 @@ if (process.env.NODE_ENV === 'production' && !CONFIGURED_SESSION_SECRET) {
     '[Hafsa Security] ADMIN_SESSION_SECRET is not set in production; deriving runtime key from DATABASE_URL. Please set ADMIN_SESSION_SECRET in Vercel environment variables.'
   );
 }
-const SECRET_SALT = getServerSigningSecret();
 
 export interface StaffTokenMeta {
   staffId?: string;
@@ -168,12 +167,13 @@ export function generateAdminToken(
   username?: string;
   displayName?: string;
 } {
+  const secretSalt = getServerSigningSecret();
   const expiresAt = Date.now() + SESSION_DURATION_MS;
   const resolvedRole = normalizeAdminRole(role);
 
   if (role === undefined && !staffMeta) {
-    const payload = `${expiresAt}:${password}:${SECRET_SALT}`;
-    const sig = crypto.createHmac('sha256', SECRET_SALT).update(payload).digest('hex');
+    const payload = `${expiresAt}:${password}:${secretSalt}`;
+    const sig = crypto.createHmac('sha256', secretSalt).update(payload).digest('hex');
     const token = Buffer.from(JSON.stringify({ expiresAt, sig })).toString('base64url');
     return { token, expiresAt, role: resolvedRole };
   }
@@ -182,8 +182,8 @@ export function generateAdminToken(
     const staffId = staffMeta.staffId || '';
     const username = staffMeta.username || '';
     const displayName = staffMeta.displayName || username;
-    const payload = `${expiresAt}:${resolvedRole}:${staffId}:${username}:${password}:${SECRET_SALT}`;
-    const sig = crypto.createHmac('sha256', SECRET_SALT).update(payload).digest('hex');
+    const payload = `${expiresAt}:${resolvedRole}:${staffId}:${username}:${password}:${secretSalt}`;
+    const sig = crypto.createHmac('sha256', secretSalt).update(payload).digest('hex');
     const token = Buffer.from(
       JSON.stringify({
         expiresAt,
@@ -204,8 +204,8 @@ export function generateAdminToken(
     };
   }
 
-  const payload = `${expiresAt}:${resolvedRole}:${password}:${SECRET_SALT}`;
-  const sig = crypto.createHmac('sha256', SECRET_SALT).update(payload).digest('hex');
+  const payload = `${expiresAt}:${resolvedRole}:${password}:${secretSalt}`;
+  const sig = crypto.createHmac('sha256', secretSalt).update(payload).digest('hex');
   const token = Buffer.from(
     JSON.stringify({ expiresAt, sig, role: resolvedRole })
   ).toString('base64url');
@@ -233,6 +233,7 @@ export function verifyAdminToken(token: string, currentPassword?: string): boole
       return false; // Token expired
     }
 
+    const secretSalt = getServerSigningSecret();
     const tokenRole: AdminRole | undefined = parsed.role
       ? normalizeAdminRole(parsed.role)
       : undefined;
@@ -261,9 +262,9 @@ export function verifyAdminToken(token: string, currentPassword?: string): boole
       }
 
       const secret = currentPassword || account.passwordHash;
-      const expectedPayload = `${parsed.expiresAt}:${resolvedRole}:${parsed.staffId || ''}:${parsed.username || ''}:${secret}:${SECRET_SALT}`;
+      const expectedPayload = `${parsed.expiresAt}:${resolvedRole}:${parsed.staffId || ''}:${parsed.username || ''}:${secret}:${secretSalt}`;
       const expectedSig = crypto
-        .createHmac('sha256', SECRET_SALT)
+        .createHmac('sha256', secretSalt)
         .update(expectedPayload)
         .digest('hex');
 
@@ -289,11 +290,11 @@ export function verifyAdminToken(token: string, currentPassword?: string): boole
     }
 
     const expectedPayload = tokenRole
-      ? `${parsed.expiresAt}:${tokenRole}:${password}:${SECRET_SALT}`
-      : `${parsed.expiresAt}:${password}:${SECRET_SALT}`;
+      ? `${parsed.expiresAt}:${tokenRole}:${password}:${secretSalt}`
+      : `${parsed.expiresAt}:${password}:${secretSalt}`;
 
     const expectedSig = crypto
-      .createHmac('sha256', SECRET_SALT)
+      .createHmac('sha256', secretSalt)
       .update(expectedPayload)
       .digest('hex');
 
@@ -374,40 +375,38 @@ export function extractTokenStaffMeta(token: string | null | undefined): {
 /**
  * Extract admin token from request Authorization header, x-admin-token header, or admin_session cookie.
  */
-export function extractAdminToken(req: Request): string | null {
-  // 1. Authorization header: "Bearer <token>" or raw token
+export function extractAdminTokenCandidates(req: Request): string[] {
+  const candidates: string[] = [];
+  const pushUnique = (val?: string | null) => {
+    const clean = String(val || '').trim();
+    if (clean && !candidates.includes(clean)) candidates.push(clean);
+  };
+
   const authHeader = req.headers.get('authorization') || req.headers.get('Authorization');
   if (authHeader) {
     const match = authHeader.match(/^Bearer\s+(.+)$/i);
-    if (match && match[1]) {
-      return match[1].trim();
-    }
-    if (authHeader.trim() && !authHeader.toLowerCase().startsWith('bearer ')) {
-      return authHeader.trim();
-    }
+    if (match && match[1]) pushUnique(match[1]);
+    else if (!authHeader.toLowerCase().startsWith('bearer ')) pushUnique(authHeader);
   }
 
-  // 2. x-admin-token header
-  const xAdminToken = req.headers.get('x-admin-token') || req.headers.get('X-Admin-Token');
-  if (xAdminToken && xAdminToken.trim()) {
-    return xAdminToken.trim();
-  }
+  pushUnique(req.headers.get('x-admin-token') || req.headers.get('X-Admin-Token'));
 
-  // 3. NextRequest cookies or standard Cookie header
-  if ('cookies' in req && typeof (req as any).cookies?.get === 'function') {
-    const cookieVal = (req as any).cookies.get('admin_session')?.value;
-    if (cookieVal) return String(cookieVal).trim();
+  if ('cookies' in req && typeof (req as { cookies?: { get?: (n: string) => { value?: string } } }).cookies?.get === 'function') {
+    pushUnique((req as { cookies: { get: (n: string) => { value?: string } | undefined } }).cookies.get('admin_session')?.value);
   }
 
   const cookieHeader = req.headers.get('cookie') || req.headers.get('Cookie');
   if (cookieHeader) {
     const match = cookieHeader.match(/(?:^|;\s*)admin_session=([^;]+)/);
-    if (match && match[1]) {
-      return decodeURIComponent(match[1].trim());
-    }
+    if (match && match[1]) pushUnique(decodeURIComponent(match[1].trim()));
   }
 
-  return null;
+  return candidates;
+}
+
+export function extractAdminToken(req: Request): string | null {
+  const candidates = extractAdminTokenCandidates(req);
+  return candidates[0] || null;
 }
 
 /**
@@ -418,6 +417,7 @@ export function verifyAdminRequest(
   allowedRoles?: AdminRole[]
 ): {
   isAuthenticated: boolean;
+  verifiedToken?: string;
   role?: AdminRole;
   staffId?: string;
   username?: string;
@@ -435,8 +435,8 @@ export function verifyAdminRequest(
     };
   }
 
-  const token = extractAdminToken(req);
-  if (!token) {
+  const candidates = extractAdminTokenCandidates(req);
+  if (candidates.length === 0) {
     return {
       isAuthenticated: false,
       statusCode: 401,
@@ -444,8 +444,8 @@ export function verifyAdminRequest(
     };
   }
 
-  const isValid = verifyAdminToken(token);
-  if (!isValid) {
+  const token = candidates.find((cand) => verifyAdminToken(cand));
+  if (!token) {
     return {
       isAuthenticated: false,
       statusCode: 401,
@@ -473,6 +473,7 @@ export function verifyAdminRequest(
 
   return {
     isAuthenticated: true,
+    verifiedToken: token,
     role,
     staffId: meta.staffId,
     username: meta.username,

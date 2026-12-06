@@ -1,4 +1,5 @@
 import type { AdminRole } from '@/types/store';
+import { ensureFreshDesktopLaunchSession } from '@/lib/offline-data-cache';
 import { ADMIN_SESSION_STORAGE_KEY } from './pos.types';
 
 export interface StoredAdminSession {
@@ -10,6 +11,7 @@ export interface StoredAdminSession {
 }
 
 export function readStoredPosSession(options?: { allowExpired?: boolean }): StoredAdminSession {
+  ensureFreshDesktopLaunchSession();
   const allowExpired = Boolean(options?.allowExpired);
   let token = '';
   let role: AdminRole | undefined;

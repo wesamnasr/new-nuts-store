@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbAsync, saveDb, withDbTransaction } from '@/lib/db';
+import { generateAdminToken, normalizeAdminRole } from '@/lib/auth';
 import { normalizeDatabase } from '@/infra/db/seed';
 import {
   getLocalSqliteEngineInfo,
@@ -150,6 +151,7 @@ export async function POST(request: NextRequest) {
 
     if (action === 'apply_bootstrap') {
       const snapshot = body.snapshot as DatabaseSchema;
+      const requestedUser = String(body.username || '').trim().toLowerCase();
       if (!snapshot || !Array.isArray(snapshot.products) || !snapshot.settings) {
         return NextResponse.json({ error: 'نسخة التفعيل غير مكتملة' }, { status: 400 });
       }
@@ -166,9 +168,32 @@ export async function POST(request: NextRequest) {
         lastSyncError: '',
       });
       removeSyncQuarantineItem('*');
+
+      // Issue a fresh valid local session token signed with the newly bootstrapped staff passwordHash
+      // so an already-open /admin screen never hits 401 after Bootstrap replaces staffAccounts!
+      const matchedAdmin =
+        (normalized.staffAccounts || []).find(
+          (a) =>
+            a.active !== false &&
+            normalizeAdminRole(a.role) === 'super_admin' &&
+            requestedUser &&
+            a.username.trim().toLowerCase() === requestedUser
+        ) ||
+        (normalized.staffAccounts || []).find(
+          (a) => a.active !== false && normalizeAdminRole(a.role) === 'super_admin'
+        );
+      const freshSession = matchedAdmin
+        ? generateAdminToken(matchedAdmin.passwordHash, 'super_admin', {
+            staffId: matchedAdmin.id,
+            username: matchedAdmin.username,
+            displayName: matchedAdmin.displayName,
+          })
+        : null;
+
       return NextResponse.json({
         ok: true,
         meta: nextMeta,
+        ...(freshSession ? { freshSession } : {}),
         counts: {
           products: normalized.products.length,
           orders: normalized.orders.length,

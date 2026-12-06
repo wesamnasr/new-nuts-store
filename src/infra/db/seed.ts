@@ -19,6 +19,7 @@ import {
 } from '@/lib/defaults';
 import { normalizeCanonicalAliasesAcrossDb } from '@/lib/legacy-aliases';
 import seedJson from '../../../data/store-db.json';
+import { applyOperationalCatalogAndStaffHygiene } from './catalog-hygiene';
 import { syncStaffAccounts } from './staff-bootstrap';
 
 export const initialDatabase: DatabaseSchema = seedJson as unknown as DatabaseSchema;
@@ -355,6 +356,7 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
   }
 
   syncStaffAccounts(parsed);
+  applyOperationalCatalogAndStaffHygiene(parsed);
   normalizeCanonicalAliasesAcrossDb(parsed);
 
   return parsed;

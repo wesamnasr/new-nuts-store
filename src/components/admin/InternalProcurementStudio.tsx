@@ -390,22 +390,26 @@ export default function InternalProcurementStudio({
       resetDraftForm();
     };
     try {
-      const token =
-        typeof window !== 'undefined' ? sessionStorage.getItem('admin_token') || '' : '';
+      const { readStoredAdminToken, notifyAdminSessionUnauthorized } = await import(
+        '@/features/admin/admin-offline.helpers'
+      );
+      const token = readStoredAdminToken();
       if (isAppOfflineNow()) {
         queueSupplyOffline();
         return;
       }
       const res = await fetch('/api/supply-invoices', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(token ? { Authorization: `Bearer ${token}`, 'x-admin-token': token } : {}),
         },
         body: JSON.stringify(requestBody),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 401) notifyAdminSessionUnauthorized();
         setFeedback({ type: 'error', text: data.error || 'تعذر حفظ فاتورة التوريد' });
         return;
       }

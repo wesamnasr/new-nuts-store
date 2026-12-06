@@ -227,6 +227,9 @@ export default function AdminTabContent(props: AdminTabContentProps) {
 
       {activeTab === 'hr_delivery' && canAccessTab('hr_delivery') && (
         <DeliveryAndEmployeesWorkspace
+          adminToken={session.adminToken}
+          initialDeliveryCompanies={storeData.deliveryCompanies}
+          initialEmployees={storeData.employees}
           currency={currencySymbol}
           canMutate={isFullAdmin}
           onRefreshStore={() => void refreshStore({ force: true })}

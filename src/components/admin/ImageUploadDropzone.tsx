@@ -106,17 +106,24 @@ export default function ImageUploadDropzone({
         });
 
         // Attempt server-side persistence (Vercel Blob / /uploads/...) when admin session exists
-        const token =
-          (typeof window !== 'undefined' &&
-            (sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token'))) ||
-          '';
+        let token = '';
+        if (typeof window !== 'undefined') {
+          token = sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token') || '';
+          if (!token) {
+            try {
+              token = JSON.parse(localStorage.getItem('nuts_admin_session') || '{}')?.token || '';
+            } catch {}
+          }
+        }
 
         if (token) {
           fetch('/api/admin/upload-image', {
             method: 'POST',
+            credentials: 'same-origin',
             headers: {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${token}`,
+              'x-admin-token': token,
             },
             body: JSON.stringify({ dataUrl: webpDataUrl }),
           })

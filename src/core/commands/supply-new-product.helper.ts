@@ -46,10 +46,11 @@ function makeSupplyProductSlug(db: DatabaseSchema, name: string, barcode: string
 
 function nextAvailablePluCode(db: DatabaseSchema): number {
   let maxPlu = 0;
-  const weighted = (db.products || []).filter((p) => p.sellingMode !== 'unit');
-  weighted.forEach((p, idx) => {
-    const plu = resolveStablePluNumber(p, idx);
-    if (plu > maxPlu) maxPlu = plu;
+  const allProducts = db.products || [];
+  allProducts.forEach((p, idx) => {
+    const explicit = typeof p.pluCode === 'number' && Number.isFinite(p.pluCode) ? p.pluCode : 0;
+    const resolved = p.sellingMode !== 'unit' ? resolveStablePluNumber(p, idx) : explicit;
+    if (resolved > maxPlu) maxPlu = resolved;
   });
   return maxPlu + 1;
 }
@@ -212,11 +213,23 @@ export function materializeSupplyNewProductInTx(
     db.categories?.[0]?.id ||
     'nuts';
 
+  const assignedPlu =
+    sellingMode === 'weight' || !cleanBarcode ? nextAvailablePluCode(db) : undefined;
+  const generatedFallbackBarcode =
+    !cleanBarcode && assignedPlu
+      ? String((sellingMode === 'unit' ? 290000 : 200000) + assignedPlu)
+      : undefined;
+  const resolvedBarcode =
+    cleanBarcode ||
+    (generatedFallbackBarcode && !db.products.some((p) => productHasBarcode(p, generatedFallbackBarcode))
+      ? generatedFallbackBarcode
+      : undefined);
+
   const tempKey = item.productId;
   const newId = `prod-sup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const created: Product = {
     id: newId,
-    slug: makeSupplyProductSlug(db, cleanName, cleanBarcode),
+    slug: makeSupplyProductSlug(db, cleanName, resolvedBarcode || ''),
     name: cleanName,
     subtitle: sellingMode === 'unit' ? `يباع بـ ${unitLabel}` : 'يباع بالوزن الطازج',
     categoryId: resolvedCategoryId,
@@ -240,8 +253,8 @@ export function materializeSupplyNewProductInTx(
     inStock: false,
     showInPos: spec.showInPos !== false,
     showOnline: spec.showOnline !== false,
-    barcode: cleanBarcode || undefined,
-    ...(sellingMode === 'weight' ? { pluCode: nextAvailablePluCode(db) } : {}),
+    barcode: resolvedBarcode,
+    ...(assignedPlu ? { pluCode: assignedPlu } : {}),
     lastRestockedAt: opts.nowIso,
     featured: false,
     rating: 5,

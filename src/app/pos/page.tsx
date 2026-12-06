@@ -297,6 +297,8 @@ export default function HafsaPosCashierPage() {
           catalogWidthPct={layout.catalogWidthPct}
           onUpdateCatalogSplitPct={layout.updateCatalogSplitPct}
           posRole={session.posRole}
+          posStaffUsername={session.posStaffUsername}
+          posStaffDisplayName={session.posStaffDisplayName}
           canSeeProfits={canSeeProfits}
           onOpenQuickAddProduct={() => modals.setShowQuickAddProduct(true)}
           isPosAudioMuted={layout.isPosAudioMuted}
@@ -463,9 +465,7 @@ export default function HafsaPosCashierPage() {
         setPosPinLoading={modals.setPosPinLoading}
       />
 
-      {(modals.printedOrder ||
-        modals.printedReturn ||
-        modals.stickerPreviewItem ||
+      {(modals.printedOrder || modals.printedReturn || modals.stickerPreviewItem ||
         (modals.printMode === 'zreport' && (modals.printedShift || session.activeShift))) && (
         <SupermarketReceiptModal
           order={modals.printedOrder}

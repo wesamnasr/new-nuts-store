@@ -4291,10 +4291,12 @@ try {
     assert.equal(mergeRes.status, 200, 'Safe canonical catalog merge must return 200');
     const mergeBody = await mergeRes.json();
     assert.equal(mergeBody.canonicalSyncSummary.addedCount, 36, 'Must add all 36 missing Batch-2 & Coffee products');
-    assert.equal(mergeBody.canonicalSyncSummary.updatedCount, 55, 'Must update metadata on all 55 existing products');
+    assert.equal(mergeBody.canonicalSyncSummary.updatedCount, 57, 'Must update metadata on all 57 existing products');
 
     const afterDb = dbStore.getDb();
-    assert.equal(afterDb.products.length, 91, 'Catalog must now contain all 91 products');
+    assert.equal(afterDb.products.length, seedDb.products.length, 'Catalog must now contain all canonical products');
+    assert.ok(afterDb.products.some((p) => p.id === 'prod-hf-h1-1kg'), 'Catalog must include 1kg Sidr Honey SKU');
+    assert.ok(afterDb.products.some((p) => p.id === 'prod-hf-h2-1kg'), 'Catalog must include 1kg Citrus Honey SKU');
     assert.equal(afterDb.categories.length, 6, 'Catalog must now contain all 6 categories');
     assert.equal(afterDb.settings.allowOutOfStockSale, true, 'allowOutOfStockSale must be enabled');
     assert.equal(afterDb.orders.length, 1, 'Live orders must be 100% preserved');
@@ -4578,6 +4580,18 @@ try {
     syncHelper.applyDesktopPushBatchToCloud(cloudDb, delPush);
     assert.equal(cloudDb.orders.some((o) => o.id === 'ord-pos-3001'), false, 'Deleted Desktop order must be removed from Cloud on sync');
     assert.equal(cloudDb.posExpenses.length, 0, 'Deleted Desktop expenses must reflect 1:1 on Cloud');
+
+    // 5. Mandatory Fresh Login on Every Desktop App Launch (zero lingering cookies/tokens across restarts)
+    assert.ok(
+      mainJsSrc.includes('LAUNCH_SIGNING_SECRET') &&
+        mainJsSrc.includes('clearDesktopAuthCookies') &&
+        mainJsSrc.includes('--hafsa-launch-id='),
+      'desktop/main.js must rotate LAUNCH_SIGNING_SECRET, clear admin_session cookies, and pass launchSessionId on every boot'
+    );
+    assert.ok(
+      offlineCacheSrc.includes('export function ensureFreshDesktopLaunchSession'),
+      'offline-data-cache.ts must purge stale localStorage/sessionStorage auth tokens on new Desktop launchSessionId'
+    );
   });
 } finally {
   h.finish();
