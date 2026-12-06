@@ -506,7 +506,7 @@ export default function SupplyInvoiceEditModal({
                 products={products}
                 categories={effectiveCategories}
                 selectedProductId=""
-                placeholder="ابحث لإضافة صنف للفاتورة (الاسم / الباركود / PLU)..."
+                placeholder="ابحث لإضافة صنف للفاتورة (الاسم / الباركود / كود الميزان)..."
                 onSelectProduct={handleAddProductObj}
                 onRequestQuickAdd={(initialName) => setQuickAddState({ open: true, initialName })}
               />

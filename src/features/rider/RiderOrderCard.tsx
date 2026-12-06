@@ -227,7 +227,7 @@ export default function RiderOrderCard({
         >
           <div>
             <span className="font-bold">
-              {isCod ? 'الدفع عند الاستلام (COD)' : 'طريقة الدفع'}
+              {isCod ? 'تحصيل عند الاستلام' : 'طريقة الدفع'}
             </span>
             <span className="block text-[11px] text-[#6E5D4F] mt-0.5">
               {isCod

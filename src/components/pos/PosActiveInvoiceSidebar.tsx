@@ -327,6 +327,7 @@ export default function PosActiveInvoiceSidebar({
   const isCashShort =
     paymentMethod === 'cod' &&
     posOrderType !== 'phone_delivery' &&
+    posOrderType !== 'whatsapp_online' &&
     cashTenderedInput !== '' &&
     Number(cashTenderedInput) < posNetTotal - 0.01;
   const cashShortRemaining = isCashShort

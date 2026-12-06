@@ -53,15 +53,29 @@ export default function OrderReturnModal({
 
   useEffect(() => {
     if (!order) return;
+    const multiLineIds = new Set<string>();
+    const counts = new Map<string, number>();
+    for (const oi of order.items || []) {
+      counts.set(oi.productId, (counts.get(oi.productId) || 0) + 1);
+    }
+    counts.forEach((cnt, pid) => {
+      if (cnt > 1) multiLineIds.add(pid);
+    });
     setRows(
       (order.items || [])
         .map((it) => {
           const prevReturned = (order.returnRecords || []).reduce((sum, rec) => {
-            const matchedPrev = (rec.items || []).find(
-              (pi) =>
-                (it.cartItemId && pi.cartItemId === it.cartItemId) ||
-                pi.productId === it.productId
-            );
+            const matchedPrev = (rec.items || []).find((pi) => {
+              if (it.cartItemId && pi.cartItemId) {
+                return pi.cartItemId === it.cartItemId;
+              }
+              if (pi.productId !== it.productId) return false;
+              if (!multiLineIds.has(it.productId)) return true;
+              if (pi.weightGrams && it.customWeightGrams) {
+                return Math.abs(pi.weightGrams - it.customWeightGrams) < 0.5;
+              }
+              return !it.weightLabel || !pi.unitLabel || pi.unitLabel === it.weightLabel;
+            });
             return sum + (matchedPrev?.returnQty || 0);
           }, 0);
           const remainingQty = Math.max(0, (Number(it.quantity) || 1) - prevReturned);

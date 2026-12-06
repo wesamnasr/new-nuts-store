@@ -53,16 +53,25 @@ export function buildReturnDraftRows(
   order: Order,
   matchedReturns: PosReturnRecord[]
 ): ReturnDraftRow[] {
+  const counts = new Map<string, number>();
+  for (const oi of order.items || []) {
+    counts.set(oi.productId, (counts.get(oi.productId) || 0) + 1);
+  }
   return (order.items || []).map((it, idx) => {
     const soldQty = Number(it.quantity) || 1;
+    const isMultiLine = (counts.get(it.productId) || 0) > 1;
     const previouslyReturnedQty = matchedReturns.reduce((sum, rec) => {
-      const hit = (rec.items || []).find(
-        (ri) =>
-          (it.cartItemId && ri.cartItemId === it.cartItemId) ||
-          (!it.cartItemId &&
-            ri.productId === it.productId &&
-            (!it.weightLabel || !ri.unitLabel || ri.unitLabel === it.weightLabel))
-      );
+      const hit = (rec.items || []).find((ri) => {
+        if (it.cartItemId && ri.cartItemId) {
+          return ri.cartItemId === it.cartItemId;
+        }
+        if (ri.productId !== it.productId) return false;
+        if (!isMultiLine) return true;
+        if (ri.weightGrams && it.customWeightGrams) {
+          return Math.abs(ri.weightGrams - it.customWeightGrams) < 0.5;
+        }
+        return !it.weightLabel || !ri.unitLabel || ri.unitLabel === it.weightLabel;
+      });
       return sum + (Number(hit?.returnQty) || 0);
     }, 0);
     const remainingQty = Math.max(0, soldQty - previouslyReturnedQty);

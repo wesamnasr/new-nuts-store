@@ -257,8 +257,8 @@ export default function PosShiftSummaryPage({
                 )}
                 <span className="text-xs font-medium text-[#6B5B4E]">
                   {canSeeProfits
-                    ? 'تقرير درج الكاشير الحي وصافي الربح الفعلي (Z-Report Live)'
-                    : 'تقرير درج الكاشير الحي وجرد النقدية الفعلي (Z-Report Live)'}
+                    ? 'تقرير درج الكاشير الحي وصافي الربح الفعلي'
+                    : 'تقرير درج الكاشير الحي وجرد النقدية الفعلي'}
                 </span>
               </div>
               <h2 className="font-cairo font-bold text-xl text-[#231710] mt-1">
@@ -273,7 +273,7 @@ export default function PosShiftSummaryPage({
                 className="min-h-[42px] bg-[#231710] hover:bg-[#3A271C] text-white font-cairo font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer transition"
               >
                 <Printer className="w-4 h-4" />
-                <span>طباعة تقرير الـ Z-Report الحراري (80mm)</span>
+                <span>طباعة تقرير إقفال الوردية الحراري (80 مم)</span>
               </button>
             )}
           </div>
@@ -404,7 +404,7 @@ export default function PosShiftSummaryPage({
               <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E8E0D5] text-xs text-[#6B5B4E] tabular-nums">
                 <div className="flex flex-wrap items-center gap-4">
                   <span>
-                    توريدات عهدة المناديب (COD) بالدرج:{' '}
+                    توريدات عهدة المناديب بالدرج:{' '}
                     <strong className="text-[#231710]">
                       +{activeShift.riderCodSettledTotal || 0} ج.م
                     </strong>
@@ -789,7 +789,7 @@ export default function PosShiftSummaryPage({
             disabled={posLoading || !activeShift || activeShift.status === 'closed'}
             className="w-full min-h-[44px] bg-[#B83B2B] hover:bg-[#9e3123] disabled:opacity-40 text-white font-cairo font-bold text-xs py-3 rounded-xl cursor-pointer transition"
           >
-            اعتماد تقفيل الوردية وتوريد الخزينة (Z-Report)
+            اعتماد تقفيل الوردية وتوريد الخزينة
           </button>
         </form>
 
@@ -1212,7 +1212,7 @@ export default function PosShiftSummaryPage({
           <div className="p-4 border-b border-[#E8E0D5] flex items-center justify-between">
             <h3 className="font-cairo font-bold text-sm text-[#231710] flex items-center gap-1.5">
               <Clock className="w-4 h-4 text-[#9A6836]" />
-              <span>سجل الورديات وتقارير الـ Z-Report ({posShifts.length})</span>
+              <span>سجل الورديات وتقارير الإقفال ({posShifts.length})</span>
             </h3>
           </div>
           <div className="overflow-x-auto max-h-80">
@@ -1289,7 +1289,7 @@ export default function PosShiftSummaryPage({
                           className="min-h-[36px] bg-[#231710] hover:bg-[#3A271C] text-white px-3 py-1.5 rounded-lg text-[11px] font-cairo font-bold inline-flex items-center gap-1 cursor-pointer transition"
                         >
                           <Printer className="w-3 h-3" />
-                          <span>Z-Report</span>
+                          <span>تقرير الإقفال</span>
                         </button>
                       )}
                     </td>

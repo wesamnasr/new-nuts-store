@@ -44,7 +44,7 @@ export const CATEGORY_LABELS: Record<TreasuryTransaction['category'], string> = 
   general_expense: 'مصروفات عامة / تشغيلية',
   pos_expense_safe: 'مصروف تشغيلي مباشر من الخزينة',
   sale_return_refund: 'رد نقدي لمرتجع مبيعات',
-  rider_cod_settlement: 'توريد عهدة مناديب التوصيل (COD)',
+  rider_cod_settlement: 'توريد عهدة مناديب التوصيل',
   owner_deposit: 'إيداع رأس مال / تمويل خزينة',
   owner_withdrawal: 'مسحوبات مالك / إدارة',
   transfer: 'تحويل داخلي بين الحسابات',

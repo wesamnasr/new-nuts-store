@@ -418,7 +418,7 @@ export default function SupermarketReceiptModal({
               : mode === 'sticker'
                 ? 'استيكر الميزان'
                 : mode === 'zreport'
-                  ? 'تقرير تقفيل الوردية (Z-Report)'
+                  ? 'تقرير تقفيل الوردية'
                   : mode === 'return'
                     ? 'إيصال مرتجع مبيعات حراري'
                     : isTaxReceipt
@@ -520,7 +520,7 @@ export default function SupermarketReceiptModal({
               <div>
                 <div className="sr-center">
                   <div className="sr-black text-sm">{storeName}</div>
-                  <div className="text-[11px] sr-bold">تقرير تقفيل وردية الكاشير (Z-Report)</div>
+                  <div className="text-[11px] sr-bold">تقرير تقفيل وردية الكاشير</div>
                   {shift.registerName && (
                     <div className="text-[11px] sr-bold">الجهاز: {shift.registerName}</div>
                   )}
@@ -574,7 +574,7 @@ export default function SupermarketReceiptModal({
                   </div>
                   {shift && (shift.riderCodSettledTotal || 0) > 0 && (
                     <div className="sr-row">
-                      <span>توريدات عهدة المناديب (COD):</span>
+                      <span>توريدات عهدة المناديب:</span>
                       <span className="sr-bold">+{shift.riderCodSettledTotal} ج.م</span>
                     </div>
                   )}

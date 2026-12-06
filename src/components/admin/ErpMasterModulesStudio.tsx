@@ -198,7 +198,7 @@ export default function ErpMasterModulesStudio({
 
   const tabs: Array<{ id: ErpSection; label: string; icon: React.ReactNode }> = [
     { id: 'warehouses', label: 'المخازن والتحويل المخزني', icon: <Building2 className="w-3.5 h-3.5" /> },
-    { id: 'bom', label: 'مكونات الأصناف (BOM)', icon: <Layers className="w-3.5 h-3.5" /> },
+    { id: 'bom', label: 'وصفات ومكونات الأصناف', icon: <Layers className="w-3.5 h-3.5" /> },
     { id: 'modifiers', label: 'طرق التجهيز والإضافات', icon: <Coffee className="w-3.5 h-3.5" /> },
     { id: 'halls_controls', label: 'الصالات والطاولات والتقفيل الأعمى', icon: <Utensils className="w-3.5 h-3.5" /> },
   ];

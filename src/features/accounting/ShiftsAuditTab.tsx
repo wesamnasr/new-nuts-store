@@ -105,7 +105,7 @@ export default function ShiftsAuditTab({
                 <th className="p-2.5 whitespace-nowrap">الفعلي</th>
                 <th className="p-2.5 whitespace-nowrap">الفارق</th>
                 <th className="p-2.5 whitespace-nowrap">صافي الربح</th>
-                <th className="p-2.5 text-center whitespace-nowrap">Z-Report</th>
+                <th className="p-2.5 text-center whitespace-nowrap">تقرير الإقفال</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFE7DC] bg-white">

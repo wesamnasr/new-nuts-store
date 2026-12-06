@@ -36,7 +36,7 @@ interface AdminCommandPaletteProps {
 const ACCOUNTING_SHORTCUTS: Array<{ subtab: string; label: string; keywords: string }> = [
   { subtab: 'trial_balance_ledger', label: 'ميزان المراجعة والقيود وكارت الصنف', keywords: 'ميزان مراجعة قيد يومية قيود يدوي ميزانية كارت صنف ledger' },
   { subtab: 'treasury_ledgers', label: 'تقرير الخزينة والمطابقة المالية', keywords: 'خزينة نقدية انستاباي فودافون كاش بنك سحب ايداع treasury' },
-  { subtab: 'executive_pnl', label: 'قائمة الدخل والأرباح (P&L)', keywords: 'ارباح دخل صافي مالي pnl' },
+  { subtab: 'executive_pnl', label: 'قائمة الدخل والأرباح', keywords: 'ارباح دخل صافي مالي pnl' },
   { subtab: 'daily_income', label: 'تقرير الدخل اليومي', keywords: 'يومي مبيعات اليوم دخل' },
   { subtab: 'shifts', label: 'تدقيق الورديات وعجز الدرج', keywords: 'ورديات درج كاشير عجز فائض' },
   { subtab: 'expenses', label: 'دفتر المصروفات اليومية', keywords: 'مصروفات نثريات ايجار كهرباء' },

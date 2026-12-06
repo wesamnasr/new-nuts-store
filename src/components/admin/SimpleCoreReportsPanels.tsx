@@ -3,7 +3,11 @@
 import React, { useMemo } from 'react';
 import { Order, Product, SupplyInvoice, SupplyReturnRecord } from '@/types/store';
 import { useStore } from '@/context/StoreContext';
-import { calculateNetOrderTax, isRealizedRevenueOrder } from '@/lib/financials';
+import {
+  calculateNetOrderTax,
+  getOrderGrossSettlementTotal,
+  isRealizedRevenueOrder,
+} from '@/lib/financials';
 import {
   getOrderCreatorActor,
   getOrderReturnOrCancelActor,
@@ -470,12 +474,23 @@ export function ReturnsAndBestSellersReportPanel({
     const map = new Map<string, { name: string; qty: number; revenue: number }>();
     for (const o of orders) {
       if (!isRealizedRevenueOrder(o)) continue;
-      if ((o.returnedAmountTotal || 0) >= (o.total || 0) && (o.total || 0) > 0) continue;
+      const grossOrder = getOrderGrossSettlementTotal(o);
+      if ((o.returnedAmountTotal || 0) >= grossOrder && grossOrder > 0) continue;
+      const multiProdIds = new Set<string>();
+      const counts = new Map<string, number>();
+      for (const line of o.items || []) counts.set(line.productId, (counts.get(line.productId) || 0) + 1);
+      counts.forEach((cnt, pid) => { if (cnt > 1) multiProdIds.add(pid); });
       for (const it of o.items || []) {
         const returnedQty = (o.returnRecords || []).reduce((sum, rr) => {
-          const m = (rr.items || []).find((ri) =>
-            it.cartItemId && ri.cartItemId ? ri.cartItemId === it.cartItemId : ri.productId === it.productId
-          );
+          const m = (rr.items || []).find((ri) => {
+            if (it.cartItemId && ri.cartItemId) return ri.cartItemId === it.cartItemId;
+            if (ri.productId !== it.productId) return false;
+            if (!multiProdIds.has(it.productId)) return true;
+            if (ri.weightGrams && it.customWeightGrams) {
+              return Math.abs(ri.weightGrams - it.customWeightGrams) < 0.5;
+            }
+            return !it.weightLabel || !ri.unitLabel || ri.unitLabel === it.weightLabel;
+          });
           return sum + (Number(m?.returnQty) || 0);
         }, 0);
         const netQty = Math.max(0, (Number(it.quantity) || 1) - returnedQty);

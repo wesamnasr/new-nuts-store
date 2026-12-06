@@ -329,7 +329,7 @@ export default function PreLaunchResetSafeguard({
                 </label>
                 <label className="flex items-center gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer">
                   <input type="checkbox" checked={clearShifts} onChange={(e) => setClearShifts(e.target.checked)} />
-                  <span>جميع الورديات وتقارير Z-Report</span>
+                  <span>جميع الورديات وتقارير الإقفال</span>
                 </label>
                 <label className="flex items-center gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer">
                   <input type="checkbox" checked={clearExpenses} onChange={(e) => setClearExpenses(e.target.checked)} />

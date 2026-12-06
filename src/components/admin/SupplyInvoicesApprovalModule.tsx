@@ -955,7 +955,7 @@ export default function SupplyInvoicesApprovalModule({
 
                         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                           <div className="text-[11px] text-[#6B5644] font-medium">
-                            بالضغط على اعتماد الفاتورة سيتم فورياً إضافة الكميات إلى المخزن الموحد وتحديث متوسط التكلفة المرجح (WAC).
+                            بالضغط على اعتماد الفاتورة سيتم فورياً إضافة الكميات إلى المخزن الموحد وتحديث متوسط التكلفة المرجح.
                           </div>
 
                           <div className="flex items-center gap-2">

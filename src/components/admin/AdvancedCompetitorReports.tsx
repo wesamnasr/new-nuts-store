@@ -623,7 +623,7 @@ export default function AdvancedCompetitorReports({
             <div className="overflow-x-auto rounded-xl border border-[#E8E0D5]">
               <table className="w-full text-right text-xs">
                 <thead className="bg-[#FAF6F0] border-b font-bold">
-                  <tr><th className="p-2.5">الباركود / PLU</th><th className="p-2.5">الصنف</th><th className="p-2.5">الوحدة</th><th className="p-2.5">السعر</th><th className="p-2.5">الرصيد</th></tr>
+                  <tr><th className="p-2.5">الباركود / كود الميزان</th><th className="p-2.5">الصنف</th><th className="p-2.5">الوحدة</th><th className="p-2.5">السعر</th><th className="p-2.5">الرصيد</th></tr>
                 </thead>
                 <tbody className="divide-y divide-[#F2ECE2]">
                   {products.map((p, i) => (

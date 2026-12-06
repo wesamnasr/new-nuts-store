@@ -499,7 +499,7 @@ export default function TrialBalanceAndLedgerPanel({
                       <th className="p-2.5">التغير</th>
                       <th className="p-2.5">قبل</th>
                       <th className="p-2.5">بعد</th>
-                      <th className="p-2.5">WAC</th>
+                      <th className="p-2.5">متوسط التكلفة</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#EFE7DC]">

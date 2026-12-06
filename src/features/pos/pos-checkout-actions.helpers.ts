@@ -150,7 +150,7 @@ export function buildOfflinePosOrder(params: {
     ...(params.chosenPaymentMethod === 'split' ? { paymentSplits: params.paymentSplits } : {}),
     paymentReference: params.paymentReference.trim() || undefined,
     clientIdempotencyKey: params.clientOrderId,
-    status: params.posOrderType === 'phone_delivery' || isWhatsappOrder ? 'confirmed' : 'delivered',
+    status: params.posOrderType === 'phone_delivery' || isWhatsappOrder ? 'roasting_packing' : 'delivered',
     createdAt: new Date().toISOString(),
   };
 }
@@ -183,6 +183,7 @@ export function validatePosCheckoutPreFlight(params: {
   if (
     chosenPaymentMethod === 'cod' &&
     posOrderType !== 'phone_delivery' &&
+    posOrderType !== 'whatsapp_online' &&
     cashTenderedInput !== '' &&
     Number(cashTenderedInput) < posNetTotal - 0.01
   ) {

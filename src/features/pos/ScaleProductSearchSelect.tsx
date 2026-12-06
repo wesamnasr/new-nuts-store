@@ -98,7 +98,7 @@ export default function ScaleProductSearchSelect({
                     pickProduct(filtered[0]);
                   }
                 }}
-                placeholder="ابحث بالاسم أو الباركود أو رقم PLU..."
+                placeholder="ابحث بالاسم أو الباركود أو كود الميزان..."
                 className="w-full min-h-[36px] bg-white border border-[#DEC9AF] focus:border-[#231710] rounded-xl pr-8 pl-7 py-1.5 text-xs font-bold text-[#231710] outline-none"
               />
               {query && (
@@ -153,7 +153,7 @@ export default function ScaleProductSearchSelect({
                           }`}
                         >
                           المتاح: {fmtNum(p.stockKg ?? 50)} كجم
-                          {p.pluCode ? ` • PLU #${p.pluCode}` : ''}
+                          {p.pluCode ? ` • كود ميزان #${p.pluCode}` : ''}
                         </div>
                       </div>
                     </div>

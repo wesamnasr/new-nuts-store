@@ -553,7 +553,7 @@ export default function InventoryAdjustmentModal({
                   </span>
                 </div>
                 <div>
-                  <span className="text-gray-500 block text-[11px]">متوسط التكلفة (WAC):</span>
+                  <span className="text-gray-500 block text-[11px]">متوسط التكلفة:</span>
                   <span className="font-black text-sm text-[#231710]">
                     {unitCost} ج.م / {stockUnitLabel}
                   </span>

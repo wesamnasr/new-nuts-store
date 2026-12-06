@@ -102,7 +102,7 @@ export default function AccountantIsolationPortal({
   const exportMenuItems = [
     {
       id: 'income_csv',
-      label: 'قائمة الدخل والأرباح (CSV)',
+      label: 'قائمة الدخل والأرباح (إكسل)',
       description: 'ملخص الإيرادات والتكاليف وصافي الربح',
       icon: <Download className="w-4 h-4" />,
       onClick: () =>
@@ -113,7 +113,7 @@ export default function AccountantIsolationPortal({
     },
     {
       id: 'orders_csv',
-      label: 'تصدير الفواتير (CSV)',
+      label: 'تصدير الفواتير (إكسل)',
       description: `سجل فواتير الأونلاين والكاشير (${analytics.filteredOrders.length})`,
       icon: <FileSpreadsheet className="w-4 h-4" />,
       onClick: () => {
@@ -129,8 +129,8 @@ export default function AccountantIsolationPortal({
     },
     {
       id: 'shifts_csv',
-      label: 'تصدير الورديات (CSV)',
-      description: `تدقيق الدرج وتقارير Z-Report (${analytics.report.shiftAudits.length})`,
+      label: 'تصدير الورديات (إكسل)',
+      description: `تدقيق الدرج وتقارير إقفال الورديات (${analytics.report.shiftAudits.length})`,
       icon: <Download className="w-4 h-4" />,
       onClick: () =>
         downloadBlobCsv(
@@ -140,7 +140,7 @@ export default function AccountantIsolationPortal({
     },
     {
       id: 'expenses_csv',
-      label: 'دفتر المصروفات (CSV)',
+      label: 'دفتر المصروفات (إكسل)',
       description: `مصروفات التشغيل المسحوبة من الدرج (${analytics.filteredExpenses.length})`,
       icon: <Download className="w-4 h-4" />,
       onClick: () =>
@@ -151,7 +151,7 @@ export default function AccountantIsolationPortal({
     },
     {
       id: 'supply_csv',
-      label: 'سجل التوريدات (CSV)',
+      label: 'سجل التوريدات (إكسل)',
       description: `فواتير التوريد والموردين (${analytics.filteredSupplyInvoices.length})`,
       icon: <Download className="w-4 h-4" />,
       onClick: () =>

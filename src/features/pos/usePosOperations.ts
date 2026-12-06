@@ -169,7 +169,7 @@ export function usePosOperations({
       });
       setOfflineQueueCount(getPosOfflineQueue().length + getPosOfflineReturnsQueue().length + getPosOfflineOpsQueue().length);
       onShiftClosedZReport(closedOffline);
-      showToast('تم تقفيل الوردية أوفلاين وإصدار Z-Report', 'يمكنك فتح الوردية التالية فوراً وستتم المزامنة تلقائياً عند عودة الإنترنت');
+      showToast('تم تقفيل الوردية أوفلاين وإصدار تقرير الإقفال', 'يمكنك فتح الوردية التالية فوراً وستتم المزامنة تلقائياً عند عودة الإنترنت');
     };
     try {
       if (isCurrentlyOffline()) {
@@ -210,7 +210,7 @@ export function usePosOperations({
         void refreshStore({ force: true });
         broadcastLiveSync('shift');
         onShiftClosedZReport(data.closedShift || activeShift);
-        showToast('تم تقفيل الوردية وتوريد الحصيلة للخزينة وإصدار Z-Report');
+        showToast('تم تقفيل الوردية وتوريد الحصيلة للخزينة وإصدار تقرير الإقفال');
         return true;
       } else {
         showToast('تعذر تقفيل الوردية', data.error);
