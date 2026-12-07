@@ -16,6 +16,7 @@ import {
 import { useStore } from '@/context/StoreContext';
 import { getSafeImageUrl } from '@/lib/defaults';
 import { getResolvedAboutZones, getResolvedBranchMedia } from '@/lib/dynamic-storefront';
+import { STORE_GEO, resolveStoreGoogleMapsUrl } from '@/lib/seo';
 import { formatWhatsAppPhone } from '@/lib/validation';
 
 function renderAboutZoneIcon(iconName: string) {
@@ -153,7 +154,7 @@ export default function AboutPage() {
                 <span>تواصل عبر واتساب</span>
               </a>
               <a
-                href={settings?.googleMapsUrl || 'https://maps.google.com/?q=28.5036,30.8004'}
+                href={resolveStoreGoogleMapsUrl(settings?.googleMapsUrl)}
                 target="_blank"
                 rel="noreferrer"
                 className="bg-[#FAF6F0] hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-xs sm:text-sm px-5 py-3 rounded-xl inline-flex items-center gap-2 transition"
@@ -174,7 +175,7 @@ export default function AboutPage() {
             <div className="rounded-2xl overflow-hidden border border-[#E8E0D5] h-64 sm:h-72 bg-[#FAF6F0]">
               <iframe
                 title={`موقع ${storeName}`}
-                src="https://www.google.com/maps?q=28.5036,30.8004&hl=ar&z=15&output=embed"
+                src={STORE_GEO.embedMapsUrl}
                 className="w-full h-full border-0"
                 loading="lazy"
               />

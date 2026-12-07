@@ -20,7 +20,7 @@ export const revalidate = 60;
  */
 export async function generateStaticParams() {
   const db = await getDbAsync();
-  const products = db.products || [];
+  const products = (db.products || []).filter((p) => p && p.showOnline !== false);
   return products.map((p) => ({
     slug: p.slug || p.id,
   }));
@@ -61,6 +61,9 @@ export async function generateMetadata({
     alternates: {
       canonical: canonicalUrl,
     },
+    ...(product.showOnline === false
+      ? { robots: { index: false, follow: true } }
+      : {}),
     openGraph: {
       title,
       description,
@@ -190,7 +193,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
         image: productImages,
         description: product.description,
         sku: product.id,
-        category: category?.name || product.subCategory || 'مكسرات وبن محمصة حفصة',
+        mpn: product.id,
         brand: {
           '@type': 'Brand',
           name: db.settings?.storeName || 'محمصة حفصة للبن والمكسرات',

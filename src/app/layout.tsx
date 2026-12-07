@@ -58,14 +58,6 @@ export const metadata: Metadata = {
   creator: BRAND_NAME_AR,
   publisher: BRAND_NAME_AR,
   category: 'food & beverages',
-  alternates: {
-    canonical: SITE_URL,
-    languages: {
-      'ar-EG': SITE_URL,
-      ar: SITE_URL,
-      'x-default': SITE_URL,
-    },
-  },
   robots: {
     index: true,
     follow: true,

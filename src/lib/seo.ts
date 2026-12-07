@@ -5,9 +5,13 @@ export const SITE_URL = 'https://hafsahnuts.com';
 export const BRAND_NAME_AR = 'محمصة حفصة للبن والمكسرات';
 export const BRAND_NAME_EN = 'Hafsa Roastery & Nuts';
 
+export const OFFICIAL_GOOGLE_MAPS_URL = 'https://maps.app.goo.gl/eiz2ZqdBg897rWbz9';
+export const OFFICIAL_GOOGLE_MAPS_EMBED_URL =
+  'https://www.google.com/maps?q=28.498704,30.808511&hl=ar&z=17&output=embed';
+
 export const STORE_GEO = {
-  latitude: 28.5036,
-  longitude: 30.8004,
+  latitude: 28.498704,
+  longitude: 30.808511,
   regionCode: 'EG-MN',
   placeName: 'Bani Mazar, Minya, Egypt',
   streetAddressAr: 'أمام مسجد ومجمع الزراعيين مباشرة — مركز بني مزار',
@@ -15,8 +19,21 @@ export const STORE_GEO = {
   regionAr: 'المنيا',
   countryCode: 'EG',
   telephone: '+201107677672',
-  googleMapsUrl: 'https://maps.google.com/?q=28.5036,30.8004',
+  googleMapsUrl: OFFICIAL_GOOGLE_MAPS_URL,
+  embedMapsUrl: OFFICIAL_GOOGLE_MAPS_EMBED_URL,
 } as const;
+
+export function resolveStoreGoogleMapsUrl(configuredUrl?: string | null): string {
+  const raw = typeof configuredUrl === 'string' ? configuredUrl.trim() : '';
+  if (
+    !raw ||
+    raw.includes('28.5036,30.8004') ||
+    raw.includes('Cairo+Egypt')
+  ) {
+    return OFFICIAL_GOOGLE_MAPS_URL;
+  }
+  return raw;
+}
 
 export function toAbsoluteUrl(pathOrUrl?: string | null): string {
   const raw = typeof pathOrUrl === 'string' ? pathOrUrl.trim() : '';
@@ -251,6 +268,7 @@ export function buildRootJsonLdGraph() {
         currenciesAccepted: 'EGP',
         paymentAccepted: 'Cash, Vodafone Cash, InstaPay',
         hasMap: STORE_GEO.googleMapsUrl,
+        sameAs: [STORE_GEO.googleMapsUrl],
         address: {
           '@type': 'PostalAddress',
           streetAddress: STORE_GEO.streetAddressAr,

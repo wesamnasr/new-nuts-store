@@ -58,6 +58,16 @@ const nextConfig = {
   async redirects() {
     return [
       {
+        source: '/custom-box',
+        destination: '/build-box',
+        permanent: true,
+      },
+      {
+        source: '/track-order',
+        destination: '/track',
+        permanent: true,
+      },
+      {
         source: '/products/:slug',
         destination: '/product/:slug',
         permanent: true,

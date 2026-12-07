@@ -86,6 +86,7 @@ export default function MobileBottomNav() {
 
         <Link
           href="/cart"
+          rel="nofollow"
           className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors ${
             pathname?.startsWith('/cart')
               ? 'text-[#231710] font-extrabold bg-[#F3ECE1]/85'

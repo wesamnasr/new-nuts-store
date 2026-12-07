@@ -1,6 +1,8 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import { getDbAsync } from '@/lib/db';
 import { sanitizePublicStoreData } from '@/lib/auth';
+import { SITE_URL } from '@/lib/seo';
 import {
   sortCategoriesForStorefront,
   sortProductsForStorefront,
@@ -8,6 +10,17 @@ import {
 import HomePageClient from '@/components/home/HomePageClient';
 
 export const revalidate = 60;
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: SITE_URL,
+    languages: {
+      'ar-EG': SITE_URL,
+      ar: SITE_URL,
+      'x-default': SITE_URL,
+    },
+  },
+};
 
 export default async function HomePage() {
   const db = await getDbAsync();

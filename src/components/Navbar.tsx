@@ -461,6 +461,7 @@ export default function Navbar() {
               ) : (
                 <Link
                   href="/track"
+                  rel="nofollow"
                   className={`hidden sm:inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 rounded-control transition ${
                     isDarkNavbar
                       ? 'text-[#FAF6F0] hover:bg-white/10'

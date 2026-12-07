@@ -8,6 +8,7 @@ const NOINDEX_PREFIXES = [
   '/supplier',
   '/accountant',
   '/rider',
+  '/cart',
   '/checkout',
   '/track',
   '/track-order',

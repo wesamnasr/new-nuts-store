@@ -11,6 +11,7 @@ import {
   getSafeImageUrl,
 } from '@/lib/defaults';
 import { getResolvedBranchMedia } from '@/lib/dynamic-storefront';
+import { resolveStoreGoogleMapsUrl } from '@/lib/seo';
 
 export default function StoreBranchAndVipSection() {
   const { activeVipMember, storeData } = useStore();
@@ -108,10 +109,7 @@ export default function StoreBranchAndVipSection() {
 
           <div className="pt-2.5 sm:pt-4 border-t border-[#EFE7DB] flex flex-wrap items-center gap-2 sm:gap-3">
             <a
-              href={
-                settings?.googleMapsUrl ||
-                'https://maps.google.com/?q=28.5036,30.8004'
-              }
+              href={resolveStoreGoogleMapsUrl(settings?.googleMapsUrl)}
               target="_blank"
               rel="noreferrer"
               className="min-h-[36px] sm:min-h-[46px] bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] font-cairo font-extrabold text-xs sm:text-sm px-4 sm:px-5 py-2 sm:py-2.5 rounded-control inline-flex items-center gap-1.5 sm:gap-2 transition-all duration-200 shadow-subtle"

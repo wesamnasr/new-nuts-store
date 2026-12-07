@@ -20,6 +20,7 @@ import {
 import { sortCategoriesForStorefront } from '@/lib/storefront-order';
 import { formatWhatsAppPhone } from '@/lib/validation';
 import { useIsProductLanding } from '@/lib/ad-mode';
+import { resolveStoreGoogleMapsUrl } from '@/lib/seo';
 
 export default function Footer() {
   const { storeData, cartCount } = useStore();
@@ -86,7 +87,15 @@ export default function Footer() {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-[#5C493C]">
-            {settings?.address || 'مركز بني مزار — أمام مسجد الزراعيين مباشرة'} •{' '}
+            <a
+              href={resolveStoreGoogleMapsUrl(settings?.googleMapsUrl)}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[#9A6836] transition"
+            >
+              {settings?.address || 'مركز بني مزار — أمام مسجد الزراعيين مباشرة'}
+            </a>{' '}
+            •{' '}
             <a
               href={`tel:${settings?.supportPhone || '01107677672'}`}
               className="font-bold text-[#231710] tabular-nums hover:text-[#9A6836]"
@@ -161,10 +170,15 @@ export default function Footer() {
           <div className="space-y-1 sm:space-y-2.5 text-xs sm:text-sm text-[#5C493C]">
             <p className="flex items-start gap-1.5 sm:gap-2">
               <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#9A6836] shrink-0 mt-0.5" />
-              <span>
+              <a
+                href={resolveStoreGoogleMapsUrl(settings?.googleMapsUrl)}
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-[#9A6836] transition"
+              >
                 {settings?.address ||
                   'مركز بني مزار، المنيا — أمام مسجد ومجمع الزراعيين'}
-              </span>
+              </a>
             </p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:block sm:space-y-2.5">
               <p className="flex items-center gap-1.5 sm:gap-2">
@@ -213,6 +227,7 @@ export default function Footer() {
               <li key={cat.id}>
                 <Link
                   href={`/shop?cat=${cat.id}`}
+                  rel="nofollow"
                   className="hover:text-[#9A6836] transition"
                 >
                   {formatCategoryName(cat.name)}
@@ -249,7 +264,7 @@ export default function Footer() {
           </h4>
           <ul className="space-y-1.5 sm:space-y-2.5 text-xs sm:text-sm text-[#5C493C] font-bold">
             <li>
-              <Link href="/track" className="hover:text-[#9A6836] transition">
+              <Link href="/track" rel="nofollow" className="hover:text-[#9A6836] transition">
                 تتبع حالة الطلب
               </Link>
             </li>
@@ -268,6 +283,7 @@ export default function Footer() {
             <li>
               <Link
                 href="/checkout"
+                rel="nofollow"
                 className="hover:text-[#9A6836] transition"
               >
                 إتمام الطلب والشحن

@@ -62,16 +62,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
-  const categoryEntries: MetadataRoute.Sitemap = (db.categories || [])
-    .filter((c) => c && c.id)
-    .map((cat) => ({
-      url: `${SITE_URL}/shop?cat=${encodeURIComponent(cat.id)}`,
-      lastModified: now,
-      changeFrequency: 'daily' as const,
-      priority: 0.85,
-      images: cat.image ? [toAbsoluteUrl(getSafeImageUrl(cat.image))] : undefined,
-    }));
-
   const seenSlugs = new Set<string>();
   const productEntries: MetadataRoute.Sitemap = (db.products || [])
     .filter((p) => p && p.showOnline !== false)
@@ -96,5 +86,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       return acc;
     }, []);
 
-  return [...staticEntries, ...categoryEntries, ...productEntries];
+  return [...staticEntries, ...productEntries];
 }
