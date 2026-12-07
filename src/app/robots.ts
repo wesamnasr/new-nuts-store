@@ -14,6 +14,7 @@ export default function robots(): MetadataRoute.Robots {
           '/build-box',
           '/coffee-blender',
           '/vip',
+          '/return-policy',
         ],
         disallow: [
           '/admin',

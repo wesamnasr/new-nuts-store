@@ -119,6 +119,12 @@ export default function Footer() {
             >
               تصفح المتجر
             </Link>
+            <Link
+              href="/return-policy"
+              className="min-h-[36px] sm:min-h-[44px] inline-flex items-center px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-control bg-[#FFFDF9] hover:bg-[#FAF6F0] text-[#5C493C] hover:text-[#231710] border border-[#E6DDD0] text-xs sm:text-sm font-cairo font-bold transition"
+            >
+              سياسة الاسترجاع
+            </Link>
           </div>
           <div suppressHydrationWarning className="text-xs text-[#5C493C] pt-2 border-t border-[#E6DDD0]">
             © {new Date().getFullYear()} {storeName}
@@ -278,6 +284,11 @@ export default function Footer() {
             <li>
               <Link href="/about" className="hover:text-[#9A6836] transition">
                 عنوان الفرع والتواصل
+              </Link>
+            </li>
+            <li>
+              <Link href="/return-policy" className="hover:text-[#9A6836] transition">
+                سياسة الاسترجاع والاستبدال
               </Link>
             </li>
             <li>

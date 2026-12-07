@@ -161,6 +161,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   };
   const returnPolicyObj = {
     '@type': 'MerchantReturnPolicy',
+    url: `${SITE_URL}/return-policy`,
     applicableCountry: 'EG',
     returnPolicyCategory:
       'https://schema.org/MerchantReturnFiniteReturnWindow',
