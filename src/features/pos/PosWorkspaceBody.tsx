@@ -136,6 +136,17 @@ export interface PosWorkspaceBodyProps {
     packagingActualCounts?: Record<string, number>,
     managerPin?: string
   ) => Promise<boolean | void>;
+  onHandoverShift?: (params: {
+    actualClosingCash: number;
+    floatCarriedForward: number;
+    nextShiftPeriod: 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل';
+    notes?: string;
+    managerPin?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  heldInvoicesCount?: number;
+  unsettledRiderOrdersCount?: number;
+  unsettledRiderCodAmount?: number;
+  initialShiftSubTab?: 'drawer_ops' | 'close_shift' | 'handover' | 'open_shift' | 'history';
   onAddExpense: (
     title: string,
     amount: number,
@@ -314,12 +325,17 @@ export default function PosWorkspaceBody(p: PosWorkspaceBodyProps) {
           suggestedOpeningFloat={p.suggestedOpeningFloat}
           maxCashierExpenseWithoutPin={p.maxCashierExpenseWithoutPin}
           expenseCategories={p.expenseCategories}
+          heldInvoicesCount={p.heldInvoicesCount}
+          unsettledRiderOrdersCount={p.unsettledRiderOrdersCount}
+          unsettledRiderCodAmount={p.unsettledRiderCodAmount}
+          initialSubTab={p.initialShiftSubTab}
           posLoading={p.posLoading}
           defaultCashierName={p.defaultCashierName}
           defaultCashierUsername={p.defaultCashierUsername}
           requireEmployeeCredentials={p.requireEmployeeCredentials}
           onOpenNewShift={p.onOpenNewShift}
           onCloseShift={p.onCloseShift}
+          onHandoverShift={p.onHandoverShift}
           onAddExpense={p.onAddExpense}
           onCashMovement={p.onCashMovement}
           onPrintShiftZReport={(shift) => p.openPrintPreview('zreport', { shift })}

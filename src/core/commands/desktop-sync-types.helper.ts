@@ -211,7 +211,7 @@ export function applyCmsSnapshotToDb(db: DatabaseSchema, cms: CloudCmsSnapshot):
 
 export function buildDesktopPushPayload(
   localDb: DatabaseSchema,
-  hubVersion = '2.0.4',
+  hubVersion = '2.0.5',
   lastPullAt = ''
 ): DesktopPushPayload {
   const safeSettings = structuredClone(localDb.settings);

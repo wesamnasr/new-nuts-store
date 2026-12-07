@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import StatCard from '@/components/ui/StatCard';
 import AdminOverviewCharts from '@/components/admin/AdminOverviewCharts';
+import { useStore } from '@/context/StoreContext';
+import AdminLiveShiftControlCard from '@/features/admin/shifts/AdminLiveShiftControlCard';
 import type {
   AdminRole,
   Category,
@@ -84,6 +86,7 @@ export default function AdminOverviewTab({
   onToggleProductStock,
   onPrintInvoice,
 }: AdminOverviewTabProps) {
+  const { refreshStore } = useStore();
   const [overviewDetailsOpen, setOverviewDetailsOpen] = useState(false);
 
   const overviewDateFilter = useMemo<FinancialDateRangeFilter>(
@@ -358,6 +361,17 @@ export default function AdminOverviewTab({
           }
         />
       </div>
+
+      {/* Live Active Shift Monitor & Direct Open/Close Control (Manager & Accountant) */}
+      {(isFullAdmin || currentRole === 'accountant') && (
+        <AdminLiveShiftControlCard
+          posShifts={storeData.posShifts || []}
+          canMutate={isFullAdmin}
+          compact
+          onRefreshStore={refreshStore}
+          onOpenFullShiftsTab={() => onSelectTab('accounting_portal', { subtab: 'shifts' })}
+        />
+      )}
 
       {/* Executive Visual Analytics Charts */}
       <AdminOverviewCharts orders={dateFilteredOrders} currencySymbol={currencySymbol} />

@@ -42,15 +42,14 @@ export function runOpenShiftInTx(
   const suppliedEmpPass = String(body.employeePassword || '');
 
   // Mandatory Shift Mode (permanent for ALL roles: Cashier, Admin, Accountant):
-  // The shift MUST be opened strictly in the name & identity of the logged-in user with their own password.
+  // The shift MUST be opened strictly in the name & identity of the logged-in user.
+  // Password re-entry is optional when already authenticated via signed session token,
+  // but if supplied explicitly it MUST match the employee's real password.
   if (suppliedEmpUser && actorUsername && suppliedEmpUser !== actorUsername) {
     throw new CommandError(
-      'لا يمكن فتح وردية باسم موظف آخر — يجب فتح الوردية باسم وكلمة مرور الحساب المسجّل دخوله حالياً فقط.',
+      'لا يمكن فتح وردية باسم موظف آخر — يجب فتح الوردية باسم الحساب المسجّل دخوله حالياً فقط.',
       403
     );
-  }
-  if (!suppliedEmpPass.trim()) {
-    throw new CommandError('يرجى إدخال كلمة مرور حسابك لفتح الوردية.', 400);
   }
 
   const staffList = Array.isArray(db.staffAccounts) ? db.staffAccounts : [];
@@ -75,15 +74,17 @@ export function runOpenShiftInTx(
       403
     );
   }
-  const passOk =
-    verifyPasswordConstantTime(suppliedEmpPass, matchedStaff.passwordHash) ||
-    (Boolean(matchedStaff.isPrimary) &&
-      verifyPasswordConstantTime(
-        suppliedEmpPass,
-        getRolePasswordFromSettings(db.settings, matchedStaff.role)
-      ));
-  if (!passOk) {
-    throw new CommandError('كلمة مرور حسابك غير صحيحة — تعذر فتح الوردية.', 401);
+  if (suppliedEmpPass.trim()) {
+    const passOk =
+      verifyPasswordConstantTime(suppliedEmpPass, matchedStaff.passwordHash) ||
+      (Boolean(matchedStaff.isPrimary) &&
+        verifyPasswordConstantTime(
+          suppliedEmpPass,
+          getRolePasswordFromSettings(db.settings, matchedStaff.role)
+        ));
+    if (!passOk) {
+      throw new CommandError('كلمة مرور حسابك غير صحيحة — تعذر فتح الوردية.', 401);
+    }
   }
 
   const verifiedShiftCashierName = (

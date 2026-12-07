@@ -94,7 +94,13 @@ export async function POST(request: Request) {
 
     let result: { status: number; payload: Record<string, unknown> };
 
-    if (action === 'open_shift' || action === 'close_shift' || action === 'cash_movement' || action === 'correct_payment_method') {
+    if (
+      action === 'open_shift' ||
+      action === 'close_shift' ||
+      action === 'handover_shift' ||
+      action === 'cash_movement' ||
+      action === 'correct_payment_method'
+    ) {
       result = await executeShift({ mode: action, actor, body });
     } else if (
       action === 'authorize_manual_drawer_open' ||

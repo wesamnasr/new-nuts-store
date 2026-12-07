@@ -1351,6 +1351,7 @@ try {
     freshDb.settings = {
       ...(freshDb.settings || {}),
       posWorkMode: 'shift',
+      managerPin: '9988',
       rolePermissions: {
         ...(freshDb.settings?.rolePermissions || {}),
         accountant: ['overview', 'accounting_portal', 'cashier_portal', 'orders', 'products'],
@@ -1452,16 +1453,16 @@ try {
       assert.equal(blockedJson.requiresOpenShift, true);
     }
 
-    // 4. Shift open guards: missing password (400), wrong password (401), spoofing another user (403), missing openingCash (400)
+    // 4. Shift open guards: unauthenticated (401), wrong explicit password (401), spoofing another user (403), missing openingCash (400)
     assert.equal(
-      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: ahmedHeaders, body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 500 }) }))).status,
-      400,
-      'Missing password must be rejected with 400'
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 500 }) }))).status,
+      401,
+      'Unauthenticated shift open must be rejected with 401'
     );
     assert.equal(
       (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: ahmedHeaders, body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 500, employeePassword: 'Wrong#Password99' }) }))).status,
       401,
-      'Wrong password must be rejected with 401'
+      'Explicit wrong password must be rejected with 401'
     );
     assert.equal(
       (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: ahmedHeaders, body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 500, employeeUsername: 'cashier_mohamed', employeePassword: mohamedPass }) }))).status,
@@ -1469,12 +1470,12 @@ try {
       'Opening shift under another employee username must be rejected with 403'
     );
     assert.equal(
-      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: ahmedHeaders, body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', employeePassword: ahmedPass }) }))).status,
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: ahmedHeaders, body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1' }) }))).status,
       400,
       'Missing openingCash must be rejected with 400'
     );
 
-    // 5. Cashier Ahmed opens shift with HIS OWN password -> locked to his real identity even if fake cashierName is sent
+    // 5. Cashier Ahmed opens shift instantly via his authenticated session (NO second password prompt!) -> locked to his real identity even if fake cashierName is sent
     const ahmedOpenRes = await posRoute.POST(
       new NextRequest('http://localhost:3000/api/pos', {
         method: 'POST',
@@ -1484,7 +1485,6 @@ try {
           registerId: 'reg-1',
           openingCash: 500,
           cashierName: 'اسم مزيف لا يجب استخدامه',
-          employeePassword: ahmedPass,
         }),
       })
     );
@@ -1499,22 +1499,66 @@ try {
       201
     );
 
-    // 6. Mohamed & Admin MUST be blocked (403) from selling while Ahmed's shift is still open on reg-1
-    for (const [label, hdrs] of [['Cashier Mohamed', mohamedHeaders], ['Admin', adminHeaders]]) {
-      const crossSale = await posRoute.POST(
-        new NextRequest('http://localhost:3000/api/pos', {
-          method: 'POST',
-          headers: hdrs,
-          body: JSON.stringify(makeSaleBody(`cross-${label}`)),
-        })
-      );
-      assert.equal(crossSale.status, 403, `${label} must not sell on Ahmed's open shift`);
-      assert.equal((await crossSale.json()).requiresOwnShift, true);
-    }
+    // 6. Cashier Mohamed MUST be blocked (403) from selling while Ahmed's shift is still open, whereas Admin CAN sell directly (201)
+    const mohamedCrossSale = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: mohamedHeaders,
+        body: JSON.stringify(makeSaleBody('cross-mohamed')),
+      })
+    );
+    assert.equal(mohamedCrossSale.status, 403, 'Cashier Mohamed must not sell on Ahmed open shift before handover');
+    assert.equal((await mohamedCrossSale.json()).requiresOwnShift, true);
 
-    // 7. Close Ahmed's shift -> Admin opens his own shift & sells -> Close -> Accountant opens his own shift & sells
+    const adminDirectSale = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify(makeSaleBody('admin-direct-on-open-shift')),
+      })
+    );
+    assert.equal(adminDirectSale.status, 201, 'Admin must be allowed to sell directly on an open shift');
+
+    // 7. Atomic 1-Step Shift Handover: Mohamed closes Ahmed's shift (with Manager PIN) and opens his own shift with carried-forward float (250 EGP), then closes -> Admin & Accountant open/close cleanly
+    const expectedBeforeHandover = 500 + testW.price * 2;
+    const handoverNoPin = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: mohamedHeaders,
+        body: JSON.stringify({
+          action: 'handover_shift',
+          registerId: 'reg-1',
+          actualClosingCash: expectedBeforeHandover,
+          floatCarriedForward: 250,
+          nextShiftPeriod: 'الوردية المسائية',
+        }),
+      })
+    );
+    assert.equal(handoverNoPin.status, 403, 'Handover of another cashier shift without Manager PIN must fail atomically with 403');
+    assert.equal(dbStore.getDb().posShifts.filter((s) => s.status === 'open').length, 1);
+    assert.equal(dbStore.getDb().posShifts.find((s) => s.status === 'open').cashierId, 'cashier_ahmed');
+
+    const handoverOk = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: mohamedHeaders,
+        body: JSON.stringify({
+          action: 'handover_shift',
+          registerId: 'reg-1',
+          actualClosingCash: expectedBeforeHandover,
+          floatCarriedForward: 250,
+          nextShiftPeriod: 'الوردية المسائية',
+          managerPin: '9988',
+        }),
+      })
+    );
+    assert.equal(handoverOk.status, 200, 'Atomic 1-step shift handover with valid Manager PIN must succeed');
+    const hoJson = await handoverOk.json();
+    assert.equal(hoJson.closedShift.cashierId, 'cashier_ahmed');
+    assert.equal(hoJson.activeShift.cashierId, 'cashier_mohamed');
+    assert.equal(hoJson.activeShift.openingCash, 250);
     assert.equal(
-      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: ahmedHeaders, body: JSON.stringify({ action: 'close_shift', registerId: 'reg-1', actualCash: 500 + testW.price }) }))).status,
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: mohamedHeaders, body: JSON.stringify({ action: 'close_shift', registerId: 'reg-1', actualCash: 250, floatCarriedForward: 0 }) }))).status,
       200
     );
 
@@ -1522,7 +1566,7 @@ try {
       new NextRequest('http://localhost:3000/api/pos', {
         method: 'POST',
         headers: adminHeaders,
-        body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 300, employeePassword: adminPass }),
+        body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 300 }),
       })
     );
     assert.equal(adminOpenRes.status, 200);
@@ -1540,7 +1584,7 @@ try {
       new NextRequest('http://localhost:3000/api/pos', {
         method: 'POST',
         headers: accHeaders,
-        body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 0, employeePassword: accPass }),
+        body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 0 }),
       })
     );
     assert.equal(accOpenRes.status, 200);

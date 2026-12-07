@@ -79,16 +79,16 @@ export function validateAndPreparePosSale(
   );
   if (!activeShift) {
     throw new CommandError(
-      'نظام الورديات الإلزامي مفعّل — لا يمكن إتمام أي عملية بيع قبل فتح وردية باسمك وإدخال المبلغ الافتتاحي وكلمة السر.',
+      'نظام الورديات الإلزامي مفعّل — لا يمكن إتمام أي عملية بيع قبل فتح وردية وتحديد عهدة الدرج الافتتاحية.',
       400,
       { requiresOpenShift: true }
     );
   }
   const actorUserNorm = String(actor.username || '').trim().toLowerCase();
   const shiftOwnerNorm = String(activeShift.cashierId || '').trim().toLowerCase();
-  if (actorUserNorm && shiftOwnerNorm && shiftOwnerNorm !== actorUserNorm) {
+  if (!canSeeProfits && actorUserNorm && shiftOwnerNorm && shiftOwnerNorm !== actorUserNorm) {
     throw new CommandError(
-      `الوردية المفتوحة حالياً على هذه الماكينة باسم «${activeShift.cashierName}» — يجب تقفيلها أولاً ثم فتح وردية جديدة باسمك (${actor.displayName || actor.username}) قبل البيع.`,
+      `الوردية المفتوحة حالياً باسم «${activeShift.cashierName}» — يرجى تقفيلها واستلام ورديتك الجديدة (${actor.displayName || actor.username}) قبل البيع.`,
       403,
       { requiresOwnShift: true, shiftOwnerName: activeShift.cashierName }
     );

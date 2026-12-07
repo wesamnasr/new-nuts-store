@@ -36,8 +36,8 @@ export async function executeOpenShiftOffline(params: {
 }): Promise<{ ok: boolean; error?: string; shiftId?: string }> {
   const targetUser = (params.credentials?.employeeUsername || params.actorUsername || '').trim();
   const targetPass = params.credentials?.employeePassword || '';
-  if (!targetPass.trim()) {
-    return { ok: false, error: 'يرجى إدخال كلمة مرور حسابك لفتح الوردية.' };
+  if (!targetUser) {
+    return { ok: false, error: 'يرجى تسجيل الدخول بحساب موظف صالح قبل فتح الوردية.' };
   }
   if (
     params.credentials?.employeeUsername &&
@@ -46,13 +46,19 @@ export async function executeOpenShiftOffline(params: {
   ) {
     return {
       ok: false,
-      error: 'لا يمكن فتح وردية باسم موظف آخر — يجب فتح الوردية باسم وكلمة مرور الحساب المسجّل دخوله حالياً فقط.',
+      error: 'لا يمكن فتح وردية باسم موظف آخر — يجب فتح الوردية باسم الحساب المسجّل دخوله حالياً فقط.',
     };
   }
 
-  const check = await verifyOfflineStaffCredentialsLocally(targetUser, targetPass);
-  if (!check.ok) {
-    return { ok: false, error: check.error || 'كلمة مرور حسابك غير صحيحة — تعذر فتح الوردية أوفلاين.' };
+  let verifiedUsername = targetUser;
+  let verifiedDisplayName = (params.actorDisplayName || params.cashierName || targetUser).trim();
+  if (targetPass.trim()) {
+    const check = await verifyOfflineStaffCredentialsLocally(targetUser, targetPass);
+    if (!check.ok) {
+      return { ok: false, error: check.error || 'كلمة مرور حسابك غير صحيحة — تعذر فتح الوردية أوفلاين.' };
+    }
+    if (check.entry?.username) verifiedUsername = check.entry.username;
+    if (check.entry?.displayName) verifiedDisplayName = check.entry.displayName.trim();
   }
 
   const nowIso = new Date().toISOString();
@@ -60,12 +66,7 @@ export async function executeOpenShiftOffline(params: {
   const clientShiftId = `shift-off-${Date.now()}-${suffix.toLowerCase()}`;
   const shiftNumber = `SHIFT-OFF-${suffix}`;
   const safeOpening = Math.max(0, round2(params.openingCash));
-  const verifiedName = (
-    check.entry?.displayName ||
-    params.actorDisplayName ||
-    params.cashierName ||
-    targetUser
-  ).trim();
+  const verifiedName = verifiedDisplayName || verifiedUsername;
 
   enqueuePosOfflineOp({
     id: clientShiftId,
@@ -73,17 +74,17 @@ export async function executeOpenShiftOffline(params: {
     opType: 'open_shift',
     createdAt: nowIso,
     registerId: params.selectedRegisterId || 'reg-1',
-    registerName: params.selectedRegObj?.name || 'ماكينة كاشير 1 (الرئيسية)',
+    registerName: params.selectedRegObj?.name || 'درج الكاشير الرئيسي',
     clientShiftId,
     shiftNumber,
-    actorUsername: check.entry?.username || targetUser,
+    actorUsername: verifiedUsername,
     actorDisplayName: verifiedName,
     payload: {
       openingCash: safeOpening,
       shiftPeriod: params.shiftPeriod,
       cupsOpeningCount: Math.max(0, Math.round(Number(params.cupsOpeningCount) || 0)),
       packagingOpeningCounts: params.packagingOpeningCounts,
-      cashierId: check.entry?.username || targetUser,
+      cashierId: verifiedUsername,
       cashierName: verifiedName,
     },
   });

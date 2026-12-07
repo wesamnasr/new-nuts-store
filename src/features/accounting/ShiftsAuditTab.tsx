@@ -11,6 +11,8 @@ import {
 } from '@/lib/financials';
 import { updateUrlQueryParams } from '@/lib/url-sync';
 import { downloadBlobCsv, TABLE_PAGE_SIZE } from './accounting.constants';
+import AdminLiveShiftControlCard from '@/features/admin/shifts/AdminLiveShiftControlCard';
+import { formatCleanStaffName } from '@/features/pos/shift-drawer/shift-drawer.helpers';
 
 interface ShiftsAuditTabProps {
   report: FinancialSummaryReport;
@@ -22,6 +24,8 @@ interface ShiftsAuditTabProps {
   datePreset: DateRangePreset;
   showTables: boolean;
   showCards: boolean;
+  canMutate?: boolean;
+  onRefreshStore?: (opts?: { force?: boolean }) => void | Promise<void>;
   onSelectShiftForZReport: (shift: PosShift) => void;
 }
 
@@ -32,6 +36,8 @@ export default function ShiftsAuditTab({
   shiftsSafePage,
   setShiftsPage,
   datePreset,
+  canMutate = false,
+  onRefreshStore,
   onSelectShiftForZReport,
 }: ShiftsAuditTabProps) {
   const totals = useMemo(
@@ -49,17 +55,22 @@ export default function ShiftsAuditTab({
     [report.shiftAudits]
   );
 
-  if (report.shiftAudits.length === 0) {
-    return (
-      <div className="bg-white rounded-2xl p-6 text-center border border-[#E8E0D5] text-[#6B5A4E] font-bold text-xs">
-        لا توجد ورديات كاشير مسجلة في هذه الفترة
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-3 tabular-nums">
-      {/* Single-Row Top Summary Bar */}
+      <AdminLiveShiftControlCard
+        posShifts={posShifts}
+        canMutate={canMutate}
+        onRefreshStore={onRefreshStore}
+        onSelectShiftForZReport={onSelectShiftForZReport}
+      />
+
+      {report.shiftAudits.length === 0 ? (
+        <div className="bg-white rounded-2xl p-6 text-center border border-[#E8E0D5] text-[#6B5A4E] font-bold text-xs">
+          لا توجد ورديات كاشير مسجلة في هذه الفترة الزمنية المحددة
+        </div>
+      ) : (
+        <>
+          {/* Single-Row Top Summary Bar */}
       <div className="px-4 py-2.5 rounded-xl bg-[#FAF6F0]/80 border border-[#E8E0D5] flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
           <span className="text-[#6B5A4E]">الورديات: <strong className="text-[#231710]">{report.shiftAudits.length}</strong></span>
@@ -116,7 +127,7 @@ export default function ShiftsAuditTab({
                 return (
                   <tr key={shift.shiftId} className="hover:bg-[#FAF6F0]/60 transition">
                     <td className="p-2.5 font-mono font-black text-[#231710]">{shift.shiftNumber}</td>
-                    <td className="p-2.5 font-bold text-[#231710]">{shift.cashierName}</td>
+                    <td className="p-2.5 font-bold text-[#231710]">{formatCleanStaffName(shift.cashierName)}</td>
                     <td className="p-2.5">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -185,6 +196,8 @@ export default function ShiftsAuditTab({
           </table>
         </DataTableShell>
       </div>
+        </>
+      )}
     </div>
   );
 }

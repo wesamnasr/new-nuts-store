@@ -297,6 +297,8 @@ export default function AccountantIsolationPortal({
             datePreset={analytics.datePreset}
             showTables={analytics.showTables}
             showCards={analytics.showCards}
+            canMutate={canMutate}
+            onRefreshStore={onRefreshStore}
             onSelectShiftForZReport={analytics.setSelectedShiftForZReport}
           />
         )}

@@ -210,17 +210,19 @@ export default function PosTopBar({
               }}
               title={
                 blindCloseActive && !canSeeProfits
-                  ? `وردية مفتوحة نشطة (${activeShift.shiftNumber})`
-                  : `درج الوردية: ${activeShift.expectedCashInDrawer} ${currency}`
+                  ? `وردية نشطة (${activeShift.shiftNumber} — ${activeShift.cashierName}) — اضغط لإدارة الدرج أو التقفيل`
+                  : `وردية ${activeShift.shiftNumber} (${activeShift.cashierName}) • درج الوردية: ${activeShift.expectedCashInDrawer} ${currency}`
               }
               className="min-h-[36px] bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 rounded-lg py-1.5 px-2.5 text-xs font-cairo font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition tabular-nums"
             >
-              <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" />
+              <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse shrink-0" />
               {blindCloseActive && !canSeeProfits ? (
-                <span>وردية • {activeShift.shiftNumber}</span>
+                <span>وردية {activeShift.shiftNumber.replace('SHIFT-', '#')} • الدرج والتقفيل</span>
               ) : (
                 <>
-                  <span className="hidden 2xl:inline text-emerald-800">درج الوردية:</span>
+                  <span className="hidden xl:inline text-emerald-800">
+                    وردية {activeShift.shiftNumber.replace('SHIFT-', '#')}:
+                  </span>
                   <span>
                     {activeShift.expectedCashInDrawer} {currency}
                   </span>
@@ -234,10 +236,10 @@ export default function PosTopBar({
                 setActivePage('shift_summary');
                 syncPosUrl({ posPage: 'shift_summary', posSub: null });
               }}
-              className="min-h-[36px] bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-cairo font-extrabold py-1.5 px-2.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
+              className="min-h-[36px] bg-[#D4AF37] hover:bg-[#c39e2b] text-[#231710] border border-[#C88A4B] text-xs font-cairo font-extrabold py-1.5 px-3 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition"
             >
-              <Wallet className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-              <span>افتح وردية</span>
+              <Wallet className="w-3.5 h-3.5 shrink-0" />
+              <span>فتح وردية</span>
             </button>
           )}
 

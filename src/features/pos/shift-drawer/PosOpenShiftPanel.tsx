@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, KeyRound, Package, Unlock, UserCheck } from 'lucide-react';
-import { PACKAGING_CATEGORY_SPECS } from '@/lib/packaging-custody';
+import { Banknote, CheckCircle2, ShieldCheck, Unlock, UserCheck } from 'lucide-react';
 import {
   defaultShiftPeriodByHour,
+  FLOAT_QUICK_PRESETS,
   formatCleanStaffName,
   formatMoneyEgp,
   SHIFT_PERIOD_OPTIONS,
@@ -12,13 +12,13 @@ import {
 } from './shift-drawer.helpers';
 
 interface PosOpenShiftPanelProps {
-  registerName?: string;
   lockedCashierName: string;
   lockedCashierUsername: string;
+  roleLabel?: string;
   canSeeProfits: boolean;
   suggestedOpeningFloat: number;
-  requireEmployeeCredentials: boolean;
   posLoading: boolean;
+  compact?: boolean;
   onOpenNewShift: (
     cashierName: string,
     shiftPeriod: ShiftPeriodLabel,
@@ -36,67 +36,67 @@ interface PosOpenShiftPanelProps {
 }
 
 export default function PosOpenShiftPanel({
-  registerName,
   lockedCashierName,
   lockedCashierUsername,
+  roleLabel,
   canSeeProfits,
   suggestedOpeningFloat,
-  requireEmployeeCredentials,
   posLoading,
+  compact = false,
   onOpenNewShift,
   onOpenedSuccess,
 }: PosOpenShiftPanelProps) {
-  const [empPassword, setEmpPassword] = useState('');
   const [managerPin, setManagerPin] = useState('');
   const [floatDiffReason, setFloatDiffReason] = useState<'returned_to_safe' | 'opening_shortage'>(
     'returned_to_safe'
   );
   const [shiftPeriod, setShiftPeriod] = useState<ShiftPeriodLabel>(defaultShiftPeriodByHour);
-  const [openingCash, setOpeningCash] = useState<number>(
-    suggestedOpeningFloat > 0 ? suggestedOpeningFloat : 0
+  const [openingCashInput, setOpeningCashInput] = useState<string>(
+    String(suggestedOpeningFloat > 0 ? suggestedOpeningFloat : 0)
   );
-  const [showPackagingCustody, setShowPackagingCustody] = useState(false);
-  const [pkgOpening, setPkgOpening] = useState<Record<string, number>>({
-    turkish_cup: 0,
-    espresso_cold_cup: 0,
-    snacks_cup: 0,
-    gift_box: 0,
-  });
+  const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     if (suggestedOpeningFloat > 0) {
-      setOpeningCash(suggestedOpeningFloat);
+      setOpeningCashInput((prev) =>
+        prev === '' || prev === '0' ? String(suggestedOpeningFloat) : prev
+      );
     }
   }, [suggestedOpeningFloat]);
 
+  const parsedOpening =
+    openingCashInput.trim() === '' ? NaN : Math.round(Number(openingCashInput) * 100) / 100;
+  const isOpeningValid = Number.isFinite(parsedOpening) && parsedOpening >= 0;
+  const openingCash = isOpeningValid ? parsedOpening : 0;
+
   const hasShortfall =
-    suggestedOpeningFloat > 0 &&
-    Number.isFinite(openingCash) &&
-    openingCash >= 0 &&
-    openingCash < suggestedOpeningFloat;
+    suggestedOpeningFloat > 0 && isOpeningValid && openingCash < suggestedOpeningFloat;
   const shortfallAmt = hasShortfall
     ? Math.round((suggestedOpeningFloat - openingCash) * 100) / 100
     : 0;
+  const cleanName = formatCleanStaffName(lockedCashierName);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    const hasPkg = Object.values(pkgOpening).some((v) => v > 0);
-    const totalCups =
-      (pkgOpening.turkish_cup || 0) +
-      (pkgOpening.espresso_cold_cup || 0) +
-      (pkgOpening.snacks_cup || 0);
+    if (!isOpeningValid) {
+      setErrorMsg('يرجى إدخال عهدة الدرج الافتتاحية (أدخل 0 إذا كان الدرج فارغاً)');
+      return;
+    }
+    if (hasShortfall && !canSeeProfits && !managerPin.trim()) {
+      setErrorMsg('فتح الوردية بمبلغ أقل من الفكّة المرحّلة يتطلب كود المدير السري');
+      return;
+    }
 
     const res = await onOpenNewShift(
-      formatCleanStaffName(lockedCashierName),
+      cleanName,
       shiftPeriod,
-      Math.max(0, Number(openingCash) || 0),
-      totalCups > 0 ? totalCups : undefined,
-      hasPkg ? pkgOpening : undefined,
+      openingCash,
+      undefined,
+      undefined,
       {
         employeeUsername: lockedCashierUsername || undefined,
-        employeePassword: empPassword,
         ...(hasShortfall
           ? {
               floatDifferenceReason: floatDiffReason,
@@ -107,64 +107,85 @@ export default function PosOpenShiftPanel({
     );
 
     if (res && res.ok === false) {
-      setErrorMsg(res.error || 'تعذر فتح الوردية — تحقق من كلمة المرور والمبلغ الافتتاحي');
+      setErrorMsg(res.error || 'تعذر فتح الوردية — تحقق من البيانات وحاول مرة أخرى');
       return;
     }
 
-    setEmpPassword('');
     setManagerPin('');
-    setPkgOpening({ turkish_cup: 0, espresso_cold_cup: 0, snacks_cup: 0, gift_box: 0 });
+    setNotes('');
     onOpenedSuccess?.();
   };
 
   return (
     <form
       onSubmit={handleSubmit}
-      className="max-w-2xl mx-auto bg-white rounded-2xl border border-[#E8E0D5] overflow-hidden shadow-xs"
+      className={`${
+        compact ? 'max-w-lg my-4 sm:my-6' : 'max-w-xl'
+      } mx-auto bg-white rounded-2xl border border-[#E8E0D5] overflow-hidden shadow-md`}
     >
+      {/* Clean Espresso Header */}
       <div className="bg-[#231710] text-[#FAF6F0] px-5 py-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#D4AF37] text-[#231710] flex items-center justify-center shrink-0">
             <Unlock className="w-5 h-5" />
           </div>
           <div>
             <h3 className="font-cairo font-extrabold text-sm sm:text-base text-white">
-              فتح وردية عمل جديدة {registerName ? `(${registerName})` : ''}
+              فتح وردية جديدة وبدء البيع
             </h3>
             <p className="text-[11px] text-[#FAF6F0]/75">
-              استلم عهدة الدرج الآن لبدء إصدار فواتير البيع وتوثيق الحركات النقدية
+              تُفتح الوردية مباشرة بحسابك الحالي بمجرد تحديد عهدة الفكّة في الدرج
             </p>
           </div>
         </div>
       </div>
 
       <div className="p-5 space-y-4">
-        {/* Logged-In Cashier Identity */}
+        {/* Verified Logged-In User Identity */}
         <div className="bg-[#FAF6F0] border border-[#DEC9AF] rounded-xl p-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#231710] text-[#D4AF37] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#231710] text-[#D4AF37] flex items-center justify-center shrink-0">
               <UserCheck className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <span className="text-[10px] font-bold text-[#6B5B4E] block">
-                الموظف المستلم للوردية:
+                مسؤول الوردية (الحساب النشط):
               </span>
-              <span className="text-xs font-extrabold text-[#231710] truncate block">
-                {formatCleanStaffName(lockedCashierName)}
-              </span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs font-extrabold text-[#231710] truncate">{cleanName}</span>
+                {roleLabel && (
+                  <span className="text-[10px] font-bold bg-white border border-[#E8E0D5] text-[#6B5B4E] px-1.5 py-0.5 rounded">
+                    {roleLabel}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-          {lockedCashierUsername && (
-            <span
-              dir="ltr"
-              className="text-[11px] font-mono font-bold bg-white border border-[#E8E0D5] text-[#231710] px-2.5 py-1 rounded-lg shrink-0"
-            >
-              @{lockedCashierUsername}
-            </span>
-          )}
+
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-50 text-[#166534] border border-emerald-200 px-2.5 py-1 rounded-lg shrink-0">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>{lockedCashierUsername ? `@${lockedCashierUsername}` : 'درج الكاشير'}</span>
+          </span>
         </div>
 
-        {/* Period Touch Buttons */}
+        {/* Carried-Forward Float Banner (if previous shift left change in drawer) */}
+        {suggestedOpeningFloat > 0 && (
+          <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 tabular-nums">
+            <span className="text-xs font-bold text-[#166534] flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>فكّة مرحّلة بالدرج من الوردية السابقة:</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpeningCashInput(String(suggestedOpeningFloat))}
+              className="px-2.5 py-1 rounded-lg bg-[#166534] text-white text-xs font-cairo font-extrabold cursor-pointer"
+            >
+              {formatMoneyEgp(suggestedOpeningFloat)} ج.م
+            </button>
+          </div>
+        )}
+
+        {/* Shift Period Touch Pills */}
         <div className="space-y-1.5">
           <label className="text-xs font-cairo font-extrabold text-[#231710] block">
             فترة الوردية:
@@ -187,58 +208,41 @@ export default function PosOpenShiftPanel({
           </div>
         </div>
 
-        {/* Opening Cash & Password */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 tabular-nums">
-          <div className="space-y-1.5">
-            <label className="text-xs font-cairo font-extrabold text-[#231710] block">
-              عهدة الفكّة الافتتاحية بالدرج (ج.م):
-            </label>
-            <input
-              type="number"
-              min={0}
-              value={openingCash}
-              onChange={(e) => setOpeningCash(Math.max(0, Number(e.target.value) || 0))}
-              className="w-full min-h-[44px] bg-[#FAF6F0] focus:bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3.5 py-2 text-sm font-black outline-none"
-            />
-            <div className="flex items-center gap-1">
-              {[0, 200, 500, 1000].map((val) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setOpeningCash(val)}
-                  className={`flex-1 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
-                    openingCash === val
-                      ? 'bg-[#D4AF37] text-[#231710] border-[#C88A4B]'
-                      : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5] hover:bg-[#F3ECE1]'
-                  }`}
-                >
-                  {val}
-                </button>
-              ))}
-            </div>
+        {/* Opening Drawer Float Cash */}
+        <div className="space-y-2 tabular-nums">
+          <label className="text-xs font-cairo font-extrabold text-[#231710] flex items-center gap-1.5">
+            <Banknote className="w-4 h-4 text-[#C88A4B]" />
+            <span>عهدة الفكّة الافتتاحية الموجودة بالدرج الآن (ج.م):</span>
+          </label>
+          <input
+            type="text"
+            inputMode="decimal"
+            dir="ltr"
+            required
+            value={openingCashInput}
+            onChange={(e) => setOpeningCashInput(e.target.value.replace(/[^0-9.]/g, ''))}
+            placeholder="0"
+            className="w-full min-h-[48px] bg-[#FAF6F0] focus:bg-white border-2 border-[#C88A4B]/50 focus:border-[#231710] rounded-xl px-4 py-2 text-lg font-black text-right text-[#231710] outline-none"
+          />
+          <div className="grid grid-cols-5 gap-1.5">
+            {FLOAT_QUICK_PRESETS.map((val) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setOpeningCashInput(String(val))}
+                className={`min-h-[36px] rounded-xl text-xs font-bold border cursor-pointer transition ${
+                  isOpeningValid && openingCash === val
+                    ? 'bg-[#D4AF37] text-[#231710] border-[#C88A4B] font-extrabold'
+                    : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5] hover:bg-[#F3ECE1]'
+                }`}
+              >
+                {val === 0 ? 'بدون (0)' : `${val} ج`}
+              </button>
+            ))}
           </div>
-
-          {requireEmployeeCredentials && (
-            <div className="space-y-1.5">
-              <label className="text-xs font-cairo font-extrabold text-[#231710] flex items-center gap-1">
-                <KeyRound className="w-3.5 h-3.5 text-[#C88A4B]" />
-                <span>كلمة مرور حسابك للتأكيد *:</span>
-              </label>
-              <input
-                type="password"
-                dir="ltr"
-                required
-                autoComplete="current-password"
-                value={empPassword}
-                onChange={(e) => setEmpPassword(e.target.value)}
-                placeholder="أدخل كلمة المرور..."
-                className="w-full min-h-[44px] bg-[#FAF6F0] focus:bg-white border-2 border-[#C88A4B]/50 focus:border-[#231710] rounded-xl px-3.5 py-2 text-xs font-mono font-bold outline-none"
-              />
-            </div>
-          )}
         </div>
 
-        {/* Shortfall Guard */}
+        {/* Shortfall Guard ONLY if opening with less cash than previous shift carried forward */}
         {hasShortfall && (
           <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2 tabular-nums">
             <div className="text-xs font-bold text-amber-950">
@@ -263,57 +267,22 @@ export default function PosOpenShiftPanel({
                 required
                 value={managerPin}
                 onChange={(e) => setManagerPin(e.target.value)}
-                placeholder="كود المدير السري للاعتماد..."
-                className="w-full min-h-[38px] bg-white border border-amber-400 rounded-lg px-3 py-1.5 text-xs font-mono font-bold outline-none"
+                placeholder="أدخل كود المدير السري للاعتماد..."
+                className="w-full min-h-[40px] bg-white border border-amber-400 rounded-lg px-3 py-1.5 text-xs font-mono font-bold outline-none"
               />
             )}
           </div>
         )}
 
-        {/* Collapsible Optional Bar Cups Custody */}
-        <div className="border border-[#E8E0D5] rounded-xl overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setShowPackagingCustody((v) => !v)}
-            className="w-full px-3.5 py-2.5 bg-[#FAF6F0] hover:bg-[#F3ECE1] flex items-center justify-between text-xs font-cairo font-bold text-[#231710] cursor-pointer transition"
-          >
-            <span className="flex items-center gap-1.5">
-              <Package className="w-4 h-4 text-[#C88A4B]" />
-              <span>تسجيل عهدة الأكواب والعلب الفارغة أول الوردية (اختياري)</span>
-            </span>
-            {showPackagingCustody ? (
-              <ChevronUp className="w-4 h-4 text-[#6B5B4E]" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-[#6B5B4E]" />
-            )}
-          </button>
-
-          {showPackagingCustody && (
-            <div className="p-3 bg-white grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
-              {PACKAGING_CATEGORY_SPECS.map((spec) => (
-                <div
-                  key={spec.key}
-                  className="bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl p-2 space-y-1"
-                >
-                  <span className="text-[11px] font-bold text-[#231710] block">{spec.shortLabel}</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={pkgOpening[spec.key] || ''}
-                    onChange={(e) =>
-                      setPkgOpening((prev) => ({
-                        ...prev,
-                        [spec.key]: Math.max(0, Math.round(Number(e.target.value) || 0)),
-                      }))
-                    }
-                    placeholder="0"
-                    className="w-full min-h-[34px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-lg px-2 py-1 text-center text-xs font-extrabold outline-none"
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        {!compact && (
+          <input
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="ملاحظة افتتاحية (اختياري)..."
+            className="w-full min-h-[38px] bg-[#FAF6F0] focus:bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
+          />
+        )}
 
         {errorMsg && (
           <div className="bg-rose-50 border border-rose-200 text-[#B91C1C] rounded-xl px-3.5 py-2.5 text-xs font-bold">
@@ -323,10 +292,10 @@ export default function PosOpenShiftPanel({
 
         <button
           type="submit"
-          disabled={posLoading}
-          className="w-full min-h-[46px] bg-[#D4AF37] hover:bg-[#c39e2b] disabled:opacity-40 text-[#231710] font-cairo font-extrabold text-sm py-3 rounded-xl cursor-pointer transition"
+          disabled={posLoading || !isOpeningValid}
+          className="w-full min-h-[48px] bg-[#D4AF37] hover:bg-[#c39e2b] disabled:opacity-40 text-[#231710] font-cairo font-extrabold text-sm py-3 rounded-xl cursor-pointer transition shadow-xs"
         >
-          تأكيد وفتح الوردية الآن
+          {posLoading ? 'جارٍ فتح الوردية...' : `فتح الوردية وبدء البيع فوراً — ${cleanName}`}
         </button>
       </div>
     </form>

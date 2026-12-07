@@ -1,14 +1,18 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Banknote, Clock, Lock, Unlock } from 'lucide-react';
+import { ArrowLeftRight, Banknote, Clock, Lock, Unlock } from 'lucide-react';
 import type { PosExpense, PosRegisterConfig, PosShift } from '@/types/store';
 import PosShiftLiveHeader from '@/features/pos/shift-drawer/PosShiftLiveHeader';
 import PosDrawerOpsTab from '@/features/pos/shift-drawer/PosDrawerOpsTab';
 import PosCloseShiftWizard from '@/features/pos/shift-drawer/PosCloseShiftWizard';
+import PosShiftHandoverPanel from '@/features/pos/shift-drawer/PosShiftHandoverPanel';
 import PosOpenShiftPanel from '@/features/pos/shift-drawer/PosOpenShiftPanel';
 import PosShiftsArchiveTable from '@/features/pos/shift-drawer/PosShiftsArchiveTable';
-import type { ShiftWorkspaceTab } from '@/features/pos/shift-drawer/shift-drawer.helpers';
+import type {
+  ShiftPeriodLabel,
+  ShiftWorkspaceTab,
+} from '@/features/pos/shift-drawer/shift-drawer.helpers';
 
 interface PosShiftSummaryPageProps {
   activeShift: PosShift | null;
@@ -23,13 +27,17 @@ interface PosShiftSummaryPageProps {
   suggestedOpeningFloat?: number;
   maxCashierExpenseWithoutPin?: number;
   expenseCategories?: Array<{ key: string; label: string }>;
+  heldInvoicesCount?: number;
+  unsettledRiderOrdersCount?: number;
+  unsettledRiderCodAmount?: number;
+  initialSubTab?: ShiftWorkspaceTab;
   posLoading: boolean;
   defaultCashierName?: string;
   defaultCashierUsername?: string;
   requireEmployeeCredentials?: boolean;
   onOpenNewShift: (
     cashierName: string,
-    shiftPeriod: 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل',
+    shiftPeriod: ShiftPeriodLabel,
     openingCash: number,
     cupsOpeningCount?: number,
     packagingOpeningCounts?: Record<string, number>,
@@ -48,6 +56,13 @@ interface PosShiftSummaryPageProps {
     packagingActualCounts?: Record<string, number>,
     managerPin?: string
   ) => Promise<boolean | void>;
+  onHandoverShift?: (params: {
+    actualClosingCash: number;
+    floatCarriedForward: number;
+    nextShiftPeriod: ShiftPeriodLabel;
+    notes?: string;
+    managerPin?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
   onAddExpense: (
     title: string,
     amount: number,
@@ -63,8 +78,6 @@ interface PosShiftSummaryPageProps {
 
 export default function PosShiftSummaryPage({
   activeShift,
-  posRegisters = [],
-  selectedRegisterId = 'reg-1',
   posShifts,
   posExpenses,
   canSeeProfits,
@@ -72,12 +85,16 @@ export default function PosShiftSummaryPage({
   suggestedOpeningFloat = 0,
   maxCashierExpenseWithoutPin = 100,
   expenseCategories = [],
+  heldInvoicesCount = 0,
+  unsettledRiderOrdersCount = 0,
+  unsettledRiderCodAmount = 0,
+  initialSubTab,
   posLoading,
   defaultCashierName,
   defaultCashierUsername,
-  requireEmployeeCredentials = true,
   onOpenNewShift,
   onCloseShift,
+  onHandoverShift,
   onAddExpense,
   onCashMovement,
   onPrintShiftZReport,
@@ -86,31 +103,36 @@ export default function PosShiftSummaryPage({
   const isBlindCloseActive = Boolean(enableBlindShiftClose && !canSeeProfits);
   const lockedCashierName = (defaultCashierName || defaultCashierUsername || 'الموظف الحالي').trim();
   const lockedCashierUsername = (defaultCashierUsername || '').trim();
-  const selectedRegObj = posRegisters.find((r) => r.id === selectedRegisterId);
 
-  const isClosingOtherCashierShift = Boolean(
+  const isOtherEmployeeShift = Boolean(
     activeShift &&
       activeShift.status === 'open' &&
-      !canSeeProfits &&
       activeShift.cashierId &&
       lockedCashierUsername &&
       activeShift.cashierId.trim().toLowerCase() !== lockedCashierUsername.toLowerCase()
   );
 
   const [activeTab, setActiveTab] = useState<ShiftWorkspaceTab>(() => {
+    if (initialSubTab) return initialSubTab;
     if (!hasOpenShift) return 'open_shift';
-    return isClosingOtherCashierShift ? 'close_shift' : 'drawer_ops';
+    return isOtherEmployeeShift && !canSeeProfits ? 'handover' : 'drawer_ops';
   });
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setActiveTab(initialSubTab);
+    }
+  }, [initialSubTab]);
 
   useEffect(() => {
     if (!hasOpenShift) {
       setActiveTab((curr) => (curr === 'history' ? 'history' : 'open_shift'));
-    } else if (isClosingOtherCashierShift) {
-      setActiveTab('close_shift');
+    } else if (isOtherEmployeeShift && !canSeeProfits) {
+      setActiveTab((curr) => (curr === 'close_shift' || curr === 'history' ? curr : 'handover'));
     } else {
       setActiveTab((curr) => (curr === 'open_shift' ? 'drawer_ops' : curr));
     }
-  }, [hasOpenShift, isClosingOtherCashierShift]);
+  }, [hasOpenShift, isOtherEmployeeShift, canSeeProfits]);
 
   return (
     <div className="space-y-4">
@@ -121,10 +143,12 @@ export default function PosShiftSummaryPage({
           canSeeProfits={canSeeProfits}
           isBlindCloseActive={isBlindCloseActive}
           onPrintShiftZReport={onPrintShiftZReport}
+          onJumpToCloseShift={() => setActiveTab('close_shift')}
+          onJumpToHandover={onHandoverShift ? () => setActiveTab('handover') : undefined}
         />
       )}
 
-      {/* 2. Context-Aware Task Sub-Navigation Bar (One Focused Workspace at a Time) */}
+      {/* 2. Context-Aware Task Sub-Navigation Bar */}
       <div className="bg-white rounded-2xl border border-[#E8E0D5] p-1.5 flex flex-wrap items-center gap-1.5 shadow-xs">
         {hasOpenShift ? (
           <>
@@ -141,6 +165,21 @@ export default function PosShiftSummaryPage({
               <span>عمليات الدرج والمصروفات</span>
             </button>
 
+            {onHandoverShift && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('handover')}
+                className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-cairo font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                  activeTab === 'handover'
+                    ? 'bg-[#D4AF37] text-[#231710]'
+                    : 'bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710]'
+                }`}
+              >
+                <ArrowLeftRight className="w-4 h-4" />
+                <span>تسليم واستلام وردية جديدة</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setActiveTab('close_shift')}
@@ -151,7 +190,7 @@ export default function PosShiftSummaryPage({
               }`}
             >
               <Lock className="w-4 h-4" />
-              <span>تقفيل الوردية والجرد</span>
+              <span>تقفيل الوردية وتوريد الخزينة</span>
             </button>
 
             <button
@@ -212,26 +251,41 @@ export default function PosShiftSummaryPage({
         />
       )}
 
+      {hasOpenShift && activeShift && activeTab === 'handover' && onHandoverShift && (
+        <PosShiftHandoverPanel
+          activeShift={activeShift}
+          incomingCashierName={lockedCashierName}
+          incomingCashierUsername={lockedCashierUsername}
+          canSeeProfits={canSeeProfits}
+          isBlindCloseActive={isBlindCloseActive}
+          posLoading={posLoading}
+          onHandoverShift={onHandoverShift}
+          onHandoverSuccess={() => setActiveTab('drawer_ops')}
+        />
+      )}
+
       {hasOpenShift && activeShift && activeTab === 'close_shift' && (
         <PosCloseShiftWizard
           activeShift={activeShift}
           canSeeProfits={canSeeProfits}
           isBlindCloseActive={isBlindCloseActive}
-          isClosingOtherCashierShift={isClosingOtherCashierShift}
+          isClosingOtherCashierShift={Boolean(isOtherEmployeeShift && !canSeeProfits)}
+          heldInvoicesCount={heldInvoicesCount}
+          unsettledRiderOrdersCount={unsettledRiderOrdersCount}
+          unsettledRiderCodAmount={unsettledRiderCodAmount}
           posLoading={posLoading}
           onCloseShift={onCloseShift}
+          onHandoverShift={onHandoverShift}
           onClosedSuccess={() => setActiveTab('open_shift')}
         />
       )}
 
       {!hasOpenShift && activeTab === 'open_shift' && (
         <PosOpenShiftPanel
-          registerName={selectedRegObj?.name}
           lockedCashierName={lockedCashierName}
           lockedCashierUsername={lockedCashierUsername}
           canSeeProfits={canSeeProfits}
           suggestedOpeningFloat={suggestedOpeningFloat}
-          requireEmployeeCredentials={requireEmployeeCredentials}
           posLoading={posLoading}
           onOpenNewShift={onOpenNewShift}
           onOpenedSuccess={() => setActiveTab('drawer_ops')}

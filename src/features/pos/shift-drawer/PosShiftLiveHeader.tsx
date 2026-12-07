@@ -1,15 +1,21 @@
 'use client';
 
 import React from 'react';
-import { Clock, FileText, Lock, Monitor, Printer } from 'lucide-react';
+import { ArrowLeftRight, Clock, FileText, Lock, Printer } from 'lucide-react';
 import type { PosShift } from '@/types/store';
-import { formatCleanStaffName, formatMoneyEgp } from './shift-drawer.helpers';
+import {
+  formatCleanStaffName,
+  formatElapsedShiftDuration,
+  formatMoneyEgp,
+} from './shift-drawer.helpers';
 
 interface PosShiftLiveHeaderProps {
   activeShift: PosShift;
   canSeeProfits: boolean;
   isBlindCloseActive: boolean;
   onPrintShiftZReport: (shift: PosShift) => void;
+  onJumpToCloseShift?: () => void;
+  onJumpToHandover?: () => void;
 }
 
 export default function PosShiftLiveHeader({
@@ -17,19 +23,16 @@ export default function PosShiftLiveHeader({
   canSeeProfits,
   isBlindCloseActive,
   onPrintShiftZReport,
+  onJumpToCloseShift,
+  onJumpToHandover,
 }: PosShiftLiveHeaderProps) {
   const cleanCashier = formatCleanStaffName(activeShift.cashierName);
+  const elapsedLabel = formatElapsedShiftDuration(activeShift.openedAt);
   const electronicTotal =
     (activeShift.cardSales || activeShift.cardSalesTotal || 0) +
     (activeShift.vodafoneCashTotal || 0) +
     (activeShift.instapayTotal || 0);
   const outflowsTotal = (activeShift.expensesTotal || 0) + (activeShift.cashReturnsTotal || 0);
-  const isCupsTracked =
-    (activeShift.cupsOpeningCount || 0) > 0 || (activeShift.cupsSoldCount || 0) > 0;
-  const expectedClosingCups = Math.max(
-    0,
-    (activeShift.cupsOpeningCount || 0) - (activeShift.cupsSoldCount || 0)
-  );
 
   const extraBadges: Array<{ label: string; value: string; tone: string }> = [];
   if ((activeShift.riderCodSettledTotal || 0) > 0) {
@@ -81,17 +84,10 @@ export default function PosShiftLiveHeader({
       tone: 'bg-[#FAF6F0] text-[#166534] border-[#E8E0D5]',
     });
   }
-  if (isCupsTracked) {
-    extraBadges.push({
-      label: 'عهدة الأكواب',
-      value: `بداية ${activeShift.cupsOpeningCount || 0} • مباع ${activeShift.cupsSoldCount || 0} • متبقي ${expectedClosingCups}`,
-      tone: 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5]',
-    });
-  }
 
   return (
     <div className="bg-white rounded-2xl border border-[#E8E0D5] overflow-hidden shadow-xs">
-      {/* Top Identity & Actions Strip */}
+      {/* Top Identity & Quick Actions Strip */}
       <div className="bg-[#231710] text-[#FAF6F0] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <span className="inline-flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0">
@@ -105,15 +101,9 @@ export default function PosShiftLiveHeader({
               </span>
               <span className="text-[#C88A4B]">•</span>
               <span>{activeShift.shiftPeriod}</span>
-              <span className="text-xs font-bold text-[#FAF6F0]/80">({cleanCashier})</span>
+              <span className="text-xs font-bold text-[#FAF6F0]/85">({cleanCashier})</span>
             </div>
           </div>
-          {activeShift.registerName && (
-            <span className="hidden md:inline-flex items-center gap-1 bg-white/10 text-[#FAF6F0]/90 text-[11px] font-bold px-2.5 py-0.5 rounded-lg">
-              <Monitor className="w-3 h-3 text-[#D4AF37]" />
-              <span>{activeShift.registerName}</span>
-            </span>
-          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0 tabular-nums">
@@ -129,8 +119,32 @@ export default function PosShiftLiveHeader({
                 hour: '2-digit',
                 minute: '2-digit',
               })}
+              {elapsedLabel ? ` (${elapsedLabel})` : ''}
             </span>
           </span>
+
+          {onJumpToHandover && (
+            <button
+              type="button"
+              onClick={onJumpToHandover}
+              className="min-h-[34px] bg-white/10 hover:bg-white/20 text-[#FAF6F0] border border-white/15 font-cairo font-bold text-xs px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>تسليم واستلام</span>
+            </button>
+          )}
+
+          {onJumpToCloseShift && (
+            <button
+              type="button"
+              onClick={onJumpToCloseShift}
+              className="min-h-[34px] bg-[#B91C1C] hover:bg-[#991B1B] text-white font-cairo font-extrabold text-xs px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>تقفيل الوردية</span>
+            </button>
+          )}
+
           {!(isBlindCloseActive && activeShift.status === 'open') && (
             <button
               type="button"
@@ -138,7 +152,7 @@ export default function PosShiftLiveHeader({
               className="min-h-[34px] bg-[#D4AF37] hover:bg-[#c39e2b] text-[#231710] font-cairo font-extrabold text-xs px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>طباعة تقرير الوردية (80 مم)</span>
+              <span>طباعة التقرير</span>
             </button>
           )}
         </div>
@@ -153,7 +167,7 @@ export default function PosShiftLiveHeader({
               <span>وضع الجرد الأعمى مفعّل لحماية عهدة الدرج</span>
             </p>
             <p className="text-xs text-[#6B5B4E]">
-              الرصيد المتوقع بالدرج مخفي أثناء الوردية — عند انتهاء العمل افتح تبويب «تقفيل الوردية والجرد» لعدّ الأكواب والنقدية الفعلية.
+              الرصيد المتوقع بالدرج مخفي أثناء الوردية — عند انتهاء العمل اضغط «تقفيل الوردية» لعدّ النقدية الفعلية وتوريد الخزينة.
             </p>
           </div>
           <div className="bg-white rounded-xl px-3.5 py-2 border border-[#E8E0D5] tabular-nums">
@@ -211,7 +225,7 @@ export default function PosShiftLiveHeader({
               <span className="font-cairo font-black text-lg sm:text-xl text-[#231710]">
                 {formatMoneyEgp(activeShift.expectedCashInDrawer)} ج.م
               </span>
-              <span className="text-[10px] text-[#6B5B4E] block mt-0.5">الرصيد النقدي الفعلي المطلوب</span>
+              <span className="text-[10px] text-[#6B5B4E] block mt-0.5">الرصيد النقدي الفعلي بالدرج</span>
             </div>
 
             {canSeeProfits && typeof activeShift.totalNetProfit === 'number' ? (

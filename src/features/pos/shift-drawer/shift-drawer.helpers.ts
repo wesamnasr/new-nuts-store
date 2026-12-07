@@ -1,6 +1,11 @@
 import type { PosExpense, PosShift } from '@/types/store';
 
-export type ShiftWorkspaceTab = 'drawer_ops' | 'close_shift' | 'open_shift' | 'history';
+export type ShiftWorkspaceTab =
+  | 'drawer_ops'
+  | 'close_shift'
+  | 'handover'
+  | 'open_shift'
+  | 'history';
 
 export type ShiftPeriodLabel = 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل';
 
@@ -10,7 +15,9 @@ export const SHIFT_PERIOD_OPTIONS: ShiftPeriodLabel[] = [
   'وردية اليوم الكامل',
 ];
 
-export const BANKNOTE_DENOMINATIONS = [200, 100, 50, 20, 10, 5, 1] as const;
+export const BANKNOTE_DENOMINATIONS = [200, 100, 50, 20, 10, 5, 1, 0.5] as const;
+
+export const FLOAT_QUICK_PRESETS = [0, 200, 300, 500, 1000] as const;
 
 export const QUICK_EXPENSE_PRESETS: Array<{ label: string; category: string }> = [
   { label: 'أكياس وتغليف', category: 'packaging' },
@@ -32,10 +39,6 @@ export function defaultShiftPeriodByHour(): ShiftPeriodLabel {
   return hour >= 15 ? 'الوردية المسائية' : 'الوردية الصباحية';
 }
 
-/**
- * Deduplicates accidental consecutive repeated words in display names
- * (e.g. "إدارة إدارة المتجر (المدير العام)" -> "إدارة المتجر (المدير العام)").
- */
 export function formatCleanStaffName(raw?: string | null): string {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return 'الموظف الحالي';
@@ -49,10 +52,18 @@ export function formatCleanStaffName(raw?: string | null): string {
   return deduped.join(' ');
 }
 
-/**
- * Filters petty cash expenses belonging to the currently open shift.
- * Falls back to timestamp comparison (>= shift.openedAt) for legacy/offline entries without shiftId.
- */
+export function formatElapsedShiftDuration(openedAtIso?: string): string {
+  if (!openedAtIso) return '';
+  const diffMs = Date.now() - new Date(openedAtIso).getTime();
+  if (!Number.isFinite(diffMs) || diffMs < 60_000) return 'أقل من دقيقة';
+  const totalMins = Math.floor(diffMs / 60_000);
+  const hours = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  if (hours === 0) return `${mins} دقيقة`;
+  if (mins === 0) return `${hours} ساعة`;
+  return `${hours} س و ${mins} د`;
+}
+
 export function filterCurrentShiftExpenses(
   expenses: PosExpense[],
   activeShift: PosShift | null

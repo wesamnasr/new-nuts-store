@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useStore } from '@/context/StoreContext';
 import { getCityName, getCurrencySymbol, getResolvedFeatureFlags } from '@/lib/defaults';
@@ -15,7 +15,12 @@ import { usePosCheckout } from '@/features/pos/usePosCheckout';
 import { usePosBarcodeAndShortcuts } from '@/features/pos/usePosBarcodeAndShortcuts';
 import { PosAuthCheckingScreen, PosLoginScreen } from '@/features/pos/PosAuthScreens';
 import PosTopBar from '@/features/pos/PosTopBar';
-import { PosOfflineBanner, PosShiftGateCard } from '@/features/pos/PosShiftGateCard';
+import {
+  computeUnsettledRiderStats,
+  PosManagerActiveShiftBanner,
+  PosOfflineBanner,
+  PosShiftGateCard,
+} from '@/features/pos/PosShiftGateCard';
 import PosWorkspaceBody from '@/features/pos/PosWorkspaceBody';
 import PosQuickAddProductModal from '@/features/pos/PosQuickAddProductModal';
 import PosSecurityModals from '@/features/pos/PosSecurityModals';
@@ -145,6 +150,14 @@ export default function HafsaPosCashierPage() {
     showToast,
   });
 
+  const [requestedShiftSubTab, setRequestedShiftSubTab] = useState<
+    'drawer_ops' | 'close_shift' | 'handover' | 'open_shift' | 'history' | undefined
+  >(undefined);
+  const unsettledRiderStats = useMemo(
+    () => computeUnsettledRiderStats([...session.recentPosOrders, ...session.onlineQueueOrders]),
+    [session.recentPosOrders, session.onlineQueueOrders]
+  );
+
   const pendingOnlineCount = useMemo(
     () =>
       session.onlineQueueOrders.filter(
@@ -180,6 +193,7 @@ export default function HafsaPosCashierPage() {
       : session.allowOutOfStockSale;
   const showOfflineBanner =
     (!session.isOnline || session.offlineQueueCount > 0) && !modals.offlineBannerDismissed;
+  const isManagerRole = session.posRole === 'super_admin' || session.posRole === 'admin';
   const activeShiftOwnerConflict =
     session.activeShift &&
     session.posStaffUsername &&
@@ -192,75 +206,44 @@ export default function HafsaPosCashierPage() {
         }
       : null;
   const isShiftGateLocked =
-    isSellingPage && (!session.activeShift || Boolean(activeShiftOwnerConflict));
-  const selectedRegisterName =
-    session.posRegisters.find((r) => r.id === session.selectedRegisterId)?.name ||
-    'ماكينة كاشير 1 (الرئيسية)';
+    isSellingPage && (!session.activeShift || (!isManagerRole && Boolean(activeShiftOwnerConflict)));
 
   const invoiceSidebarProps = {
-    posItems: checkout.posItems,
-    setPosItems: checkout.setPosItems,
-    posOrderType: checkout.posOrderType,
-    setPosOrderType: checkout.setPosOrderType,
-    chairNumber: checkout.chairNumber,
-    setChairNumber: checkout.setChairNumber,
-    customerPhone: checkout.customerPhone,
-    setCustomerPhone: checkout.setCustomerPhone,
-    customerName: checkout.customerName,
-    setCustomerName: checkout.setCustomerName,
-    deliveryAddress: checkout.deliveryAddress,
-    setDeliveryAddress: checkout.setDeliveryAddress,
-    invoiceNotes: checkout.invoiceNotes,
-    setInvoiceNotes: checkout.setInvoiceNotes,
-    cashierDiscount: checkout.cashierDiscount,
-    setCashierDiscount: checkout.setCashierDiscount,
-    couponCode: checkout.couponCode,
-    setCouponCode: checkout.setCouponCode,
-    couponDiscount: checkout.couponValidation.discountAmount,
-    couponError: checkout.couponValidation.error,
+    posItems: checkout.posItems, setPosItems: checkout.setPosItems,
+    posOrderType: checkout.posOrderType, setPosOrderType: checkout.setPosOrderType,
+    chairNumber: checkout.chairNumber, setChairNumber: checkout.setChairNumber,
+    customerPhone: checkout.customerPhone, setCustomerPhone: checkout.setCustomerPhone,
+    customerName: checkout.customerName, setCustomerName: checkout.setCustomerName,
+    deliveryAddress: checkout.deliveryAddress, setDeliveryAddress: checkout.setDeliveryAddress,
+    invoiceNotes: checkout.invoiceNotes, setInvoiceNotes: checkout.setInvoiceNotes,
+    cashierDiscount: checkout.cashierDiscount, setCashierDiscount: checkout.setCashierDiscount,
+    couponCode: checkout.couponCode, setCouponCode: checkout.setCouponCode,
+    couponDiscount: checkout.couponValidation.discountAmount, couponError: checkout.couponValidation.error,
     coupons: checkout.activeCouponsList,
-    useVipWallet: checkout.useVipWallet,
-    setUseVipWallet: checkout.setUseVipWallet,
-    paymentMethod: checkout.paymentMethod,
-    setPaymentMethod: checkout.setPaymentMethod,
-    paymentSplits: checkout.paymentSplits,
-    setPaymentSplits: checkout.setPaymentSplits,
-    paymentReference: checkout.paymentReference,
-    setPaymentReference: checkout.setPaymentReference,
-    cashTenderedInput: checkout.cashTenderedInput,
-    setCashTenderedInput: checkout.setCashTenderedInput,
-    matchedVipMember: checkout.matchedVipMember,
-    creditConfig: session.creditConfig,
-    taxConfig: session.taxConfig,
-    posTaxAmount: checkout.posTaxBreakdown.taxAmount,
+    useVipWallet: checkout.useVipWallet, setUseVipWallet: checkout.setUseVipWallet,
+    paymentMethod: checkout.paymentMethod, setPaymentMethod: checkout.setPaymentMethod,
+    paymentSplits: checkout.paymentSplits, setPaymentSplits: checkout.setPaymentSplits,
+    paymentReference: checkout.paymentReference, setPaymentReference: checkout.setPaymentReference,
+    cashTenderedInput: checkout.cashTenderedInput, setCashTenderedInput: checkout.setCashTenderedInput,
+    matchedVipMember: checkout.matchedVipMember, creditConfig: session.creditConfig,
+    taxConfig: session.taxConfig, posTaxAmount: checkout.posTaxBreakdown.taxAmount,
     onCollectCustomerDebt: ops.handleCollectCustomerDebt,
-    posSubtotal: checkout.posSubtotal,
-    posShipping: checkout.posShipping,
-    vipWalletRedeemable: checkout.vipWalletRedeemable,
-    posNetTotal: checkout.posNetTotal,
-    posRawCostTotal: checkout.posRawCostTotal,
-    posNetProfit: checkout.posNetProfit,
-    posProfitMargin: checkout.posProfitMargin,
-    posVipCashbackEarned: checkout.posVipCashbackEarned,
-    changeDue: checkout.changeDue,
-    canSeeProfits,
-    posLoading: modals.posLoading,
+    posSubtotal: checkout.posSubtotal, posShipping: checkout.posShipping,
+    vipWalletRedeemable: checkout.vipWalletRedeemable, posNetTotal: checkout.posNetTotal,
+    posRawCostTotal: checkout.posRawCostTotal, posNetProfit: checkout.posNetProfit,
+    posProfitMargin: checkout.posProfitMargin, posVipCashbackEarned: checkout.posVipCashbackEarned,
+    changeDue: checkout.changeDue, canSeeProfits, posLoading: modals.posLoading,
     onCompleteInvoice: checkout.handleCompletePosInvoice,
     onPrintItemSticker: (sticker: StickerPreviewData) => modals.openPrintPreview('sticker', { sticker }),
-    heldInvoices: checkout.heldInvoices,
-    onHoldCurrentInvoice: checkout.handleHoldCurrentInvoice,
-    onRestoreHeldInvoice: checkout.handleRestoreHeldInvoice,
-    onDeleteHeldInvoice: checkout.handleDeleteHeldInvoice,
-    cartWidth: checkout.cartWidth,
-    onChangeCartWidth: checkout.handleChangeCartWidth,
+    heldInvoices: checkout.heldInvoices, onHoldCurrentInvoice: checkout.handleHoldCurrentInvoice,
+    onRestoreHeldInvoice: checkout.handleRestoreHeldInvoice, onDeleteHeldInvoice: checkout.handleDeleteHeldInvoice,
+    cartWidth: checkout.cartWidth, onChangeCartWidth: checkout.handleChangeCartWidth,
     embeddedInAdmin: isEmbeddedInAdmin && !layout.isAdminFocusMode,
     hasOfflineBanner: showOfflineBanner,
     showWhatsappChannel: featureFlags.showWhatsappPosChannel !== false,
     showGlassBarChannel: featureFlags.showGlassBarPosChannel !== false,
     showVipClub: featureFlags.enableVipWallet !== false,
-    onScanCode: handleManualOrInputScan,
-    lastScanNotice,
-    currencySymbol: currency,
+    onScanCode: handleManualOrInputScan, lastScanNotice, currencySymbol: currency,
     vipMinOrder: settings?.vipMinOrderForCashback || 150,
     requireElectronicPaymentRef: session.requireElectronicPaymentRef,
     onRequestManualDiscount: () => {
@@ -325,18 +308,36 @@ export default function HafsaPosCashierPage() {
             />
           )}
 
+          {isManagerRole && activeShiftOwnerConflict && isSellingPage && (
+            <PosManagerActiveShiftBanner
+              shiftNumber={activeShiftOwnerConflict.shiftNumber}
+              cashierName={activeShiftOwnerConflict.cashierName}
+              onRequestHandover={() => {
+                setRequestedShiftSubTab('handover');
+                layout.setActivePage('shift_summary');
+                syncPosUrl({ posPage: 'shift_summary', posSub: null });
+              }}
+              onRequestClose={() => {
+                setRequestedShiftSubTab('close_shift');
+                layout.setActivePage('shift_summary');
+                syncPosUrl({ posPage: 'shift_summary', posSub: null });
+              }}
+            />
+          )}
+
           {isShiftGateLocked ? (
             <PosShiftGateCard
-              currency={currency}
               posStaffDisplayName={session.posStaffDisplayName}
               posStaffUsername={session.posStaffUsername}
               posRole={session.posRole}
-              selectedRegisterName={selectedRegisterName}
+              canSeeProfits={canSeeProfits}
+              blindCloseActive={session.blindCloseActive}
               suggestedOpeningFloat={session.suggestedOpeningFloat}
               posLoading={modals.posLoading}
+              activeShift={session.activeShift}
               activeShiftOwnerConflict={activeShiftOwnerConflict}
-              onGoToCloseOtherShift={() => layout.setActivePage('shift_summary')}
               onOpenNewShift={ops.handleOpenNewShift}
+              onHandoverShift={ops.handleHandoverShift}
             />
           ) : (
             <PosWorkspaceBody
@@ -405,6 +406,11 @@ export default function HafsaPosCashierPage() {
               onCorrectPaymentMethod={ops.handleCorrectPaymentMethod}
               onOpenNewShift={ops.handleOpenNewShift}
               onCloseShift={ops.handleCloseShift}
+              onHandoverShift={ops.handleHandoverShift}
+              heldInvoicesCount={checkout.heldInvoices.length}
+              unsettledRiderOrdersCount={unsettledRiderStats.count}
+              unsettledRiderCodAmount={unsettledRiderStats.amount}
+              initialShiftSubTab={requestedShiftSubTab}
               onAddExpense={ops.handleAddExpense}
               onCashMovement={ops.handleCashMovement}
               onUpdateOrderStatus={ops.handleUpdateOnlineOrderStatus}
@@ -416,32 +422,19 @@ export default function HafsaPosCashierPage() {
       </div>
 
       <PosQuickAddProductModal
-        isOpen={modals.showQuickAddProduct}
-        categories={categories}
-        rawProductsSource={rawProductsSource}
-        currency={currency}
-        posToken={session.posToken}
-        onClose={() => modals.setShowQuickAddProduct(false)}
-        refreshStore={refreshStore}
-        showToast={showToast}
+        isOpen={modals.showQuickAddProduct} categories={categories} rawProductsSource={rawProductsSource}
+        currency={currency} posToken={session.posToken} onClose={() => modals.setShowQuickAddProduct(false)}
+        refreshStore={refreshStore} showToast={showToast}
       />
 
       <PosSecurityModals
-        currency={currency}
-        canSeeProfits={canSeeProfits}
-        posSubtotal={checkout.posSubtotal}
-        posItemsCount={checkout.posItems.length}
-        posRole={session.posRole}
-        posStaffDisplayName={session.posStaffDisplayName}
-        posStaffUsername={session.posStaffUsername}
-        posLoginUsername={session.posLoginUsername}
-        isOnline={session.isOnline}
-        offlinePinVerifier={session.offlinePinVerifier}
-        getPosAuthHeaders={session.getPosAuthHeaders}
-        showToast={showToast}
-        showManualDiscountModal={modals.showManualDiscountModal}
-        draftManualDiscount={modals.draftManualDiscount}
-        draftManualDiscountReason={modals.draftManualDiscountReason}
+        currency={currency} canSeeProfits={canSeeProfits} posSubtotal={checkout.posSubtotal}
+        posItemsCount={checkout.posItems.length} posRole={session.posRole}
+        posStaffDisplayName={session.posStaffDisplayName} posStaffUsername={session.posStaffUsername}
+        posLoginUsername={session.posLoginUsername} isOnline={session.isOnline}
+        offlinePinVerifier={session.offlinePinVerifier} getPosAuthHeaders={session.getPosAuthHeaders}
+        showToast={showToast} showManualDiscountModal={modals.showManualDiscountModal}
+        draftManualDiscount={modals.draftManualDiscount} draftManualDiscountReason={modals.draftManualDiscountReason}
         onDraftManualDiscountChange={modals.setDraftManualDiscount}
         onDraftManualDiscountReasonChange={modals.setDraftManualDiscountReason}
         onCloseManualDiscountModal={() => modals.setShowManualDiscountModal(false)}
@@ -451,17 +444,12 @@ export default function HafsaPosCashierPage() {
           checkout.setApprovedDiscountPin(pin);
         }}
         showManualDrawerReasonModal={modals.showManualDrawerReasonModal}
-        manualDrawerReason={modals.manualDrawerReason}
-        onManualDrawerReasonChange={modals.setManualDrawerReason}
+        manualDrawerReason={modals.manualDrawerReason} onManualDrawerReasonChange={modals.setManualDrawerReason}
         onCloseManualDrawerReasonModal={() => modals.setShowManualDrawerReasonModal(false)}
-        executeManualDrawerOpen={ops.executeManualDrawerOpen}
-        posScreenLocked={modals.posScreenLocked}
-        onUnlockScreen={() => modals.setPosScreenLocked(false)}
-        posPinChallenge={modals.posPinChallenge}
-        posPinError={modals.posPinError}
-        posPinLoading={modals.posPinLoading}
-        setPosPinChallenge={modals.setPosPinChallenge}
-        setPosPinError={modals.setPosPinError}
+        executeManualDrawerOpen={ops.executeManualDrawerOpen} posScreenLocked={modals.posScreenLocked}
+        onUnlockScreen={() => modals.setPosScreenLocked(false)} posPinChallenge={modals.posPinChallenge}
+        posPinError={modals.posPinError} posPinLoading={modals.posPinLoading}
+        setPosPinChallenge={modals.setPosPinChallenge} setPosPinError={modals.setPosPinError}
         setPosPinLoading={modals.setPosPinLoading}
       />
 
