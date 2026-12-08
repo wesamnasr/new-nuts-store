@@ -25,8 +25,13 @@ import {
   isAppOfflineNow,
   markNetworkConnectivityState,
 } from '@/lib/offline-data-cache';
-import { HYBRID_SYNC_CONFIG } from '@/lib/admin-offline-outbox';
+import {
+  HYBRID_SYNC_CONFIG,
+  syncAllOfflineQueuesUnified,
+} from '@/lib/admin-offline-outbox';
+import { broadcastLiveSync, subscribeLiveSync } from '@/lib/live-sync';
 import { notifyAdminSessionUpdated } from '@/features/admin/admin-offline.helpers';
+import type { AdminRole } from '@/types/store';
 
 interface DesktopBridgeSnapshot {
   isDesktop?: boolean;
@@ -45,7 +50,7 @@ interface DesktopBridgeSnapshot {
   sync?: {
     getStatus?: () => Promise<{ ok: boolean; state?: DesktopSyncStateSnapshot }>;
     syncNow?: (forcePush?: boolean) => Promise<{ ok: boolean; error?: string; state?: DesktopSyncStateSnapshot }>;
-    bootstrapFromCloud?: (payload: {
+      bootstrapFromCloud?: (payload: {
       username?: string;
       password?: string;
       syncSecret?: string;
@@ -54,7 +59,8 @@ interface DesktopBridgeSnapshot {
       ok: boolean;
       error?: string;
       counts?: { products?: number; orders?: number };
-      freshSession?: { token: string; role: 'super_admin'; username?: string; displayName?: string; expiresAt?: number } | null;
+      preservedLocalRecordsCount?: number;
+      freshSession?: { token: string; role: AdminRole; username?: string; displayName?: string; expiresAt?: number } | null;
       state?: DesktopSyncStateSnapshot;
     }>;
     markOfflineStarted?: () => Promise<{ ok: boolean; state?: DesktopSyncStateSnapshot }>;
@@ -64,7 +70,8 @@ interface DesktopBridgeSnapshot {
       cb: (ev: {
         type: string;
         state?: DesktopSyncStateSnapshot;
-        freshSession?: { token: string; role: 'super_admin'; username?: string; displayName?: string; expiresAt?: number } | null;
+        preservedLocalRecordsCount?: number;
+        freshSession?: { token: string; role: AdminRole; username?: string; displayName?: string; expiresAt?: number } | null;
         orders?: Array<{ id: string; orderNumber: string; customerName: string; total: number }>;
       }) => void
     ) => () => void;
@@ -186,17 +193,26 @@ export default function DesktopStatusBar() {
           `${first.customerName} — ${Math.round(first.total)} ج.م`
         );
         void refreshStore({ force: true });
+        broadcastLiveSync('all');
       } else if (ev.type === 'pull_applied' || ev.type === 'bootstrap_completed') {
         if (ev.type === 'bootstrap_completed' && ev.freshSession?.token) {
           notifyAdminSessionUpdated({
             token: ev.freshSession.token,
-            role: 'super_admin',
+            role: ev.freshSession.role || 'super_admin',
             username: ev.freshSession.username,
             displayName: ev.freshSession.displayName,
             expiresAt: ev.freshSession.expiresAt,
           });
         }
         void refreshStore({ force: true });
+        broadcastLiveSync('all');
+      }
+    });
+
+    const unsubLiveMutations = subscribeLiveSync((ev) => {
+      if (ev.scope && ev.scope !== 'all') {
+        void api.sync?.notifyLocalMutation?.();
+        void refreshStatus(api);
       }
     });
 
@@ -213,6 +229,7 @@ export default function DesktopStatusBar() {
       window.removeEventListener(CONNECTIVITY_CHANGED_EVENT, onConnChanged);
       unsubConn?.();
       unsubSync?.();
+      unsubLiveMutations?.();
       window.clearInterval(timer);
     };
   }, [refreshStatus, refreshStore, showToast]);
@@ -228,11 +245,13 @@ export default function DesktopStatusBar() {
     if (!bridge.sync?.syncNow) return;
     setSyncingNow(true);
     try {
+      await syncAllOfflineQueuesUnified().catch(() => {});
       const res = await bridge.sync.syncNow(forcePush);
       if (res?.state) setSyncState(res.state);
       if (res?.ok) {
         await refreshStore({ force: true });
-        showToast('تمت المزامنة مع السحابة بنجاح', 'الطلبات والتقارير والمخزون محدّثة الآن');
+        broadcastLiveSync('all');
+        showToast('تمت المزامنة مع السحابة بنجاح', 'المصروفات والطلبات والتقارير والمخزون محدّثة الآن');
       } else if (res?.error) {
         showToast('تعذر إتمام المزامنة حالياً', res.error);
       }
@@ -250,13 +269,14 @@ export default function DesktopStatusBar() {
     if (!bridge.sync?.bootstrapFromCloud) {
       return { ok: false, error: 'واجهة التفعيل غير متاحة' };
     }
+    await syncAllOfflineQueuesUnified().catch(() => {});
     const res = await bridge.sync.bootstrapFromCloud(payload);
     if (res?.state) setSyncState(res.state);
     if (res?.ok) {
       if (res.freshSession?.token) {
         notifyAdminSessionUpdated({
           token: res.freshSession.token,
-          role: 'super_admin',
+          role: res.freshSession.role || 'super_admin',
           username: res.freshSession.username,
           displayName: res.freshSession.displayName,
           expiresAt: res.freshSession.expiresAt,
@@ -264,9 +284,14 @@ export default function DesktopStatusBar() {
       }
       await refreshStatus(bridge);
       await refreshStore({ force: true });
+      broadcastLiveSync('all');
+      const preservedMsg =
+        (res.preservedLocalRecordsCount ?? 0) > 0
+          ? ` وتم الحفاظ على ${res.preservedLocalRecordsCount} عملية محلية غير مرفوعة`
+          : '';
       showToast(
-        'تم تفعيل جهاز المحل وسحب البيانات بنجاح',
-        `تم حفظ ${res.counts?.products ?? 0} صنف محلياً — يمكنك الآن العمل أوفلاين ١٠٠٪`
+        'تم تفعيل جهاز المحل ودمج البيانات بنجاح',
+        `تم حفظ ${res.counts?.products ?? 0} صنف محلياً${preservedMsg}`
       );
     }
     return res;

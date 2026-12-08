@@ -34,6 +34,7 @@ import {
   syncCatalogProductsStockInTx,
 } from './stock-roasting-sync.helper';
 import { runStoreConfigUpdateInTx } from './store-update.helper';
+import { recordCollectionDiffTombstones } from './desktop-sync-types.helper';
 
 export { ADJUSTMENT_REASON_LABELS, syncCatalogProductsStockInTx };
 
@@ -205,6 +206,15 @@ export async function executeStockOps(command: StockOpsCommand): Promise<any> {
         if (!allowed.has(collection)) {
           throw new CommandError('مجموعة بيانات غير معروفة', 400);
         }
+        const prevCollectionItems = (db as unknown as Record<string, unknown>)[collection] as
+          | Array<{ id?: string }>
+          | undefined;
+        recordCollectionDiffTombstones(
+          db,
+          collection,
+          prevCollectionItems,
+          items as Array<{ id?: string }>
+        );
         (db as unknown as Record<string, unknown>)[collection] = items;
         appendAuditLog(db, {
           action: collection === 'bomRecipes' ? 'bom_update' : 'erp_master_update',

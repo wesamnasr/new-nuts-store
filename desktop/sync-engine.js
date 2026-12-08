@@ -1,12 +1,6 @@
 /**
- * Background Bidirectional Cloud Sync Engine for Local-First Desktop Hub
- * (`desktop/sync-engine.js`)
- *
- * Runs inside Electron Main Process completely independent of open UI screens:
- *  - Pull-Before-Push cycle every 20s when online (adaptive backoff 15s -> 30s -> 60s when offline).
- *  - Immediate 2.5s debounced push after local sales/catalog/supply/accounting mutations.
- *  - Dead-letter quarantine on 4xx errors (ZERO Head-of-Line Blocking).
- *  - Emits live `mizan:sync-event` notifications to renderer (including new online order chime!).
+ * Background Bidirectional Cloud Sync Engine (`desktop/sync-engine.js`)
+ * Pull-Before-Push every 20s online (15s->30s->60s backoff offline) + 2.5s debounced local mutation push.
  */
 
 const http = require('http');
@@ -31,12 +25,7 @@ function httpJsonRequest(targetUrl, { method = 'GET', headers = {}, body = null,
       const reqHeaders = {
         Accept: 'application/json',
         ...headers,
-        ...(bodyBuf
-          ? {
-              'Content-Type': 'application/json; charset=utf-8',
-              'Content-Length': String(bodyBuf.length),
-            }
-          : {}),
+        ...(bodyBuf ? { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': String(bodyBuf.length) } : {}),
       };
 
       const req = client.request(
@@ -264,7 +253,11 @@ function createDesktopSyncEngine({
         const { pullResult, localRevision, needsPush, pushPayload } = applyRes.data;
         if (pullResult?.newlyPulledOnlineOrders?.length > 0) {
           emit('new_online_orders', { orders: pullResult.newlyPulledOnlineOrders });
-        } else if (pullResult?.cmsApplied || pullResult?.updatedOnlineOrdersCount > 0) {
+        } else if (
+          pullResult?.cmsApplied ||
+          pullResult?.updatedOnlineOrdersCount > 0 ||
+          pullResult?.operationalMergedCount > 0
+        ) {
           emit('pull_applied', { pullResult });
         }
 
@@ -385,8 +378,11 @@ function createDesktopSyncEngine({
       state.bootstrapCompleted = true;
       state.lastSyncError = '';
       backoffStep = 0;
-      emit('bootstrap_completed', { counts: applyRes.data.counts, freshSession: applyRes.data.freshSession || null });
-      return { ok: true, counts: applyRes.data.counts, freshSession: applyRes.data.freshSession || null, state: { ...state } };
+      emit('bootstrap_completed', { counts: applyRes.data.counts, preservedLocalRecordsCount: applyRes.data.preservedLocalRecordsCount || 0, freshSession: applyRes.data.freshSession || null });
+      if (applyRes.data.needsImmediatePush) {
+        setTimeout(() => runSyncCycle({ forcePush: true, reason: 'bootstrap_preserve_local' }).catch(() => {}), 300);
+      }
+      return { ok: true, counts: applyRes.data.counts, preservedLocalRecordsCount: applyRes.data.preservedLocalRecordsCount || 0, freshSession: applyRes.data.freshSession || null, state: { ...state } };
     } finally {
       state.syncing = false;
       emit('status_updated');

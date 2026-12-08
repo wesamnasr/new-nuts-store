@@ -21,6 +21,8 @@ export type { TreasuryAndLedgersModuleProps };
 
 export default function TreasuryAndLedgersModule({
   readOnly = false,
+  canAdminister = !readOnly,
+  treasuryOnly = false,
   supplyInvoices = [],
   onOpenSupplyTab,
   onRefreshStore,
@@ -37,24 +39,28 @@ export default function TreasuryAndLedgersModule({
       <div className="bg-white rounded-2xl border border-[#E8E0D5] overflow-hidden">
         <div className="px-4 py-2.5 bg-[#FAF6F0]/80 border-b border-[#E8E0D5] flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-            <span className="text-[#6B5A4E]">
-              السيولة:{' '}
-              <strong className="text-emerald-700">
+            <span>
+              إجمالي السيولة بالأربع حسابات:{' '}
+              <strong className="text-emerald-700 font-black">
                 {ws.loading && ws.accounts === null ? '...' : `${ws.totalLiquidity.toLocaleString('ar-EG')} ج.م`}
               </strong>
             </span>
-            <span className="text-[#6B5A4E]">
-              ذمم العملاء:{' '}
-              <strong className="text-blue-700">
-                {ws.loading && ws.accounts === null ? '...' : `${ws.totalReceivables.toLocaleString('ar-EG')} ج.م`}
-              </strong>
-            </span>
-            <span className="text-[#6B5A4E]">
-              ذمم الموردين:{' '}
-              <strong className="text-amber-800">
-                {ws.loading && ws.accounts === null ? '...' : `${ws.totalSupplierPayables.toLocaleString('ar-EG')} ج.م`}
-              </strong>
-            </span>
+            {!treasuryOnly && (
+              <>
+                <span className="text-[#6B5A4E]">
+                  ذمم العملاء:{' '}
+                  <strong className="text-blue-700">
+                    {ws.loading && ws.accounts === null ? '...' : `${ws.totalReceivables.toLocaleString('ar-EG')} ج.م`}
+                  </strong>
+                </span>
+                <span className="text-[#6B5A4E]">
+                  ذمم الموردين:{' '}
+                  <strong className="text-amber-800">
+                    {ws.loading && ws.accounts === null ? '...' : `${ws.totalSupplierPayables.toLocaleString('ar-EG')} ج.م`}
+                  </strong>
+                </span>
+              </>
+            )}
             <span className="inline-flex items-center gap-1 text-[#6B5A4E]">
               {ws.accountingLockDate ? (
                 <Lock className="w-3.5 h-3.5 text-emerald-700" />
@@ -66,7 +72,7 @@ export default function TreasuryAndLedgersModule({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {!readOnly && (
+            {canAdminister && (
               <>
                 <input
                   type="date"
@@ -106,42 +112,44 @@ export default function TreasuryAndLedgersModule({
           </div>
         </div>
 
-        <div className="px-4 py-2 flex flex-wrap items-center gap-1.5 bg-white">
-          {[
-            { id: 'treasury' as const, label: 'الخزينة والبنوك', icon: Landmark },
-            {
-              id: 'credit' as const,
-              label: `ذمم العملاء (${ws.enableCreditSales ? 'مفعل' : 'مقفل'})`,
-              icon: Users,
-            },
-            {
-              id: 'suppliers_ap' as const,
-              label: `حساب الموردين (${ws.suppliersStatement.length})`,
-              icon: Truck,
-            },
-          ].map((t) => {
-            const Icon = t.icon;
-            const active = ws.subTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  ws.setSubTab(t.id);
-                  ws.setFeedback(null);
-                }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                  active
-                    ? 'bg-[#0F1E3A] text-white'
-                    : 'bg-[#FAF6F0] text-[#231710] hover:bg-[#F2EAE0] border border-[#E8E0D5]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        {!treasuryOnly && (
+          <div className="px-4 py-2 flex flex-wrap items-center gap-1.5 bg-white">
+            {[
+              { id: 'treasury' as const, label: 'الخزينة والبنوك', icon: Landmark },
+              {
+                id: 'credit' as const,
+                label: `ذمم العملاء (${ws.enableCreditSales ? 'مفعل' : 'مقفل'})`,
+                icon: Users,
+              },
+              {
+                id: 'suppliers_ap' as const,
+                label: `حساب الموردين (${ws.suppliersStatement.length})`,
+                icon: Truck,
+              },
+            ].map((t) => {
+              const Icon = t.icon;
+              const active = ws.subTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    ws.setSubTab(t.id);
+                    ws.setFeedback(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                    active
+                      ? 'bg-[#0F1E3A] text-white'
+                      : 'bg-[#FAF6F0] text-[#231710] hover:bg-[#F2EAE0] border border-[#E8E0D5]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {ws.feedback && (
@@ -161,9 +169,10 @@ export default function TreasuryAndLedgersModule({
         </div>
       )}
 
-      {ws.subTab === 'treasury' && (
+      {(treasuryOnly || ws.subTab === 'treasury') && (
         <TreasuryAccountsTab
           readOnly={readOnly}
+          canAdminister={canAdminister}
           accounts={ws.accounts}
           filteredTransactions={ws.filteredTransactions}
           txAccountFilter={ws.txAccountFilter}

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { usePathname } from 'next/navigation';
 import { useStore } from '@/context/StoreContext';
 import { getCityName, getCurrencySymbol, getResolvedFeatureFlags } from '@/lib/defaults';
@@ -17,10 +17,10 @@ import { PosAuthCheckingScreen, PosLoginScreen } from '@/features/pos/PosAuthScr
 import PosTopBar from '@/features/pos/PosTopBar';
 import {
   computeUnsettledRiderStats,
-  PosManagerActiveShiftBanner,
   PosOfflineBanner,
   PosShiftGateCard,
 } from '@/features/pos/PosShiftGateCard';
+import PosCloseShiftModal from '@/features/pos/shift-drawer/PosCloseShiftModal';
 import PosWorkspaceBody from '@/features/pos/PosWorkspaceBody';
 import PosQuickAddProductModal from '@/features/pos/PosQuickAddProductModal';
 import PosSecurityModals from '@/features/pos/PosSecurityModals';
@@ -125,11 +125,15 @@ export default function HafsaPosCashierPage() {
   });
 
   const { lastScanNotice, handleManualOrInputScan } = usePosBarcodeAndShortcuts({
-    posAuthenticated: session.posAuthenticated,
+    posAuthenticated: session.posAuthenticated && Boolean(session.activeShift),
     posScreenLocked: modals.posScreenLocked,
     onLockScreen: () => modals.setPosScreenLocked(true),
     hasOpenPrintModal: Boolean(
-      modals.printedOrder || modals.printedReturn || modals.stickerPreviewItem || modals.printedShift
+      modals.printedOrder ||
+        modals.printedReturn ||
+        modals.printedExpense ||
+        modals.stickerPreviewItem ||
+        modals.printedShift
     ),
     printMode: modals.printMode,
     onClosePrintModals: modals.closeAllPrintModals,
@@ -150,9 +154,6 @@ export default function HafsaPosCashierPage() {
     showToast,
   });
 
-  const [requestedShiftSubTab, setRequestedShiftSubTab] = useState<
-    'drawer_ops' | 'close_shift' | 'handover' | 'open_shift' | 'history' | undefined
-  >(undefined);
   const unsettledRiderStats = useMemo(
     () => computeUnsettledRiderStats([...session.recentPosOrders, ...session.onlineQueueOrders]),
     [session.recentPosOrders, session.onlineQueueOrders]
@@ -186,27 +187,13 @@ export default function HafsaPosCashierPage() {
     layout.activePage === 'direct_sales' ||
     layout.activePage === 'boxes' ||
     layout.activePage === 'coffee_blend';
-  const effectivePosWorkMode: 'shift' = 'shift';
   const effectiveAllowOutOfStockSale =
     typeof settings?.allowOutOfStockSale === 'boolean'
       ? settings.allowOutOfStockSale
       : session.allowOutOfStockSale;
   const showOfflineBanner =
     (!session.isOnline || session.offlineQueueCount > 0) && !modals.offlineBannerDismissed;
-  const isManagerRole = session.posRole === 'super_admin' || session.posRole === 'admin';
-  const activeShiftOwnerConflict =
-    session.activeShift &&
-    session.posStaffUsername &&
-    session.activeShift.cashierId &&
-    session.activeShift.cashierId.trim().toLowerCase() !==
-      session.posStaffUsername.trim().toLowerCase()
-      ? {
-          shiftNumber: session.activeShift.shiftNumber,
-          cashierName: session.activeShift.cashierName,
-        }
-      : null;
-  const isShiftGateLocked =
-    isSellingPage && (!session.activeShift || (!isManagerRole && Boolean(activeShiftOwnerConflict)));
+  const isShiftGateLocked = !session.activeShift;
 
   const invoiceSidebarProps = {
     posItems: checkout.posItems, setPosItems: checkout.setPosItems,
@@ -284,12 +271,12 @@ export default function HafsaPosCashierPage() {
           posStaffDisplayName={session.posStaffDisplayName}
           canSeeProfits={canSeeProfits}
           onOpenQuickAddProduct={() => modals.setShowQuickAddProduct(true)}
+          onOpenCloseShiftModal={() => modals.setShowCloseShiftModal(true)}
           isPosAudioMuted={layout.isPosAudioMuted}
           setIsPosAudioMuted={layout.setIsPosAudioMuted}
           isPosAutoPrint={layout.isPosAutoPrint}
           setIsPosAutoPrint={layout.setIsPosAutoPrint}
           activeShift={session.activeShift}
-          blindCloseActive={session.blindCloseActive}
           isSellingPage={isSellingPage}
           posItemsCount={checkout.posItems.length}
           posNetTotal={checkout.posNetTotal}
@@ -308,36 +295,15 @@ export default function HafsaPosCashierPage() {
             />
           )}
 
-          {isManagerRole && activeShiftOwnerConflict && isSellingPage && (
-            <PosManagerActiveShiftBanner
-              shiftNumber={activeShiftOwnerConflict.shiftNumber}
-              cashierName={activeShiftOwnerConflict.cashierName}
-              onRequestHandover={() => {
-                setRequestedShiftSubTab('handover');
-                layout.setActivePage('shift_summary');
-                syncPosUrl({ posPage: 'shift_summary', posSub: null });
-              }}
-              onRequestClose={() => {
-                setRequestedShiftSubTab('close_shift');
-                layout.setActivePage('shift_summary');
-                syncPosUrl({ posPage: 'shift_summary', posSub: null });
-              }}
-            />
-          )}
-
           {isShiftGateLocked ? (
             <PosShiftGateCard
               posStaffDisplayName={session.posStaffDisplayName}
               posStaffUsername={session.posStaffUsername}
               posRole={session.posRole}
               canSeeProfits={canSeeProfits}
-              blindCloseActive={session.blindCloseActive}
               suggestedOpeningFloat={session.suggestedOpeningFloat}
               posLoading={modals.posLoading}
-              activeShift={session.activeShift}
-              activeShiftOwnerConflict={activeShiftOwnerConflict}
               onOpenNewShift={ops.handleOpenNewShift}
-              onHandoverShift={ops.handleHandoverShift}
             />
           ) : (
             <PosWorkspaceBody
@@ -372,23 +338,12 @@ export default function HafsaPosCashierPage() {
               invoiceSidebarProps={invoiceSidebarProps}
               recentPosOrders={session.recentPosOrders}
               onlineQueueOrders={session.onlineQueueOrders}
-              posShifts={session.posShifts}
               activeShift={session.activeShift}
-              openShifts={session.openShifts}
               isOnline={session.isOnline}
-              posRegisters={session.posRegisters}
-              selectedRegisterId={session.selectedRegisterId}
-              onSelectRegisterId={session.handleSelectRegisterId}
               posExpenses={session.posExpenses}
               posReturns={session.posReturns}
-              blindCloseActive={session.blindCloseActive}
-              suggestedOpeningFloat={session.suggestedOpeningFloat}
-              maxCashierExpenseWithoutPin={session.maxCashierExpenseWithoutPin}
               expenseCategories={session.posExpenseCategories}
               posLoading={modals.posLoading}
-              defaultCashierName={session.posStaffDisplayName || undefined}
-              defaultCashierUsername={session.posStaffUsername || undefined}
-              requireEmployeeCredentials={effectivePosWorkMode === 'shift'}
               availableRiders={session.availableRiders}
               initialReturnOrder={modals.initialReturnOrder}
               setInitialReturnOrder={modals.setInitialReturnOrder}
@@ -396,6 +351,7 @@ export default function HafsaPosCashierPage() {
               setInvoiceSourceFilter={layout.setInvoiceSourceFilter}
               onlineDeliveryFilter={layout.onlineDeliveryFilter}
               setOnlineDeliveryFilter={layout.setOnlineDeliveryFilter}
+              getPosAuthHeaders={session.getPosAuthHeaders}
               addPosItem={checkout.addPosItem}
               onOpenQuickAddProduct={() => modals.setShowQuickAddProduct(true)}
               openPrintPreview={modals.openPrintPreview}
@@ -404,15 +360,7 @@ export default function HafsaPosCashierPage() {
               showToast={showToast}
               onCreateReturn={ops.handleCreatePosReturn}
               onCorrectPaymentMethod={ops.handleCorrectPaymentMethod}
-              onOpenNewShift={ops.handleOpenNewShift}
-              onCloseShift={ops.handleCloseShift}
-              onHandoverShift={ops.handleHandoverShift}
-              heldInvoicesCount={checkout.heldInvoices.length}
-              unsettledRiderOrdersCount={unsettledRiderStats.count}
-              unsettledRiderCodAmount={unsettledRiderStats.amount}
-              initialShiftSubTab={requestedShiftSubTab}
               onAddExpense={ops.handleAddExpense}
-              onCashMovement={ops.handleCashMovement}
               onUpdateOrderStatus={ops.handleUpdateOnlineOrderStatus}
               onAssignRider={ops.handleAssignOnlineOrderRider}
               onSettleRiderCod={ops.handleSettleRiderCod}
@@ -420,6 +368,18 @@ export default function HafsaPosCashierPage() {
           )}
         </main>
       </div>
+
+      <PosCloseShiftModal
+        isOpen={modals.showCloseShiftModal && Boolean(session.activeShift)}
+        activeShift={session.activeShift}
+        currency={currency}
+        posLoading={modals.posLoading}
+        heldInvoicesCount={checkout.heldInvoices.length}
+        unsettledRiderOrdersCount={unsettledRiderStats.count}
+        unsettledRiderCodAmount={unsettledRiderStats.amount}
+        onCloseModal={() => modals.setShowCloseShiftModal(false)}
+        onConfirmCloseShift={ops.handleCloseShift}
+      />
 
       <PosQuickAddProductModal
         isOpen={modals.showQuickAddProduct} categories={categories} rawProductsSource={rawProductsSource}
@@ -453,13 +413,21 @@ export default function HafsaPosCashierPage() {
         setPosPinLoading={modals.setPosPinLoading}
       />
 
-      {(modals.printedOrder || modals.printedReturn || modals.stickerPreviewItem ||
+      {(modals.printedOrder ||
+        modals.printedReturn ||
+        modals.printedExpense ||
+        modals.stickerPreviewItem ||
         (modals.printMode === 'zreport' && (modals.printedShift || session.activeShift))) && (
         <SupermarketReceiptModal
           order={modals.printedOrder}
           returnRecord={modals.printedReturn}
+          expenseRecord={modals.printedExpense}
           sticker={modals.stickerPreviewItem}
-          shift={modals.printMode === 'zreport' ? modals.printedShift || session.activeShift : null}
+          shift={
+            modals.printMode === 'zreport' || modals.printMode === 'expense'
+              ? modals.printedShift || session.activeShift
+              : null
+          }
           mode={modals.printMode}
           settings={settings}
           autoPrintOnMount={layout.isPosAutoPrint || Boolean(settings?.enableDirectEscPosPrint)}

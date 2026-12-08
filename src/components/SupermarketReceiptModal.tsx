@@ -3,10 +3,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, X, MessageCircle, Usb, Archive, Coffee } from 'lucide-react';
-import { Order, PosReturnRecord, PosShift, StoreSettings } from '@/types/store';
+import { Order, PosExpense, PosReturnRecord, PosShift, StoreSettings } from '@/types/store';
 import { formatWhatsAppPhone } from '@/lib/validation';
 import { getCityName, getCurrencySymbol, getResolvedReceiptConfig } from '@/lib/defaults';
 import { Code128BarcodeSvg } from '@/lib/barcode-svg';
+import ThermalExpenseVoucherContent, {
+  formatExpenseVoucherCode,
+} from '@/components/receipt/ThermalExpenseVoucherContent';
 import {
   ThermalReceiptOrderContent,
   ThermalPrepTicketContent,
@@ -34,7 +37,8 @@ interface SupermarketReceiptModalProps {
   sticker?: StickerPreviewData | null;
   shift?: PosShift | null;
   returnRecord?: PosReturnRecord | null;
-  mode?: 'receipt' | 'sticker' | 'zreport' | 'return' | 'prep_ticket';
+  expenseRecord?: PosExpense | null;
+  mode?: 'receipt' | 'sticker' | 'zreport' | 'return' | 'prep_ticket' | 'expense';
   settings?: StoreSettings;
   autoPrintOnMount?: boolean;
   showProfit?: boolean;
@@ -50,6 +54,7 @@ export default function SupermarketReceiptModal({
   sticker,
   shift,
   returnRecord,
+  expenseRecord,
   mode = 'receipt',
   settings,
   autoPrintOnMount = false,
@@ -79,7 +84,7 @@ export default function SupermarketReceiptModal({
     hasAutoKickedDrawerRef.current = false;
     setSilentPrintFailed(false);
     setEscPosStatus('');
-  }, [order?.id, returnRecord?.id]);
+  }, [order?.id, returnRecord?.id, expenseRecord?.id]);
 
   const isDesktopEnv =
     typeof window !== 'undefined' &&
@@ -176,7 +181,9 @@ export default function SupermarketReceiptModal({
       receiptHtml,
       title: order
         ? `فاتورة ${order.orderNumber}`
-        : `بون ${receiptConfig.customStoreName.trim() || settings?.storeName || 'المتجر'}`,
+        : expenseRecord
+          ? `إيصال مصروف ${formatExpenseVoucherCode(expenseRecord)}`
+          : `بون ${receiptConfig.customStoreName.trim() || settings?.storeName || 'المتجر'}`,
       config: receiptConfig,
       isSticker,
       baseUrl: typeof window !== 'undefined' ? window.location.origin : undefined,
@@ -327,7 +334,7 @@ export default function SupermarketReceiptModal({
   };
 
   useEffect(() => {
-    if (!mounted || (!order && !sticker && !shift && !returnRecord)) return;
+    if (!mounted || (!order && !sticker && !shift && !returnRecord && !expenseRecord)) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -336,10 +343,14 @@ export default function SupermarketReceiptModal({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mounted, order, sticker, shift, returnRecord, onClose]);
+  }, [mounted, order, sticker, shift, returnRecord, expenseRecord, onClose]);
 
   useEffect(() => {
-    if (mounted && autoPrintOnMount && (order || sticker || shift || returnRecord)) {
+    if (
+      mounted &&
+      autoPrintOnMount &&
+      (order || sticker || shift || returnRecord || expenseRecord)
+    ) {
       const timer = setTimeout(async () => {
         if (settings?.enableDirectEscPosPrint && receiptRef.current) {
           const res = await printReceiptElementEscPos(receiptRef.current, {
@@ -359,9 +370,18 @@ export default function SupermarketReceiptModal({
       }, 100);
       return () => clearTimeout(timer);
     }
-  }, [mounted, autoPrintOnMount, isSilentAutoPrintMode, order, sticker, shift, returnRecord]);
+  }, [
+    mounted,
+    autoPrintOnMount,
+    isSilentAutoPrintMode,
+    order,
+    sticker,
+    shift,
+    returnRecord,
+    expenseRecord,
+  ]);
 
-  if (!mounted || (!order && !sticker && !shift && !returnRecord)) return null;
+  if (!mounted || (!order && !sticker && !shift && !returnRecord && !expenseRecord)) return null;
 
   const storePhone = settings?.supportPhone || settings?.whatsappNumber || '01107677672';
   const storeName =
@@ -422,9 +442,11 @@ export default function SupermarketReceiptModal({
                   ? 'تقرير تقفيل الوردية'
                   : mode === 'return'
                     ? 'إيصال مرتجع مبيعات حراري'
-                    : isTaxReceipt
-                      ? 'إيصال ضريبي إلكتروني حراري'
-                      : 'بون سوبر ماركت حراري'}
+                    : mode === 'expense'
+                      ? 'إيصال صرف مصروف حراري'
+                      : isTaxReceipt
+                        ? 'إيصال ضريبي إلكتروني حراري'
+                        : 'بون سوبر ماركت حراري'}
           </span>
           <div className="flex items-center gap-1.5">
             {(canManualDrawerOpen || onRequestManualDrawerOpen) && (
@@ -814,6 +836,14 @@ export default function SupermarketReceiptModal({
                   شكراً لتعاملكم مع {storeName}
                 </div>
               </div>
+            ) : mode === 'expense' && expenseRecord ? (
+              <ThermalExpenseVoucherContent
+                expense={expenseRecord}
+                storeName={storeName}
+                storePhone={storePhone}
+                currency={currency}
+                shift={shift}
+              />
             ) : effectiveMode === 'prep_ticket' && order ? (
               <ThermalPrepTicketContent order={order} settings={settings} />
             ) : (

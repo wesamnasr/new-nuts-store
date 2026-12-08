@@ -113,13 +113,11 @@ export default function AdminShellLayout({
   const primaryTopNavItems = prioritizedNavItems.slice(0, 5);
   const secondaryTopNavItems = prioritizedNavItems.slice(5);
   const isItemActive = (itemId: AdminTab) =>
-    itemId === 'accounting_portal'
-      ? activeTab === 'accounting_portal' || activeTab === 'supply_invoices'
-      : itemId === 'offers'
-        ? activeTab === 'offers' || LEGACY_OFFERS_TABS.includes(activeTab)
-        : itemId === 'storefront_cms'
-          ? activeTab === 'storefront_cms' || LEGACY_STOREFRONT_TABS.includes(activeTab)
-          : activeTab === itemId;
+    itemId === 'offers'
+      ? activeTab === 'offers' || LEGACY_OFFERS_TABS.includes(activeTab)
+      : itemId === 'storefront_cms'
+        ? activeTab === 'storefront_cms' || LEGACY_STOREFRONT_TABS.includes(activeTab)
+        : activeTab === itemId;
   const isSecondaryTabActive = secondaryTopNavItems.some((item) => isItemActive(item.id));
 
   const makeTabHref = (tabId: AdminTab) =>

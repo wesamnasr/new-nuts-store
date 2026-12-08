@@ -185,12 +185,6 @@ export function runCorrectPaymentMethodInTx(
         403
       );
     }
-    assertManagerPinOrAdmin(
-      db,
-      body.managerPin,
-      actor,
-      `تصحيح وسيلة دفع فاتورة #${order.orderNumber}`
-    );
   }
 
   const newRef = typeof body.paymentReference === 'string' ? body.paymentReference.trim() : '';

@@ -435,17 +435,21 @@ export function postPosExpenseJournal(
   db: DatabaseSchema,
   expense: PosExpense,
   fromDrawer: boolean,
-  postedBy: string
+  postedBy: string,
+  treasuryAccountId?: TreasuryAccountId
 ): JournalEntry | null {
   const amt = r2(Math.max(0, Number(expense.amount) || 0));
   if (amt <= 0) return null;
+  const creditAccountCode = fromDrawer
+    ? COA_CODES.POS_CASH_DRAWER
+    : treasuryAccountToCoaCode(treasuryAccountId || expense.accountId || 'main_safe');
   return postJournalEntry(db, {
     referenceType: 'pos_expense',
     referenceId: expense.id,
     description: `قيد مصروف تشغيلي: ${expense.title}`,
     lines: [
       { accountCode: COA_CODES.OPERATING_EXPENSES, debit: amt, memo: expense.category },
-      { accountCode: fromDrawer ? COA_CODES.POS_CASH_DRAWER : COA_CODES.MAIN_SAFE, credit: amt },
+      { accountCode: creditAccountCode, credit: amt },
     ],
     postedBy,
     createdAt: expense.createdAt,

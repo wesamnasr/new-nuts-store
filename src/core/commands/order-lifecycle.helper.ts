@@ -24,6 +24,7 @@ import {
   assertAccountingPeriodOpen,
   assertManagerPinOrAdmin,
 } from './pipeline';
+import { recordDeletedSyncIds } from './desktop-sync-types.helper';
 
 export function runOrderStatusTransitionInTx(
   db: DatabaseSchema,
@@ -365,5 +366,6 @@ export function runOrderDeleteInTx(
   }
 
   db.orders = db.orders.filter((o) => o.id !== orderId);
+  recordDeletedSyncIds(db, 'orders', [orderId]);
   return { orders: db.orders };
 }

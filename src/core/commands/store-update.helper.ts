@@ -1,11 +1,6 @@
 /**
  * Store Catalog, Settings, CMS & Promotions Update Helper (`src/core/commands/store-update.helper.ts`)
  * Invoked exclusively by `executeStockOps` (`mode: 'store_config_update'`).
- * Closes Pre-Launch Gap #5:
- *  - Blocks raw `body.orders` & `body.vipMembers` overwrites (must go through unified commands / backup).
- *  - Delegates ALL `body.products` stock mutations & opening balances to `syncCatalogProductsStockInTx`
- *    (with Accounting Period Lock + immutable Stock Ledger + InventoryAdjustment + Double-Entry GL!).
- *  - Enforces 18% minimum profit-margin floor on promotions (`UX_CONSTITUTION.md`).
  */
 
 import type { DatabaseSchema, FlashPromotion, Product, StaffRole } from '@/types/store';
@@ -31,7 +26,7 @@ import {
   syncCatalogProductsStockInTx,
 } from './stock-catalog-sync.helper';
 import { runMergeCanonicalCatalogInTx } from './catalog-canonical-merge.helper';
-import { stampCmsUpdatedAtIfTouched } from './desktop-sync.helper';
+import { recordStoreCatalogDiffTombstones, stampCmsUpdatedAtIfTouched } from './desktop-sync.helper';
 
 const MIN_SAFE_PROMO_MARGIN_PCT = 18;
 
@@ -469,6 +464,7 @@ export function runStoreConfigUpdateInTx(
     return { ...(sanitizeStoreDataForRole(db, role) as unknown as Record<string, unknown>), canonicalSyncSummary };
   }
 
+  recordStoreCatalogDiffTombstones(db, body);
   if (body.categories && !scopedCategoryApplied) db.categories = body.categories;
   if (body.catalogImportBatch && Array.isArray(body.catalogImportBatch.products)) {
     syncCatalogImportBatchInTx(db, actor, body.catalogImportBatch);

@@ -58,13 +58,14 @@ export function usePosLayoutAndAudio(params: {
   }, []);
 
   useBrowserUrlSync((urlParams) => {
-    const pg = urlParams.get('posPage') as PosPageId | null;
+    const rawPg = urlParams.get('posPage');
+    const pg = (rawPg === 'shift_summary' ? 'shift_expenses' : rawPg) as PosPageId | null;
     const validPages: PosPageId[] = [
       'direct_sales',
       'boxes',
       'coffee_blend',
       'invoices_table',
-      'shift_summary',
+      'shift_expenses',
       'online_orders',
     ];
     setActivePage(pg && validPages.includes(pg) ? pg : 'direct_sales');

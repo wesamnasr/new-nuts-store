@@ -348,19 +348,13 @@ export default function AdminDashboardPage() {
         (Boolean(session.currentCustomRoleId) && canAccessTab('cashier_portal'))
       );
     }
-    if (item.id === 'accounting_portal') {
-      return canAccessTab('accounting_portal') || canAccessTab('supply_invoices');
-    }
     return canAccessTab(item.id);
   });
-  const effectiveNavTab: AdminTab =
-    activeTab === 'supply_invoices'
-      ? 'accounting_portal'
-      : LEGACY_OFFERS_TABS.includes(activeTab)
-        ? 'offers'
-        : LEGACY_STOREFRONT_TABS.includes(activeTab)
-          ? 'storefront_cms'
-          : activeTab;
+  const effectiveNavTab: AdminTab = LEGACY_OFFERS_TABS.includes(activeTab)
+    ? 'offers'
+    : LEGACY_STOREFRONT_TABS.includes(activeTab)
+      ? 'storefront_cms'
+      : activeTab;
   const currentNav = allNavItems.find((n) => n.id === effectiveNavTab) || navItems[0];
   const roleHeaderBadge = getRoleHeaderBadge(
     session.currentRole,

@@ -7,6 +7,8 @@ import type {
 
 export interface TreasuryAndLedgersModuleProps {
   readOnly?: boolean;
+  canAdminister?: boolean;
+  treasuryOnly?: boolean;
   supplyInvoices?: SupplyInvoice[];
   suppliers?: SupplierRecord[];
   onOpenSupplyTab?: () => void;

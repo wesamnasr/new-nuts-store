@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbAsync, saveDb, withDbTransaction } from '@/lib/db';
 import { generateAdminToken, normalizeAdminRole } from '@/lib/auth';
-import { normalizeDatabase } from '@/infra/db/seed';
+import { initialDatabase, normalizeDatabase } from '@/infra/db/seed';
 import {
   getLocalSqliteEngineInfo,
   isLocalSqliteModeEnabled,
@@ -18,6 +18,7 @@ import {
   buildRedactedLocalBackupPayload,
   CloudPullPayload,
   hasPendingCloudPullChanges,
+  mergeLocalUnsyncedIntoBootstrapSnapshot,
 } from '@/core/commands/desktop-sync.helper';
 import type { DatabaseSchema } from '@/types/store';
 
@@ -94,6 +95,7 @@ export async function POST(request: NextRequest) {
         updatedOnlineOrdersCount: 0,
         cmsApplied: false,
         reviewsMergedCount: 0,
+        operationalMergedCount: 0,
       };
       let pushPayload: ReturnType<typeof buildDesktopPushPayload> | null = null;
       const prevMeta = readLocalSyncMeta();
@@ -155,44 +157,57 @@ export async function POST(request: NextRequest) {
       if (!snapshot || !Array.isArray(snapshot.products) || !snapshot.settings) {
         return NextResponse.json({ error: 'نسخة التفعيل غير مكتملة' }, { status: 400 });
       }
-      const normalized = normalizeDatabase(snapshot);
-      saveDb(normalized, { setRevision: 1 });
+      const prevMeta = readLocalSyncMeta();
+      const existingLocalDb = await getDbAsync();
+      const normalizedCloud = normalizeDatabase(snapshot);
+      const { mergedSnapshot, preservedRecordsCount } = mergeLocalUnsyncedIntoBootstrapSnapshot({
+        cloudSnapshot: normalizedCloud,
+        localDb: existingLocalDb,
+        localMeta: prevMeta,
+        seedDb: initialDatabase,
+      });
+      const normalized = normalizeDatabase(mergedSnapshot);
+      const needsImmediatePush = preservedRecordsCount > 0;
+      const nextRev = needsImmediatePush ? 2 : 1;
+      saveDb(normalized, { setRevision: nextRev });
       const nowIso = new Date().toISOString();
       const nextMeta = updateLocalSyncMeta({
-        localRevision: 1,
+        localRevision: nextRev,
         lastPushedRevision: 1,
         bootstrapCompletedAt: nowIso,
         lastPullAt: nowIso,
-        lastPushAt: nowIso,
+        lastPushAt: needsImmediatePush ? prevMeta.lastPushAt || '' : nowIso,
         lastCloudOnlineAt: nowIso,
         lastSyncError: '',
       });
       removeSyncQuarantineItem('*');
 
       // Issue a fresh valid local session token signed with the newly bootstrapped staff passwordHash
-      // so an already-open /admin screen never hits 401 after Bootstrap replaces staffAccounts!
-      const matchedAdmin =
+      // so an already-open screen never hits 401/empty-public-data after Bootstrap replaces staffAccounts!
+      const matchedStaff =
         (normalized.staffAccounts || []).find(
           (a) =>
             a.active !== false &&
-            normalizeAdminRole(a.role) === 'super_admin' &&
             requestedUser &&
             a.username.trim().toLowerCase() === requestedUser
         ) ||
         (normalized.staffAccounts || []).find(
           (a) => a.active !== false && normalizeAdminRole(a.role) === 'super_admin'
         );
-      const freshSession = matchedAdmin
-        ? generateAdminToken(matchedAdmin.passwordHash, 'super_admin', {
-            staffId: matchedAdmin.id,
-            username: matchedAdmin.username,
-            displayName: matchedAdmin.displayName,
+      const resolvedRole = matchedStaff ? normalizeAdminRole(matchedStaff.role) : 'super_admin';
+      const freshSession = matchedStaff
+        ? generateAdminToken(matchedStaff.passwordHash, resolvedRole, {
+            staffId: matchedStaff.id,
+            username: matchedStaff.username,
+            displayName: matchedStaff.displayName,
           })
         : null;
 
       return NextResponse.json({
         ok: true,
         meta: nextMeta,
+        preservedLocalRecordsCount: preservedRecordsCount,
+        needsImmediatePush,
         ...(freshSession ? { freshSession } : {}),
         counts: {
           products: normalized.products.length,

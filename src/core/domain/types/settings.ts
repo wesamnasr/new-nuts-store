@@ -413,6 +413,8 @@ export interface StoreSettings {
   lastDesktopSyncAt?: string;        // Last successful push timestamp received from Shop Desktop Hub
   lastDesktopHubVersion?: string;    // App version of the paired Shop Desktop Hub
   desktopHubPairedAt?: string;       // First pairing / bootstrap timestamp
+  deletedSyncIds?: Record<string, string>; // Bounded tombstones (`collection:id` -> ISO timestamp) for bidirectional sync
+  lastTransactionsResetAt?: string;  // ISO timestamp of explicit `/api/admin/reset-transactions` purge
 
   pageContent?: StorePageContent;
   themeConfig?: StoreThemeConfig;

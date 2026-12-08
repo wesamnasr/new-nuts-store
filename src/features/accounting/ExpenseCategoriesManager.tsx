@@ -9,6 +9,7 @@ interface ExpenseCategoriesManagerProps {
   expenses: PosExpense[];
   currency: string;
   canMutate: boolean;
+  canDelete?: boolean;
   saving: boolean;
   onSaveCategories: (next: CustomExpenseCategory[], successMsg: string) => Promise<boolean>;
   showToast: (title: string, subtitle?: string) => void;
@@ -19,6 +20,7 @@ export default function ExpenseCategoriesManager({
   expenses,
   currency,
   canMutate,
+  canDelete = canMutate,
   saving,
   onSaveCategories,
   showToast,
@@ -268,20 +270,22 @@ export default function ExpenseCategoriesManager({
                               >
                                 {isActive ? 'إيقاف' : 'تفعيل'}
                               </button>
-                              <button
-                                type="button"
-                                disabled={saving}
-                                onClick={() =>
-                                  onSaveCategories(
-                                    categories.filter((x) => x.id !== ec.id),
-                                    'تم حذف بند المصروف'
-                                  )
-                                }
-                                className="p-1 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
-                                title="حذف البند"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  disabled={saving}
+                                  onClick={() =>
+                                    onSaveCategories(
+                                      categories.filter((x) => x.id !== ec.id),
+                                      'تم حذف بند المصروف'
+                                    )
+                                  }
+                                  className="p-1 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                                  title="حذف البند"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </>
                           )}
                         </div>

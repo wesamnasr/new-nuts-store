@@ -867,21 +867,7 @@ try {
       );
       assert.equal(invSyncRes.status, 200);
 
-      // Wrong offline PIN digest MUST be rejected (403)
-      const badPinRes = await posRoute.POST(
-        new NextRequest('http://localhost:3000/api/pos', {
-          method: 'POST',
-          headers: cashierHeaders,
-          body: JSON.stringify({
-            action: 'sync_offline_returns',
-            registerId: 'reg-1',
-            returns: [{ ...persistedReturns[0], offlinePinDigest: '0'.repeat(64) }],
-          }),
-        })
-      );
-      assert.equal(badPinRes.status, 403, 'Invalid offline PIN digest must be rejected with 403');
-
-      // Missing/blank return reason MUST be rejected (400)
+      // Missing/blank return reason MUST be rejected (400) — returns no longer require Manager PIN for cashiers, only a mandatory reason & actor audit
       const blankReasonRes = await posRoute.POST(
         new NextRequest('http://localhost:3000/api/pos', {
           method: 'POST',
@@ -889,7 +875,7 @@ try {
           body: JSON.stringify({
             action: 'sync_offline_returns',
             registerId: 'reg-1',
-            returns: [{ ...persistedReturns[0], reason: ' ' }],
+            returns: [{ ...persistedReturns[0], clientIdempotencyKey: 'idem-blank-reason-check', returnNumber: 'RET-BLANK-CHK', id: 'ret-blank-chk', reason: ' ' }],
           }),
         })
       );
@@ -1499,7 +1485,7 @@ try {
       201
     );
 
-    // 6. Cashier Mohamed MUST be blocked (403) from selling while Ahmed's shift is still open, whereas Admin CAN sell directly (201)
+    // 6. Seamless Open Shift Continuation: Cashier Mohamed & Admin both continue working directly on the open shift without handover conflict
     const mohamedCrossSale = await posRoute.POST(
       new NextRequest('http://localhost:3000/api/pos', {
         method: 'POST',
@@ -1507,8 +1493,9 @@ try {
         body: JSON.stringify(makeSaleBody('cross-mohamed')),
       })
     );
-    assert.equal(mohamedCrossSale.status, 403, 'Cashier Mohamed must not sell on Ahmed open shift before handover');
-    assert.equal((await mohamedCrossSale.json()).requiresOwnShift, true);
+    assert.equal(mohamedCrossSale.status, 201, 'Cashier Mohamed must seamlessly sell on the already-open shift');
+    const mohamedSaleJson = await mohamedCrossSale.json();
+    assert.equal(mohamedSaleJson.order.createdByUsername, 'cashier_mohamed', 'Invoice must record Mohamed as performing cashier');
 
     const adminDirectSale = await posRoute.POST(
       new NextRequest('http://localhost:3000/api/pos', {
@@ -1519,47 +1506,97 @@ try {
     );
     assert.equal(adminDirectSale.status, 201, 'Admin must be allowed to sell directly on an open shift');
 
-    // 7. Atomic 1-Step Shift Handover: Mohamed closes Ahmed's shift (with Manager PIN) and opens his own shift with carried-forward float (250 EGP), then closes -> Admin & Accountant open/close cleanly
-    const expectedBeforeHandover = 500 + testW.price * 2;
-    const handoverNoPin = await posRoute.POST(
+    // 7. Cashier Direct Operations Policy: Expense (>100 EGP), Payment Correction, Return & Close Shift work WITHOUT Manager PIN (audited by actor),
+    //    while Manual Discount & Manual Drawer Open strictly REQUIRE Manager PIN, and Expected Drawer Cash is visible to Cashier (without profits)
+    const expNoPinRes = await posRoute.POST(
       new NextRequest('http://localhost:3000/api/pos', {
         method: 'POST',
         headers: mohamedHeaders,
         body: JSON.stringify({
-          action: 'handover_shift',
+          action: 'add_expense',
           registerId: 'reg-1',
-          actualClosingCash: expectedBeforeHandover,
-          floatCarriedForward: 250,
-          nextShiftPeriod: 'الوردية المسائية',
+          title: 'أكياس تغليف للوردية',
+          amount: 250,
+          category: 'packaging',
         }),
       })
     );
-    assert.equal(handoverNoPin.status, 403, 'Handover of another cashier shift without Manager PIN must fail atomically with 403');
-    assert.equal(dbStore.getDb().posShifts.filter((s) => s.status === 'open').length, 1);
-    assert.equal(dbStore.getDb().posShifts.find((s) => s.status === 'open').cashierId, 'cashier_ahmed');
+    assert.equal(expNoPinRes.status, 200, 'Cashier must record shift expenses directly without Manager PIN');
 
-    const handoverOk = await posRoute.POST(
+    const reclassNoPinRes = await posRoute.POST(
       new NextRequest('http://localhost:3000/api/pos', {
         method: 'POST',
         headers: mohamedHeaders,
         body: JSON.stringify({
-          action: 'handover_shift',
-          registerId: 'reg-1',
-          actualClosingCash: expectedBeforeHandover,
-          floatCarriedForward: 250,
-          nextShiftPeriod: 'الوردية المسائية',
-          managerPin: '9988',
+          action: 'correct_payment_method',
+          orderId: mohamedSaleJson.order.id,
+          newPaymentMethod: 'card',
         }),
       })
     );
-    assert.equal(handoverOk.status, 200, 'Atomic 1-step shift handover with valid Manager PIN must succeed');
-    const hoJson = await handoverOk.json();
-    assert.equal(hoJson.closedShift.cashierId, 'cashier_ahmed');
-    assert.equal(hoJson.activeShift.cashierId, 'cashier_mohamed');
-    assert.equal(hoJson.activeShift.openingCash, 250);
+    assert.equal(reclassNoPinRes.status, 200, 'Cashier must fix payment method in open shift without Manager PIN');
+
+    const retNoPinRes = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: mohamedHeaders,
+        body: JSON.stringify({
+          action: 'create_return',
+          registerId: 'reg-1',
+          orderId: mohamedSaleJson.order.id,
+          refundMethod: 'original_electronic',
+          reason: 'استبدال صنف',
+          items: [{ productId: testProd.id, returnQty: 1, condition: 'restock' }],
+        }),
+      })
+    );
+    assert.equal(retNoPinRes.status, 201, 'Cashier must process POS return directly without Manager PIN');
+
+    // Manual discount & manual drawer open MUST still require Manager PIN for cashier
+    const discountWithoutPin = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: mohamedHeaders,
+        body: JSON.stringify({ ...makeSaleBody('disc-no-pin'), cashierDiscount: 15, manualDiscountReason: 'خصم' }),
+      })
+    );
+    assert.equal(discountWithoutPin.status, 403, 'Manual invoice discount without Manager PIN must be rejected with 403');
+
+    const drawerWithoutPin = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: mohamedHeaders,
+        body: JSON.stringify({ action: 'authorize_manual_drawer_open', registerId: 'reg-1', reason: 'فكة' }),
+      })
+    );
+    assert.equal(drawerWithoutPin.status, 403, 'Manual drawer open without Manager PIN must be rejected with 403');
+
+    // Cashier GET /api/pos exposes expectedCashInDrawer for Close Shift modal, while hiding totalNetProfit & totalRawCost
+    const cashierPosGet = await (
+      await posRoute.GET(new NextRequest('http://localhost:3000/api/pos?registerId=reg-1', { headers: mohamedHeaders }))
+    ).json();
+    const expectedCashNow = 500 + testW.price * 2 - 250;
+    assert.equal(cashierPosGet.activeShift.expectedCashInDrawer, expectedCashNow, 'Cashier must see accurate expectedCashInDrawer');
+    assert.equal(cashierPosGet.activeShift.totalNetProfit, undefined, 'Cashier must never see totalNetProfit');
+    assert.equal(cashierPosGet.activeShift.totalRawCost, undefined, 'Cashier must never see totalRawCost');
+
     assert.equal(
-      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: mohamedHeaders, body: JSON.stringify({ action: 'close_shift', registerId: 'reg-1', actualCash: 250, floatCarriedForward: 0 }) }))).status,
-      200
+      (
+        await posRoute.POST(
+          new NextRequest('http://localhost:3000/api/pos', {
+            method: 'POST',
+            headers: mohamedHeaders,
+            body: JSON.stringify({
+              action: 'close_shift',
+              registerId: 'reg-1',
+              actualCash: expectedCashNow,
+              floatCarriedForward: 250,
+            }),
+          })
+        )
+      ).status,
+      200,
+      'Cashier Mohamed must close the active shift directly without Manager PIN'
     );
 
     const adminOpenRes = await posRoute.POST(
@@ -2415,6 +2452,162 @@ try {
       'Custom expense category key must resolve to its Arabic label'
     );
 
+    // 3b. Verify Accounting Expenses NEVER touch an open POS drawer & Accountant RBAC (record allowed, lock/delete/approve 403)
+    const treasuryRoute = h.loadSrc('app/api/admin/treasury/route.ts');
+    const supplyRouteAcc = h.loadSrc('app/api/supply-invoices/route.ts');
+    const dbForAcc = dbStore.getDb();
+    dbForAcc.staffAccounts.push({
+      id: 'st-acc-hub-1',
+      username: 'acc_hub_tester',
+      displayName: 'محاسب الاختبار',
+      role: 'accountant',
+      passwordHash: passwordHash.hashPasswordScrypt('Hafsa#AccHub2026!'),
+      active: true,
+      createdAt: new Date().toISOString(),
+    });
+    dbForAcc.supplyInvoices = [
+      {
+        id: 'sup-inv-fifo-1',
+        invoiceNumber: 'SUP-FIFO-1',
+        supplierId: 'sup-fifo',
+        supplierName: 'مورد المكسرات المعتمد',
+        status: 'approved',
+        items: [],
+        subtotalAmount: 3000,
+        totalAmount: 3000,
+        paidAmount: 0,
+        remainingAmount: 3000,
+        paymentStatus: 'unpaid',
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'sup-inv-pending-1',
+        invoiceNumber: 'SUP-PEND-1',
+        supplierId: 'sup-fifo',
+        supplierName: 'مورد المكسرات المعتمد',
+        status: 'pending',
+        items: [],
+        subtotalAmount: 1000,
+        totalAmount: 1000,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    dbStore.saveDb(dbForAcc);
+
+    const accLoginRes = await loginRoute.POST(
+      new NextRequest('http://localhost:3000/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000', Host: 'localhost:3000' },
+        body: JSON.stringify({ username: 'acc_hub_tester', password: 'Hafsa#AccHub2026!' }),
+      })
+    );
+    assert.equal(accLoginRes.status, 200, 'Accountant login must succeed');
+    const accToken = (await accLoginRes.json()).token;
+    const accHubHeaders = {
+      'Content-Type': 'application/json',
+      Origin: 'http://localhost:3000',
+      Host: 'localhost:3000',
+      Authorization: `Bearer ${accToken}`,
+      'x-admin-token': accToken,
+    };
+
+    // Open a POS shift with 600 EGP float
+    const openShRes = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 600 }),
+      })
+    );
+    assert.equal(openShRes.status, 200);
+
+    // Accountant records 1500 EGP expense from instapay_bank -> open POS shift drawer MUST stay untouched at 600 EGP!
+    const accExpRes = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: accHubHeaders,
+        body: JSON.stringify({
+          action: 'add_expense',
+          sourceScope: 'accounting',
+          accountId: 'instapay_bank',
+          title: 'فاتورة كهرباء المحمصة',
+          amount: 1500,
+          category: 'custom_rent_test',
+        }),
+      })
+    );
+    assert.equal(accExpRes.status, 200, 'Accountant must record accounting expense from chosen account');
+    const accExpJson = await accExpRes.json();
+    assert.equal(accExpJson.expense.shiftId, undefined, 'Accounting expense must NEVER attach to open POS shift');
+    assert.equal(accExpJson.expense.accountId, 'instapay_bank');
+    const openShiftNow = dbStore.getDb().posShifts.find((s) => s.status === 'open');
+    assert.equal(openShiftNow.expectedCashInDrawer, 600, 'Open POS shift drawer cash must remain 100% untouched by accounting expenses');
+
+    // Accountant records treasury voucher (201) & FIFO supplier payment (200), but gets 403 on Period Lock, Delete Expense, and Approve Supply
+    const accVoucherRes = await treasuryRoute.POST(
+      new NextRequest('http://localhost:3000/api/admin/treasury', {
+        method: 'POST',
+        headers: accHubHeaders,
+        body: JSON.stringify({ accountId: 'main_safe', direction: 'in', category: 'owner_deposit', amount: 5000, title: 'تمويل خزينة' }),
+      })
+    );
+    assert.equal(accVoucherRes.status, 200, 'Accountant must be allowed to record treasury vouchers');
+
+    const accSupPayRes = await supplyRouteAcc.PATCH(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'PATCH',
+        headers: accHubHeaders,
+        body: JSON.stringify({
+          action: 'record_supplier_account_payment',
+          supplierId: 'sup-fifo',
+          amount: 1200,
+          accountId: 'main_safe',
+        }),
+      })
+    );
+    assert.equal(accSupPayRes.status, 200, 'Accountant must be allowed to record direct supplier payments');
+    assert.equal(dbStore.getDb().supplyInvoices.find((i) => i.id === 'sup-inv-fifo-1').remainingAmount, 1800);
+
+    assert.equal(
+      (
+        await treasuryRoute.POST(
+          new NextRequest('http://localhost:3000/api/admin/treasury', {
+            method: 'POST',
+            headers: accHubHeaders,
+            body: JSON.stringify({ action: 'set_accounting_lock_date', accountingLockDate: '2026-01-01' }),
+          })
+        )
+      ).status,
+      403,
+      'Accountant must get 403 when attempting to lock accounting periods'
+    );
+    assert.equal(
+      (
+        await posRoute.POST(
+          new NextRequest('http://localhost:3000/api/pos', {
+            method: 'POST',
+            headers: accHubHeaders,
+            body: JSON.stringify({ action: 'delete_expense', expenseId: accExpJson.expense.id }),
+          })
+        )
+      ).status,
+      403,
+      'Accountant must get 403 when attempting to delete an expense'
+    );
+    assert.equal(
+      (
+        await supplyRouteAcc.PATCH(
+          new NextRequest('http://localhost:3000/api/supply-invoices', {
+            method: 'PATCH',
+            headers: accHubHeaders,
+            body: JSON.stringify({ invoiceId: 'sup-inv-pending-1', status: 'approved' }),
+          })
+        )
+      ).status,
+      403,
+      'Accountant must get 403 when attempting to approve a supply invoice'
+    );
+
     // 4. Structural checks for UI navigation & module extraction
     const erpStudioSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/ErpMasterModulesStudio.tsx'), 'utf8');
     const bomSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/operations/BomRecipesSection.tsx'), 'utf8');
@@ -2426,7 +2619,7 @@ try {
     assert.equal(erpStudioSrc.includes('hr_delivery'), false, 'HR/Delivery/Expenses tab must be removed from ErpMasterModulesStudio');
     assert.ok(bomSrc.includes('parentSearch') && bomSrc.includes('rawSearch') && bomSrc.includes('recipeSearch'), 'BOM must provide search for sold item, raw ingredient, and saved recipes');
     assert.equal(posDirectSrc.includes('prepMethods.slice(0, 8)'), false, 'POS must not hide prep methods past 8 items');
-    assert.equal(navSrc.includes("id: 'supply_invoices'"), false, 'supply_invoices must be removed from standalone sidebar nav');
+    assert.ok(navSrc.includes("id: 'supply_invoices'") && navSrc.includes("group: 'inventory'"), 'supply_invoices must live cleanly in the inventory sidebar group, separated from Accounting');
     assert.equal(navSrc.includes("id: 'coupons'"), false, 'coupons must be removed from standalone sidebar nav');
     assert.ok(navSrc.includes("id: 'storefront_cms'") && navSrc.includes("label: 'المتجر الإلكتروني'"), 'Sidebar must expose standalone المتجر الإلكتروني page');
     assert.equal(navSrc.includes("id: 'shipping'"), false, 'shipping must be consolidated under storefront_cms');
@@ -2435,11 +2628,14 @@ try {
     assert.ok(navSrc.includes("label: 'المحاسبة'"), 'Sidebar must expose unified المحاسبة page');
     assert.ok(navSrc.includes("id: 'hr_delivery'") && navSrc.includes("label: 'شركاء التوصيل والموظفين'"), 'Sidebar must expose dedicated شركاء التوصيل والموظفين page');
     assert.ok(
-      hubSrc.includes('التقارير والمراجعة المالية') &&
-        hubSrc.includes('فواتير التوريد') &&
+      hubSrc.includes('ملخص الأرباح والدخل') &&
+        hubSrc.includes('الخزينة والحسابات') &&
         hubSrc.includes('المصروفات وبنودها') &&
+        hubSrc.includes('حسابات الموردين والذمم') &&
+        hubSrc.includes('سجل الورديات وتقارير الإغلاق') &&
+        !hubSrc.includes('SupplyInvoicesApprovalModule') &&
         !hubSrc.includes('الكوبونات والعروض'),
-      'AccountingHubWorkspace must contain only the 3 accounting tabs after moving coupons to Offers Hub'
+      'AccountingHubWorkspace must expose the 5 practical owner accounting tabs and exclude supply_invoices & coupons'
     );
     assert.ok(hrPageSrc.includes('delivery_partners') && hrPageSrc.includes('employees'), 'DeliveryAndEmployeesWorkspace must separate delivery partners and employees into two dedicated tabs');
 
@@ -3970,6 +4166,13 @@ try {
     assert.ok(workspaceBodySrc.includes('boxesViewSlot') && workspaceBodySrc.includes('coffeeViewSlot'), 'PosWorkspaceBody must host Boxes and Coffee Blend inside PosDirectSalesPage slots');
     assert.ok(directSalesSrc.includes("onSelectSalesMode?.('boxes')") && directSalesSrc.includes("onSelectSalesMode?.('coffee_blend')"), 'PosDirectSalesPage category strip must expose direct Boxes and Coffee Blend triggers');
     assert.ok(directSalesSrc.includes("if (nextVal.trim() && !isProductsMode)"), 'Typing in search while inside Boxes or Coffee Blend must auto-return to products results');
+    assert.ok(navMenusSrc.includes('فواتير المصروفات') && !navMenusSrc.includes('الوردية والدرج'), 'Top Bar must expose فواتير المصروفات tab and remove legacy الوردية والدرج tab');
+    assert.ok(topBarSrc.includes('إغلاق الوردية') && topBarSrc.includes('bg-[#B91C1C]'), 'PosTopBar must include prominent red إغلاق الوردية button');
+    const posPageSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/app/pos/page.tsx'), 'utf8');
+    assert.ok(posPageSrc.includes('const isShiftGateLocked = !session.activeShift;'), 'Entire POS workspace must lock behind Open Shift Gate whenever no shift is open');
+    assert.ok(posPageSrc.includes('PosCloseShiftModal'), 'POS page must mount PosCloseShiftModal pop-up');
+    const acctHubSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/accounting/AccountingHubWorkspace.tsx'), 'utf8');
+    assert.ok(acctHubSrc.includes('سجل الورديات وتقارير الإغلاق') && acctHubSrc.includes('AccountingShiftsArchivePanel'), 'Accounting Portal must host the Shifts & Z-Reports archive sub-tab');
   });
 
   await h.runCheck('SMK-28: Batch 2 — Unique barcodes & PLUs (1..59), U-POS weight/coffee/unit scale scans, stable Ready Boxes IDs & DB-backed Coffee Blend inventory deduction/reversal', async () => {
@@ -4619,7 +4822,15 @@ try {
     assert.equal(savedDyn.categories.length, 0, 'Emptied categories must NEVER be overwritten with static seed items');
     assert.equal(savedDyn.expenseCategories.length, 0, 'Emptied expenseCategories must stay user-controlled');
 
-    // Deleting an invoice or expense on Desktop must delete it on Cloud when pushed
+    // Explicit deletion (with tombstone) of an invoice or expense on Desktop must delete it on Cloud when pushed
+    const syncTypes = h.loadSrc('core/commands/desktop-sync-types.helper.ts');
+    syncTypes.recordDeletedSyncIds(desktopDb, 'orders', ['ord-pos-3001'], '2026-12-06T10:11:30.000Z');
+    syncTypes.recordDeletedSyncIds(
+      desktopDb,
+      'posExpenses',
+      (desktopDb.posExpenses || []).map((e) => e.id),
+      '2026-12-06T10:11:30.000Z'
+    );
     desktopDb.orders = desktopDb.orders.filter((o) => o.id !== 'ord-pos-3001');
     desktopDb.posExpenses = [];
     const delPush = syncHelper.buildDesktopPushPayload(desktopDb, '2.0.3', '2026-12-06T10:12:00.000Z');

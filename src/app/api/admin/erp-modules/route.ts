@@ -77,17 +77,30 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'غير مصرح بالوصول' }, { status: 401 });
     }
     const role = auth.role || 'cashier';
-    if (role === 'accountant' && !auth.customRoleId) {
-      return NextResponse.json(
-        { error: 'عزل الأدوار: المحاسب بصلاحية تدقيق وقراءة فقط وممنوع من تعديل البيانات التشغيلية (403)' },
-        { status: 403 }
-      );
-    }
     if (role === 'cashier' || role === 'delivery_rider') {
       return NextResponse.json(
         { error: 'عزل الأدوار: هذا الدور غير مصرح له بتعديل البيانات التشغيلية (403)' },
         { status: 403 }
       );
+    }
+    const body = await request.json();
+    if (role === 'accountant' && !auth.customRoleId) {
+      const incomingItems = Array.isArray(body?.items) ? body.items : [];
+      const incomingKeys = new Set(incomingItems.map((c: any) => String(c?.key || '').trim()));
+      const existingKeys = (db.expenseCategories || []).map((c) => c.key);
+      const isSafeCategoryAdd =
+        body?.collection === 'expenseCategories' &&
+        hasRolePermission('accountant', 'accounting_portal', db.settings) &&
+        existingKeys.every((k) => incomingKeys.has(k));
+      if (!isSafeCategoryAdd) {
+        return NextResponse.json(
+          { error: 'عزل الأدوار: المحاسب مخول بإضافة بنود مصروفات فقط بدون حذف أو تعديل إعدادات التشغيل (403)' },
+          { status: 403 }
+        );
+      }
+      const actor = buildCommandActor(auth, getTrustedClientIp(request));
+      const res = await executeStockOps({ mode: 'erp_module_mutation', actor, body });
+      return NextResponse.json(res.payload, { status: res.status });
     }
 
     const isSuperAdmin = (role === 'super_admin' || role === 'admin') && !auth.customRoleId;
@@ -104,7 +117,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
     const actor = buildCommandActor(auth, getTrustedClientIp(request));
     const result =
       body.action === 'transfer_stock'

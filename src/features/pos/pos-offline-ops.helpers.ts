@@ -165,13 +165,11 @@ export async function executeAddExpenseOffline(params: {
   actorUsername: string;
   actorDisplayName: string;
   canSeeProfits: boolean;
-  maxCashierExpenseWithoutPin: number;
-  offlinePinVerifier: OfflineManagerPinVerifier | null;
   title: string;
   amount: number;
   category: string;
-  managerPin?: string;
-}): Promise<{ ok: boolean; error?: string }> {
+  notes?: string;
+}): Promise<{ ok: boolean; error?: string; expense?: import('@/types/store').PosExpense }> {
   const cleanTitle = String(params.title || '').trim();
   const safeAmount = Math.max(0, round2(params.amount));
   if (!cleanTitle || safeAmount <= 0) {
@@ -181,41 +179,42 @@ export async function executeAddExpenseOffline(params: {
     return { ok: false, error: 'يجب فتح وردية كاشير أولاً لتسجيل مصروف نثري من الدرج' };
   }
 
-  let offlinePinDigest: string | undefined;
-  if (!params.canSeeProfits && safeAmount > params.maxCashierExpenseWithoutPin) {
-    const pinRes = await verifyOfflineManagerPinLocally(
-      params.managerPin || '',
-      params.offlinePinVerifier
-    );
-    if (!pinRes.ok) {
-      return { ok: false, error: pinRes.error || 'كود المدير السري غير صحيح' };
-    }
-    offlinePinDigest = pinRes.digest;
-  }
-
   const nowIso = new Date().toISOString();
   const expId = `exp-off-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const cleanNotes = String(params.notes || '').trim() || undefined;
+  const createdBy = params.actorDisplayName || params.actorUsername || 'كاشير نقطة البيع';
+  const offlineExpense: import('@/types/store').PosExpense = {
+    id: expId,
+    shiftId: params.activeShift?.id,
+    registerId: params.activeShift?.registerId || params.selectedRegisterId || 'reg-1',
+    title: cleanTitle,
+    amount: safeAmount,
+    category: params.category || 'other',
+    createdBy,
+    notes: cleanNotes,
+    createdAt: nowIso,
+  };
   enqueuePosOfflineOp({
     id: expId,
     clientIdempotencyKey: generateOfflineOpIdempotencyKey('add_expense'),
     opType: 'add_expense',
     createdAt: nowIso,
-    registerId: params.activeShift?.registerId || params.selectedRegisterId || 'reg-1',
+    registerId: offlineExpense.registerId || 'reg-1',
     registerName: params.activeShift?.registerName,
     clientShiftId: params.activeShift?.id || '',
     shiftNumber: params.activeShift?.shiftNumber,
     actorUsername: params.actorUsername,
     actorDisplayName: params.actorDisplayName,
-    offlinePinDigest,
     payload: {
       expenseId: expId,
       title: cleanTitle,
       amount: safeAmount,
       category: params.category || 'other',
+      notes: cleanNotes,
     },
   });
 
-  return { ok: true };
+  return { ok: true, expense: offlineExpense };
 }
 
 export async function executeCashMovementOffline(params: {

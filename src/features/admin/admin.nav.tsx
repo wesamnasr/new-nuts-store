@@ -2,6 +2,7 @@
 
 import React from 'react';
 import {
+  ClipboardList,
   FileText,
   Globe,
   KeyRound,
@@ -31,9 +32,10 @@ export function buildAdminNavItems(params: {
     { id: 'offers', group: 'sales', label: 'العروض', icon: <Tag className="w-4 h-4" />, roles: ['super_admin', 'admin'] },
     { id: 'storefront_cms', group: 'sales', label: 'المتجر الإلكتروني', icon: <Globe className="w-4 h-4" />, roles: ['super_admin', 'admin'] },
     { id: 'products', group: 'inventory', label: currentRole === 'accountant' ? 'الأصناف والتكاليف والأسعار' : 'المنتجات والأسعار', icon: <ShoppingBag className="w-4 h-4" />, roles: ['super_admin', 'admin', 'accountant'] },
+    { id: 'supply_invoices', group: 'inventory', label: 'فواتير التوريد والمشتريات', icon: <ClipboardList className="w-4 h-4" />, urgentCount: pendingSupplyInvoicesCount > 0 ? pendingSupplyInvoicesCount : undefined, roles: ['super_admin', 'admin', 'supplier', 'accountant'] },
     { id: 'categories', group: 'inventory', label: currentRole === 'supplier' ? 'الأقسام والتصنيفات (عرض)' : 'الأقسام والتصنيفات', icon: <Layers className="w-4 h-4" />, roles: ['super_admin', 'admin', 'supplier'] },
     { id: 'operations', group: 'inventory', label: 'أدوات التشغيل والأسعار', icon: <FileText className="w-4 h-4" />, roles: ['super_admin', 'admin', 'accountant'] },
-    { id: 'accounting_portal', group: 'accounting', label: 'المحاسبة', icon: <TrendingUp className="w-4 h-4" />, urgentCount: pendingSupplyInvoicesCount > 0 ? pendingSupplyInvoicesCount : undefined, roles: ['super_admin', 'admin', 'accountant', 'supplier'] },
+    { id: 'accounting_portal', group: 'accounting', label: 'المحاسبة', icon: <TrendingUp className="w-4 h-4" />, roles: ['super_admin', 'admin', 'accountant'] },
     { id: 'hr_delivery', group: 'management', label: 'شركاء التوصيل والموظفين', icon: <Users className="w-4 h-4" />, roles: ['super_admin', 'admin'] },
     { id: 'permissions', group: 'management', label: 'الحسابات والصلاحيات', icon: <KeyRound className="w-4 h-4" />, roles: ['super_admin', 'admin'] },
     { id: 'settings', group: 'management', label: 'الإعدادات', icon: <Settings className="w-4 h-4" />, roles: ['super_admin', 'admin'] },

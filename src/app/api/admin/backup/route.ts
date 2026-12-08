@@ -278,6 +278,8 @@ export async function POST(request: NextRequest) {
           incomingSettings.desktopBackupSecret?.trim() || existingSettings.desktopBackupSecret,
         metaCapiAccessToken:
           incomingSettings.metaCapiAccessToken?.trim() || existingSettings.metaCapiAccessToken,
+        deletedSyncIds: incomingSettings.deletedSyncIds || {},
+        lastTransactionsResetAt: incomingSettings.lastTransactionsResetAt || '',
       };
       delete mergedSettings.adminPassword;
       delete mergedSettings.supplierPassword;

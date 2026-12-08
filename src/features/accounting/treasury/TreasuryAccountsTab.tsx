@@ -18,6 +18,7 @@ import TreasuryVouchersForms from './TreasuryVouchersForms';
 
 interface TreasuryAccountsTabProps {
   readOnly: boolean;
+  canAdminister?: boolean;
   accounts: Record<TreasuryAccountId, TreasuryAccountBalance> | null;
   filteredTransactions: TreasuryTransaction[];
   txAccountFilter: TreasuryAccountId | 'all';
@@ -68,6 +69,7 @@ interface TreasuryAccountsTabProps {
 export default function TreasuryAccountsTab(props: TreasuryAccountsTabProps) {
   const {
     readOnly,
+    canAdminister = !readOnly,
     accounts,
     filteredTransactions,
     txAccountFilter,
@@ -93,7 +95,7 @@ export default function TreasuryAccountsTab(props: TreasuryAccountsTabProps) {
 
   return (
     <div className="space-y-4">
-      <div className="px-4 py-2.5 rounded-xl bg-[#FAF6F0]/80 border border-[#E8E0D5] flex flex-wrap items-center justify-between gap-x-5 gap-y-1.5 text-xs tabular-nums">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
         {ACCOUNT_ORDER.map((accKey) => {
           const acc = accounts?.[accKey] || {
             accountId: accKey,
@@ -103,18 +105,40 @@ export default function TreasuryAccountsTab(props: TreasuryAccountsTabProps) {
             totalOut: 0,
             balance: 0,
           };
+          const isSelected = txAccountFilter === accKey;
           return (
-            <span key={accKey} className="inline-flex items-center gap-1.5 text-[#6B5A4E]">
-              {accKey === 'main_safe' ? (
-                <Banknote className="w-3.5 h-3.5 text-emerald-700" />
-              ) : (
-                <CreditCard className="w-3.5 h-3.5 text-[#0F1E3A]" />
-              )}
-              <span>{acc.label}:</span>
-              <strong className="text-[#231710]">{acc.balance.toLocaleString('ar-EG')} ج.م</strong>
-              <span className="text-[10px] text-emerald-700">(+{acc.totalIn}</span>
-              <span className="text-[10px] text-rose-700">/-{acc.totalOut})</span>
-            </span>
+            <button
+              key={accKey}
+              type="button"
+              onClick={() => setTxAccountFilter(isSelected ? 'all' : accKey)}
+              className={`text-right rounded-2xl p-3.5 border transition cursor-pointer ${
+                isSelected
+                  ? 'bg-[#231710] text-white border-[#231710] shadow-sm'
+                  : 'bg-white hover:bg-[#FAF6F0] text-[#231710] border-[#E8E0D5] shadow-xs'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                <span className={isSelected ? 'text-[#FAF6F0]/85' : 'text-[#6B5A4E]'}>
+                  {acc.label}
+                </span>
+                {accKey === 'main_safe' ? (
+                  <Banknote className={`w-4 h-4 ${isSelected ? 'text-[#D4AF37]' : 'text-emerald-700'}`} />
+                ) : (
+                  <CreditCard className={`w-4 h-4 ${isSelected ? 'text-[#D4AF37]' : 'text-[#0F1E3A]'}`} />
+                )}
+              </div>
+              <div className={`text-lg font-black mt-1 ${isSelected ? 'text-[#D4AF37]' : 'text-[#231710]'}`}>
+                {acc.balance.toLocaleString('ar-EG')} ج.م
+              </div>
+              <div className="flex items-center gap-2 text-[11px] mt-1">
+                <span className={isSelected ? 'text-emerald-300' : 'text-emerald-700'}>
+                  وارد: +{acc.totalIn.toLocaleString('ar-EG')}
+                </span>
+                <span className={isSelected ? 'text-rose-300' : 'text-rose-700'}>
+                  صادر: -{acc.totalOut.toLocaleString('ar-EG')}
+                </span>
+              </div>
+            </button>
           );
         })}
       </div>
@@ -151,13 +175,13 @@ export default function TreasuryAccountsTab(props: TreasuryAccountsTabProps) {
                 <th className="p-3">المبلغ</th>
                 <th className="p-3">المسؤول</th>
                 <th className="p-3">التوقيت</th>
-                {!readOnly && <th className="p-3 text-center">إجراءات</th>}
+                {canAdminister && <th className="p-3 text-center">إجراءات المدير</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F2ECE2]">
               {filteredTransactions.length === 0 ? (
                 <tr>
-                  <td colSpan={readOnly ? 7 : 8} className="p-6 text-center text-[#6B5A4E] font-bold">
+                  <td colSpan={canAdminister ? 8 : 7} className="p-6 text-center text-[#6B5A4E] font-bold">
                     لا توجد حركات خزينة مسجلة بعد — تُرحَّل تقفيلات الورديات والسندات هنا تلقائياً
                   </td>
                 </tr>
@@ -218,7 +242,7 @@ export default function TreasuryAccountsTab(props: TreasuryAccountsTabProps) {
                     <td className="p-3 text-[#6B5A4E]">
                       {new Date(tx.createdAt).toLocaleString('ar-EG')}
                     </td>
-                    {!readOnly && (
+                    {canAdminister && (
                       <td className="p-3 text-center whitespace-nowrap">
                         {tx.reversed || tx.reversalOfTxId ? (
                           <span className="text-[11px] text-[#6B5A4E] font-bold">مؤرشف</span>

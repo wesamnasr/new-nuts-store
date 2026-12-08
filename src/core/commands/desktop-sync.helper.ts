@@ -1,14 +1,15 @@
 /**
  * Local-First Desktop Hub <-> Cloud Bidirectional Sync Engine (`src/core/commands/desktop-sync.helper.ts`)
  *
- * Single-Master Ownership Matrix (0% Conflicts):
+ * Single-Master + Bidirectional Operational Safety Matrix:
  *  - Shop PC (Desktop Hub): Master of Catalog, Prices, Barcodes, PLUs, Promos, Coupons, Staff,
  *    POS Sales/Returns, Shifts, Expenses, Supply, Stocktake, Roasting, Treasury, GL.
  *  - Cloud (`hafsahnuts.com` + Neon): Master of incoming Online Storefront Orders, Upsells,
- *    Customer Reviews, Online VIP signups + Read-Only Mobile Monitor + Storefront CMS (`cmsUpdatedAt`).
+ *    Customer Reviews, Online VIP signups + Mobile Monitor + Storefront CMS (`cmsUpdatedAt`),
+ *    while bidirectionally preserving any operational records created on Web-Admin or sibling Desktops.
  */
 
-import type { CartItem, DatabaseSchema, Order, Product } from '@/types/store';
+import type { DatabaseSchema, Order } from '@/types/store';
 import { depletePosItemsStock } from './sale-items.helper';
 import {
   awardPendingVipCashback,
@@ -21,13 +22,20 @@ import { recalculateProductRating } from '@/lib/reviews';
 import {
   applyCmsSnapshotToDb,
   CloudPullPayload,
-  DesktopPushPayload,
   extractCmsSnapshot,
   getOrderTimestampMs,
   isOnlineStorefrontOrder,
 } from './desktop-sync-types.helper';
+import {
+  applyCloudOperationalPullToLocalDb,
+  buildCloudOperationalPullSlice,
+  hasPendingOperationalPullChanges,
+  mergeLocalUnsyncedIntoBootstrapSnapshot,
+} from './desktop-sync-merge.helper';
 
 export * from './desktop-sync-types.helper';
+export { applyDesktopPushBatchToCloud } from './desktop-sync-push.helper';
+export { mergeLocalUnsyncedIntoBootstrapSnapshot };
 
 export function buildCloudPullPayloadForDesktop(
   cloudDb: DatabaseSchema,
@@ -57,6 +65,7 @@ export function buildCloudPullPayloadForDesktop(
     productReviews,
     vipMembers: cloudDb.vipMembers || [],
     cmsSnapshot: extractCmsSnapshot(cloudDb),
+    operationalSlice: buildCloudOperationalPullSlice(cloudDb, effectiveSince),
   };
 }
 
@@ -95,7 +104,7 @@ export function hasPendingCloudPullChanges(
     if (!existing || (!existing.pinHash && Boolean(incVip.pinHash))) return true;
   }
 
-  return false;
+  return hasPendingOperationalPullChanges(localDb, pull.operationalSlice);
 }
 
 function ensureOnlineSaleJournalOnce(db: DatabaseSchema, order: Order): void {
@@ -120,6 +129,7 @@ export function applyCloudPullToLocalDb(
   updatedOnlineOrdersCount: number;
   cmsApplied: boolean;
   reviewsMergedCount: number;
+  operationalMergedCount: number;
 } {
   if (!Array.isArray(localDb.orders)) localDb.orders = [];
   if (!localDb.idempotencyKeys || typeof localDb.idempotencyKeys !== 'object') {
@@ -267,191 +277,16 @@ export function applyCloudPullToLocalDb(
     }
   }
 
-  return { newlyPulledOnlineOrders, updatedOnlineOrdersCount, cmsApplied, reviewsMergedCount };
-}
-
-function mergeById<T extends { id: string }>(existing: T[] | undefined, incoming: T[] | undefined): T[] {
-  const map = new Map<string, T>();
-  for (const item of existing || []) if (item?.id) map.set(item.id, item);
-  for (const item of incoming || []) if (item?.id) map.set(item.id, structuredClone(item));
-  return Array.from(map.values());
-}
-
-export function applyDesktopPushBatchToCloud(
-  cloudDb: DatabaseSchema,
-  push: DesktopPushPayload
-): {
-  syncedAt: string;
-  inFlightOnlineOrdersPreserved: number;
-  cloudCmsPreserved: boolean;
-  productsCount: number;
-  ordersCount: number;
-} {
-  const nowIso = new Date().toISOString();
-  const preservedSecret = cloudDb.settings?.desktopBackupSecret;
-  const cloudCms = extractCmsSnapshot(cloudDb);
-  const cloudCmsIsNewer = Boolean(
-    cloudCms?.cmsUpdatedAt &&
-      (!push.cmsUpdatedAt || Date.parse(cloudCms.cmsUpdatedAt) > Date.parse(push.cmsUpdatedAt))
+  const operationalMergedCount = applyCloudOperationalPullToLocalDb(
+    localDb,
+    pull.operationalSlice
   );
-
-  // Race Guard: preserve ONLY online orders created on Cloud AFTER Desktop's last Pull!
-  // Any older order missing from `push.orders` was intentionally deleted/purged on Desktop.
-  const lastPullMs = push.lastPullAt ? Date.parse(push.lastPullAt) || 0 : 0;
-  const inFlightCutoffMs = lastPullMs > 0 ? lastPullMs - 5_000 : 0;
-  const incomingOrderIds = new Set((push.orders || []).map((o) => o.id));
-  const incomingOrderNumbers = new Set((push.orders || []).map((o) => o.orderNumber));
-  const inFlightCloudOrders = (cloudDb.orders || []).filter((o) => {
-    if (!isOnlineStorefrontOrder(o)) return false;
-    if (incomingOrderIds.has(o.id) || incomingOrderNumbers.has(o.orderNumber)) return false;
-    if (inFlightCutoffMs <= 0) return true;
-    return (Date.parse(o.createdAt || '') || 0) >= inFlightCutoffMs;
-  });
-
-  const existingReviewsMap = new Map<string, NonNullable<Product['reviews']>>();
-  for (const p of cloudDb.products || []) {
-    if (Array.isArray(p.reviews) && p.reviews.length > 0) existingReviewsMap.set(p.id, p.reviews);
-  }
-
-  cloudDb.categories = structuredClone(push.categories || []);
-  cloudDb.products = structuredClone(push.products || []).map((prod) => {
-    const cloudRevs = existingReviewsMap.get(prod.id);
-    if (!cloudRevs || cloudRevs.length === 0) return prod;
-    const seen = new Set((prod.reviews || []).map((r) => r.id));
-    const mergedRevs = [...(prod.reviews || [])];
-    for (const r of cloudRevs) {
-      if (r?.id && !seen.has(r.id)) {
-        mergedRevs.unshift(structuredClone(r));
-        seen.add(r.id);
-      }
-    }
-    return {
-      ...prod,
-      reviews: mergedRevs,
-      reviewsCount: Math.max(prod.reviewsCount || 0, mergedRevs.length),
-    };
-  });
-  cloudDb.coupons = structuredClone(push.coupons || []);
-  cloudDb.promotions = structuredClone(push.promotions || []);
-  cloudDb.flashPromotions = structuredClone(push.promotions || []);
-  cloudDb.warehouses = structuredClone(push.warehouses || []);
-  cloudDb.bomRecipes = structuredClone(push.bomRecipes || []);
-  cloudDb.prepMethods = structuredClone(push.prepMethods || []);
-  cloudDb.productAddons = structuredClone(push.productAddons || []);
-  cloudDb.deliveryCompanies = structuredClone(push.deliveryCompanies || []);
-  cloudDb.suppliers = structuredClone(push.suppliers || []);
-  cloudDb.employees = structuredClone(push.employees || []);
-  cloudDb.diningHalls = structuredClone(push.diningHalls || []);
-  cloudDb.expenseCategories = structuredClone(push.expenseCategories || []);
-  if (Array.isArray(push.staffAccounts)) {
-    cloudDb.staffAccounts = structuredClone(push.staffAccounts);
-  }
-
-  cloudDb.settings = {
-    ...cloudDb.settings,
-    ...structuredClone(push.settings),
-    ...(preservedSecret ? { desktopBackupSecret: preservedSecret } : {}),
-    lastDesktopSyncAt: nowIso,
-    lastDesktopHubVersion: push.hubVersion || '2.0.0',
-    desktopHubPairedAt: cloudDb.settings?.desktopHubPairedAt || nowIso,
-  };
-  if (cloudCmsIsNewer && cloudCms) {
-    applyCmsSnapshotToDb(cloudDb, cloudCms);
-  } else if (Array.isArray(push.shippingRates)) {
-    cloudDb.shippingRates = structuredClone(push.shippingRates);
-  }
-
-  // Authoritative Order Mirror: Desktop orders + newer Cloud online status + preserved in-flight Cloud orders
-  const cloudOnlineById = new Map<string, Order>();
-  for (const existing of cloudDb.orders || []) {
-    if (existing?.id && isOnlineStorefrontOrder(existing)) cloudOnlineById.set(existing.id, existing);
-  }
-  const nextOrderMap = new Map<string, Order>();
-  for (const inc of push.orders || []) {
-    if (!inc?.id) continue;
-    const cloudOnline = cloudOnlineById.get(inc.id);
-    if (cloudOnline && getOrderTimestampMs(cloudOnline) > getOrderTimestampMs(inc)) {
-      nextOrderMap.set(inc.id, structuredClone(cloudOnline));
-    } else {
-      nextOrderMap.set(inc.id, structuredClone(inc));
-    }
-  }
-  for (const inFlight of inFlightCloudOrders) {
-    if (inFlight?.id) nextOrderMap.set(inFlight.id, structuredClone(inFlight));
-  }
-  cloudDb.orders = Array.from(nextOrderMap.values()).sort(
-    (a, b) => (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0)
-  );
-
-  // Authoritative 1:1 Desktop Mirror for shop collections so deletions & resets reflect on Cloud immediately
-  cloudDb.posShifts = structuredClone(push.posShifts || []);
-  cloudDb.posExpenses = structuredClone(push.posExpenses || []);
-  cloudDb.posReturns = structuredClone(push.posReturns || []);
-  cloudDb.supplyInvoices = structuredClone(push.supplyInvoices || []);
-  cloudDb.supplierPayments = structuredClone(push.supplierPayments || []);
-  cloudDb.supplyReturns = structuredClone(push.supplyReturns || []);
-  cloudDb.treasuryTransactions = structuredClone(push.treasuryTransactions || []);
-  cloudDb.inventoryAdjustments = structuredClone(push.inventoryAdjustments || []);
-  cloudDb.warehouseTransfers = structuredClone(push.warehouseTransfers || []);
-  cloudDb.partnerWithdrawals = structuredClone(push.partnerWithdrawals || []);
-  cloudDb.roastingBatches = structuredClone(push.roastingBatches || []);
-  cloudDb.stockMovements = structuredClone(push.stockMovements || []);
-  cloudDb.inventoryBatches = structuredClone(push.inventoryBatches || []);
-  cloudDb.journalEntries = structuredClone(push.journalEntries || []);
-  cloudDb.auditLogs = mergeById(cloudDb.auditLogs, push.auditLogs).slice(0, 2000);
-
-  const vipMap = new Map<string, NonNullable<DatabaseSchema['vipMembers']>[number]>();
-  for (const m of cloudDb.vipMembers || []) {
-    if (!m?.phone) continue;
-    const mTs = Date.parse((m as { joinedAt?: string; createdAt?: string }).joinedAt || (m as { createdAt?: string }).createdAt || '') || 0;
-    if (inFlightCutoffMs <= 0 || mTs >= inFlightCutoffMs) {
-      vipMap.set(m.phone, m);
-    }
-  }
-  for (const m of push.vipMembers || []) {
-    if (!m?.phone) continue;
-    const prev = vipMap.get(m.phone);
-    vipMap.set(m.phone, { ...structuredClone(m), ...(!m.pinHash && prev?.pinHash ? { pinHash: prev.pinHash } : {}) });
-  }
-  cloudDb.vipMembers = Array.from(vipMap.values());
-
-  if (!push.sequences || Object.keys(push.sequences).length === 0) {
-    cloudDb.sequences = {};
-    cloudDb.idempotencyKeys = {};
-  } else {
-    const nextSeq: Record<string, number> = { ...(cloudDb.sequences || {}) };
-    for (const [k, v] of Object.entries(push.sequences)) {
-      nextSeq[k] = Math.max(Number(nextSeq[k]) || 0, Number(v) || 0);
-    }
-    cloudDb.sequences = nextSeq;
-    cloudDb.idempotencyKeys = { ...(cloudDb.idempotencyKeys || {}), ...(push.idempotencyKeys || {}) };
-  }
-
-  // Re-apply stock deduction for in-flight Cloud online orders so stock stays 100% accurate
-  for (const inFlight of inFlightCloudOrders) {
-    if (
-      inFlight.status !== 'cancelled' &&
-      inFlight.status !== 'delivery_failed' &&
-      !inFlight.inventoryReversed &&
-      Array.isArray(inFlight.items) &&
-      inFlight.items.length > 0
-    ) {
-      depletePosItemsStock(
-        cloudDb,
-        inFlight.items as CartItem[],
-        [],
-        inFlight.warehouseId || 'wh-pos',
-        `${inFlight.orderNumber}-INFLIGHT`,
-        'cloud_race_guard'
-      );
-    }
-  }
 
   return {
-    syncedAt: nowIso,
-    inFlightOnlineOrdersPreserved: inFlightCloudOrders.length,
-    cloudCmsPreserved: cloudCmsIsNewer,
-    productsCount: cloudDb.products.length,
-    ordersCount: cloudDb.orders.length,
+    newlyPulledOnlineOrders,
+    updatedOnlineOrdersCount,
+    cmsApplied,
+    reviewsMergedCount,
+    operationalMergedCount,
   };
 }

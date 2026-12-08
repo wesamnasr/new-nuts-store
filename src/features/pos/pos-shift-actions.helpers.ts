@@ -51,6 +51,7 @@ export function createPosShiftHandlers(p: CreatePosShiftHandlersParams) {
       employeePassword?: string;
       managerPin?: string;
       floatDifferenceReason?: 'returned_to_safe' | 'opening_shortage';
+      notes?: string;
     }
   ): Promise<{ ok: boolean; error?: string }> => {
     p.setPosLoading(true);
@@ -94,6 +95,7 @@ export function createPosShiftHandlers(p: CreatePosShiftHandlersParams) {
           employeePassword: credentials?.employeePassword,
           managerPin: credentials?.managerPin,
           floatDifferenceReason: credentials?.floatDifferenceReason,
+          notes: credentials?.notes,
         }),
       });
       const data = await res.json().catch(() => ({}));

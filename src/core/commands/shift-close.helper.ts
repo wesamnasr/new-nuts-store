@@ -9,7 +9,6 @@ import { reconcileShiftPackagingOnClose } from '@/lib/packaging-custody';
 import { recordOrderElectronicTreasury, recordTreasuryTransaction } from '@/lib/treasury';
 import { postShiftCloseJournal } from '@/lib/journal-engine';
 import { appendAuditLog } from '@/lib/audit-log';
-import { verifyOfflineManagerPinDigest } from '@/lib/manager-pin';
 import {
   computeExpectedDrawerCash,
   resolveActiveShift,
@@ -18,7 +17,6 @@ import {
 import {
   CommandActor,
   CommandError,
-  assertManagerPinOrAdmin,
 } from './pipeline';
 
 export interface CloseShiftTxResult {
@@ -63,26 +61,6 @@ export function runCloseShiftInTx(
   );
   if (!activeShift) {
     throw new CommandError('لا توجد وردية مفتوحة حالياً لتقفيلها', 400);
-  }
-
-  const actorIds = new Set(
-    [actor.username, actor.staffId]
-      .map((v) => String(v || '').trim().toLowerCase())
-      .filter(Boolean)
-  );
-  const shiftOwnerId = String(activeShift.cashierId || '').trim().toLowerCase();
-  const isShiftOwner = Boolean(shiftOwnerId && actorIds.has(shiftOwnerId));
-  if (!isShiftOwner && !canSeeProfits) {
-    const validOfflineDigest =
-      Boolean(body.offlinePinDigest) && verifyOfflineManagerPinDigest(db, body.offlinePinDigest);
-    if (!validOfflineDigest) {
-      assertManagerPinOrAdmin(
-        db,
-        body.managerPin,
-        actor,
-        `تقفيل وردية الموظف ${activeShift.cashierName || activeShift.cashierId} (#${activeShift.shiftNumber})`
-      );
-    }
   }
 
   const expectedCash = computeExpectedDrawerCash(activeShift);

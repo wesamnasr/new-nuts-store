@@ -42,6 +42,7 @@ import {
   POS_OFFLINE_OPS_STORAGE_KEY,
 } from '@/lib/pos-offline-ops';
 import { projectStoreWithAdminOfflineOutbox } from '@/lib/admin-offline-projection';
+import { notifyAdminSessionUnauthorized } from '@/features/admin/admin-offline.helpers';
 
 interface ToastMessage {
   id: string;
@@ -432,8 +433,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         });
         if (res.ok) {
           markNetworkConnectivityState(true);
+          const isPublicFallback = res.headers.get('x-hafsa-projection') === 'public';
           const data: DatabaseSchema = await res.json();
-          setStoreData(data);
+          if (hasStaffToken && isPublicFallback) {
+            setStoreData((prev) =>
+              prev
+                ? {
+                    ...data,
+                    orders: prev.orders || [],
+                    posShifts: prev.posShifts || [],
+                    posExpenses: prev.posExpenses || [],
+                    posReturns: prev.posReturns || [],
+                    supplyInvoices: prev.supplyInvoices || [],
+                    supplierPayments: prev.supplierPayments || [],
+                    supplyReturns: prev.supplyReturns || [],
+                    treasuryTransactions: prev.treasuryTransactions || [],
+                    inventoryAdjustments: prev.inventoryAdjustments || [],
+                    roastingBatches: prev.roastingBatches || [],
+                    partnerWithdrawals: prev.partnerWithdrawals || [],
+                    vipMembers: prev.vipMembers || [],
+                  }
+                : data
+            );
+            if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+              notifyAdminSessionUnauthorized();
+            }
+          } else {
+            setStoreData(data);
+          }
     // Auto-prune stale/deleted catalog items from localStorage cart so checkout never hits 400
     if (Array.isArray(data.products) && data.products.length > 0) {
       const validIds = new Set(data.products.map((p) => p.id));
@@ -459,12 +486,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
           setThemeOverrideState(null);
           if (typeof window !== 'undefined') {
-            if (hasStaffToken) {
+            if (hasStaffToken && !isPublicFallback) {
               void writeOfflineCache(
                 OFFLINE_MIRROR_KEYS.STAFF_STORE,
                 sanitizeStoreSnapshotForOfflineCache(data)
               );
-            } else {
+            } else if (!hasStaffToken) {
               try {
                 const serialized = JSON.stringify(data);
                 sessionStorage.setItem(PUBLIC_STORE_CACHE_KEY, serialized);

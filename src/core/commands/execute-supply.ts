@@ -27,12 +27,14 @@ import {
 import { runCreateSupplyInTx } from './supply-create.helper';
 import { applySupplyInboundItemInTx } from './supply-new-product.helper';
 import {
+  runSupplierAccountFifoPaymentInTx,
   runSupplierPaymentInTx,
   runSupplyEditInTx,
   runSupplyReturnInTx,
   syncInvoicePayableFields,
 } from './supply-edit-return.helper';
 import { runImportSupplyBatchInTx } from './supply-import.helper';
+import { recordDeletedSyncIds } from './desktop-sync-types.helper';
 
 export type SupplyCommand =
   | {
@@ -139,6 +141,12 @@ export async function executeSupply(command: SupplyCommand): Promise<any> {
     const invoiceId = body.invoiceId || body.id;
     const action = body.action as string | undefined;
     const targetStatus = body.status;
+
+    if (action === 'record_supplier_account_payment') {
+      return await executeAtomicCommand({}, (db) =>
+        runSupplierAccountFifoPaymentInTx(db, actor, body)
+      );
+    }
 
     if (!invoiceId) {
       throw new CommandError('طلب غير صالح: يجب تحديد معرف الفاتورة', 400);
@@ -398,6 +406,7 @@ export async function executeSupply(command: SupplyCommand): Promise<any> {
     }
 
     db.supplyInvoices.splice(idx, 1);
+    recordDeletedSyncIds(db, 'supplyInvoices', [invoice.id]);
     appendAuditLog(db, {
       actorUsername: actor.displayName || actor.username || 'super_admin',
       actorRole: actor.role || 'super_admin',

@@ -711,25 +711,11 @@ export function sanitizeStoreDataForRole(
         })
       : [];
 
-    const isBlindCloseEnabled = db.settings?.featureFlags?.enableBlindShiftClose !== false;
     const shiftsWithoutProfit = Array.isArray(db.posShifts)
       ? db.posShifts.map((s) => {
           const copy = { ...s };
           delete (copy as any).totalRawCost;
           delete (copy as any).totalNetProfit;
-          if (isBlindCloseEnabled && copy.status === 'open') {
-            copy.cashSales = 0;
-            copy.cashSalesTotal = 0;
-            copy.cardSales = 0;
-            copy.cardSalesTotal = 0;
-            copy.vodafoneCashTotal = 0;
-            copy.instapayTotal = 0;
-            copy.expectedCash = 0;
-            copy.expectedCashInDrawer = 0;
-            copy.totalRevenue = 0;
-            copy.cupsSoldCount = 0;
-            copy.cupsExpectedRemaining = 0;
-          }
           return copy;
         })
       : [];

@@ -8,6 +8,7 @@ import { ACCOUNT_ORDER } from './treasury.constants';
 
 interface CreditReceivablesTabProps {
   readOnly: boolean;
+  canAdminister?: boolean;
   enableCreditSales: boolean;
   creditSalesRequireApproval: boolean;
   togglingCreditLock: boolean;
@@ -38,6 +39,7 @@ interface CreditReceivablesTabProps {
 
 export default function CreditReceivablesTab({
   readOnly,
+  canAdminister = !readOnly,
   enableCreditSales,
   creditSalesRequireApproval,
   togglingCreditLock,
@@ -91,7 +93,7 @@ export default function CreditReceivablesTab({
           </div>
         </div>
 
-        {!readOnly && (
+        {canAdminister && (
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1.5 text-xs font-bold text-[#231710] bg-white px-3 py-2 rounded-xl border border-[#E8E0D5] cursor-pointer">
               <input
@@ -119,7 +121,7 @@ export default function CreditReceivablesTab({
       </div>
 
       {/* Admin Form: Approve / Set Credit Limit for Customer */}
-      {!readOnly && (
+      {canAdminister && (
         <form
           onSubmit={onSaveCustomerCredit}
           className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E8E0D5] space-y-3"

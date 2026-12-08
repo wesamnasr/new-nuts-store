@@ -22,6 +22,7 @@ export async function GET(request: NextRequest) {
   const hasAuthCandidate = Boolean(
     request &&
       (request.headers.get('authorization') ||
+        request.headers.get('x-admin-token') ||
         (request.headers.get('cookie') || '').includes('admin_session'))
   );
 
@@ -32,7 +33,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(sanitizeStoreDataForRole(db, auth.role), {
         headers: {
           'Cache-Control': 'private, no-store, max-age=0',
-          Vary: 'Authorization, Cookie',
+          Vary: 'Authorization, x-admin-token, Cookie',
+          'x-hafsa-projection': 'staff',
         },
       });
     }
@@ -42,7 +44,8 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(sanitizePublicStoreData(publicDb), {
     headers: {
       'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=300',
-      Vary: 'Authorization, Cookie',
+      Vary: 'Authorization, x-admin-token, Cookie',
+      'x-hafsa-projection': 'public',
     },
   });
 }

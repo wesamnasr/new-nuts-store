@@ -1,11 +1,9 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { ClipboardList, TrendingUp, Wallet } from 'lucide-react';
+import { Clock, Landmark, TrendingUp, Truck, Wallet } from 'lucide-react';
 import type {
   AdminRole,
-  Category,
-  Coupon,
   DatabaseSchema,
   Order,
   Product,
@@ -14,178 +12,163 @@ import type {
 } from '@/types/store';
 import { buildUrlWithParams, useBrowserUrlSync } from '@/lib/url-sync';
 import type { AdminTab } from '@/features/admin/admin.constants';
-import type { useAdminSession } from '@/features/admin/useAdminSession';
-import AccountantIsolationPortal from '@/components/admin/AccountantIsolationPortal';
-import SupplyInvoicesApprovalModule from '@/components/admin/SupplyInvoicesApprovalModule';
+import TreasuryAndLedgersModule from '@/components/admin/TreasuryAndLedgersModule';
+import OwnerProfitSummaryPanel from './OwnerProfitSummaryPanel';
 import AccountingExpensesHubPanel from './AccountingExpensesHubPanel';
+import AccountingSuppliersAndCreditPanel from './AccountingSuppliersAndCreditPanel';
+import AccountingShiftsArchivePanel from './AccountingShiftsArchivePanel';
 
-export type AccountingHubSection = 'reports' | 'supply_invoices' | 'expenses';
+export type AccountingHubSection =
+  | 'profit'
+  | 'treasury'
+  | 'expenses'
+  | 'suppliers_credit'
+  | 'shifts';
 
 export interface AccountingHubWorkspaceProps {
-  activeTab: AdminTab;
-  canAccessTab: (tabId: AdminTab) => boolean;
   storeData: DatabaseSchema;
   settings: StoreSettings;
   orders: Order[];
   products: Product[];
-  categories: Category[];
-  coupons: Coupon[];
   currencySymbol: string;
   isFullAdmin: boolean;
   currentRole: AdminRole;
-  session: ReturnType<typeof useAdminSession>;
   effectiveSupplyInvoices: SupplyInvoice[];
-  pendingSupplyInvoicesCount: number;
-  filteredSupplyInvoices: SupplyInvoice[];
-  supplyInvoiceFilter: 'all' | 'pending' | 'approved' | 'rejected';
-  setSupplyInvoiceFilter: React.Dispatch<
-    React.SetStateAction<'all' | 'pending' | 'approved' | 'rejected'>
-  >;
-  expandedAdminInvoiceId: string | null;
-  setExpandedAdminInvoiceId: React.Dispatch<React.SetStateAction<string | null>>;
   onSelectTab: (tab: AdminTab, extraParams?: Record<string, string | null>) => void;
-  onExportAllOrdersCsv: () => void;
   refreshStore: (opts?: { force?: boolean }) => Promise<void>;
   showToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
-export default function AccountingHubWorkspace(props: AccountingHubWorkspaceProps) {
-  const {
-    activeTab,
-    canAccessTab,
-    storeData,
-    settings,
-    orders,
-    products,
-    categories,
-    coupons,
-    currencySymbol,
-    isFullAdmin,
-    currentRole,
-    session,
-    effectiveSupplyInvoices,
-    pendingSupplyInvoicesCount,
-    filteredSupplyInvoices,
-    supplyInvoiceFilter,
-    setSupplyInvoiceFilter,
-    expandedAdminInvoiceId,
-    setExpandedAdminInvoiceId,
-    onSelectTab,
-    onExportAllOrdersCsv,
-    refreshStore,
-    showToast,
-  } = props;
+function resolveSectionFromUrl(hub: string | null, subtab: string | null): AccountingHubSection {
+  if (hub === 'treasury' || subtab === 'treasury_ledgers') return 'treasury';
+  if (hub === 'expenses' || subtab === 'expenses') return 'expenses';
+  if (
+    hub === 'suppliers_credit' ||
+    subtab === 'suppliers_ledger' ||
+    subtab === 'supply'
+  ) {
+    return 'suppliers_credit';
+  }
+  if (hub === 'shifts' || subtab === 'shifts') return 'shifts';
+  return 'profit';
+}
 
-  const [hubParam, setHubParam] = useState<string | null>(null);
-
-  useBrowserUrlSync((params) => {
-    setHubParam(params.get('hub'));
+export default function AccountingHubWorkspace({
+  storeData,
+  settings,
+  orders,
+  products,
+  currencySymbol,
+  isFullAdmin,
+  currentRole,
+  effectiveSupplyInvoices,
+  onSelectTab,
+  refreshStore,
+  showToast,
+}: AccountingHubWorkspaceProps) {
+  const [section, setSection] = useState<AccountingHubSection>(() => {
+    if (typeof window === 'undefined') return 'profit';
+    const sp = new URLSearchParams(window.location.search);
+    return resolveSectionFromUrl(sp.get('hub'), sp.get('subtab'));
   });
 
-  const canReports = canAccessTab('accounting_portal');
-  const canSupply = canAccessTab('supply_invoices');
-  const canExpenses = canAccessTab('accounting_portal');
+  useBrowserUrlSync((params) => {
+    setSection(resolveSectionFromUrl(params.get('hub'), params.get('subtab')));
+  });
 
-  const availableSections = useMemo<
-    Array<{
-      id: AccountingHubSection;
-      label: string;
-      icon: React.ReactNode;
-      badge?: number;
-      href: string;
-      onClick: () => void;
-    }>
-  >(() => {
-    const items: Array<{
-      id: AccountingHubSection;
-      label: string;
-      icon: React.ReactNode;
-      badge?: number;
-      href: string;
-      onClick: () => void;
-    }> = [];
+  // Round 1 A4: Accountant & Admin can record vouchers, expenses, supplier payments, and debt collections;
+  // Period Lock, Deletions, and Reversals stay strictly Manager-only (`isFullAdmin`).
+  const canRecordAccounting = isFullAdmin || currentRole === 'accountant';
 
-    if (canReports) {
-      items.push({
-        id: 'reports',
-        label: 'التقارير والمراجعة المالية',
-        icon: <TrendingUp className="w-4 h-4" />,
-        href: buildUrlWithParams('/admin', { tab: 'accounting_portal', hub: null }),
-        onClick: () => {
-          setHubParam(null);
-          onSelectTab('accounting_portal', { hub: null });
-        },
-      });
+  const unpaidSuppliersCount = useMemo(() => {
+    const names = new Set<string>();
+    for (const inv of effectiveSupplyInvoices) {
+      if (inv.status !== 'approved') continue;
+      const rem =
+        typeof inv.remainingAmount === 'number'
+          ? inv.remainingAmount
+          : Math.max(0, (inv.totalAmount || 0) - (inv.paidAmount || 0) - (inv.returnedAmount || 0));
+      if (rem > 0.01) names.add(inv.supplierId || inv.supplierName);
     }
-    if (canSupply) {
-      items.push({
-        id: 'supply_invoices',
-        label: 'فواتير التوريد',
-        icon: <ClipboardList className="w-4 h-4" />,
-        badge: pendingSupplyInvoicesCount > 0 ? pendingSupplyInvoicesCount : undefined,
-        href: buildUrlWithParams('/admin', { tab: 'supply_invoices', hub: null }),
-        onClick: () => {
-          setHubParam(null);
-          onSelectTab('supply_invoices', { hub: null });
-        },
-      });
-    }
-    if (canExpenses) {
-      items.push({
-        id: 'expenses',
-        label: 'المصروفات وبنودها',
-        icon: <Wallet className="w-4 h-4" />,
-        href: buildUrlWithParams('/admin', { tab: 'accounting_portal', hub: 'expenses' }),
-        onClick: () => {
-          setHubParam('expenses');
-          onSelectTab('accounting_portal', { hub: 'expenses', subtab: null });
-        },
-      });
-    }
+    return names.size;
+  }, [effectiveSupplyInvoices]);
 
-    return items;
-  }, [canReports, canSupply, canExpenses, pendingSupplyInvoicesCount, onSelectTab]);
+  const navigateSection = (next: AccountingHubSection) => {
+    setSection(next);
+    onSelectTab('accounting_portal', {
+      hub: next === 'profit' ? null : next,
+      subtab: null,
+    });
+  };
 
-  const resolvedSection: AccountingHubSection = useMemo(() => {
-    let desired: AccountingHubSection = 'reports';
-    if (activeTab === 'supply_invoices') desired = 'supply_invoices';
-    else if (hubParam === 'expenses') desired = 'expenses';
-    else if (hubParam === 'supply_invoices') desired = 'supply_invoices';
-    else desired = 'reports';
-
-    if (availableSections.some((s) => s.id === desired)) return desired;
-    return availableSections[0]?.id || 'reports';
-  }, [activeTab, hubParam, availableSections]);
+  const navTabs: Array<{
+    id: AccountingHubSection;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+  }> = [
+    {
+      id: 'profit',
+      label: 'ملخص الأرباح والدخل',
+      icon: <TrendingUp className="w-4 h-4" />,
+    },
+    {
+      id: 'treasury',
+      label: 'الخزينة والحسابات',
+      icon: <Landmark className="w-4 h-4" />,
+    },
+    {
+      id: 'expenses',
+      label: 'المصروفات وبنودها',
+      icon: <Wallet className="w-4 h-4" />,
+    },
+    {
+      id: 'suppliers_credit',
+      label: 'حسابات الموردين والذمم',
+      icon: <Truck className="w-4 h-4" />,
+      badge: unpaidSuppliersCount > 0 ? unpaidSuppliersCount : undefined,
+    },
+    {
+      id: 'shifts',
+      label: 'سجل الورديات وتقارير الإغلاق',
+      icon: <Clock className="w-4 h-4" />,
+    },
+  ];
 
   return (
     <div className="space-y-4">
-      {/* Unified Accounting Hub Navigation Bar */}
-      <div className="bg-white rounded-2xl border border-[#E8E0D5] p-2 flex flex-wrap items-center gap-1.5 shadow-xs">
-        {availableSections.map((sec) => {
-          const isActive = resolvedSection === sec.id;
+      {/* Clean 5-Pillar Practical Owner Accounting Bar */}
+      <div className="bg-white rounded-2xl border border-[#E8E0D5] p-2 flex flex-wrap items-center gap-1.5 shadow-xs font-cairo">
+        {navTabs.map((tab) => {
+          const isActive = section === tab.id;
           return (
             <a
-              key={sec.id}
-              href={sec.href}
+              key={tab.id}
+              href={buildUrlWithParams('/admin', {
+                tab: 'accounting_portal',
+                hub: tab.id === 'profit' ? null : tab.id,
+              })}
               onClick={(e) => {
                 e.preventDefault();
-                sec.onClick();
+                navigateSection(tab.id);
               }}
-              className={`min-h-[38px] inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              className={`min-h-[40px] inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
                 isActive
-                  ? 'bg-[#0F1E3A] text-white shadow-xs'
-                  : 'text-[#6B5644] hover:text-[#0F1E3A] hover:bg-[#FAF6F0]'
+                  ? 'bg-[#231710] text-white shadow-xs'
+                  : 'text-[#6B5644] hover:text-[#231710] hover:bg-[#FAF6F0]'
               }`}
             >
-              {sec.icon}
-              <span>{sec.label}</span>
-              {sec.badge !== undefined && sec.badge > 0 && (
+              <span className={isActive ? 'text-[#D4AF37]' : ''}>{tab.icon}</span>
+              <span>{tab.label}</span>
+              {tab.badge !== undefined && tab.badge > 0 && (
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
-                    isActive ? 'bg-[#D4AF37] text-[#231710]' : 'bg-rose-50 text-rose-700 border border-rose-200'
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
+                    isActive
+                      ? 'bg-[#D4AF37] text-[#231710]'
+                      : 'bg-amber-50 text-amber-900 border border-amber-200'
                   }`}
                 >
-                  {sec.badge}
+                  {tab.badge}
                 </span>
               )}
             </a>
@@ -193,69 +176,63 @@ export default function AccountingHubWorkspace(props: AccountingHubWorkspaceProp
         })}
       </div>
 
-      {/* Section 1: Financial Reports & Audit */}
-      {resolvedSection === 'reports' && canReports && (
-        <AccountantIsolationPortal
+      {section === 'profit' && (
+        <OwnerProfitSummaryPanel
+          storeData={storeData}
           orders={orders}
           products={products}
-          categories={categories}
-          posShifts={storeData.posShifts || []}
-          posExpenses={storeData.posExpenses || []}
-          posReturns={storeData.posReturns || []}
-          inventoryAdjustments={storeData.inventoryAdjustments || []}
-          journalEntriesCount={storeData.journalEntries?.length || 0}
-          treasuryTransactions={storeData.treasuryTransactions || []}
-          supplyReturns={storeData.supplyReturns || []}
-          expenseCategories={storeData.expenseCategories || []}
-          vipMembers={storeData.vipMembers || []}
-          coupons={coupons}
           supplyInvoices={effectiveSupplyInvoices}
-          partnerWithdrawals={storeData.partnerWithdrawals || []}
-          auditLogs={storeData.auditLogs || []}
-          adminToken={session.adminToken}
-          settings={settings}
-          canMutate={isFullAdmin}
+          currency={currencySymbol}
+          onNavigateSection={navigateSection}
           onRefreshStore={refreshStore}
-          onExportOrdersCsv={onExportAllOrdersCsv}
-          onOpenOrdersTab={() => onSelectTab('orders')}
-          onOpenSupplyInvoicesTab={() => onSelectTab('supply_invoices')}
-          onOpenOperationsTab={() => onSelectTab('operations')}
-          onOpenProductsTab={() => onSelectTab('products')}
         />
       )}
 
-      {/* Section 2: Supply Invoices */}
-      {resolvedSection === 'supply_invoices' && canSupply && (
-        <SupplyInvoicesApprovalModule
-          effectiveSupplyInvoices={effectiveSupplyInvoices}
-          pendingSupplyInvoicesCount={pendingSupplyInvoicesCount}
-          loadingSupplyInvoices={session.loadingSupplyInvoices}
-          supplyInvoiceFilter={supplyInvoiceFilter}
-          setSupplyInvoiceFilter={setSupplyInvoiceFilter}
-          filteredSupplyInvoices={filteredSupplyInvoices}
-          expandedAdminInvoiceId={expandedAdminInvoiceId}
-          setExpandedAdminInvoiceId={setExpandedAdminInvoiceId}
-          actionLoadingInvoiceId={session.actionLoadingInvoiceId}
-          products={products}
-          orders={orders}
-          storeName={settings.storeName}
-          invoiceReviewNotes={session.invoiceReviewNotes}
-          setInvoiceReviewNotes={session.setInvoiceReviewNotes}
-          fetchSupplyInvoices={() => session.fetchSupplyInvoices()}
-          handleReviewSupplyInvoice={session.handleReviewSupplyInvoice}
-          canApprove={isFullAdmin || currentRole === 'supplier'}
+      {section === 'treasury' && (
+        <TreasuryAndLedgersModule
+          treasuryOnly
+          readOnly={!canRecordAccounting}
+          canAdminister={isFullAdmin}
+          supplyInvoices={effectiveSupplyInvoices}
+          onRefreshStore={() => void refreshStore({ force: true })}
         />
       )}
 
-      {/* Section 3: Expenses & Expense Categories */}
-      {resolvedSection === 'expenses' && canExpenses && (
+      {section === 'expenses' && (
         <AccountingExpensesHubPanel
           posExpenses={storeData.posExpenses || []}
+          posShifts={storeData.posShifts || []}
+          settings={settings}
           initialExpenseCategories={storeData.expenseCategories || []}
           currency={currencySymbol}
-          canMutate={isFullAdmin}
+          canRecord={canRecordAccounting}
+          canAdminister={isFullAdmin}
           onRefreshStore={() => void refreshStore({ force: true })}
-          showToast={(title, sub) => showToast(sub ? `${title}: ${sub}` : title, sub === 'error' ? 'error' : 'success')}
+          showToast={(title, sub) =>
+            showToast(sub ? `${title}: ${sub}` : title, sub === 'error' ? 'error' : 'success')
+          }
+        />
+      )}
+
+      {section === 'suppliers_credit' && (
+        <AccountingSuppliersAndCreditPanel
+          supplyInvoices={effectiveSupplyInvoices}
+          settings={settings}
+          currency={currencySymbol}
+          canRecord={canRecordAccounting}
+          canAdminister={isFullAdmin}
+          onRefreshStore={() => void refreshStore({ force: true })}
+          showToast={showToast}
+        />
+      )}
+
+      {section === 'shifts' && (
+        <AccountingShiftsArchivePanel
+          posShifts={storeData.posShifts || []}
+          posExpenses={storeData.posExpenses || []}
+          settings={settings}
+          currency={currencySymbol}
+          showProfit={isFullAdmin || currentRole === 'accountant'}
         />
       )}
     </div>

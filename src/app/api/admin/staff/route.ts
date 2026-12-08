@@ -14,6 +14,7 @@ import {
 } from '@/lib/auth';
 import { validateNewStaffPassword } from '@/lib/password-hash';
 import { AdminRole, StaffAccount } from '@/types/store';
+import { recordDeletedSyncIds } from '@/core/commands/desktop-sync-types.helper';
 
 export const dynamic = 'force-dynamic';
 
@@ -467,6 +468,7 @@ export async function DELETE(request: NextRequest) {
       }
 
       db.staffAccounts.splice(idx, 1);
+      recordDeletedSyncIds(db, 'staffAccounts', [target.id]);
 
       return NextResponse.json({
         success: true,

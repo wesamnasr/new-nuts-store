@@ -38,6 +38,32 @@ export interface CloudCmsSnapshot {
   storefrontCheckoutSuccessNote?: string;
 }
 
+export interface CloudOperationalPullSlice {
+  deletedSyncIds?: Record<string, string>;
+  lastTransactionsResetAt?: string;
+  posExpenses?: NonNullable<DatabaseSchema['posExpenses']>;
+  posShifts?: NonNullable<DatabaseSchema['posShifts']>;
+  posReturns?: NonNullable<DatabaseSchema['posReturns']>;
+  posOrders?: Order[];
+  supplyInvoices?: NonNullable<DatabaseSchema['supplyInvoices']>;
+  supplierPayments?: NonNullable<DatabaseSchema['supplierPayments']>;
+  supplyReturns?: NonNullable<DatabaseSchema['supplyReturns']>;
+  treasuryTransactions?: NonNullable<DatabaseSchema['treasuryTransactions']>;
+  inventoryAdjustments?: NonNullable<DatabaseSchema['inventoryAdjustments']>;
+  roastingBatches?: NonNullable<DatabaseSchema['roastingBatches']>;
+  warehouseTransfers?: NonNullable<DatabaseSchema['warehouseTransfers']>;
+  partnerWithdrawals?: NonNullable<DatabaseSchema['partnerWithdrawals']>;
+  stockMovements?: NonNullable<DatabaseSchema['stockMovements']>;
+  inventoryBatches?: NonNullable<DatabaseSchema['inventoryBatches']>;
+  journalEntries?: NonNullable<DatabaseSchema['journalEntries']>;
+  expenseCategories?: NonNullable<DatabaseSchema['expenseCategories']>;
+  suppliers?: NonNullable<DatabaseSchema['suppliers']>;
+  coupons?: DatabaseSchema['coupons'];
+  promotions?: NonNullable<DatabaseSchema['promotions']>;
+  employees?: NonNullable<DatabaseSchema['employees']>;
+  deliveryCompanies?: NonNullable<DatabaseSchema['deliveryCompanies']>;
+}
+
 export interface CloudPullPayload {
   serverNow: string;
   onlineOrders: Order[];
@@ -49,6 +75,7 @@ export interface CloudPullPayload {
   }>;
   vipMembers: VipMember[];
   cmsSnapshot: CloudCmsSnapshot | null;
+  operationalSlice?: CloudOperationalPullSlice;
 }
 
 export interface DesktopPushPayload {
@@ -287,4 +314,129 @@ export function buildRedactedLocalBackupPayload(db: DatabaseSchema): Record<stri
       vipMembers: (db.vipMembers || []).map(({ pinHash: _p, ...rest }) => rest),
     },
   };
+}
+
+const MAX_SYNC_TOMBSTONES = 3000;
+
+export function pruneSyncTombstones(
+  map: Record<string, string> | undefined | null
+): Record<string, string> {
+  if (!map || typeof map !== 'object') return {};
+  const entries = Object.entries(map).filter(
+    ([k, v]) => Boolean(k && typeof v === 'string' && v.length > 0)
+  );
+  if (entries.length <= MAX_SYNC_TOMBSTONES) {
+    return Object.fromEntries(entries);
+  }
+  entries.sort((a, b) => b[1].localeCompare(a[1]));
+  return Object.fromEntries(entries.slice(0, MAX_SYNC_TOMBSTONES));
+}
+
+export function mergeDeletedSyncIds(
+  a?: Record<string, string> | null,
+  b?: Record<string, string> | null
+): Record<string, string> {
+  const merged: Record<string, string> = {};
+  for (const src of [a, b]) {
+    if (!src || typeof src !== 'object') continue;
+    for (const [k, ts] of Object.entries(src)) {
+      if (!k || typeof ts !== 'string' || !ts) continue;
+      const prev = merged[k];
+      if (!prev || ts > prev) merged[k] = ts;
+    }
+  }
+  return pruneSyncTombstones(merged);
+}
+
+export function isSyncIdDeleted(
+  tombstones: Record<string, string> | undefined | null,
+  collection: string,
+  id: string | undefined | null,
+  recordCreatedAt?: string
+): boolean {
+  if (!tombstones || !id) return false;
+  const deletedAt = tombstones[`${collection}:${id}`];
+  if (!deletedAt) return false;
+  if (recordCreatedAt) {
+    const delMs = Date.parse(deletedAt) || 0;
+    const recMs = Date.parse(recordCreatedAt) || 0;
+    if (delMs > 0 && recMs > delMs + 1000) return false;
+  }
+  return true;
+}
+
+export function recordDeletedSyncIds(
+  db: DatabaseSchema,
+  collection: string,
+  ids: Array<string | undefined | null>,
+  deletedAtIso = new Date().toISOString()
+): void {
+  if (!db.settings) return;
+  const current: Record<string, string> = { ...(db.settings.deletedSyncIds || {}) };
+  let changed = false;
+  for (const rawId of ids) {
+    const clean = typeof rawId === 'string' ? rawId.trim() : '';
+    if (!clean) continue;
+    current[`${collection}:${clean}`] = deletedAtIso;
+    changed = true;
+  }
+  if (changed) {
+    db.settings.deletedSyncIds = pruneSyncTombstones(current);
+  }
+}
+
+export function recordCollectionDiffTombstones<T extends { id?: string }>(
+  db: DatabaseSchema,
+  collection: string,
+  prevItems: T[] | undefined,
+  nextItems: T[] | undefined
+): void {
+  if (!db.settings) return;
+  const nextIds = new Set(
+    (nextItems || []).map((it) => (typeof it?.id === 'string' ? it.id.trim() : '')).filter(Boolean)
+  );
+  const current: Record<string, string> = { ...(db.settings.deletedSyncIds || {}) };
+  let changed = false;
+  const nowIso = new Date().toISOString();
+
+  for (const id of nextIds) {
+    const key = `${collection}:${id}`;
+    if (current[key]) {
+      delete current[key];
+      changed = true;
+    }
+  }
+  for (const prev of prevItems || []) {
+    const id = typeof prev?.id === 'string' ? prev.id.trim() : '';
+    if (id && !nextIds.has(id)) {
+      current[`${collection}:${id}`] = nowIso;
+      changed = true;
+    }
+  }
+  if (changed) {
+    db.settings.deletedSyncIds = pruneSyncTombstones(current);
+  }
+}
+
+export function recordStoreCatalogDiffTombstones(
+  db: DatabaseSchema,
+  body: Record<string, unknown>
+): void {
+  if (Array.isArray(body.categories)) {
+    recordCollectionDiffTombstones(db, 'categories', db.categories, body.categories as Array<{ id?: string }>);
+  }
+  if (Array.isArray(body.products)) {
+    recordCollectionDiffTombstones(db, 'products', db.products, body.products as Array<{ id?: string }>);
+  }
+  if (Array.isArray(body.coupons)) {
+    recordCollectionDiffTombstones(db, 'coupons', db.coupons, body.coupons as Array<{ id?: string }>);
+  }
+  const incomingPromos = Array.isArray(body.promotions)
+    ? body.promotions
+    : Array.isArray(body.flashPromotions)
+      ? body.flashPromotions
+      : null;
+  if (incomingPromos) {
+    recordCollectionDiffTombstones(db, 'promotions', db.promotions, incomingPromos as Array<{ id?: string }>);
+  }
 }

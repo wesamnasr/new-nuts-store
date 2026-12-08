@@ -69,16 +69,27 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    await getDbAsync();
+    const db = await getDbAsync();
     const auth = verifyAdminRequest(request);
     if (!auth.isAuthenticated) return NextResponse.json({ error: 'غير مصرح (401)' }, { status: 401 });
-    if (auth.role !== 'super_admin' && auth.role !== 'admin') {
+    const body = await request.json();
+    const isAdminOnlyAction =
+      body?.action === 'set_accounting_lock_date' || body?.action === 'reverse_transaction';
+    const isFullAdmin = auth.role === 'super_admin' || auth.role === 'admin';
+    const canRecord =
+      isFullAdmin ||
+      auth.role === 'accountant' ||
+      hasRolePermission(auth.role, 'accounting_portal', db.settings, auth.customRoleId);
+    if (isAdminOnlyAction ? !isFullAdmin : !canRecord) {
       return NextResponse.json(
-        { error: 'عزل الأدوار: سندات الخزينة والتحويلات البنكية مخصصة لمدير النظام فقط (403)' },
+        {
+          error: isAdminOnlyAction
+            ? 'عزل الأدوار: قفل الفترات المحاسبية وعكس السندات مخصص لمدير النظام فقط (403)'
+            : 'عزل الأدوار: تسجيل سندات الخزينة متاح للمدير والمحاسب فقط (403)',
+        },
         { status: 403 }
       );
     }
-    const body = await request.json();
     const actor = buildCommandActor(auth, getTrustedClientIp(request));
     const result = await executeTreasury({ mode: 'treasury_post', actor, body });
     return NextResponse.json(result.payload, { status: result.status });

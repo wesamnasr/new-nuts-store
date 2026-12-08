@@ -10,6 +10,7 @@ import { loadPosOfflineSnapshot, savePosOfflineSnapshot } from '@/lib/pos-offlin
 import { detectDesktopLocalFailover, saveOfflineStaffAuthEntry, verifyOfflineStaffCredentialsLocally } from '@/lib/pos-offline-ops';
 import type { OfflineManagerPinVerifier } from '@/lib/pos-offline-returns';
 import { usePosRealtimeSse } from '@/lib/use-pos-realtime-sse';
+import { subscribeLiveSync } from '@/lib/live-sync';
 import { HYBRID_SYNC_CONFIG } from '@/lib/admin-offline-outbox';
 import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 import { ADMIN_SESSION_UPDATED_EVENT, notifyAdminSessionUnauthorized } from '@/features/admin/admin-offline.helpers';
@@ -245,14 +246,21 @@ export function usePosSessionAndSync({
     },
   });
 
-  // Hybrid Smart Sync: 3-minute calm background fallback (SSE handles real-time events online)
+  // Hybrid Smart Sync: 3-minute calm background fallback + immediate live-sync refresh on Desktop Sync / Expense edits
   useEffect(() => {
-    if (!posAuthenticated || !offlineSync.isOnline || offlineSync.isLocalFailover) return;
+    if (!posAuthenticated) return;
+    const unsubLive = subscribeLiveSync(() => {
+      if (!offlineSync.isLocalFailover) void fetchPosData();
+    });
+    if (!offlineSync.isOnline || offlineSync.isLocalFailover) return () => unsubLive();
     const pollInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       void fetchPosData();
     }, HYBRID_SYNC_CONFIG.ONLINE_FALLBACK_POLL_MS);
-    return () => clearInterval(pollInterval);
+    return () => {
+      unsubLive();
+      clearInterval(pollInterval);
+    };
   }, [posAuthenticated, offlineSync.isOnline, offlineSync.isLocalFailover, fetchPosData]);
 
   // Verify Cashier Session on Mount (with 30-Day Offline & Desktop Local Failover Resilience)

@@ -2,9 +2,8 @@
 
 import React from 'react';
 import { RefreshCw, WifiOff, X } from 'lucide-react';
-import type { AdminRole, Order, PosShift } from '@/types/store';
+import type { AdminRole, Order } from '@/types/store';
 import PosOpenShiftPanel from '@/features/pos/shift-drawer/PosOpenShiftPanel';
-import PosShiftHandoverPanel from '@/features/pos/shift-drawer/PosShiftHandoverPanel';
 import type { ShiftPeriodLabel } from '@/features/pos/shift-drawer/shift-drawer.helpers';
 
 export function computeUnsettledRiderStats(orders: Order[]): { count: number; amount: number } {
@@ -33,42 +32,6 @@ export function computeUnsettledRiderStats(orders: Order[]): { count: number; am
     }
   }
   return { count, amount: Math.round(amount * 100) / 100 };
-}
-
-export function PosManagerActiveShiftBanner({
-  shiftNumber,
-  cashierName,
-  onRequestHandover,
-  onRequestClose,
-}: {
-  shiftNumber: string;
-  cashierName: string;
-  onRequestHandover: () => void;
-  onRequestClose: () => void;
-}) {
-  return (
-    <div className="bg-[#FAF6F0] border border-[#DEC9AF] rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-      <span className="font-cairo font-bold text-[#231710]">
-        تبيع الآن كمدير على الوردية المفتوحة (<strong dir="ltr">{shiftNumber}</strong> — {cashierName})
-      </span>
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={onRequestHandover}
-          className="px-2.5 py-1 rounded-lg bg-[#D4AF37] hover:bg-[#c39e2b] text-[#231710] font-cairo font-extrabold text-[11px] cursor-pointer transition"
-        >
-          تسليم واستلام وردية جديدة
-        </button>
-        <button
-          type="button"
-          onClick={onRequestClose}
-          className="px-2.5 py-1 rounded-lg bg-[#B91C1C] hover:bg-[#991B1B] text-white font-cairo font-extrabold text-[11px] cursor-pointer transition"
-        >
-          تقفيل الوردية
-        </button>
-      </div>
-    </div>
-  );
 }
 
 interface PosOfflineBannerProps {
@@ -145,11 +108,8 @@ interface PosShiftGateCardProps {
   posStaffUsername: string;
   posRole: AdminRole;
   canSeeProfits: boolean;
-  blindCloseActive: boolean;
   suggestedOpeningFloat: number;
   posLoading: boolean;
-  activeShift?: PosShift | null;
-  activeShiftOwnerConflict?: { shiftNumber: string; cashierName: string } | null;
   onOpenNewShift: (
     cashierName: string,
     shiftPeriod: ShiftPeriodLabel,
@@ -161,15 +121,9 @@ interface PosShiftGateCardProps {
       employeePassword?: string;
       managerPin?: string;
       floatDifferenceReason?: 'returned_to_safe' | 'opening_shortage';
+      notes?: string;
     }
   ) => Promise<{ ok: boolean; error?: string }>;
-  onHandoverShift?: (params: {
-    actualClosingCash: number;
-    floatCarriedForward: number;
-    nextShiftPeriod: ShiftPeriodLabel;
-    notes?: string;
-    managerPin?: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
 }
 
 export function PosShiftGateCard({
@@ -177,43 +131,26 @@ export function PosShiftGateCard({
   posStaffUsername,
   posRole,
   canSeeProfits,
-  blindCloseActive,
   suggestedOpeningFloat,
   posLoading,
-  activeShift,
-  activeShiftOwnerConflict,
   onOpenNewShift,
-  onHandoverShift,
 }: PosShiftGateCardProps) {
   const resolvedName = (posStaffDisplayName || posStaffUsername || 'الموظف الحالي').trim();
   const resolvedUsername = (posStaffUsername || '').trim();
   const roleLabel = ROLE_LABELS_AR[posRole] || 'موظف النظام';
 
-  if (activeShiftOwnerConflict && activeShift && onHandoverShift) {
-    return (
-      <PosShiftHandoverPanel
-        activeShift={activeShift}
-        incomingCashierName={resolvedName}
-        incomingCashierUsername={resolvedUsername}
+  return (
+    <div className="py-4 sm:py-8 px-2">
+      <PosOpenShiftPanel
+        lockedCashierName={resolvedName}
+        lockedCashierUsername={resolvedUsername}
+        roleLabel={roleLabel}
         canSeeProfits={canSeeProfits}
-        isBlindCloseActive={blindCloseActive && !canSeeProfits}
+        suggestedOpeningFloat={suggestedOpeningFloat}
         posLoading={posLoading}
         compact
-        onHandoverShift={onHandoverShift}
+        onOpenNewShift={onOpenNewShift}
       />
-    );
-  }
-
-  return (
-    <PosOpenShiftPanel
-      lockedCashierName={resolvedName}
-      lockedCashierUsername={resolvedUsername}
-      roleLabel={roleLabel}
-      canSeeProfits={canSeeProfits}
-      suggestedOpeningFloat={suggestedOpeningFloat}
-      posLoading={posLoading}
-      compact
-      onOpenNewShift={onOpenNewShift}
-    />
+    </div>
   );
 }

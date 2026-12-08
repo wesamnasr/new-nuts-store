@@ -231,7 +231,7 @@ export default function DesktopSyncCenterModal({
               }`}
             >
               <Link2 className="w-4 h-4" />
-              <span>{isPaired ? 'إعادة ربط أو سحب نسخة كاملة' : 'ربط جهاز المحل بالسحابة الآن'}</span>
+              <span>{isPaired ? 'إعادة ربط ودمج مع السحابة' : 'ربط جهاز المحل بالسحابة الآن'}</span>
             </button>
           </div>
         </div>

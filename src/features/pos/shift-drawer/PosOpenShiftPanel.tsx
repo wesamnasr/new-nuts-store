@@ -30,6 +30,7 @@ interface PosOpenShiftPanelProps {
       employeePassword?: string;
       managerPin?: string;
       floatDifferenceReason?: 'returned_to_safe' | 'opening_shortage';
+      notes?: string;
     }
   ) => Promise<void | { ok: boolean; error?: string }>;
   onOpenedSuccess?: () => void;
@@ -97,6 +98,7 @@ export default function PosOpenShiftPanel({
       undefined,
       {
         employeeUsername: lockedCashierUsername || undefined,
+        notes: notes.trim() || undefined,
         ...(hasShortfall
           ? {
               floatDifferenceReason: floatDiffReason,
@@ -274,15 +276,13 @@ export default function PosOpenShiftPanel({
           </div>
         )}
 
-        {!compact && (
-          <input
-            type="text"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="ملاحظة افتتاحية (اختياري)..."
-            className="w-full min-h-[38px] bg-[#FAF6F0] focus:bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
-          />
-        )}
+        <input
+          type="text"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="ملاحظة افتتاحية للوردية (اختياري)..."
+          className="w-full min-h-[40px] bg-[#FAF6F0] focus:bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3.5 py-1.5 text-xs font-bold text-[#231710] outline-none"
+        />
 
         {errorMsg && (
           <div className="bg-rose-50 border border-rose-200 text-[#B91C1C] rounded-xl px-3.5 py-2.5 text-xs font-bold">

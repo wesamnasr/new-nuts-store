@@ -18,7 +18,7 @@ export type PosPageId =
   | 'boxes'
   | 'coffee_blend'
   | 'invoices_table'
-  | 'shift_summary'
+  | 'shift_expenses'
   | 'online_orders';
 
 export type PosInvoiceSourceFilter =
@@ -36,7 +36,13 @@ export type PosOnlineDeliveryFilter =
   | 'governorate_shipping'
   | 'store_pickup';
 
-export type PosPrintMode = 'receipt' | 'sticker' | 'zreport' | 'return' | 'prep_ticket';
+export type PosPrintMode =
+  | 'receipt'
+  | 'sticker'
+  | 'zreport'
+  | 'return'
+  | 'prep_ticket'
+  | 'expense';
 
 export interface PosScanNotice {
   ok: boolean;

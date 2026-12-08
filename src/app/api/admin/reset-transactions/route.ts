@@ -161,6 +161,10 @@ export async function POST(request: NextRequest) {
       db.inventoryBatches = [];
       db.sequences = {};
       db.idempotencyKeys = {};
+      if (db.settings) {
+        db.settings.lastTransactionsResetAt = new Date().toISOString();
+        db.settings.deletedSyncIds = {};
+      }
 
       appendAuditLog(db, {
         action: 'system_reset',

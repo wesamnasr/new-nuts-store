@@ -84,15 +84,6 @@ export function validateAndPreparePosSale(
       { requiresOpenShift: true }
     );
   }
-  const actorUserNorm = String(actor.username || '').trim().toLowerCase();
-  const shiftOwnerNorm = String(activeShift.cashierId || '').trim().toLowerCase();
-  if (!canSeeProfits && actorUserNorm && shiftOwnerNorm && shiftOwnerNorm !== actorUserNorm) {
-    throw new CommandError(
-      `الوردية المفتوحة حالياً باسم «${activeShift.cashierName}» — يرجى تقفيلها واستلام ورديتك الجديدة (${actor.displayName || actor.username}) قبل البيع.`,
-      403,
-      { requiresOwnShift: true, shiftOwnerName: activeShift.cashierName }
-    );
-  }
 
   const rawItems: CartItem[] = Array.isArray(body.items) ? body.items : [];
   if (rawItems.length === 0) {
@@ -253,7 +244,10 @@ export function validateAndPreparePosSale(
     matchedCoupon!.usedCount = (matchedCoupon!.usedCount || 0) + 1;
   }
 
-  const rawManualDiscount = Math.max(0, Math.round(Number(body.discountAmount) || 0));
+  const rawManualDiscount = Math.max(
+    0,
+    Math.round(Number(body.discountAmount ?? body.cashierDiscount) || 0)
+  );
   const extraManualDiscount =
     couponDiscount > 0 && rawManualDiscount === couponDiscount ? 0 : Math.max(0, rawManualDiscount);
   const isCashierManualDiscount =

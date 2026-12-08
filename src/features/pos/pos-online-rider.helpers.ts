@@ -2,7 +2,6 @@ import type { Order, OrderStatus, PaymentMethod, PosReturnItem, PosReturnRecord 
 import {
   buildOfflineReturnRecord,
   enqueuePosOfflineReturn,
-  verifyOfflineManagerPinLocally,
   type OfflineManagerPinVerifier,
 } from '@/lib/pos-offline-returns';
 import type { PosPinChallenge } from './pos.types';
@@ -170,19 +169,6 @@ export function createPosOnlineAndRiderHandlers(deps: PosOnlineAndRiderDeps) {
       !deps.isOnline || isBrowserNetworkOffline();
 
     const saveOfflineReturnFallback = async (): Promise<PosReturnRecord | null> => {
-      let offlinePinDigest: string | undefined;
-      if (!deps.canSeeProfits) {
-        const check = await verifyOfflineManagerPinLocally(
-          payload.managerPin || '',
-          deps.offlinePinVerifier
-        );
-        if (!check.ok) {
-          deps.showToast('تعذر اعتماد المرتجع أوفلاين', check.error);
-          return null;
-        }
-        offlinePinDigest = check.digest;
-      }
-
       const offlineRet = buildOfflineReturnRecord({
         orderId: matchedOrder?.id || payload.orderId,
         orderNumber: matchedOrder?.orderNumber || payload.orderId,
@@ -195,7 +181,6 @@ export function createPosOnlineAndRiderHandlers(deps: PosOnlineAndRiderDeps) {
         registerId: deps.selectedRegisterId,
         customerPhone: payload.customerPhone || matchedOrder?.customerPhone,
         allowNoShiftRefund: true,
-        offlinePinDigest,
       });
       enqueuePosOfflineReturn(offlineRet);
       deps.playCashierBeep(660, 0.2);

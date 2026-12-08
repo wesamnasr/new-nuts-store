@@ -116,19 +116,8 @@ export function usePosOperations({
     title: string,
     amount: number,
     category: string,
-    managerPin?: string
-  ): Promise<{ ok: boolean; error?: string }> => {
-    if (!managerPin && !canSeeProfits && amount > maxCashierExpenseWithoutPin) {
-      setPosPinError(null);
-      setPosPinChallenge({
-        title: 'اعتماد مصروف يتجاوز سقف الكاشير',
-        subtitle: `المصروف بقيمة ${amount} ${currency} يتجاوز حد الصرف المباشر (${maxCashierExpenseWithoutPin} ${currency}) ويتطلب كود المدير السري.`,
-        actionLabel: 'اعتماد وتسجيل المصروف',
-        onVerify: async (pin) => await handleAddExpense(title, amount, category, pin),
-      });
-      return { ok: false };
-    }
-
+    notes?: string
+  ): Promise<{ ok: boolean; error?: string; expense?: import('@/types/store').PosExpense }> => {
     setPosLoading(true);
     const runOfflineExpense = async () => {
       const offRes = await executeAddExpenseOffline({
@@ -137,12 +126,10 @@ export function usePosOperations({
         actorUsername: posStaffUsername,
         actorDisplayName: posStaffDisplayName,
         canSeeProfits,
-        maxCashierExpenseWithoutPin,
-        offlinePinVerifier,
         title,
         amount,
         category,
-        managerPin,
+        notes,
       });
       if (offRes.ok) {
         setOfflineQueueCount(
@@ -166,7 +153,7 @@ export function usePosOperations({
           title,
           amount,
           category,
-          managerPin,
+          notes,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -175,19 +162,7 @@ export function usePosOperations({
         void refreshStore({ force: true });
         broadcastLiveSync('expense');
         showToast('تم تسجيل المصروف وخصمه من النقدية المتوقعة بالدرج');
-        return { ok: true };
-      }
-      if (data.requiresManagerPin && !managerPin) {
-        setPosPinError(null);
-        setPosPinChallenge({
-          title: 'اعتماد مصروف يتجاوز سقف الكاشير',
-          subtitle:
-            data.error ||
-            `المصروف بقيمة ${amount} ${currency} يتجاوز حد الصرف المباشر (${maxCashierExpenseWithoutPin} ${currency}) ويتطلب كود المدير السري.`,
-          actionLabel: 'اعتماد وتسجيل المصروف',
-          onVerify: async (pin) => await handleAddExpense(title, amount, category, pin),
-        });
-        return { ok: false, error: data.error };
+        return { ok: true, expense: data.expense };
       }
       showToast('تعذر تسجيل المصروف', data.error || 'تأكد من وجود وردية مفتوحة');
       return { ok: false, error: data.error || 'تعذر تسجيل المصروف' };

@@ -3,12 +3,12 @@
 import React from 'react';
 import { GripVertical } from 'lucide-react';
 import type {
+  CartItem,
   Category,
   Order,
   OrderStatus,
   PaymentMethod,
   PosExpense,
-  PosRegisterConfig,
   PosReturnItem,
   PosReturnRecord,
   PosShift,
@@ -25,15 +25,14 @@ import PosDirectSalesPage from '@/components/pos/PosDirectSalesPage';
 import PosBoxesPage from '@/components/pos/PosBoxesPage';
 import PosCoffeeBlendPage from '@/components/pos/PosCoffeeBlendPage';
 import PosInvoicesTablePage from '@/components/pos/PosInvoicesTablePage';
-import PosShiftSummaryPage from '@/components/pos/PosShiftSummaryPage';
 import PosOnlineOrdersPage from '@/components/pos/PosOnlineOrdersPage';
+import PosShiftExpensesPage from '@/features/pos/expenses/PosShiftExpensesPage';
 import type {
   PosInvoiceSourceFilter,
   PosOnlineDeliveryFilter,
   PosPageId,
   PosPrintMode,
 } from './pos.types';
-import type { CartItem } from '@/types/store';
 
 export interface PosWorkspaceBodyProps {
   activePage: PosPageId;
@@ -67,23 +66,12 @@ export interface PosWorkspaceBodyProps {
   invoiceSidebarProps: React.ComponentProps<typeof PosActiveInvoiceSidebar>;
   recentPosOrders: Order[];
   onlineQueueOrders: Order[];
-  posShifts: PosShift[];
   activeShift: PosShift | null;
-  openShifts: PosShift[];
   isOnline: boolean;
-  posRegisters: PosRegisterConfig[];
-  selectedRegisterId: string;
-  onSelectRegisterId: (id: string) => Promise<void>;
   posExpenses: PosExpense[];
   posReturns: PosReturnRecord[];
-  blindCloseActive: boolean;
-  suggestedOpeningFloat: number;
-  maxCashierExpenseWithoutPin: number;
   expenseCategories: Array<{ key: string; label: string }>;
   posLoading: boolean;
-  defaultCashierName?: string;
-  defaultCashierUsername?: string;
-  requireEmployeeCredentials: boolean;
   availableRiders: Array<{ id: string; displayName?: string; username?: string }>;
   initialReturnOrder: Order | null;
   setInitialReturnOrder: (o: Order | null) => void;
@@ -91,6 +79,7 @@ export interface PosWorkspaceBodyProps {
   setInvoiceSourceFilter: (f: PosInvoiceSourceFilter) => void;
   onlineDeliveryFilter: PosOnlineDeliveryFilter;
   setOnlineDeliveryFilter: (f: PosOnlineDeliveryFilter) => void;
+  getPosAuthHeaders?: () => Record<string, string>;
   addPosItem: (item: CartItem) => void;
   onOpenQuickAddProduct: () => void;
   openPrintPreview: (
@@ -101,6 +90,7 @@ export interface PosWorkspaceBodyProps {
       sticker?: StickerPreviewData | null;
       shift?: PosShift | null;
       ret?: PosReturnRecord | null;
+      expense?: PosExpense | null;
     }
   ) => void;
   onRefreshPosData: () => Promise<void>;
@@ -120,43 +110,12 @@ export interface PosWorkspaceBodyProps {
     paymentReference?: string;
     managerPin?: string;
   }) => Promise<boolean>;
-  onOpenNewShift: (
-    cashierName: string,
-    shiftPeriod: 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل',
-    openingCash: number,
-    cupsOpeningCount?: number,
-    packagingOpeningCounts?: Record<string, number>,
-    credentials?: { employeeUsername?: string; employeePassword?: string; managerPin?: string; floatDifferenceReason?: 'returned_to_safe' | 'opening_shortage' }
-  ) => Promise<{ ok: boolean; error?: string }>;
-  onCloseShift: (
-    actualClosingCash: number,
-    notes?: string,
-    cupsActualRemaining?: number,
-    floatCarriedForward?: number,
-    packagingActualCounts?: Record<string, number>,
-    managerPin?: string
-  ) => Promise<boolean | void>;
-  onHandoverShift?: (params: {
-    actualClosingCash: number;
-    floatCarriedForward: number;
-    nextShiftPeriod: 'الوردية الصباحية' | 'الوردية المسائية' | 'وردية اليوم الكامل';
-    notes?: string;
-    managerPin?: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
-  heldInvoicesCount?: number;
-  unsettledRiderOrdersCount?: number;
-  unsettledRiderCodAmount?: number;
-  initialShiftSubTab?: 'drawer_ops' | 'close_shift' | 'handover' | 'open_shift' | 'history';
   onAddExpense: (
     title: string,
     amount: number,
-    category: string
-  ) => Promise<{ ok: boolean; error?: string } | void>;
-  onCashMovement: (payload: {
-    movementType: 'cash_drop' | 'cash_topup';
-    amount: number;
-    reason: string;
-  }) => Promise<void>;
+    category: string,
+    notes?: string
+  ) => Promise<{ ok: boolean; error?: string; expense?: PosExpense } | void>;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
   onAssignRider: (orderId: string, riderId: string, riderName: string) => Promise<void>;
   onSettleRiderCod: (payload: { orderId?: string; settleAll?: boolean }) => Promise<void>;
@@ -293,12 +252,10 @@ export default function PosWorkspaceBody(p: PosWorkspaceBodyProps) {
         <PosInvoicesTablePage
           recentPosOrders={p.recentPosOrders}
           onlineQueueOrders={p.onlineQueueOrders}
-          posShifts={p.posShifts}
           activeShift={p.activeShift}
           posReturns={p.posReturns}
           isOnline={p.isOnline}
-          canSeeProfits={p.canSeeProfits}
-          requireManagerPin={!p.canSeeProfits}
+          getPosAuthHeaders={p.getPosAuthHeaders}
           onReprintOrder={(order) => p.openPrintPreview('receipt', { order, reprint: true })}
           onPrintReturnReceipt={(ret) => p.openPrintPreview('return', { ret })}
           onCreateReturn={p.onCreateReturn}
@@ -311,34 +268,17 @@ export default function PosWorkspaceBody(p: PosWorkspaceBodyProps) {
         />
       )}
 
-      {p.activePage === 'shift_summary' && (
-        <PosShiftSummaryPage
+      {p.activePage === 'shift_expenses' && (
+        <PosShiftExpensesPage
           activeShift={p.activeShift}
-          openShifts={p.openShifts}
-          posRegisters={p.posRegisters}
-          selectedRegisterId={p.selectedRegisterId}
-          onSelectRegisterId={p.onSelectRegisterId}
-          posShifts={p.posShifts}
           posExpenses={p.posExpenses}
-          canSeeProfits={p.canSeeProfits}
-          enableBlindShiftClose={p.blindCloseActive}
-          suggestedOpeningFloat={p.suggestedOpeningFloat}
-          maxCashierExpenseWithoutPin={p.maxCashierExpenseWithoutPin}
           expenseCategories={p.expenseCategories}
-          heldInvoicesCount={p.heldInvoicesCount}
-          unsettledRiderOrdersCount={p.unsettledRiderOrdersCount}
-          unsettledRiderCodAmount={p.unsettledRiderCodAmount}
-          initialSubTab={p.initialShiftSubTab}
+          currency={p.currency}
           posLoading={p.posLoading}
-          defaultCashierName={p.defaultCashierName}
-          defaultCashierUsername={p.defaultCashierUsername}
-          requireEmployeeCredentials={p.requireEmployeeCredentials}
-          onOpenNewShift={p.onOpenNewShift}
-          onCloseShift={p.onCloseShift}
-          onHandoverShift={p.onHandoverShift}
           onAddExpense={p.onAddExpense}
-          onCashMovement={p.onCashMovement}
-          onPrintShiftZReport={(shift) => p.openPrintPreview('zreport', { shift })}
+          onPrintExpenseVoucher={(expense) =>
+            p.openPrintPreview('expense', { expense, shift: p.activeShift })
+          }
         />
       )}
 
@@ -349,13 +289,13 @@ export default function PosWorkspaceBody(p: PosWorkspaceBodyProps) {
           onPrintOrderReceipt={(order) => p.openPrintPreview('receipt', { order, reprint: true })}
           onPrintPrepTicket={(order) => p.openPrintPreview('prep_ticket', { order })}
           onPrintSticker={(sticker) => p.openPrintPreview('sticker', { sticker })}
-          onRefresh={p.onRefreshPosData}
+          onRefresh={() => void p.onRefreshPosData()}
           playCashierBeep={p.playCashierBeep}
-          deliveryFilter={p.onlineDeliveryFilter}
-          onChangeDeliveryFilter={p.setOnlineDeliveryFilter}
-          availableRiders={p.availableRiders}
           onAssignRider={p.onAssignRider}
           onSettleRiderCod={p.onSettleRiderCod}
+          availableRiders={p.availableRiders}
+          deliveryFilter={p.onlineDeliveryFilter}
+          onChangeDeliveryFilter={p.setOnlineDeliveryFilter}
         />
       )}
     </div>

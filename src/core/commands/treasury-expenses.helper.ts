@@ -3,8 +3,8 @@
  * Invoked exclusively by `executeTreasury`.
  */
 
-import type { DatabaseSchema, PosExpense, PosShift } from '@/types/store';
-import { recordTreasuryTransaction } from '@/lib/treasury';
+import type { DatabaseSchema, PosExpense, PosShift, TreasuryAccountId } from '@/types/store';
+import { recordTreasuryTransaction, TREASURY_ACCOUNT_META } from '@/lib/treasury';
 import {
   postPosExpenseJournal,
   reverseJournalEntriesForReference,
@@ -19,8 +19,8 @@ import {
   CommandActor,
   CommandError,
   assertAccountingPeriodOpen,
-  assertManagerPinOrAdmin,
 } from './pipeline';
+import { recordDeletedSyncIds } from './desktop-sync-types.helper';
 
 export function runPosExpenseOpInTx(
   db: DatabaseSchema,
@@ -28,10 +28,15 @@ export function runPosExpenseOpInTx(
   subAction: 'add_expense' | 'edit_expense' | 'delete_expense',
   body: Record<string, any>
 ): { status: number; payload: Record<string, unknown> } {
-  const canSeeProfits = actor.role === 'super_admin' || actor.role === 'admin';
+  const isFullAdmin = actor.role === 'super_admin' || actor.role === 'admin';
+  const canRecordAccounting = isFullAdmin || actor.role === 'accountant';
   const isBlindCloseEnabled = db.settings?.featureFlags?.enableBlindShiftClose !== false;
   const maskShift = (s: PosShift | null) =>
-    canSeeProfits ? s : sanitizeShiftForCashier(s, isBlindCloseEnabled);
+    isFullAdmin ? s : sanitizeShiftForCashier(s, isBlindCloseEnabled);
+  const resolveValidTreasuryAccount = (raw?: unknown): TreasuryAccountId =>
+    raw && TREASURY_ACCOUNT_META[raw as TreasuryAccountId]
+      ? (raw as TreasuryAccountId)
+      : 'main_safe';
 
   if (subAction === 'add_expense') {
     const nowIso = new Date().toISOString();
@@ -42,41 +47,56 @@ export function runPosExpenseOpInTx(
       throw new CommandError('يرجى إدخال بيان المصروف والمبلغ بشكل صحيح', 400);
     }
 
-    const activeShift = resolveActiveShift(
-      db.posShifts || [],
-      body.registerId,
-      body.shiftId,
-      actor.username || actor.staffId
-    );
-    if (!activeShift && !canSeeProfits) {
-      throw new CommandError('يجب فتح وردية كاشير أولاً لتسجيل مصروف نثري من الدرج', 400);
-    }
+    const isAccountingExpense =
+      body.sourceScope === 'accounting' ||
+      Boolean(body.accountId && TREASURY_ACCOUNT_META[body.accountId as TreasuryAccountId]);
 
-    const pinThreshold = Number(db.settings?.maxCashierExpenseWithoutPin ?? 100);
-    if (!canSeeProfits && amount > pinThreshold) {
-      assertManagerPinOrAdmin(
-        db,
-        body.managerPin,
-        actor,
-        `مصروف درج بمبلغ ${amount} ج.م (${title})`
+    if (isAccountingExpense && !canRecordAccounting) {
+      throw new CommandError(
+        'عزل الأدوار: صرف مصروفات من الخزينة أو الحسابات البنكية متاح للمدير والمحاسب فقط (403)',
+        403
       );
     }
 
+    const activeShift = isAccountingExpense
+      ? undefined
+      : resolveActiveShift(
+          db.posShifts || [],
+          body.registerId,
+          body.shiftId,
+          actor.username || actor.staffId
+        );
+    if (!isAccountingExpense && !activeShift && !canRecordAccounting) {
+      throw new CommandError('يجب فتح وردية كاشير أولاً لتسجيل مصروف نثري من الدرج', 400);
+    }
+
+    const chosenAccountId: TreasuryAccountId | undefined = activeShift
+      ? undefined
+      : resolveValidTreasuryAccount(body.accountId);
+
     const newExpense: PosExpense = {
-      id: `exp-${Date.now()}`,
+      id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       shiftId: activeShift?.id,
-      registerId: activeShift?.registerId || body.registerId || 'reg-1',
+      registerId: activeShift ? activeShift.registerId || body.registerId || 'reg-1' : undefined,
+      accountId: chosenAccountId,
+      sourceScope: activeShift ? 'pos_shift' : 'accounting',
       title,
       amount,
       category: body.category || 'other',
-      createdBy: actor.displayName || actor.username || 'كاشير نقطة البيع',
+      createdBy: actor.displayName || actor.username || 'محاسب الفرع',
       notes: body.notes?.trim() || undefined,
       createdAt: nowIso,
     };
 
     if (!Array.isArray(db.posExpenses)) db.posExpenses = [];
     db.posExpenses.unshift(newExpense);
-    postPosExpenseJournal(db, newExpense, Boolean(activeShift), newExpense.createdBy || 'cashier');
+    postPosExpenseJournal(
+      db,
+      newExpense,
+      Boolean(activeShift),
+      newExpense.createdBy || 'cashier',
+      chosenAccountId
+    );
 
     if (activeShift) {
       activeShift.expenses = Math.round(((activeShift.expenses || 0) + amount) * 100) / 100;
@@ -85,15 +105,16 @@ export function runPosExpenseOpInTx(
       activeShift.expectedCash = computeExpectedDrawerCash(activeShift);
       activeShift.expectedCashInDrawer = activeShift.expectedCash;
     } else {
+      const accId = chosenAccountId || 'main_safe';
       recordTreasuryTransaction(db, {
-        accountId: 'main_safe',
+        accountId: accId,
         direction: 'out',
         category: 'pos_expense_safe',
         amount,
         referenceId: newExpense.id,
-        title: `مصروف تشغيلي من الخزينة: ${title}`,
+        title: `مصروف تشغيلي (${TREASURY_ACCOUNT_META[accId].label}): ${title}`,
         notes: newExpense.notes,
-        recordedBy: newExpense.createdBy || 'cashier',
+        recordedBy: newExpense.createdBy || 'accountant',
       });
     }
 
@@ -104,9 +125,9 @@ export function runPosExpenseOpInTx(
       actorRole: actor.role || 'cashier',
       targetType: 'expense',
       targetId: newExpense.id,
-      summary: `تسجيل مصروف درج "${title}" بمبلغ ${amount} ج.م${
-        activeShift ? ` (وردية ${activeShift.shiftNumber})` : ''
-      }`,
+      summary: activeShift
+        ? `تسجيل مصروف درج "${title}" بمبلغ ${amount} ج.م (وردية ${activeShift.shiftNumber})`
+        : `تسجيل مصروف محاسبي "${title}" بمبلغ ${amount} ج.م من ${TREASURY_ACCOUNT_META[chosenAccountId || 'main_safe'].label}`,
       afterValue: newExpense,
       ipAddress: actor.clientIp,
     });
@@ -121,7 +142,7 @@ export function runPosExpenseOpInTx(
     };
   }
 
-  if (!canSeeProfits) {
+  if (!isFullAdmin) {
     throw new CommandError(
       `عزل الأدوار: ${subAction === 'edit_expense' ? 'تعديل' : 'حذف'} المصروفات متاح لمدير النظام فقط (403)`,
       403
@@ -138,6 +159,7 @@ export function runPosExpenseOpInTx(
 
     const oldAmount = Number(expense.amount) || 0;
     const oldTitle = expense.title;
+    const oldAccountId: TreasuryAccountId = expense.accountId || 'main_safe';
     const nextTitle =
       typeof body.title === 'string' && body.title.trim() ? body.title.trim() : expense.title;
     const nextAmount =
@@ -145,9 +167,13 @@ export function runPosExpenseOpInTx(
         ? Math.round((Number(body.amount) || 0) * 100) / 100
         : oldAmount;
     if (nextAmount <= 0) throw new CommandError('قيمة المصروف يجب أن تكون أكبر من صفر', 400);
+    const nextAccountId: TreasuryAccountId = !expense.shiftId && body.accountId
+      ? resolveValidTreasuryAccount(body.accountId)
+      : oldAccountId;
 
     expense.title = nextTitle;
     expense.amount = nextAmount;
+    if (!expense.shiftId) expense.accountId = nextAccountId;
     if (typeof body.category === 'string' && body.category.trim()) {
       expense.category = body.category.trim();
     }
@@ -157,8 +183,10 @@ export function runPosExpenseOpInTx(
       assertAccountingPeriodOpen(nextIso, db.settings, 'تاريخ المصروف الجديد', 423);
       expense.createdAt = nextIso;
     }
+    expense.updatedAt = new Date().toISOString();
 
     const delta = Math.round((nextAmount - oldAmount) * 100) / 100;
+    const accountChanged = !expense.shiftId && nextAccountId !== oldAccountId;
     const expEditor = actor.displayName || actor.username || 'super_admin';
     if (expense.shiftId && delta !== 0 && Array.isArray(db.posShifts)) {
       const linkedShift = db.posShifts.find((s) => s.id === expense.shiftId);
@@ -174,9 +202,30 @@ export function runPosExpenseOpInTx(
         linkedShift.expectedCash = computeExpectedDrawerCash(linkedShift);
         linkedShift.expectedCashInDrawer = linkedShift.expectedCash;
       }
+    } else if (!expense.shiftId && accountChanged) {
+      if (oldAmount > 0) {
+        recordTreasuryTransaction(db, {
+          accountId: oldAccountId,
+          direction: 'in',
+          category: 'pos_expense_safe',
+          amount: oldAmount,
+          referenceId: expense.id,
+          title: `رد مصروف "${oldTitle}" عند تغيير حساب الصرف`,
+          recordedBy: expEditor,
+        });
+      }
+      recordTreasuryTransaction(db, {
+        accountId: nextAccountId,
+        direction: 'out',
+        category: 'pos_expense_safe',
+        amount: nextAmount,
+        referenceId: expense.id,
+        title: `صرف مصروف "${expense.title}" بعد التعديل`,
+        recordedBy: expEditor,
+      });
     } else if (!expense.shiftId && Math.abs(delta) >= 0.01) {
       recordTreasuryTransaction(db, {
-        accountId: 'main_safe',
+        accountId: nextAccountId,
         direction: delta > 0 ? 'out' : 'in',
         category: 'pos_expense_safe',
         amount: Math.abs(delta),
@@ -185,7 +234,7 @@ export function runPosExpenseOpInTx(
         recordedBy: expEditor,
       });
     }
-    if (Math.abs(delta) >= 0.01) {
+    if (Math.abs(delta) >= 0.01 || accountChanged) {
       reverseJournalEntriesForReference(
         db,
         ['pos_expense'],
@@ -193,7 +242,13 @@ export function runPosExpenseOpInTx(
         `تعديل مصروف "${oldTitle}"`,
         expEditor
       );
-      postPosExpenseJournal(db, expense, Boolean(expense.shiftId), expEditor);
+      postPosExpenseJournal(
+        db,
+        expense,
+        Boolean(expense.shiftId),
+        expEditor,
+        expense.shiftId ? undefined : nextAccountId
+      );
     }
     appendAuditLog(db, {
       actorUsername: expEditor,
@@ -226,6 +281,7 @@ export function runPosExpenseOpInTx(
     423
   );
   const [removed] = db.posExpenses.splice(idx, 1);
+  recordDeletedSyncIds(db, 'posExpenses', [removed.id]);
   const expDeleter = actor.displayName || actor.username || 'super_admin';
   if (removed.shiftId && Array.isArray(db.posShifts)) {
     const linkedShift = db.posShifts.find((s) => s.id === removed.shiftId);
@@ -243,7 +299,7 @@ export function runPosExpenseOpInTx(
     }
   } else if (!removed.shiftId && removed.amount > 0) {
     recordTreasuryTransaction(db, {
-      accountId: 'main_safe',
+      accountId: removed.accountId || 'main_safe',
       direction: 'in',
       category: 'pos_expense_safe',
       amount: removed.amount,

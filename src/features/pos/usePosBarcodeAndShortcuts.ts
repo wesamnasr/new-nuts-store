@@ -232,7 +232,7 @@ export function usePosBarcodeAndShortcuts({
       }
       if (e.key === 'F5') {
         e.preventDefault();
-        setActivePage('shift_summary');
+        setActivePage('shift_expenses');
         return;
       }
       if (e.key === 'F6') {

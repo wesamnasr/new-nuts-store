@@ -4,12 +4,7 @@ import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import { getTrustedClientIp } from '@/lib/security';
 import { buildPosDashboardPayload } from '@/core/queries';
 import {
-  buildCommandActor,
-  commandErrorToResponse,
-  executeReturn,
-  executeSale,
-  executeShift,
-  executeTreasury,
+  buildCommandActor, commandErrorToResponse, executeReturn, executeSale, executeShift, executeTreasury,
 } from '@/core/commands';
 
 export const dynamic = 'force-dynamic';
@@ -19,21 +14,16 @@ export async function GET(request: Request) {
     const db = await getDbAsync();
     const auth = verifyAdminRequest(request);
     if (!auth.isAuthenticated) {
-      return NextResponse.json(
-        { error: 'غير مصرح بالوصول: يتطلب تسجيل الدخول' },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: 'غير مصرح بالوصول: يتطلب تسجيل الدخول' }, { status: 401 });
     }
-    let requestedRegisterId: string | null = null;
-    try {
-      requestedRegisterId = new URL(request.url).searchParams.get('registerId');
-    } catch {
-      requestedRegisterId = null;
-    }
-    const { status, payload } = buildPosDashboardPayload(db, auth, requestedRegisterId);
+    const sp = (() => {
+      try { return new URL(request.url).searchParams; } catch { return null; }
+    })();
+    const { status, payload } = buildPosDashboardPayload(
+      db, auth, sp?.get('registerId') ?? null, sp?.get('lookupOrder') ?? null
+    );
     return NextResponse.json(payload, {
-      status,
-      headers: { 'Cache-Control': 'private, no-store, max-age=0' },
+      status, headers: { 'Cache-Control': 'private, no-store, max-age=0' },
     });
   } catch (error) {
     console.error('GET /api/pos error:', error);
@@ -46,10 +36,7 @@ export async function POST(request: Request) {
     const db = await getDbAsync();
     const auth = verifyAdminRequest(request);
     if (!auth.isAuthenticated) {
-      return NextResponse.json(
-        { error: 'غير مصرح بالوصول: يتطلب تسجيل الدخول' },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: 'غير مصرح بالوصول: يتطلب تسجيل الدخول' }, { status: 401 });
     }
     if (auth.role === 'delivery_rider') {
       return NextResponse.json(
@@ -63,31 +50,25 @@ export async function POST(request: Request) {
       !hasRolePermission('supplier', 'accounting_portal', db.settings, auth.customRoleId) &&
       !hasRolePermission('supplier', 'operations', db.settings, auth.customRoleId)
     ) {
-      return NextResponse.json(
-        { error: 'عزل الأدوار: المورد غير مصرح له بإصدار فواتير الكاشير' },
-        { status: 403 }
-      );
+      return NextResponse.json({ error: 'عزل الأدوار: المورد غير مصرح له بإصدار فواتير الكاشير' }, { status: 403 });
     }
-    if (
-      auth.role === 'accountant' &&
-      !hasRolePermission('accountant', 'cashier_portal', db.settings, auth.customRoleId)
-    ) {
-      return NextResponse.json(
-        { error: 'عزل الأدوار: المحاسب بصلاحية قراءة فقط وممنوع من إصدار فواتير الكاشير' },
-        { status: 403 }
-      );
-    }
-
     const body = await request.json();
     const action = String(body.action || 'create_invoice');
+    const isAccountantExpenseAdd =
+      (action === 'add_expense' || action === 'expense') &&
+      hasRolePermission('accountant', 'accounting_portal', db.settings, auth.customRoleId);
+    if (
+      auth.role === 'accountant' &&
+      !isAccountantExpenseAdd &&
+      !hasRolePermission('accountant', 'cashier_portal', db.settings, auth.customRoleId)
+    ) {
+      return NextResponse.json({ error: 'عزل الأدوار: المحاسب غير مصرح له بإصدار فواتير الكاشير' }, { status: 403 });
+    }
     const actor = buildCommandActor(auth, getTrustedClientIp(request));
 
     if (action === 'record_partner_withdrawal') {
       return NextResponse.json(
-        {
-          error:
-            'تم إلغاء ميزة مسحوبات الشركاء نهائياً — النظام لمالك واحد فقط ولا يُسمح بأي سحب بدون دفع أو بسعر مخفض.',
-        },
+        { error: 'تم إلغاء ميزة مسحوبات الشركاء نهائياً — النظام لمالك واحد فقط ولا يُسمح بأي سحب بدون دفع أو بسعر مخفض.' },
         { status: 410 }
       );
     }

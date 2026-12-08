@@ -67,7 +67,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    await getDbAsync();
+    const db = await getDbAsync();
     const auth = verifyAdminRequest(request);
     if (!auth.isAuthenticated) {
       return NextResponse.json(
@@ -75,35 +75,28 @@ export async function PATCH(request: Request) {
         { status: 401 }
       );
     }
-    if (auth.role === 'cashier') {
+    if (auth.role === 'cashier' || auth.role === 'supplier') {
       return NextResponse.json(
-        { error: 'عزل الأدوار: الكاشير غير مصرح له بمراجعة أو اعتماد فواتير التوريد (403 Forbidden)' },
+        { error: 'عزل الأدوار: غير مصرح بمراجعة أو اعتماد فواتير التوريد (403 Forbidden)' },
         { status: 403 }
       );
     }
-    if (auth.role === 'supplier') {
-      return NextResponse.json(
-        { error: 'عزل الأدوار: المورد غير مصرح له باعتماد أو رفض فواتير التوريد (403 Forbidden)' },
-        { status: 403 }
-      );
-    }
-    if (auth.role === 'accountant') {
+    const body = await request.json();
+    const isPaymentOnly =
+      body?.action === 'record_payment' || body?.action === 'record_supplier_account_payment';
+    const isFullAdmin = auth.role === 'super_admin' || auth.role === 'admin';
+    if (!isFullAdmin && !(auth.role === 'accountant' && isPaymentOnly)) {
       return NextResponse.json(
         {
           error:
-            'عزل الأدوار: المحاسب يتمتع بصلاحية تدقيق وقراءة فقط وممنوع من تعديل حالات فواتير التوريد (403 Forbidden)',
+            auth.role === 'accountant'
+              ? 'عزل الأدوار: المحاسب مخول بتسجيل دفعات سداد الموردين فقط وممنوع من تعديل أو اعتماد فواتير التوريد (403 Forbidden)'
+              : 'عزل الأدوار: هذا الإجراء مخصص لمدير النظام فقط (403 Forbidden)',
         },
         { status: 403 }
       );
     }
-    if (auth.role !== 'super_admin' && auth.role !== 'admin') {
-      return NextResponse.json(
-        { error: 'عزل الأدوار: هذا الإجراء مخصص لمدير النظام فقط (403 Forbidden)' },
-        { status: 403 }
-      );
-    }
-
-    const body = await request.json();
+    void db;
     const actor = buildCommandActor(auth, getTrustedClientIp(request));
     const result = await executeSupply({ mode: 'patch_supply', actor, body });
     if (

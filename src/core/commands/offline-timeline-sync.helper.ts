@@ -80,14 +80,6 @@ function replayAddExpenseEvent(
     throw new CommandError('بيان المصروف أو المبلغ غير صالح أثناء مزامنة الأوفلاين', 400);
   }
 
-  const canSeeProfits = actor.role === 'super_admin' || actor.role === 'admin';
-  const pinThreshold = Number(db.settings?.maxCashierExpenseWithoutPin ?? 100);
-  if (!canSeeProfits && amount > pinThreshold) {
-    if (!verifyOfflineManagerPinDigest(db, ev.offlinePinDigest)) {
-      throw new CommandError('تعذر التحقق من اعتماد كود المدير السري لمصروف الأوفلاين', 403);
-    }
-  }
-
   const targetShift = ev.clientShiftId
     ? (db.posShifts || []).find((s) => s.id === ev.clientShiftId)
     : undefined;

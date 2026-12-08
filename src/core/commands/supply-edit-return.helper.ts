@@ -368,3 +368,59 @@ export function runSupplierPaymentInTx(
     },
   };
 }
+
+export function runSupplierAccountFifoPaymentInTx(
+  db: DatabaseSchema,
+  actor: CommandActor,
+  body: Record<string, any>
+): { status: number; payload: Record<string, unknown> } {
+  assertAccountingPeriodOpen(new Date().toISOString(), db.settings, 'سداد دفعة من حساب مورد');
+  const supplierKey = String(body.supplierId || body.supplierName || '').trim().toLowerCase();
+  const rawAmount = Math.round((Number(body.amount) || 0) * 100) / 100;
+  if (!supplierKey || rawAmount <= 0) {
+    throw new CommandError('يرجى تحديد المورد ومبلغ السداد أكبر من صفر', 400);
+  }
+
+  const unpaidInvoices = (db.supplyInvoices || [])
+    .filter((inv) => {
+      if (inv.status !== 'approved') return false;
+      syncInvoicePayableFields(inv);
+      if ((inv.remainingAmount || 0) <= 0.01) return false;
+      const idMatch = (inv.supplierId || '').trim().toLowerCase() === supplierKey;
+      const nameMatch = (inv.supplierName || '').trim().toLowerCase() === supplierKey;
+      return idMatch || nameMatch;
+    })
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
+  if (unpaidInvoices.length === 0) {
+    throw new CommandError('لا توجد فواتير توريد معتمدة غير مسددة لهذا المورد', 400);
+  }
+
+  let remainingToAllocate = rawAmount;
+  const createdPayments: SupplierPaymentRecord[] = [];
+  for (const inv of unpaidInvoices) {
+    if (remainingToAllocate <= 0.01) break;
+    const slice = Math.min(inv.remainingAmount || 0, remainingToAllocate);
+    if (slice <= 0.01) continue;
+    const out = runSupplierPaymentInTx(db, actor, inv, { ...body, amount: slice });
+    if (out.payload.payment) {
+      createdPayments.push(out.payload.payment as SupplierPaymentRecord);
+    }
+    remainingToAllocate = Math.round((remainingToAllocate - slice) * 100) / 100;
+  }
+
+  const totalPaidNow = Math.round(
+    createdPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0) * 100
+  ) / 100;
+
+  return {
+    status: 200,
+    payload: {
+      success: true,
+      totalPaid: totalPaidNow,
+      payments: createdPayments,
+      payment: createdPayments[0] || null,
+      message: `تم سداد ${totalPaidNow} ج.م وتوزيعها على ${createdPayments.length} فاتورة للمورد بنجاح`,
+    },
+  };
+}

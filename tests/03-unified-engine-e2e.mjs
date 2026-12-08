@@ -747,9 +747,9 @@ try {
       const reg2Sh = (await commands.executeShift({ mode: 'open_shift', actor: cash2Actor, body: { registerId: 'reg-2', openingCash: 400, cupsOpeningCount: 10, employeePassword: C2_PASS } })).payload.activeShift;
       const snapBoth = accountingMetrics.computeTodaySnapshot([], dbStore.getDb().posShifts);
       assert.equal(snapBoth.drawerCash, 700);
-      await assert.rejects(() => commands.executeShift({ mode: 'close_shift', actor: cash2Actor, body: { registerId: 'reg-1', shiftId: reg1Sh.id, actualClosingCash: 300, cupsActualRemaining: 10 } }), (e) => e?.status === 403);
       await assert.rejects(() => commands.executeShift({ mode: 'close_shift', actor: cash1Actor, body: { registerId: 'reg-1', shiftId: 'missing-shift', actualClosingCash: 300, cupsActualRemaining: 10 } }), (e) => e?.status === 404);
-      await commands.executeShift({ mode: 'close_shift', actor: cash1Actor, body: { registerId: 'reg-1', shiftId: reg1Sh.id, actualClosingCash: 300, floatCarriedForward: 300, cupsActualRemaining: 10 } });
+      // Seamless Open/Close Shift Policy: cash2Actor continuing on reg-1 open shift can close it directly without Manager PIN, audited under cash2Actor
+      await commands.executeShift({ mode: 'close_shift', actor: cash2Actor, body: { registerId: 'reg-1', shiftId: reg1Sh.id, actualClosingCash: 300, floatCarriedForward: 300, cupsActualRemaining: 10 } });
       await commands.executeShift({ mode: 'close_shift', actor: cash2Actor, body: { registerId: 'reg-2', shiftId: reg2Sh.id, actualClosingCash: 400, floatCarriedForward: 0, cupsActualRemaining: 10 } });
       await assert.rejects(() => commands.executeShift({ mode: 'open_shift', actor: cash2Actor, body: { registerId: 'reg-1', openingCash: 200, cupsOpeningCount: 10, employeePassword: C2_PASS } }), (e) => e?.status === 403);
       const shortOpen = await commands.executeShift({ mode: 'open_shift', actor: cash2Actor, body: { registerId: 'reg-1', openingCash: 200, floatDifferenceReason: 'opening_shortage', cupsOpeningCount: 10, employeePassword: C2_PASS, managerPin: MANAGER_PIN } });
@@ -819,6 +819,162 @@ try {
       const dbEnd = dbStore.getDb();
       assert.equal(netAcc(dbEnd, '1160'), 0);
       assert.equal(-netAcc(dbEnd, '5230'), 20);
+    }
+  );
+
+  await h.runCheck(
+    'ENG-09: Desktop <-> Cloud Bidirectional Expense & Operational Sync, Tombstone Deletions & Non-Destructive Bootstrap',
+    async () => {
+      const desktopSync = h.loadSrc('core/commands/desktop-sync.helper.ts');
+      seedZeroStockCycleDb();
+
+      // 1. Desktop A creates 3 rapid expenses (safe-funded + shift-funded) -> unique IDs & persisted
+      const exp1 = (
+        await commands.executeTreasury({
+          mode: 'pos_expense',
+          actor: adminActor,
+          subAction: 'add_expense',
+          body: { title: 'شاي وضيافة المحل', amount: 35, category: 'other' },
+        })
+      ).payload.expense;
+      const exp2 = (
+        await commands.executeTreasury({
+          mode: 'pos_expense',
+          actor: adminActor,
+          subAction: 'add_expense',
+          body: { title: 'أكياس تغليف كرافت', amount: 120, category: 'packaging' },
+        })
+      ).payload.expense;
+      const exp3 = (
+        await commands.executeTreasury({
+          mode: 'pos_expense',
+          actor: adminActor,
+          subAction: 'add_expense',
+          body: { title: 'كهرباء المحمصة', amount: 250, category: 'utilities' },
+        })
+      ).payload.expense;
+      assert.notEqual(exp1.id, exp2.id);
+      assert.notEqual(exp2.id, exp3.id);
+
+      const desktopADb = structuredClone(dbStore.getDb());
+      assert.equal(desktopADb.posExpenses.length, 3);
+
+      // 2. Cloud ALSO has a Web-Admin expense + Treasury voucher recorded directly on Cloud
+      const cloudDb = makeBaseDb();
+      cloudDb.products = structuredClone(desktopADb.products);
+      cloudDb.posExpenses = [
+        {
+          id: 'exp-cloud-web-1',
+          title: 'صيانة ماكينة تحميص (مسجل من الموبايل)',
+          amount: 400,
+          category: 'other',
+          createdBy: 'admin',
+          createdAt: new Date().toISOString(),
+        },
+      ];
+      cloudDb.treasuryTransactions = [
+        {
+          id: 'trs-cloud-web-1',
+          txNumber: 'TR-WEB-001',
+          accountId: 'main_safe',
+          direction: 'out',
+          category: 'general_expense',
+          amount: 400,
+          title: 'سند خزنة من الويب',
+          recordedBy: 'admin',
+          createdAt: new Date().toISOString(),
+        },
+      ];
+
+      // Step 2a: Desktop A Pulls from Cloud FIRST -> gets Cloud's Web-Admin expense & treasury voucher
+      const pullPayload = desktopSync.buildCloudPullPayloadForDesktop(cloudDb);
+      assert.equal(desktopSync.hasPendingCloudPullChanges(desktopADb, pullPayload), true);
+      const pullRes = desktopSync.applyCloudPullToLocalDb(desktopADb, pullPayload);
+      assert.ok(pullRes.operationalMergedCount >= 2);
+      assert.equal(desktopADb.posExpenses.length, 4, 'Desktop A must have its 3 expenses + 1 Cloud expense');
+      assert.ok(desktopADb.treasuryTransactions.some((t) => t.id === 'trs-cloud-web-1'));
+
+      // Step 2b: Desktop A Pushes to Cloud -> Cloud has all 4 expenses!
+      const pushPayloadA = desktopSync.buildDesktopPushPayload(desktopADb, '2.0.6', pullPayload.serverNow);
+      desktopSync.applyDesktopPushBatchToCloud(cloudDb, pushPayloadA);
+      assert.equal(cloudDb.posExpenses.length, 4, 'Cloud must retain all 4 expenses after Desktop A push');
+
+      // 3. Sibling Desktop B (stale, had 0 of those 4 expenses!) forces a Push race BEFORE pulling:
+      //    Cloud MUST NOT wipe the 4 expenses!
+      const staleDesktopBDb = makeBaseDb();
+      staleDesktopBDb.products = structuredClone(cloudDb.products);
+      staleDesktopBDb.posExpenses = [];
+      const stalePushB = desktopSync.buildDesktopPushPayload(staleDesktopBDb, '2.0.6', '');
+      desktopSync.applyDesktopPushBatchToCloud(cloudDb, stalePushB);
+      assert.equal(
+        cloudDb.posExpenses.length,
+        4,
+        'Stale sibling Desktop push MUST NEVER delete existing Cloud expenses'
+      );
+
+      // 4. Explicit deletion of ONE expense (`exp2`) creates tombstone -> propagates deletion cleanly
+      dbStore.saveDb(structuredClone(cloudDb));
+      await commands.executeTreasury({
+        mode: 'pos_expense',
+        actor: adminActor,
+        subAction: 'delete_expense',
+        body: { expenseId: exp2.id },
+      });
+      const afterDeleteLocal = dbStore.getDb();
+      assert.equal(afterDeleteLocal.posExpenses.length, 3);
+      assert.ok(afterDeleteLocal.settings.deletedSyncIds[`posExpenses:${exp2.id}`]);
+
+      const pushWithDelete = desktopSync.buildDesktopPushPayload(afterDeleteLocal, '2.0.6', new Date().toISOString());
+      desktopSync.applyDesktopPushBatchToCloud(cloudDb, pushWithDelete);
+      assert.equal(cloudDb.posExpenses.length, 3, 'Explicitly deleted expense must be removed on Cloud');
+      assert.equal(cloudDb.posExpenses.some((e) => e.id === exp2.id), false);
+
+      // Pulling back into Desktop A also removes `exp2` via tombstone without touching the remaining 3
+      const pullAfterDel = desktopSync.buildCloudPullPayloadForDesktop(cloudDb);
+      desktopSync.applyCloudPullToLocalDb(desktopADb, pullAfterDel);
+      assert.equal(desktopADb.posExpenses.length, 3);
+      assert.equal(desktopADb.posExpenses.some((e) => e.id === exp2.id), false);
+
+      // 5. Unpaired Desktop creates 2 offline expenses BEFORE first Cloud Bootstrap (`apply_bootstrap`) ->
+      //    Bootstrap MUST preserve & merge the 2 offline expenses instead of wiping them!
+      const seedSnapshot = makeBaseDb();
+      const unpairedLocalDb = structuredClone(seedSnapshot);
+      unpairedLocalDb.posExpenses = [
+        {
+          id: 'exp-offline-preboot-1',
+          title: 'مصروف أوفلاين قبل التفعيل ١',
+          amount: 75,
+          category: 'other',
+          createdAt: new Date().toISOString(),
+        },
+        {
+          id: 'exp-offline-preboot-2',
+          title: 'مصروف أوفلاين قبل التفعيل ٢',
+          amount: 95,
+          category: 'packaging',
+          createdAt: new Date().toISOString(),
+        },
+      ];
+      const bootMerge = desktopSync.mergeLocalUnsyncedIntoBootstrapSnapshot({
+        cloudSnapshot: cloudDb,
+        localDb: unpairedLocalDb,
+        localMeta: { localRevision: 2, lastPushedRevision: 0, lastPushAt: '', bootstrapCompletedAt: '' },
+        seedDb: seedSnapshot,
+      });
+      assert.ok(bootMerge.preservedRecordsCount >= 2);
+      assert.equal(
+        bootMerge.mergedSnapshot.posExpenses.length,
+        5,
+        'Bootstrap merge must preserve all 3 Cloud expenses + 2 offline pre-bootstrap expenses'
+      );
+      assert.equal(
+        bootMerge.mergedSnapshot.posExpenses.some((e) => e.id === 'exp-offline-preboot-1'),
+        true
+      );
+      assert.equal(
+        bootMerge.mergedSnapshot.posExpenses.some((e) => e.id === 'exp-offline-preboot-2'),
+        true
+      );
     }
   );
 } finally {

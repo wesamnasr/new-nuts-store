@@ -41,12 +41,15 @@ export interface PosExpense {
   id: string;
   shiftId?: string;
   registerId?: string;
+  accountId?: TreasuryAccountId;
+  sourceScope?: 'pos_shift' | 'accounting';
   title: string;
   amount: number;
   category: 'raw_materials' | 'packaging' | 'utilities' | 'delivery_rider' | 'other' | string;
   createdBy?: string;
   notes?: string;
   createdAt: string;
+  updatedAt?: string;
   offlinePendingSync?: boolean;
 }
 

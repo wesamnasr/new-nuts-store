@@ -73,12 +73,17 @@ export async function PATCH(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    await getDbAsync();
+    const db = await getDbAsync();
     const auth = verifyAdminRequest(request);
     if (!auth.isAuthenticated) return NextResponse.json({ error: 'غير مصرح (401)' }, { status: 401 });
-    if (auth.role !== 'super_admin' && auth.role !== 'admin') {
+    const canCollect =
+      auth.role === 'super_admin' ||
+      auth.role === 'admin' ||
+      auth.role === 'accountant' ||
+      hasRolePermission(auth.role, 'accounting_portal', db.settings, auth.customRoleId);
+    if (!canCollect) {
       return NextResponse.json(
-        { error: 'عزل الأدوار: تحصيل الذمم من الإدارة مخصص لمدير النظام فقط (403)' },
+        { error: 'عزل الأدوار: تحصيل الذمم متاح للمدير والمحاسب فقط (403)' },
         { status: 403 }
       );
     }

@@ -19,7 +19,6 @@ import { paymentMethodToTreasuryAccount, recordTreasuryTransaction } from '@/lib
 import { postSaleReturnJournal } from '@/lib/journal-engine';
 import { appendAuditLog } from '@/lib/audit-log';
 import { lookupIdempotencyKey, registerIdempotencyKey } from '@/lib/pg-targeted-tx';
-import { verifyOfflineManagerPinDigest } from '@/lib/manager-pin';
 import {
   computeExpectedDrawerCash,
   resolveActiveShift,
@@ -30,7 +29,6 @@ import {
   CommandActor,
   CommandError,
   assertAccountingPeriodOpen,
-  assertManagerPinOrAdmin,
 } from './pipeline';
 import {
   applyPosReturnStockAndSpoilageInTx,
@@ -87,19 +85,6 @@ export function runPosReturnInTx(
           activeShift: maskShift(shiftNow || null),
         },
       };
-    }
-  }
-
-  if (actor.role === 'cashier') {
-    const validOfflineDigest =
-      Boolean(body.offlinePinDigest) && verifyOfflineManagerPinDigest(db, body.offlinePinDigest);
-    if (!validOfflineDigest) {
-      assertManagerPinOrAdmin(
-        db,
-        body.managerPin,
-        actor,
-        `اعتماد مرتجع فاتورة ${body.orderNumber || body.orderId || ''}`
-      );
     }
   }
 

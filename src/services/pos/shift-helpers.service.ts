@@ -98,33 +98,11 @@ export function recordPosLowStockCrossing(
 
 export function sanitizeShiftForCashier(
   shift: PosShift | null,
-  blindCloseEnabled = false
+  _blindCloseEnabled = false
 ): PosShift | null {
   if (!shift) return null;
   const copy = { ...shift };
   delete (copy as any).totalRawCost;
   delete (copy as any).totalNetProfit;
-  if (blindCloseEnabled && copy.status === 'open') {
-    copy.expectedCash = 0;
-    copy.expectedCashInDrawer = 0;
-    copy.cashSales = 0;
-    copy.cashSalesTotal = 0;
-    copy.cardSales = 0;
-    copy.cardSalesTotal = 0;
-    copy.vodafoneCashTotal = 0;
-    copy.instapayTotal = 0;
-    copy.creditSalesTotal = 0;
-    copy.totalRevenue = 0;
-    copy.cupsSoldCount = 0;
-    copy.cupsExpectedRemaining = 0;
-    if (copy.packagingCounts) {
-      const maskedPkg: typeof copy.packagingCounts = {};
-      for (const [k, v] of Object.entries(copy.packagingCounts)) {
-        maskedPkg[k] = { ...v, sold: 0, expected: 0 };
-      }
-      copy.packagingCounts = maskedPkg;
-    }
-    (copy as any).blindTotalsMasked = true;
-  }
   return copy;
 }

@@ -22,7 +22,8 @@ export function buildPosDashboardPayload(
     staffId?: string;
     customRoleId?: string;
   },
-  requestedRegisterId: string | null
+  requestedRegisterId: string | null,
+  lookupOrderQuery?: string | null
 ): { status: number; payload: Record<string, unknown> } {
   if (auth.role === 'delivery_rider') {
     return {
@@ -51,6 +52,34 @@ export function buildPosDashboardPayload(
     auth.isAuthenticated &&
     (auth.role === 'super_admin' || auth.role === 'admin' || auth.role === 'accountant');
 
+  const allOrders = db.orders || [];
+  const cleanLookup = String(lookupOrderQuery || '').trim().toLowerCase();
+  if (cleanLookup.length >= 2) {
+    const cleanLookupDigits = cleanLookup.replace(/\D/g, '');
+    const matched = allOrders
+      .filter((o) => {
+        const num = (o.orderNumber || '').toLowerCase();
+        const id = (o.id || '').toLowerCase();
+        const phone = (o.customerPhone || '').toLowerCase();
+        const phoneDigits = phone.replace(/\D/g, '');
+        const name = (o.customerName || '').toLowerCase();
+        return (
+          num.includes(cleanLookup) ||
+          id === cleanLookup ||
+          phone.includes(cleanLookup) ||
+          (cleanLookupDigits.length >= 4 && phoneDigits.includes(cleanLookupDigits)) ||
+          name.includes(cleanLookup)
+        );
+      })
+      .slice(0, 30);
+    return {
+      status: 200,
+      payload: {
+        lookupOrders: canSeeProfits ? matched : matched.map(sanitizeOrderForCashier),
+      },
+    };
+  }
+
   const isBlindCloseEnabled = db.settings?.featureFlags?.enableBlindShiftClose !== false;
   const rawShifts = db.posShifts || [];
   const posExpenses = db.posExpenses || [];
@@ -66,16 +95,34 @@ export function buildPosDashboardPayload(
     matchedOpen ||
     (requestedRegisterId
       ? null
-      : rawShifts.find((s) => s.status === 'open') || rawShifts[0] || null);
+      : rawShifts.find((s) => s.status === 'open') || null);
   const rawOpenShifts = rawShifts.filter((s) => s.status === 'open');
 
-  const allOrders = db.orders || [];
-  const rawRecentPosOrders = allOrders
-    .filter((o) => o.orderSource === 'pos' || o.orderNumber?.startsWith('POS-'))
-    .slice(0, 200);
+  const activeShiftId = rawActiveShift?.id;
+  const posOnlyOrders = allOrders.filter(
+    (o) => o.orderSource === 'pos' || o.orderNumber?.startsWith('POS-')
+  );
+  const activeShiftOrders = activeShiftId
+    ? posOnlyOrders.filter((o) => o.shiftId === activeShiftId)
+    : [];
+  const activeShiftOrderIds = new Set(activeShiftOrders.map((o) => o.id));
+  const rawRecentPosOrders = [
+    ...activeShiftOrders,
+    ...posOnlyOrders.filter((o) => !activeShiftOrderIds.has(o.id)).slice(0, 200),
+  ];
   const rawOnlineQueueOrders = allOrders
     .filter((o) => o.orderSource !== 'pos' && !o.orderNumber?.startsWith('POS-'))
     .slice(0, 200);
+
+  const allReturns = db.posReturns || [];
+  const activeShiftReturns = activeShiftId
+    ? allReturns.filter((r) => r.shiftId === activeShiftId)
+    : [];
+  const activeShiftReturnIds = new Set(activeShiftReturns.map((r) => r.id));
+  const mergedPosReturns = [
+    ...activeShiftReturns,
+    ...allReturns.filter((r) => !activeShiftReturnIds.has(r.id)).slice(0, 100),
+  ];
 
   const safeAddons = (db.productAddons || [])
     .filter((a) => a.active !== false)
@@ -106,7 +153,7 @@ export function buildPosDashboardPayload(
         ? rawShifts
         : rawShifts.map((s) => sanitizeShiftForCashier(s, isBlindCloseEnabled)!),
       posExpenses,
-      posReturns: (db.posReturns || []).slice(0, 100),
+      posReturns: mergedPosReturns,
       coupons: (db.coupons || []).filter((c) => c.active),
       recentPosOrders: canSeeProfits
         ? rawRecentPosOrders
@@ -118,7 +165,7 @@ export function buildPosDashboardPayload(
       availableRiders: (db.staffAccounts || [])
         .filter((s) => s.role === 'delivery_rider' && s.active !== false)
         .map((s) => ({ id: s.id, displayName: s.displayName || 'مندوب التوصيل' })),
-      blindCloseActive: !canSeeProfits && isBlindCloseEnabled,
+      blindCloseActive: false,
       posWorkMode: 'shift' as const,
       allowOutOfStockSale: db.settings?.allowOutOfStockSale !== false,
       suggestedOpeningFloat: lastClosedShift?.floatCarriedForward ?? 0,

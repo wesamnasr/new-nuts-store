@@ -22,6 +22,7 @@ import AccountsAndPermissionsWorkspace from '@/components/admin/AccountsAndPermi
 import HafsaOperationsStudio from '@/components/admin/HafsaOperationsStudio';
 import StorefrontCmsWorkspace from '@/components/admin/StorefrontCmsWorkspace';
 import AccountingHubWorkspace from '@/features/accounting/AccountingHubWorkspace';
+import SupplyInvoicesApprovalModule from '@/components/admin/SupplyInvoicesApprovalModule';
 import DeliveryAndEmployeesWorkspace from '@/features/hr-delivery/DeliveryAndEmployeesWorkspace';
 import AdminOffersHub from '@/features/offers/AdminOffersHub';
 import { LEGACY_OFFERS_TABS, LEGACY_STOREFRONT_TABS, type AdminTab } from './admin.constants';
@@ -162,34 +163,43 @@ export default function AdminTabContent(props: AdminTabContentProps) {
         />
       )}
 
-      {(activeTab === 'accounting_portal' || activeTab === 'supply_invoices') &&
-        (canAccessTab('accounting_portal') || canAccessTab('supply_invoices')) && (
-          <AccountingHubWorkspace
-            activeTab={activeTab}
-            canAccessTab={canAccessTab}
-            storeData={storeData}
-            settings={settings}
-            orders={orders}
-            products={products}
-            categories={categories}
-            coupons={coupons}
-            currencySymbol={currencySymbol}
-            isFullAdmin={isFullAdmin}
-            currentRole={currentRole}
-            session={session}
-            effectiveSupplyInvoices={effectiveSupplyInvoices}
-            pendingSupplyInvoicesCount={pendingSupplyInvoicesCount}
-            filteredSupplyInvoices={filteredSupplyInvoices}
-            supplyInvoiceFilter={supplyInvoiceFilter}
-            setSupplyInvoiceFilter={setSupplyInvoiceFilter}
-            expandedAdminInvoiceId={expandedAdminInvoiceId}
-            setExpandedAdminInvoiceId={setExpandedAdminInvoiceId}
-            onSelectTab={onSelectTab}
-            onExportAllOrdersCsv={onExportAllOrdersCsv}
-            refreshStore={refreshStore}
-            showToast={showToast}
-          />
-        )}
+      {activeTab === 'supply_invoices' && canAccessTab('supply_invoices') && (
+        <SupplyInvoicesApprovalModule
+          effectiveSupplyInvoices={effectiveSupplyInvoices}
+          pendingSupplyInvoicesCount={pendingSupplyInvoicesCount}
+          loadingSupplyInvoices={session.loadingSupplyInvoices}
+          supplyInvoiceFilter={supplyInvoiceFilter}
+          setSupplyInvoiceFilter={setSupplyInvoiceFilter}
+          filteredSupplyInvoices={filteredSupplyInvoices}
+          expandedAdminInvoiceId={expandedAdminInvoiceId}
+          setExpandedAdminInvoiceId={setExpandedAdminInvoiceId}
+          actionLoadingInvoiceId={session.actionLoadingInvoiceId}
+          products={products}
+          orders={orders}
+          storeName={settings.storeName}
+          invoiceReviewNotes={session.invoiceReviewNotes}
+          setInvoiceReviewNotes={session.setInvoiceReviewNotes}
+          fetchSupplyInvoices={() => session.fetchSupplyInvoices()}
+          handleReviewSupplyInvoice={session.handleReviewSupplyInvoice}
+          canApprove={isFullAdmin || currentRole === 'supplier'}
+        />
+      )}
+
+      {activeTab === 'accounting_portal' && canAccessTab('accounting_portal') && (
+        <AccountingHubWorkspace
+          storeData={storeData}
+          settings={settings}
+          orders={orders}
+          products={products}
+          currencySymbol={currencySymbol}
+          isFullAdmin={isFullAdmin}
+          currentRole={currentRole}
+          effectiveSupplyInvoices={effectiveSupplyInvoices}
+          onSelectTab={onSelectTab}
+          refreshStore={refreshStore}
+          showToast={showToast}
+        />
+      )}
 
       {(activeTab === 'offers' || LEGACY_OFFERS_TABS.includes(activeTab)) &&
         canAccessTab('offers') && (
