@@ -22,13 +22,13 @@ import {
   type DateRangePreset,
   type FinancialDateRangeFilter,
 } from '@/lib/financials';
-import { generateOrdersCsv } from '@/lib/csv';
-import { downloadCsvAsExcelXlsx } from '@/lib/excel-export';
+import { downloadSalesInvoicesBackupWorkbook } from '@/modules/orders/orders-excel-backup';
 import { updateUrlQueryParams } from '@/lib/url-sync';
 import { broadcastLiveSync } from '@/lib/live-sync';
 import AdminOrdersChannelAndFilters from './AdminOrdersChannelAndFilters';
 import AdminOrdersTable from './AdminOrdersTable';
 import AdminOrderDetailDrawer from './AdminOrderDetailDrawer';
+import SalesInvoicesExcelImportModal from './SalesInvoicesExcelImportModal';
 
 interface AdminOrdersTabProps {
   orders: Order[];
@@ -88,6 +88,7 @@ export default function AdminOrdersTab({
   const [editingSalesOrder, setEditingSalesOrder] = useState<Order | null>(null);
   const [returningOrder, setReturningOrder] = useState<Order | null>(null);
   const [settlingCodOrderId, setSettlingCodOrderId] = useState<string | null>(null);
+  const [importExcelModalOpen, setImportExcelModalOpen] = useState<boolean>(false);
 
   const dateFilter = useMemo<FinancialDateRangeFilter>(
     () => ({
@@ -212,16 +213,15 @@ export default function AdminOrdersTab({
   const handleExportCsv = () => {
     const targetOrders = filteredOrders.length > 0 ? filteredOrders : orders;
     if (!targetOrders.length) {
-      showToast('لا توجد طلبات للتصدير حالياً');
+      showToast('لا توجد فواتير مبيعات للتصدير حالياً');
       return;
     }
-    downloadCsvAsExcelXlsx(
-      generateOrdersCsv(targetOrders),
-      `hafsa-roastery-orders-${overviewDatePreset}-${new Date().toISOString().split('T')[0]}.xlsx`,
-      'الطلبات',
-      [0, 3, 4]
+    downloadSalesInvoicesBackupWorkbook(
+      targetOrders,
+      products,
+      `hafsa-sales-invoices-backup-${overviewDatePreset}-${new Date().toISOString().split('T')[0]}.xlsx`
     );
-    showToast(`تم تصدير ${targetOrders.length} طلب بنجاح إلى ملف Excel متعدد الأعمدة`);
+    showToast(`تم تحميل نسخة احتياطية كاملة لعدد ${targetOrders.length} فاتورة مبيعات بصيغة Excel (.xlsx) قابلة للاستعادة`);
   };
 
   const handleAssignOrderRider = async (orderId: string, riderId: string, riderName: string) => {
@@ -334,6 +334,7 @@ export default function AdminOrdersTab({
         onDatePresetChange={onDatePresetChange}
         onResetFilters={resetAllFilters}
         onExportCsv={handleExportCsv}
+        onOpenImportExcel={isFullAdmin ? () => setImportExcelModalOpen(true) : undefined}
       />
 
       {(isFullAdmin || currentRole === 'accountant') && (
@@ -394,6 +395,18 @@ export default function AdminOrdersTab({
           setEditingSalesOrder(null);
           void refreshStore({ force: true });
           broadcastLiveSync('sale');
+          showToast(msg);
+        }}
+      />
+
+      <SalesInvoicesExcelImportModal
+        isOpen={importExcelModalOpen}
+        orders={orders}
+        products={products}
+        adminToken={adminToken}
+        onClose={() => setImportExcelModalOpen(false)}
+        onImported={(msg) => {
+          void refreshStore({ force: true });
           showToast(msg);
         }}
       />

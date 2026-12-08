@@ -54,6 +54,8 @@ function recoverBarcodeCellText(raw: string): string {
 }
 
 export interface RapidScanUpsertInput {
+  id?: string;
+  image?: string;
   barcode: string;
   additionalBarcodes?: string[];
   name: string;
@@ -107,7 +109,10 @@ export function upsertRapidScannedProduct(
   const resolvedCategoryId =
     categories.some((c) => c.id === input.categoryId) ? input.categoryId : fallbackCategoryId;
 
+  const cleanId = (input.id || '').trim();
+  const cleanImage = (input.image || '').trim();
   const existingIdx = existingProducts.findIndex((p) => {
+    if (cleanId && p.id === cleanId) return true;
     if (cleanBarcode && productHasBarcode(p, cleanBarcode)) return true;
     if (incomingAdditional.some((extra) => productHasBarcode(p, extra))) return true;
     if (!cleanBarcode && cleanName && p.name.trim() === cleanName) return true;
@@ -188,6 +193,7 @@ export function upsertRapidScannedProduct(
       origin: cleanOrigin || prev.origin,
       ...(cleanBadge ? { badge: cleanBadge } : {}),
       ...(cleanDescription ? { description: cleanDescription } : {}),
+      ...(cleanImage ? { image: cleanImage } : {}),
       barcode: nextPrimaryBarcode,
       additionalBarcodes: mergedAdditional.length > 0 ? mergedAdditional : undefined,
       ...(typeof input.pluCode === 'number' && Number.isFinite(input.pluCode) && input.pluCode > 0
@@ -219,7 +225,7 @@ export function upsertRapidScannedProduct(
   const safeStockInput = hasExplicitStock ? Math.round(input.stockQty! * 1000) / 1000 : 0;
   const createdAdditional = sanitizeAdditionalBarcodes(cleanBarcode || undefined, incomingAdditional);
 
-  const newId = `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const newId = cleanId || `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const created: Product = {
     id: newId,
     slug: makeProductSlug(cleanName || 'صنف-جديد', cleanBarcode),
@@ -227,7 +233,7 @@ export function upsertRapidScannedProduct(
     subtitle: cleanSubtitle || (sellingMode === 'unit' ? `يباع بـ ${unitLabel}` : 'يباع بالوزن الطازج'),
     categoryId: resolvedCategoryId,
     description: cleanDescription || cleanName || `صنف مسجل بالباركود ${cleanBarcode}`,
-    image: getSafeImageUrl(''),
+    image: getSafeImageUrl(cleanImage || ''),
     origin: cleanOrigin || 'الفرع الرئيسي',
     ...(cleanBadge ? { badge: cleanBadge } : {}),
     nutritionalHighlight: 'جودة مضمونة',
@@ -377,6 +383,10 @@ export function parseCatalogProductsRows(
   const colSubtitle = findCol(['الوصف المختصر', 'وصف مختصر', 'subtitle'], -1);
   const colOrigin = findCol(['بلد المنشأ / الفرز', 'بلد المنشأ', 'المنشأ', 'origin'], -1);
   const colBadge = findCol(['الشارة المميزة', 'الشارة', 'شارة', 'badge'], -1);
+  const colQrCode = findCol(['رمز qr', 'qr code', 'qrcode', 'كود qr'], -1);
+  const colProductId = findCol(['معرف الصنف', 'product_id', 'productid'], -1);
+  const colImage = findCol(['مسار الصورة', 'رابط الصورة', 'image'], -1);
+  const colDescription = findCol(['الوصف التفصيلي', 'description'], -1);
 
   let workingProducts = [...existingProducts];
   let createdCount = 0;
@@ -393,7 +403,9 @@ export function parseCatalogProductsRows(
       continue;
     }
 
-    const recoveredPrimaryCell = recoverBarcodeCellText(String(cols[colBarcode] || ''));
+    const recoveredPrimaryCell = recoverBarcodeCellText(
+      String(cols[colBarcode] || (colQrCode >= 0 ? cols[colQrCode] : '') || '')
+    );
     const primaryBarcodeTokens = parseBarcodeInputTokens(recoveredPrimaryCell);
     const rawBarcode = primaryBarcodeTokens[0] || '';
     const extraFromPrimaryCol = primaryBarcodeTokens.slice(1);
@@ -469,9 +481,15 @@ export function parseCatalogProductsRows(
     const rawSubtitle = colSubtitle >= 0 ? String(cols[colSubtitle] || '').trim() : '';
     const rawOrigin = colOrigin >= 0 ? String(cols[colOrigin] || '').trim() : '';
     const rawBadge = colBadge >= 0 ? String(cols[colBadge] || '').trim() : '';
+    const rawProductId = colProductId >= 0 ? String(cols[colProductId] || '').trim() : '';
+    const rawImage = colImage >= 0 ? String(cols[colImage] || '').trim() : '';
+    const rawDescription = colDescription >= 0 ? String(cols[colDescription] || '').trim() : '';
 
     const res = upsertRapidScannedProduct(
       {
+        ...(rawProductId ? { id: rawProductId } : {}),
+        ...(rawImage ? { image: rawImage } : {}),
+        ...(rawDescription ? { description: rawDescription } : {}),
         barcode: rawBarcode,
         ...(parsedAdditionalBarcodes.length > 0
           ? { additionalBarcodes: parsedAdditionalBarcodes }

@@ -260,6 +260,93 @@ function parseWorksheetXmlToRows(sheetXml: string, sharedStrings: string[]): str
   return rows;
 }
 
+function resolveAllWorksheetEntries(
+  entries: Map<string, ZipEntryRecord>,
+  workbookXml: string | null,
+  workbookRelsXml: string | null
+): Array<{ name: string; path: string }> {
+  const results: Array<{ name: string; path: string }> = [];
+  if (workbookXml && workbookRelsXml) {
+    const relMap = new Map<string, string>();
+    const relRegex = /<Relationship\b[^>]*>/gi;
+    let relMatch: RegExpExecArray | null;
+    while ((relMatch = relRegex.exec(workbookRelsXml)) !== null) {
+      const tag = relMatch[0];
+      const idMatch = /\bId="([^"]+)"/i.exec(tag);
+      const targetMatch = /\bTarget="([^"]+)"/i.exec(tag);
+      if (idMatch && targetMatch) {
+        const target = targetMatch[1].replace(/^\/+/, '');
+        relMap.set(idMatch[1], target.startsWith('xl/') ? target : `xl/${target}`);
+      }
+    }
+    const sheetTagRegex = /<sheet\b[^>]*>/gi;
+    let shMatch: RegExpExecArray | null;
+    while ((shMatch = sheetTagRegex.exec(workbookXml)) !== null) {
+      const tag = shMatch[0];
+      const nameMatch = /\bname="([^"]+)"/i.exec(tag);
+      const ridMatch = /\br:id="([^"]+)"/i.exec(tag);
+      const fullPath = ridMatch ? relMap.get(ridMatch[1]) : undefined;
+      if (fullPath && entries.has(fullPath)) {
+        results.push({
+          name: nameMatch ? decodeXmlEntities(nameMatch[1]) : `Sheet${results.length + 1}`,
+          path: fullPath,
+        });
+      }
+    }
+  }
+  if (results.length > 0) return results;
+  for (const key of entries.keys()) {
+    if (/^xl\/worksheets\/sheet\d+\.xml$/i.test(key)) {
+      results.push({ name: key.replace('xl/worksheets/', '').replace('.xml', ''), path: key });
+    }
+  }
+  return results;
+}
+
+export async function parseMultiSheetSpreadsheetBuffer(
+  buffer: ArrayBuffer | Uint8Array | string
+): Promise<{
+  sheets: Array<{ name: string; rows: string[][] }>;
+  format: 'xlsx' | 'csv';
+  usedWin1256: boolean;
+}> {
+  if (typeof buffer === 'string') {
+    return {
+      sheets: [{ name: 'Sheet1', rows: parseRfc4180CsvToRows(buffer) }],
+      format: 'csv',
+      usedWin1256: false,
+    };
+  }
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  if (isZipBuffer(bytes)) {
+    const entries = findCentralDirectoryEntries(bytes);
+    const [workbookXml, workbookRelsXml, sharedStringsXml] = await Promise.all([
+      extractZipEntryText(bytes, entries.get('xl/workbook.xml')),
+      extractZipEntryText(bytes, entries.get('xl/_rels/workbook.xml.rels')),
+      extractZipEntryText(bytes, entries.get('xl/sharedStrings.xml')),
+    ]);
+    const sheetSpecs = resolveAllWorksheetEntries(entries, workbookXml, workbookRelsXml);
+    if (sheetSpecs.length === 0) {
+      throw new Error('لم يتم العثور على أي ورقة بيانات داخل ملف Excel');
+    }
+    const sharedStrings = parseSharedStringsXml(sharedStringsXml);
+    const sheets: Array<{ name: string; rows: string[][] }> = [];
+    for (const sp of sheetSpecs) {
+      const sheetXml = await extractZipEntryText(bytes, entries.get(sp.path));
+      if (sheetXml) {
+        sheets.push({ name: sp.name, rows: parseWorksheetXmlToRows(sheetXml, sharedStrings) });
+      }
+    }
+    return { sheets, format: 'xlsx', usedWin1256: false };
+  }
+  const single = await parseSpreadsheetFileBuffer(bytes);
+  return {
+    sheets: [{ name: 'Sheet1', rows: single.rows }],
+    format: single.format,
+    usedWin1256: single.usedWin1256,
+  };
+}
+
 export async function parseSpreadsheetFileBuffer(
   buffer: ArrayBuffer | Uint8Array | string
 ): Promise<{

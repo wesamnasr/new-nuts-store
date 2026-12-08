@@ -101,6 +101,10 @@ export async function PATCH(request: NextRequest) {
 
     const body = await request.json();
     const actor = buildCommandActor(auth, getTrustedClientIp(request));
+    if (body.action === 'import_sales_invoices') {
+      const impRes = await executeSale({ channel: 'sales_excel_import', actor, body });
+      return NextResponse.json(impRes.payload, { status: impRes.status });
+    }
     const isFullEdit =
       body.action === 'edit_order' ||
       Array.isArray(body.items) ||

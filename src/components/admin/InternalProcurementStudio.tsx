@@ -35,6 +35,7 @@ import { computeSupplyInvoiceTotals } from '@/core/domain/supply-pricing';
 import QuickNewSupplyProductModal, {
   type QuickNewSupplyProductResult,
 } from '@/features/procurement/QuickNewSupplyProductModal';
+import SupplyInvoicesExcelBar from '@/features/procurement/SupplyInvoicesExcelBar';
 import type { TrafficProductRow } from '@/features/procurement/shortage-po-export';
 
 interface DraftLine {
@@ -458,6 +459,12 @@ export default function InternalProcurementStudio({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <SupplyInvoicesExcelBar
+            supplyInvoices={supplyInvoices}
+            products={products}
+            canImport={canCreate}
+            onImported={onCreated}
+          />
           <button
             type="button"
             onClick={() => setShowSuppliersPanel((v) => !v)}

@@ -4334,8 +4334,10 @@ try {
     const mergeRes = await storeRoute.PUT(mergeReq);
     assert.equal(mergeRes.status, 200, 'Safe canonical catalog merge must return 200');
     const mergeBody = await mergeRes.json();
-    assert.equal(mergeBody.canonicalSyncSummary.addedCount, 36, 'Must add all 36 missing Batch-2 & Coffee products');
-    assert.equal(mergeBody.canonicalSyncSummary.updatedCount, 57, 'Must update metadata on all 57 existing products');
+    const expectedUpdatedCount = staleLiveDb.products.length;
+    const expectedAddedCount = seedDb.products.length - expectedUpdatedCount;
+    assert.equal(mergeBody.canonicalSyncSummary.addedCount, expectedAddedCount, 'Must add all missing Batch-2 & Coffee products');
+    assert.equal(mergeBody.canonicalSyncSummary.updatedCount, expectedUpdatedCount, 'Must update metadata on all pre-existing products');
 
     const afterDb = dbStore.getDb();
     assert.equal(afterDb.products.length, seedDb.products.length, 'Catalog must now contain all canonical products');
@@ -4636,6 +4638,189 @@ try {
       offlineCacheSrc.includes('export function ensureFreshDesktopLaunchSession'),
       'offline-data-cache.ts must purge stale localStorage/sessionStorage auth tokens on new Desktop launchSessionId'
     );
+  });
+
+  await h.runCheck('SMK-32: Full Round-Trip Excel (.xlsx) Injection & Disaster-Recovery Restore for Products (QR/Barcode), Purchase Invoices & Sales Invoices', async () => {
+    const excelExport = h.loadSrc('lib/excel-export.ts');
+    const excelReader = h.loadSrc('lib/excel-reader.ts');
+    const catalogTemplate = h.loadSrc('modules/catalog/catalog-template.ts');
+    const catalogCsv = h.loadSrc('modules/catalog/catalog-csv.ts');
+    const supplyBackup = h.loadSrc('modules/procurement/supply-excel-backup.ts');
+    const ordersBackup = h.loadSrc('modules/orders/orders-excel-backup.ts');
+    const supplyRoute = h.loadSrc('app/api/supply-invoices/route.ts');
+
+    const freshDb = structuredClone(seedDb);
+    const adminPass = 'Hafsa#Restore2026!';
+    freshDb.staffAccounts = [
+      {
+        id: 'st-restore-admin',
+        username: 'restore_admin',
+        displayName: 'مدير استعادة البيانات',
+        role: 'super_admin',
+        passwordHash: passwordHash.hashPasswordScrypt(adminPass),
+        active: true,
+        isPrimary: true,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    const sampleProdA = freshDb.products[0];
+    const sampleProdB = freshDb.products[1];
+    freshDb.orders = [
+      {
+        id: 'ord-bak-101',
+        orderNumber: 'POS-BAK101',
+        orderSource: 'pos',
+        posOrderType: 'counter_takeaway',
+        customerName: 'عميل نسخة احتياطية 1',
+        customerPhone: '01099887766',
+        governorate: 'المنيا',
+        address: 'بني مزار',
+        items: [
+          {
+            cartItemId: 'ci-1',
+            productId: sampleProdA.id,
+            productName: sampleProdA.name,
+            productImage: sampleProdA.image || '',
+            weightId: 'w-500',
+            weightLabel: '500 جم',
+            customWeightGrams: 500,
+            roastOption: 'محمص',
+            unitPrice: 140,
+            quantity: 2,
+            rawCostEgp: 195,
+          },
+          {
+            cartItemId: 'ci-2',
+            productId: sampleProdB.id,
+            productName: sampleProdB.name,
+            productImage: sampleProdB.image || '',
+            weightId: 'u-1',
+            weightLabel: 'قطعة',
+            roastOption: '',
+            unitPrice: 50,
+            quantity: 3,
+            rawCostEgp: 105,
+          },
+        ],
+        subtotal: 430,
+        shippingCost: 0,
+        discountAmount: 10,
+        total: 420,
+        rawCostTotal: 300,
+        netProfitEgp: 120,
+        paymentMethod: 'cod',
+        status: 'delivered',
+        cashierName: 'مدير استعادة البيانات',
+        createdAt: '2026-12-07T14:30:00.000Z',
+      },
+    ];
+    dbStore.saveDb(freshDb);
+
+    const loginRes = await loginRoute.POST(
+      new NextRequest('http://localhost:3000/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'restore_admin', password: adminPass }),
+      })
+    );
+    assert.equal(loginRes.status, 200);
+    const adminToken = (await loginRes.json()).token;
+    const adminHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${adminToken}`,
+    };
+
+    // 1. Products Full Export (with QR code, ID, image, max stock) -> .xlsx -> Parse round-trip
+    const prodSheets = catalogTemplate.buildCatalogExportSheets(freshDb.products, freshDb.categories);
+    assert.ok(prodSheets[0].rows[0].includes('رمز QR الممسوح'), 'Full catalog export must include QR code column');
+    const prodXlsx = excelExport.buildXlsxUint8Array(prodSheets);
+    const decodedProd = await excelReader.parseSpreadsheetFileBuffer(prodXlsx);
+    const reparsedProds = catalogCsv.parseCatalogProductsRows(decodedProd.rows, [], freshDb.categories);
+    assert.equal(reparsedProds.createdCount, freshDb.products.length, 'All exported products must round-trip cleanly');
+
+    // 2. Sales Invoices 2-Sheet Excel Backup -> Wipe Orders -> Restore without double stock deduction -> Idempotent 2nd upload
+    const stockBeforeRestore = dbStore.getDb().products.find((p) => p.id === sampleProdA.id).stockKg;
+    const salesSheets = ordersBackup.buildSalesInvoicesBackupSheets(dbStore.getDb().orders, freshDb.products);
+    assert.equal(salesSheets.length, 2, 'Sales backup must include Headers sheet + Line Items sheet');
+    const salesXlsx = excelExport.buildXlsxUint8Array(salesSheets);
+
+    // Simulate data loss (all orders wiped!)
+    const wipedDb = dbStore.getDb();
+    wipedDb.orders = [];
+    dbStore.saveDb(wipedDb);
+    assert.equal(dbStore.getDb().orders.length, 0);
+
+    const parsedSales = await ordersBackup.parseSalesInvoicesBackupBuffer(salesXlsx, freshDb.products);
+    assert.equal(parsedSales.orders.length, 1);
+    assert.equal(parsedSales.orders[0].items.length, 2, 'Both line items must be reconstructed from Sheet 2');
+
+    const restoreRes1 = await ordersRoute.PATCH(
+      new NextRequest('http://localhost:3000/api/orders', {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          action: 'import_sales_invoices',
+          orders: parsedSales.orders,
+          stockMode: 'archive_only',
+        }),
+      })
+    );
+    assert.equal(restoreRes1.status, 200);
+    const restoreJson1 = await restoreRes1.json();
+    assert.equal(restoreJson1.importedCount, 1);
+    assert.equal(dbStore.getDb().orders.length, 1);
+    assert.equal(dbStore.getDb().orders[0].orderNumber, 'POS-BAK101');
+    assert.equal(dbStore.getDb().orders[0].total, 420);
+    assert.equal(
+      dbStore.getDb().products.find((p) => p.id === sampleProdA.id).stockKg,
+      stockBeforeRestore,
+      'archive_only restore must NOT double-deduct current physical shelf stock'
+    );
+
+    // Re-uploading the exact same Excel backup MUST skip duplicates cleanly
+    const restoreRes2 = await ordersRoute.PATCH(
+      new NextRequest('http://localhost:3000/api/orders', {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          action: 'import_sales_invoices',
+          orders: parsedSales.orders,
+          stockMode: 'archive_only',
+        }),
+      })
+    );
+    assert.equal(restoreRes2.status, 200);
+    const restoreJson2 = await restoreRes2.json();
+    assert.equal(restoreJson2.importedCount, 0);
+    assert.equal(restoreJson2.skippedExistingCount, 1);
+
+    // 3. Separate Purchase Invoices 3-Sheet Excel Backup -> Wipe Supply Invoices -> Batch Inject
+    const origSupply = structuredClone(dbStore.getDb().supplyInvoices);
+    assert.ok(origSupply.length >= 1);
+    const supplySheets = supplyBackup.buildSupplyInvoicesBackupSheets(origSupply, freshDb.products);
+    const supplyXlsx = excelExport.buildXlsxUint8Array(supplySheets);
+    const parsedSupply = await supplyBackup.parseSupplyInvoicesBackupBuffer(supplyXlsx, freshDb.products);
+    assert.equal(parsedSupply.invoices.length, origSupply.length);
+
+    const dbNoSupply = dbStore.getDb();
+    dbNoSupply.supplyInvoices = [];
+    dbStore.saveDb(dbNoSupply);
+
+    const supImpRes = await supplyRoute.POST(
+      new NextRequest('http://localhost:3000/api/supply-invoices', {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          action: 'import_supply_batch',
+          invoices: parsedSupply.invoices,
+          stockMode: 'archive_only',
+        }),
+      })
+    );
+    assert.equal(supImpRes.status, 200);
+    const supImpJson = await supImpRes.json();
+    assert.equal(supImpJson.importedCount, origSupply.length);
+    assert.equal(dbStore.getDb().supplyInvoices.length, origSupply.length);
   });
 } finally {
   h.finish();

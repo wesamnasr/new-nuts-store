@@ -32,10 +32,16 @@ import {
   runSupplyReturnInTx,
   syncInvoicePayableFields,
 } from './supply-edit-return.helper';
+import { runImportSupplyBatchInTx } from './supply-import.helper';
 
 export type SupplyCommand =
   | {
       mode: 'create_supply';
+      actor: CommandActor;
+      body: Record<string, any>;
+    }
+  | {
+      mode: 'import_supply_batch';
       actor: CommandActor;
       body: Record<string, any>;
     }
@@ -51,6 +57,22 @@ export type SupplyCommand =
     };
 
 export async function executeSupply(command: SupplyCommand): Promise<any> {
+  if (command.mode === 'import_supply_batch') {
+    const out = await executeAtomicCommand({}, (db) =>
+      runImportSupplyBatchInTx(db, command.actor, command.body)
+    );
+    return {
+      status: 200,
+      payload: {
+        success: true,
+        ...out,
+        message: `تم حقن ${out.importedCount} فاتورة شراء جديدة${
+          out.updatedCount > 0 ? ` وتحديث ${out.updatedCount} فاتورة` : ''
+        }${out.skippedExistingCount > 0 ? ` (تم تخطي ${out.skippedExistingCount} مكررة)` : ''}`,
+      },
+    };
+  }
+
   if (command.mode === 'create_supply') {
     const clientKey =
       typeof command.body?.clientIdempotencyKey === 'string'

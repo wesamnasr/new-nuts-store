@@ -27,10 +27,16 @@ import {
 } from './offline-timeline-sync.helper';
 import { validateAndPreparePosSale } from './sale-pos-checkout.helper';
 import { persistPosSaleAndShift } from './sale-pos-persist.helper';
+import { runSalesExcelImportInTx } from './sale-excel-import.helper';
 
 export type SaleCommand =
   | {
       channel: 'pos_checkout';
+      actor: CommandActor;
+      body: Record<string, any>;
+    }
+  | {
+      channel: 'sales_excel_import';
       actor: CommandActor;
       body: Record<string, any>;
     }
@@ -58,6 +64,27 @@ export type SaleCommand =
     };
 
 export async function executeSale(command: SaleCommand): Promise<any> {
+  if (command.channel === 'sales_excel_import') {
+    const out = await executeAtomicCommand({}, (db) =>
+      runSalesExcelImportInTx(db, command.actor, command.body)
+    );
+    return {
+      status: 200,
+      payload: {
+        success: true,
+        ...out,
+        message:
+          out.importedCount > 0
+            ? `تم استيراد واستعادة ${out.importedCount} فاتورة مبيعات بنجاح${
+                out.skippedExistingCount > 0
+                  ? ` (وتخطي ${out.skippedExistingCount} فاتورة موجودة مسبقاً بدون تكرار)`
+                  : ''
+              }`
+            : `جميع الفواتير في الملف (${out.skippedExistingCount}) موجودة بالفعل في قاعدة البيانات بدون أي تكرار`,
+      },
+    };
+  }
+
   if (command.channel === 'online_checkout') {
     const cleanKey =
       typeof command.body.clientOrderId === 'string' && command.body.clientOrderId.trim()

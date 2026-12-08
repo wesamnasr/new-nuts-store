@@ -48,6 +48,10 @@ export async function POST(request: Request) {
     }
     const body = await request.json();
     const actor = buildCommandActor(auth, getTrustedClientIp(request));
+    if (body?.action === 'import_supply_batch') {
+      const impResult = await executeSupply({ mode: 'import_supply_batch', actor, body });
+      return NextResponse.json(impResult.payload, { status: impResult.status });
+    }
     const result = await executeSupply({ mode: 'create_supply', actor, body });
     if (result.status < 400 && (result.payload?.createdProducts?.length > 0 || body?.autoApprove)) {
       try {

@@ -6,10 +6,21 @@ import {
   type ExcelCellInput,
   type ExcelSheetSpec,
 } from '@/lib/excel-export';
+import { resolveDefaultProductBarcode } from '@/lib/barcode-label-config';
 import { CATALOG_CSV_HEADERS } from './catalog-csv';
 
-/** Columns storing barcodes or PLU numbers that Excel MUST keep as Text (`@`) */
+/** Columns storing barcodes, PLU numbers, QR codes or IDs that Excel MUST keep as Text (`@`) */
 export const CATALOG_TEXT_COLUMN_INDICES = [0, 10, 11];
+export const CATALOG_FULL_EXPORT_TEXT_INDICES = [0, 10, 11, 15, 16, 17];
+
+export const CATALOG_FULL_EXPORT_HEADERS = [
+  ...CATALOG_CSV_HEADERS,
+  'رمز QR الممسوح',
+  'رابط QR المتجر',
+  'معرف الصنف',
+  'مسار الصورة',
+  'الوصف التفصيلي',
+] as const;
 
 export function buildCatalogImportTemplateSheets(categories: Category[]): ExcelSheetSpec[] {
   const firstCat = formatCategoryName(categories[0]?.name || 'محمصة اللب والتسالي');
@@ -92,7 +103,7 @@ export function buildCatalogExportSheets(
 ): ExcelSheetSpec[] {
   const catMap = new Map(categories.map((c) => [c.id, formatCategoryName(c.name)]));
   const rows: ExcelCellInput[][] = [
-    [...CATALOG_CSV_HEADERS],
+    [...CATALOG_FULL_EXPORT_HEADERS],
     ...(products || []).map((p) => {
       const unitMode = isUnitProduct(p);
       const retail = unitMode
@@ -100,9 +111,12 @@ export function buildCatalogExportSheets(
         : p.pricePerKg ?? p.weights?.find((w) => (w.weightGrams || w.grams) === 1000)?.price ?? 0;
       const cost = unitMode ? p.unitCost ?? p.costPerKg ?? 0 : p.costPerKg ?? 0;
       const stock = typeof p.stockKg === 'number' ? p.stockKg : p.inStock ? 50 : 0;
+      const resolvedBc = resolveDefaultProductBarcode(p).barcode;
+      const qrScanPayload = resolvedBc || p.slug || p.id;
+      const qrStoreUrl = p.slug ? `https://hafsahnuts.com/product/${p.slug}` : '';
 
       return [
-        p.barcode || '',
+        resolvedBc,
         p.name,
         catMap.get(p.categoryId) || p.categoryId,
         unitMode ? 'قطعة' : 'وزن',
@@ -117,6 +131,11 @@ export function buildCatalogExportSheets(
         p.subtitle || '',
         p.origin || '',
         p.badge || '',
+        qrScanPayload,
+        qrStoreUrl,
+        p.id,
+        p.image || '',
+        p.description || '',
       ];
     }),
   ];
@@ -130,7 +149,7 @@ export function buildCatalogExportSheets(
     {
       name: 'كتالوج المنتجات',
       rows,
-      textColumnIndices: CATALOG_TEXT_COLUMN_INDICES,
+      textColumnIndices: CATALOG_FULL_EXPORT_TEXT_INDICES,
     },
     {
       name: 'الأقسام المتاحة',

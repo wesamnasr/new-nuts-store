@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Download, Globe, Package, Scale } from 'lucide-react';
+import { Download, Globe, Package, Scale, Upload } from 'lucide-react';
 import FilterToolbar from '@/components/ui/FilterToolbar';
 import type { Order, OrderStatus, ShippingRate } from '@/types/store';
 import type { DateRangePreset } from '@/lib/financials';
@@ -31,6 +31,7 @@ interface AdminOrdersChannelAndFiltersProps {
   onDatePresetChange: (val: DateRangePreset) => void;
   onResetFilters: () => void;
   onExportCsv: () => void;
+  onOpenImportExcel?: () => void;
 }
 
 export default function AdminOrdersChannelAndFilters({
@@ -56,6 +57,7 @@ export default function AdminOrdersChannelAndFilters({
   onDatePresetChange,
   onResetFilters,
   onExportCsv,
+  onOpenImportExcel,
 }: AdminOrdersChannelAndFiltersProps) {
   return (
     <>
@@ -152,14 +154,26 @@ export default function AdminOrdersChannelAndFilters({
           </>
         }
         actionsSlot={
-          <button
-            type="button"
-            onClick={onExportCsv}
-            className="min-h-[40px] bg-[#231710] hover:bg-[#3A271C] text-white text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition shrink-0 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>تصدير الجدول CSV</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onExportCsv}
+              className="min-h-[40px] bg-[#231710] hover:bg-[#3A271C] text-white text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>نسخة فواتير إكسيل (.xlsx)</span>
+            </button>
+            {onOpenImportExcel && (
+              <button
+                type="button"
+                onClick={onOpenImportExcel}
+                className="min-h-[40px] bg-[#D4AF37] hover:bg-[#c39e2b] text-[#231710] text-xs font-cairo font-extrabold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition shrink-0 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>استيراد فواتير إكسيل</span>
+              </button>
+            )}
+          </div>
         }
         advancedChildren={
           <div className="space-y-3">

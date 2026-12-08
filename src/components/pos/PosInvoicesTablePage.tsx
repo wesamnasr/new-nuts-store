@@ -32,6 +32,7 @@ import {
   getReturnRecordActor,
 } from '@/lib/actor-label';
 import { downloadExcelWorkbook } from '@/lib/excel-export';
+import { buildSalesInvoicesBackupSheets } from '@/modules/orders/orders-excel-backup';
 import { useStore } from '@/context/StoreContext';
 import ManagerPinModal from '@/components/pos/ManagerPinModal';
 import SalesInvoiceEditModal from '@/components/admin/SalesInvoiceEditModal';
@@ -354,6 +355,7 @@ export default function PosInvoicesTablePage({
       ];
     });
 
+    const backupSheets = buildSalesInvoicesBackupSheets(filteredOrders, storeData?.products || []);
     downloadExcelWorkbook(
       [
         {
@@ -361,6 +363,7 @@ export default function PosInvoicesTablePage({
           rows: [headers, ...rows],
           textColumnIndices: [0, 6],
         },
+        ...(backupSheets[1] ? [backupSheets[1]] : []),
       ],
       `hafsa-pos-invoices-${new Date().toISOString().slice(0, 10)}.xlsx`
     );
