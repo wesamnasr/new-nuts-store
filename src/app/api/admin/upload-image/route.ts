@@ -77,7 +77,7 @@ async function persistUploadedImage(
 export async function POST(request: NextRequest) {
   // 1. Hydrate DB on serverless cold-start then enforce strict Super Admin authentication
   await getDbAsync();
-  const auth = verifyAdminRequest(request, ['super_admin']);
+  const auth = verifyAdminRequest(request, ['super_admin', 'admin']);
   if (!auth.isAuthenticated) {
     return NextResponse.json(
       { error: auth.error || 'غير مصرح لك برفع الصور (صلاحية المدير العام مطلوبة)' },

@@ -11,6 +11,7 @@ import type { PosRegisterConfig, PosShift } from '@/types/store';
 import {
   enqueuePosOfflineOp,
   generateOfflineOpIdempotencyKey,
+  getPosOfflineOpsQueue,
   verifyOfflineStaffCredentialsLocally,
 } from '@/lib/pos-offline-ops';
 import {
@@ -59,6 +60,27 @@ export async function executeOpenShiftOffline(params: {
     }
     if (check.entry?.username) verifiedUsername = check.entry.username;
     if (check.entry?.displayName) verifiedDisplayName = check.entry.displayName.trim();
+  }
+
+  const existingOps = getPosOfflineOpsQueue();
+  const closedOfflineIds = new Set(
+    existingOps
+      .filter((o) => o.opType === 'close_shift' && o.clientShiftId)
+      .map((o) => String(o.clientShiftId))
+  );
+  const alreadyOpenOfflineForUser = existingOps.find(
+    (o) =>
+      o.opType === 'open_shift' &&
+      o.clientShiftId &&
+      !closedOfflineIds.has(String(o.clientShiftId)) &&
+      String(o.payload?.cashierId || o.actorUsername || '').trim().toLowerCase() ===
+        verifiedUsername.toLowerCase()
+  );
+  if (alreadyOpenOfflineForUser) {
+    return {
+      ok: false,
+      error: 'لديك وردية مفتوحة بالفعل — لا يصح وجود ورديتين مفتوحتين لنفس المستخدم.',
+    };
   }
 
   const nowIso = new Date().toISOString();

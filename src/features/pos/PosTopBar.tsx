@@ -160,6 +160,7 @@ export default function PosTopBar({
               >
                 <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse shrink-0" />
                 <span>وردية {activeShift.shiftNumber.replace('SHIFT-', '#')}</span>
+                <span className="text-emerald-800">• {activeShift.cashierName}</span>
                 <span className="hidden xl:inline text-emerald-800">
                   • {activeShift.expectedCashInDrawer} {currency}
                 </span>
@@ -180,12 +181,15 @@ export default function PosTopBar({
           {(posStaffUsername || posStaffDisplayName) && (
             <span
               dir="auto"
-              title="الموظف المسجّل دخوله حالياً"
-              className="min-h-[36px] py-1.5 px-2.5 rounded-lg text-xs font-cairo font-bold bg-slate-100 text-slate-800 border border-slate-200 inline-flex items-center gap-1.5 max-w-[165px] truncate shrink-0"
+              title={`المستخدم الحالي: ${posStaffDisplayName || posStaffUsername}`}
+              className="min-h-[36px] py-1.5 px-3 rounded-lg text-xs font-cairo font-extrabold bg-[#231710] text-[#FAF6F0] border border-[#231710] inline-flex items-center gap-1.5 max-w-[240px] truncate shrink-0"
             >
-              <UserCheck className="w-3.5 h-3.5 text-[#231710] shrink-0" />
+              <UserCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
               <span className="truncate">
                 {formatLoggedUserHeaderLabel(posStaffUsername, posStaffDisplayName, 'كاشير')}
+              </span>
+              <span className="text-[11px] font-bold text-[#D4AF37] shrink-0">
+                • {posRole === 'super_admin' ? 'أدمن' : posRole === 'admin' ? 'مدير عام' : posRole === 'accountant' ? 'محاسب' : 'كاشير'}
               </span>
             </span>
           )}

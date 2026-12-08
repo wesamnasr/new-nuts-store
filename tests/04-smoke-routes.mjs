@@ -1485,7 +1485,61 @@ try {
       201
     );
 
-    // 6. Seamless Open Shift Continuation: Cashier Mohamed & Admin both continue working directly on the open shift without handover conflict
+    // 6. Per-User Parallel Shifts & No Duplicate Shifts for Same User:
+    //    - Ahmed CANNOT open a 2nd shift while his first shift is still open (400).
+    //    - Mohamed sees activeShift === null (directed to Open New Shift) until he opens his own parallel shift!
+    //    - Mohamed opens his own parallel shift while Ahmed's shift remains open (2 open shifts in parallel!).
+    const ahmedDupOpen = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: ahmedHeaders,
+        body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 200 }),
+      })
+    );
+    assert.equal(ahmedDupOpen.status, 400, 'Same user must NEVER be allowed to have two open shifts simultaneously');
+
+    const mohamedBeforeOpenGet = await (
+      await posRoute.GET(new NextRequest('http://localhost:3000/api/pos?registerId=reg-1', { headers: mohamedHeaders }))
+    ).json();
+    assert.equal(mohamedBeforeOpenGet.activeShift, null, 'Cashier Mohamed without his own shift must see activeShift === null so UI routes to Open New Shift');
+    assert.equal(
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: mohamedHeaders, body: JSON.stringify(makeSaleBody('mohamed-blocked-before-open')) }))).status,
+      400,
+      'Cashier Mohamed must open his own shift before selling'
+    );
+
+    const mohamedOpenRes = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: mohamedHeaders,
+        body: JSON.stringify({ action: 'open_shift', registerId: 'reg-1', openingCash: 500 }),
+      })
+    );
+    assert.equal(mohamedOpenRes.status, 200, 'Cashier Mohamed must open a parallel shift while Ahmed shift is still open');
+    const mohamedOpenData = await mohamedOpenRes.json();
+    assert.equal(mohamedOpenData.activeShift.cashierId, 'cashier_mohamed');
+    assert.equal(mohamedOpenData.openShifts.length, 2, 'Both Ahmed and Mohamed shifts must coexist in parallel');
+
+    // Mohamed cannot close Ahmed's shift (403)
+    assert.equal(
+      (
+        await posRoute.POST(
+          new NextRequest('http://localhost:3000/api/pos', {
+            method: 'POST',
+            headers: mohamedHeaders,
+            body: JSON.stringify({ action: 'close_shift', shiftId: ahmedOpenData.activeShift.id, actualCash: 500 }),
+          })
+        )
+      ).status,
+      403,
+      'Cashier Mohamed must not be allowed to close Cashier Ahmed parallel shift'
+    );
+
+    // Mohamed sells on his own parallel shift (2 cash sales so 1 stays cash and 1 is reclassified to card + returned)
+    assert.equal(
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: mohamedHeaders, body: JSON.stringify(makeSaleBody('mohamed-cash-1')) }))).status,
+      201
+    );
     const mohamedCrossSale = await posRoute.POST(
       new NextRequest('http://localhost:3000/api/pos', {
         method: 'POST',
@@ -1493,18 +1547,10 @@ try {
         body: JSON.stringify(makeSaleBody('cross-mohamed')),
       })
     );
-    assert.equal(mohamedCrossSale.status, 201, 'Cashier Mohamed must seamlessly sell on the already-open shift');
+    assert.equal(mohamedCrossSale.status, 201, 'Cashier Mohamed must sell on his own parallel shift');
     const mohamedSaleJson = await mohamedCrossSale.json();
     assert.equal(mohamedSaleJson.order.createdByUsername, 'cashier_mohamed', 'Invoice must record Mohamed as performing cashier');
-
-    const adminDirectSale = await posRoute.POST(
-      new NextRequest('http://localhost:3000/api/pos', {
-        method: 'POST',
-        headers: adminHeaders,
-        body: JSON.stringify(makeSaleBody('admin-direct-on-open-shift')),
-      })
-    );
-    assert.equal(adminDirectSale.status, 201, 'Admin must be allowed to sell directly on an open shift');
+    assert.equal(mohamedSaleJson.order.shiftId, mohamedOpenData.activeShift.id, 'Mohamed sale must attach strictly to Mohamed parallel shift');
 
     // 7. Cashier Direct Operations Policy: Expense (>100 EGP), Payment Correction, Return & Close Shift work WITHOUT Manager PIN (audited by actor),
     //    while Manual Discount & Manual Drawer Open strictly REQUIRE Manager PIN, and Expected Drawer Cash is visible to Cashier (without profits)
@@ -1571,15 +1617,17 @@ try {
     );
     assert.equal(drawerWithoutPin.status, 403, 'Manual drawer open without Manager PIN must be rejected with 403');
 
-    // Cashier GET /api/pos exposes expectedCashInDrawer for Close Shift modal, while hiding totalNetProfit & totalRawCost
+    // Cashier GET /api/pos exposes expectedCashInDrawer for Mohamed's own shift, while hiding totalNetProfit & totalRawCost
     const cashierPosGet = await (
       await posRoute.GET(new NextRequest('http://localhost:3000/api/pos?registerId=reg-1', { headers: mohamedHeaders }))
     ).json();
-    const expectedCashNow = 500 + testW.price * 2 - 250;
-    assert.equal(cashierPosGet.activeShift.expectedCashInDrawer, expectedCashNow, 'Cashier must see accurate expectedCashInDrawer');
+    const expectedCashNow = 500 + testW.price - 250;
+    assert.equal(cashierPosGet.activeShift.id, mohamedOpenData.activeShift.id);
+    assert.equal(cashierPosGet.activeShift.expectedCashInDrawer, expectedCashNow, 'Cashier must see accurate expectedCashInDrawer on their own shift');
     assert.equal(cashierPosGet.activeShift.totalNetProfit, undefined, 'Cashier must never see totalNetProfit');
     assert.equal(cashierPosGet.activeShift.totalRawCost, undefined, 'Cashier must never see totalRawCost');
 
+    // Mohamed closes his parallel shift while Ahmed's shift is still open -> Ahmed's shift remains untouched!
     assert.equal(
       (
         await posRoute.POST(
@@ -1596,9 +1644,14 @@ try {
         )
       ).status,
       200,
-      'Cashier Mohamed must close the active shift directly without Manager PIN'
+      'Cashier Mohamed must close his own shift directly without Manager PIN'
     );
+    const ahmedStillOpenGet = await (
+      await posRoute.GET(new NextRequest('http://localhost:3000/api/pos?registerId=reg-1', { headers: ahmedHeaders }))
+    ).json();
+    assert.equal(ahmedStillOpenGet.activeShift?.id, ahmedOpenData.activeShift.id, 'Ahmed parallel shift must remain open after Mohamed closes his shift');
 
+    // Admin opens a parallel shift while Ahmed's shift is still open, sells, and closes both!
     const adminOpenRes = await posRoute.POST(
       new NextRequest('http://localhost:3000/api/pos', {
         method: 'POST',
@@ -1614,6 +1667,10 @@ try {
     );
     assert.equal(
       (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: adminHeaders, body: JSON.stringify({ action: 'close_shift', registerId: 'reg-1', actualCash: 300 + testW.price }) }))).status,
+      200
+    );
+    assert.equal(
+      (await posRoute.POST(new NextRequest('http://localhost:3000/api/pos', { method: 'POST', headers: ahmedHeaders, body: JSON.stringify({ action: 'close_shift', registerId: 'reg-1', actualCash: 500 + testW.price }) }))).status,
       200
     );
 
@@ -2840,8 +2897,11 @@ try {
       origin: 'http://localhost:3000',
     };
 
-    // Ensure an active shift owned by adminAcc on reg-actor
-    db.posShifts = (db.posShifts || []).filter((s) => s.registerId !== 'reg-actor');
+    // Ensure no leftover open shift owned by adminAcc from earlier test checks
+    db.posShifts = (db.posShifts || []).filter(
+      (s) => s.registerId !== 'reg-actor' && !(s.status === 'open' && s.cashierId === adminAcc.username)
+    );
+    dbMod.saveDb(db);
     const openShiftRes = await posRoute.POST(
       new NextRequest('http://localhost:3000/api/pos', {
         method: 'POST',

@@ -95,10 +95,10 @@ export function PosOfflineBanner({
 }
 
 const ROLE_LABELS_AR: Record<string, string> = {
-  super_admin: 'المدير العام',
-  admin: 'مدير النظام',
+  super_admin: 'مدير عام وأدمن',
+  admin: 'مدير عام',
   accountant: 'المحاسب المالي',
-  cashier: 'كاشير نقطة البيع',
+  cashier: 'كاشير فقط (نقطة البيع)',
   supplier: 'المشتريات والتوريد',
   delivery_rider: 'مندوب التوصيل',
 };

@@ -1,4 +1,4 @@
-export type StaffRole = 'super_admin' | 'supplier' | 'cashier' | 'accountant' | 'delivery_rider';
+export type StaffRole = 'super_admin' | 'admin' | 'supplier' | 'cashier' | 'accountant' | 'delivery_rider';
 
 export type AdminPermissionId =
   | 'overview'
@@ -38,14 +38,14 @@ export type AdminRole =
   | 'supplier'
   | 'cashier'
   | 'accountant'
-  | 'delivery_rider'
-  | 'admin';
+  | 'delivery_rider';
 
 export type SystemRole = AdminRole;
 
 export interface StaffAccount {
   id: string;
   username: string;
+  email?: string;
   passwordHash: string;
   role: AdminRole;
   customRoleId?: string;

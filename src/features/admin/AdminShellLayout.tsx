@@ -163,11 +163,16 @@ export default function AdminShellLayout({
               </h2>
               <div
                 dir="auto"
-                title={roleHeaderBadge.roleLabel || undefined}
-                className="text-[11px] font-bold text-slate-600 truncate flex items-center gap-1"
+                title={roleHeaderBadge.roleLabel ? `${roleHeaderBadge.label} • ${roleHeaderBadge.roleLabel}` : undefined}
+                className="text-[11px] font-bold text-slate-700 truncate flex items-center gap-1"
               >
                 <UserCheck className="w-3 h-3 text-blue-700 shrink-0" />
                 <span className="truncate">{roleHeaderBadge.label}</span>
+                {roleHeaderBadge.roleLabel && roleHeaderBadge.roleLabel !== roleHeaderBadge.label && (
+                  <span className="text-[10px] font-extrabold text-slate-500 shrink-0">
+                    ({roleHeaderBadge.roleLabel})
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -307,11 +312,16 @@ export default function AdminShellLayout({
 
               <span
                 dir="auto"
-                title={roleHeaderBadge.roleLabel ? `الدور: ${roleHeaderBadge.roleLabel}` : undefined}
-                className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg border max-w-[180px] truncate ${roleHeaderBadge.cls}`}
+                title={roleHeaderBadge.roleLabel ? `${roleHeaderBadge.label} — الدور: ${roleHeaderBadge.roleLabel}` : undefined}
+                className={`inline-flex items-center gap-1.5 text-xs font-extrabold px-3 py-1.5 rounded-lg border max-w-[260px] truncate ${roleHeaderBadge.cls}`}
               >
                 <UserCheck className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{roleHeaderBadge.label}</span>
+                {roleHeaderBadge.roleLabel && roleHeaderBadge.roleLabel !== roleHeaderBadge.label && (
+                  <span className="opacity-80 text-[11px] font-bold shrink-0">
+                    • {roleHeaderBadge.roleLabel}
+                  </span>
+                )}
               </span>
               <button
                 type="button"

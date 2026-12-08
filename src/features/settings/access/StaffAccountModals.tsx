@@ -15,6 +15,8 @@ interface StaffAccountModalsProps {
   setNewRoleChoice: (v: string) => void;
   newUsername: string;
   setNewUsername: (v: string) => void;
+  newEmail?: string;
+  setNewEmail?: (v: string) => void;
   newPassword: string;
   setNewPassword: (v: string) => void;
   newPhone: string;
@@ -28,6 +30,8 @@ interface StaffAccountModalsProps {
   setEditDisplayName: (v: string) => void;
   editUsername: string;
   setEditUsername: (v: string) => void;
+  editEmail?: string;
+  setEditEmail?: (v: string) => void;
   editRoleChoice: string;
   setEditRoleChoice: (v: string) => void;
   editPassword: string;
@@ -50,6 +54,8 @@ export default function StaffAccountModals({
   setNewRoleChoice,
   newUsername,
   setNewUsername,
+  newEmail = '',
+  setNewEmail,
   newPassword,
   setNewPassword,
   newPhone,
@@ -63,6 +69,8 @@ export default function StaffAccountModals({
   setEditDisplayName,
   editUsername,
   setEditUsername,
+  editEmail = '',
+  setEditEmail,
   editRoleChoice,
   setEditRoleChoice,
   editPassword,
@@ -119,11 +127,12 @@ export default function StaffAccountModals({
                     className="w-full rounded-xl border border-[#E8E0D5] bg-white px-3 py-2 text-xs font-bold text-[#231710] focus:border-[#231710] focus:outline-none"
                   >
                     <optgroup label="الأدوار الأساسية للنظام">
-                      <option value="cashier">الكاشير ونقطة البيع</option>
+                      <option value="cashier">كاشير فقط (نقطة البيع والورديات)</option>
+                      <option value="admin">مدير عام (كامل الإدارة بدون التحكم في الحسابات)</option>
+                      <option value="super_admin">مدير عام وأدمن (صلاحية كاملة + إدارة الحسابات)</option>
                       <option value="accountant">المحاسب المالي والتدقيق</option>
-                      <option value="supplier">المورد وإدارة التوريد</option>
+                      <option value="supplier">مسؤول التوريد والمخزون</option>
                       <option value="delivery_rider">مندوب التوصيل</option>
-                      <option value="super_admin">المدير العام — صلاحية كاملة</option>
                     </optgroup>
                     {localCustomRoles.length > 0 && (
                       <optgroup label="الأدوار المخصصة المضافة">
@@ -169,6 +178,20 @@ export default function StaffAccountModals({
                   <p className="mt-1 text-[10px] text-[#6B5A4E]">
                     يستخدمها الموظف لتسجيل الدخول وفتح ورديته الخاصة في الكاشير
                   </p>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#231710]">
+                    البريد الإلكتروني (اختياري)
+                  </label>
+                  <input
+                    type="email"
+                    dir="ltr"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail?.(e.target.value)}
+                    placeholder="user@hafsahnuts.com"
+                    className="w-full rounded-xl border border-[#E8E0D5] bg-white px-3 py-2 text-xs font-mono text-[#231710] focus:border-[#231710] focus:outline-none"
+                  />
                 </div>
 
                 <div>
@@ -280,11 +303,12 @@ export default function StaffAccountModals({
                     className="w-full rounded-xl border border-[#E8E0D5] bg-white px-3 py-2 text-xs font-bold text-[#231710] outline-none focus:border-[#231710]"
                   >
                     <optgroup label="الأدوار الأساسية للنظام">
-                      <option value="cashier">الكاشير ونقطة البيع</option>
+                      <option value="cashier">كاشير فقط (نقطة البيع والورديات)</option>
+                      <option value="admin">مدير عام (كامل الإدارة بدون التحكم في الحسابات)</option>
+                      <option value="super_admin">مدير عام وأدمن (صلاحية كاملة + إدارة الحسابات)</option>
                       <option value="accountant">المحاسب المالي</option>
-                      <option value="supplier">المورد ومسؤول الخامات</option>
+                      <option value="supplier">مسؤول التوريد والمخزون</option>
                       <option value="delivery_rider">مندوب التوصيل</option>
-                      <option value="super_admin">المدير العام</option>
                     </optgroup>
                     {localCustomRoles.length > 0 && (
                       <optgroup label="الأدوار المخصصة المضافة">
@@ -301,12 +325,26 @@ export default function StaffAccountModals({
 
               <div>
                 <label className="mb-1 block text-xs font-bold text-[#231710]">
+                  البريد الإلكتروني (اختياري)
+                </label>
+                <input
+                  type="email"
+                  dir="ltr"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail?.(e.target.value)}
+                  placeholder="user@hafsahnuts.com"
+                  className="w-full rounded-xl border border-[#E8E0D5] bg-white px-3 py-2 text-xs font-mono text-[#231710] outline-none focus:border-[#231710]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#231710]">
                   كلمة مرور جديدة (اتركها فارغة للإبقاء على الحالية)
                 </label>
                 <input
                   type="password"
                   dir="ltr"
-                  minLength={6}
+                  minLength={8}
                   value={editPassword}
                   onChange={(e) => setEditPassword(e.target.value)}
                   placeholder="أدخل كلمة مرور جديدة لتغييرها وإبطال الجلسات القديمة"

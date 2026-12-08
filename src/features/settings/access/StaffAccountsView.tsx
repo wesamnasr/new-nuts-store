@@ -130,7 +130,12 @@ export default function StaffAccountsView({
                       </td>
 
                       <td className="font-mono font-bold text-[#231710]" dir="ltr">
-                        @{acc.username}
+                        <div>@{acc.username}</div>
+                        {acc.email && (
+                          <div className="text-[11px] font-normal text-[#6B5A4E] truncate">
+                            {acc.email}
+                          </div>
+                        )}
                       </td>
 
                       <td>

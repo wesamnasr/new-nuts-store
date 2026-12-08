@@ -62,6 +62,14 @@ export function runCloseShiftInTx(
   if (!activeShift) {
     throw new CommandError('لا توجد وردية مفتوحة حالياً لتقفيلها', 400);
   }
+  if (
+    !canSeeProfits &&
+    activeShift.cashierId &&
+    actor.username &&
+    activeShift.cashierId.trim().toLowerCase() !== actor.username.trim().toLowerCase()
+  ) {
+    throw new CommandError('لا يمكنك إغلاق وردية مستخدم آخر — كل كاشير يغلق ورديته الخاصة فقط', 403);
+  }
 
   const expectedCash = computeExpectedDrawerCash(activeShift);
   activeShift.expectedCash = expectedCash;

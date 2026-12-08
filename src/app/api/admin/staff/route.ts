@@ -27,7 +27,8 @@ const VALID_STAFF_ROLES = new Set<string>([
   'delivery_rider',
 ]);
 
-const USERNAME_REGEX = /^[a-zA-Z0-9_.-]{3,40}$/;
+const USERNAME_REGEX = /^[a-zA-Z0-9_.@-]{3,60}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function syncPrimaryRoleSettings(
   settings: StaffAccount['role'] extends never ? never : any,
@@ -126,6 +127,7 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json().catch(() => ({}));
     const rawUsername = typeof body.username === 'string' ? body.username.trim() : '';
+    const rawEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const rawPassword = typeof body.password === 'string' ? body.password.trim() : '';
     const rawDisplayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
     const rawRole = typeof body.role === 'string' ? body.role.trim() : '';
@@ -136,8 +138,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            'اسم المستخدم يجب أن يتكون من 3 إلى 40 حرفاً إنجليزياً أو أرقاماً أو (_) فقط بدون مسافات',
+            'اسم المستخدم يجب أن يتكون من 3 إلى 60 حرفاً إنجليزياً أو أرقاماً أو (_ . @ -) بدون مسافات',
         },
+        { status: 400 }
+      );
+    }
+
+    if (rawEmail && !EMAIL_REGEX.test(rawEmail)) {
+      return NextResponse.json(
+        { error: 'صيغة البريد الإلكتروني غير صحيحة' },
         { status: 400 }
       );
     }
@@ -192,10 +201,23 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      if (rawEmail) {
+        const emailDup = db.staffAccounts.find(
+          (acc) => (acc.email || '').trim().toLowerCase() === rawEmail
+        );
+        if (emailDup) {
+          return NextResponse.json(
+            { error: 'البريد الإلكتروني مسجل بالفعل لحساب موظف آخر' },
+            { status: 409 }
+          );
+        }
+      }
+
       const nowIso = new Date().toISOString();
       const created: StaffAccount = {
         id: `staff-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
         username: rawUsername,
+        ...(rawEmail ? { email: rawEmail } : {}),
         passwordHash: hashPasswordScrypt(rawPassword),
         role: normalizedRole,
         customRoleId: matchedCustomRole?.id,
@@ -352,6 +374,27 @@ export async function PATCH(request: NextRequest) {
 
       if (typeof body.displayName === 'string' && body.displayName.trim().length >= 2) {
         target.displayName = body.displayName.trim();
+      }
+      if (typeof body.email === 'string') {
+        const candidateEmail = body.email.trim().toLowerCase();
+        if (candidateEmail && !EMAIL_REGEX.test(candidateEmail)) {
+          return NextResponse.json(
+            { error: 'صيغة البريد الإلكتروني غير صحيحة' },
+            { status: 400 }
+          );
+        }
+        if (candidateEmail) {
+          const emailCollision = db.staffAccounts.find(
+            (acc) => acc.id !== target.id && (acc.email || '').trim().toLowerCase() === candidateEmail
+          );
+          if (emailCollision) {
+            return NextResponse.json(
+              { error: 'البريد الإلكتروني مستخدم بالفعل لحساب موظف آخر' },
+              { status: 409 }
+            );
+          }
+        }
+        target.email = candidateEmail || undefined;
       }
       if (typeof body.phone === 'string') {
         target.phone = body.phone.trim() || undefined;

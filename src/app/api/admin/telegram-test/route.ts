@@ -6,7 +6,7 @@ import { sendRawTelegramMessage, escapeTelegramHtml } from '@/lib/telegram';
 export async function POST(request: NextRequest) {
   // 1. Hydrate DB on cold start & enforce strict Admin authentication
   const db = await getDbAsync();
-  const auth = verifyAdminRequest(request, ['super_admin']);
+  const auth = verifyAdminRequest(request, ['super_admin', 'admin']);
   if (!auth.isAuthenticated) {
     return NextResponse.json(
       { error: auth.error || 'غير مصرح لك بإجراء هذا الاختبار (صلاحية المدير العام مطلوبة)' },

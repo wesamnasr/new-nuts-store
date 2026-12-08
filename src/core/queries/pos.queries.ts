@@ -85,17 +85,9 @@ export function buildPosDashboardPayload(
   const posExpenses = db.posExpenses || [];
   const posRegisters = getConfiguredRegisters(db.settings?.posRegisters);
 
-  const matchedOpen = resolveActiveShift(
-    rawShifts,
-    requestedRegisterId,
-    null,
-    auth.username || auth.staffId
-  );
+  const userIdentity = auth.username || auth.staffId || null;
   const rawActiveShift =
-    matchedOpen ||
-    (requestedRegisterId
-      ? null
-      : rawShifts.find((s) => s.status === 'open') || null);
+    resolveActiveShift(rawShifts, requestedRegisterId, null, userIdentity) || null;
   const rawOpenShifts = rawShifts.filter((s) => s.status === 'open');
 
   const activeShiftId = rawActiveShift?.id;
@@ -133,6 +125,9 @@ export function buildPosDashboardPayload(
       return copy;
     });
 
+  const hasOpenShiftOnReg = rawOpenShifts.some(
+    (s) => (s.registerId || 'reg-1') === (requestedRegisterId || 'reg-1')
+  );
   const lastClosedShift = rawShifts.find(
     (s) =>
       s.status === 'closed' &&
@@ -168,7 +163,7 @@ export function buildPosDashboardPayload(
       blindCloseActive: false,
       posWorkMode: 'shift' as const,
       allowOutOfStockSale: db.settings?.allowOutOfStockSale !== false,
-      suggestedOpeningFloat: lastClosedShift?.floatCarriedForward ?? 0,
+      suggestedOpeningFloat: hasOpenShiftOnReg ? 0 : lastClosedShift?.floatCarriedForward ?? 0,
       maxCashierExpenseWithoutPin: db.settings?.maxCashierExpenseWithoutPin ?? 100,
       requireElectronicPaymentRef: db.settings?.requireElectronicPaymentRef !== false,
       creditConfig: {

@@ -70,8 +70,8 @@ export interface AdminTokenPayload {
 }
 
 export const ROLE_LABELS_AR: Record<SystemRole, string> = {
-  super_admin: 'الأدمن (المدير العام)',
-  admin: 'الأدمن (المدير العام)',
+  super_admin: 'مدير عام وأدمن',
+  admin: 'مدير عام',
   supplier: 'المورد (إدارة التوريد والمخزون)',
   cashier: 'الكاشير (نقطة البيع وتجهيز الطلبات)',
   accountant: 'المحاسب (المراجعة المالية والورديات)',
@@ -134,10 +134,11 @@ export function getRolePasswordFromSettings(
 }
 
 /**
- * Normalize role aliases ('admin' -> 'super_admin') for consistent checks.
+ * Normalize role values while preserving the distinction between `super_admin` (الأدمن) and `admin` (المدير العام).
  */
 export function normalizeAdminRole(role?: AdminRole | string | null): AdminRole {
   if (
+    role === 'admin' ||
     role === 'supplier' ||
     role === 'cashier' ||
     role === 'accountant' ||
@@ -608,7 +609,7 @@ export function sanitizeStoreDataForRole(
 
   const normalized = normalizeAdminRole(role);
 
-  // Role 1: Admin / Super Admin -> Full access (strip scrypt passwordHash & any residual plaintext *Password keys)
+  // Role 1a: Super Admin (مدير عام وأدمن) -> Full access including public staff directory
   if (normalized === 'super_admin') {
     const cleanAdminSettings = { ...db.settings } as unknown as Record<string, unknown>;
     for (const key of Object.keys(cleanAdminSettings)) {
@@ -620,7 +621,31 @@ export function sanitizeStoreDataForRole(
       ...db,
       settings: cleanAdminSettings as unknown as StoreSettings,
       staffAccounts: Array.isArray(db.staffAccounts)
-        ? db.staffAccounts.map((acc) => toPublicStaffAccount(acc)) as unknown as StaffAccount[]
+        ? (db.staffAccounts.map((acc) => toPublicStaffAccount(acc)) as unknown as StaffAccount[])
+        : [],
+    };
+  }
+
+  // Role 1b: General Manager (مدير عام — without System Admin account/password control)
+  if (normalized === 'admin') {
+    const cleanManagerSettings = { ...db.settings } as unknown as Record<string, unknown>;
+    for (const key of Object.keys(cleanManagerSettings)) {
+      if (key.endsWith('Password')) {
+        delete cleanManagerSettings[key];
+      }
+    }
+    return {
+      ...db,
+      settings: cleanManagerSettings as unknown as StoreSettings,
+      staffAccounts: Array.isArray(db.staffAccounts)
+        ? (db.staffAccounts.map((acc) => ({
+            id: acc.id,
+            username: acc.username,
+            displayName: acc.displayName,
+            role: acc.role,
+            active: acc.active,
+            createdAt: acc.createdAt,
+          })) as unknown as StaffAccount[])
         : [],
     };
   }

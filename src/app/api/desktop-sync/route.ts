@@ -27,7 +27,7 @@ async function authorizeCloudSyncRequest(request: NextRequest): Promise<
     return { ok: true, actor: 'desktop_hub_sync' };
   }
 
-  const auth = verifyAdminRequest(request, ['super_admin']);
+  const auth = verifyAdminRequest(request, ['super_admin', 'admin']);
   if (auth.isAuthenticated) {
     return { ok: true, actor: auth.username || 'admin' };
   }

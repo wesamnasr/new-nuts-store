@@ -201,6 +201,7 @@ export function usePosSessionAndSync({
   const offlineSync = usePosOfflineOutboxSync({
     posAuthenticated,
     posToken,
+    posStaffUsername,
     selectedRegisterId,
     activeShift,
     posShifts,
@@ -432,7 +433,6 @@ export function usePosSessionAndSync({
       }
       if (role === 'supplier') { window.location.href = '/admin?tab=supply_invoices'; return; }
       if (role === 'accountant' && !data.permissions?.includes('cashier_portal')) { window.location.href = '/admin'; return; }
-      if ((role === 'super_admin' || role === 'admin') && !isEmbeddedInAdmin) { window.location.href = '/admin?tab=overview'; return; }
       if (role === 'delivery_rider') {
         setPosLoginError('عزل الأدوار: هذا الحساب غير مصرح له بفتح شاشة الكاشير');
         return;

@@ -312,9 +312,10 @@ export default function AccessHeaderAndFilters({
           <div className="flex flex-wrap items-center gap-1">
             {[
               { id: 'all', label: `الكل (${staffStats.roleCounts.all || 0})` },
-              { id: 'super_admin', label: `الإدارة (${staffStats.roleCounts.super_admin || 0})` },
-              { id: 'accountant', label: `المحاسب (${staffStats.roleCounts.accountant || 0})` },
+              { id: 'super_admin', label: `الأدمن (${staffStats.roleCounts.super_admin || 0})` },
+              { id: 'admin', label: `مدير عام (${staffStats.roleCounts.admin || 0})` },
               { id: 'cashier', label: `الكاشير (${staffStats.roleCounts.cashier || 0})` },
+              { id: 'accountant', label: `المحاسب (${staffStats.roleCounts.accountant || 0})` },
               { id: 'supplier', label: `المورد (${staffStats.roleCounts.supplier || 0})` },
               {
                 id: 'delivery_rider',

@@ -83,7 +83,9 @@ export function runStoreConfigUpdateInTx(
   actor: CommandActor,
   body: Record<string, any>
 ): Record<string, unknown> {
-  const role = (actor.role === 'admin' ? 'super_admin' : actor.role || 'super_admin') as StaffRole;
+  const role = (actor.role || 'super_admin') as StaffRole;
+  const isSystemAdmin = role === 'super_admin' && !actor.customRoleId;
+  const isGeneralManager = (role === 'super_admin' || role === 'admin') && !actor.customRoleId;
   const preservedStaffAccounts = db.staffAccounts;
 
   // Hard Governance Guard: Orders & VIP Members MUST NEVER be overwritten directly via PUT /api/store
@@ -99,31 +101,25 @@ export function runStoreConfigUpdateInTx(
       403
     );
   }
+  if (!isSystemAdmin && (body.rolePermissions || body.staffAccounts)) {
+    throw new CommandError(
+      'عزل الأدوار: تعديل صلاحيات وحسابات الموظفين متاح للأدمن فقط (403 Forbidden)',
+      403
+    );
+  }
 
-  const hasSettingsPerm =
-    role === 'super_admin' ||
-    hasRolePermission(role, 'settings', db.settings, actor.customRoleId);
-  const hasOffersPerm =
-    role === 'super_admin' ||
-    hasRolePermission(role, 'offers', db.settings, actor.customRoleId);
-  const hasStorefrontCmsPerm =
-    role === 'super_admin' ||
-    hasRolePermission(role, 'storefront_cms', db.settings, actor.customRoleId);
+  const hasSettingsPerm = isGeneralManager || hasRolePermission(role, 'settings', db.settings, actor.customRoleId);
+  const hasOffersPerm = isGeneralManager || hasRolePermission(role, 'offers', db.settings, actor.customRoleId);
+  const hasStorefrontCmsPerm = isGeneralManager || hasRolePermission(role, 'storefront_cms', db.settings, actor.customRoleId);
 
   let supplierOnlyProductApplied = false;
   let scopedProductApplied = false;
   let scopedCategoryApplied = false;
 
-  if (role !== 'super_admin' || actor.customRoleId) {
+  if (!isGeneralManager) {
     if (body.settings && !hasSettingsPerm && !hasStorefrontCmsPerm && !hasOffersPerm) {
       throw new CommandError(
         'عزل الأدوار: هذا الدور غير مصرح له بتعديل إعدادات المتجر (403 Forbidden)',
-        403
-      );
-    }
-    if (body.rolePermissions || body.staffAccounts) {
-      throw new CommandError(
-        'عزل الأدوار: تعديل صلاحيات وحسابات الموظفين متاح للأدمن فقط (403 Forbidden)',
         403
       );
     }
@@ -268,7 +264,7 @@ export function runStoreConfigUpdateInTx(
     }
   }
 
-  if (body.rolePermissions && role === 'super_admin') {
+  if (body.rolePermissions && isSystemAdmin) {
     db.settings = {
       ...db.settings,
       rolePermissions: getResolvedRolePermissions({
@@ -381,15 +377,15 @@ export function runStoreConfigUpdateInTx(
       : getResolvedBarcodeLabelConfig(db.settings);
 
     const incomingRolePermissions =
-      role === 'super_admin' && body.settings.rolePermissions
+      isSystemAdmin && body.settings.rolePermissions
         ? getResolvedRolePermissions({ ...db.settings, rolePermissions: body.settings.rolePermissions })
         : getResolvedRolePermissions(db.settings);
     const incomingCustomRoles =
-      role === 'super_admin' && Array.isArray(body.settings.customRoles)
+      isSystemAdmin && Array.isArray(body.settings.customRoles)
         ? getResolvedCustomRoles({ ...db.settings, customRoles: body.settings.customRoles })
         : getResolvedCustomRoles(db.settings);
 
-    if (role === 'super_admin' && Array.isArray(body.settings.customRoles) && Array.isArray(db.staffAccounts)) {
+    if (isSystemAdmin && Array.isArray(body.settings.customRoles) && Array.isArray(db.staffAccounts)) {
       const validCustomRoleIds = new Set(incomingCustomRoles.map((r) => r.id));
       for (const acc of db.staffAccounts) {
         if (acc.customRoleId && !validCustomRoleIds.has(acc.customRoleId)) acc.customRoleId = undefined;
@@ -411,7 +407,7 @@ export function runStoreConfigUpdateInTx(
     for (const k of SECRET_KEYS) delete cleanIncomingSettings[k];
 
     const pickRoleUser = (key: string, fallback: string) =>
-      role === 'super_admin' && !actor.customRoleId && typeof body.settings[key] === 'string' && body.settings[key].trim()
+      isSystemAdmin && typeof body.settings[key] === 'string' && body.settings[key].trim()
         ? body.settings[key].trim()
         : (db.settings as any)[key] || fallback;
 
@@ -456,7 +452,7 @@ export function runStoreConfigUpdateInTx(
   }
 
   if (body.mergeCanonicalCatalog === true) {
-    if (role !== 'super_admin') {
+    if (!isGeneralManager) {
       throw new CommandError('عزل الأدوار: مزامنة الكتالوج المعتمد متاحة للمدير العام فقط (403)', 403);
     }
     const canonicalSyncSummary = runMergeCanonicalCatalogInTx(db, actor);

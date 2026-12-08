@@ -96,16 +96,16 @@ export const ROLE_META: Record<
   { label: string; shortLabel: string; badgeClass: string; portalLabel: string }
 > = {
   super_admin: {
-    label: 'المدير العام',
-    shortLabel: 'الإدارة',
+    label: 'مدير عام وأدمن',
+    shortLabel: 'الأدمن',
     badgeClass: 'bg-[#231710] text-[#FAF6F0] border-[#231710]',
-    portalLabel: 'لوحة التحكم الكاملة',
+    portalLabel: 'صلاحية كاملة + إدارة الحسابات والصلاحيات',
   },
   admin: {
-    label: 'المدير العام',
-    shortLabel: 'الإدارة',
-    badgeClass: 'bg-[#231710] text-[#FAF6F0] border-[#231710]',
-    portalLabel: 'لوحة التحكم الكاملة',
+    label: 'مدير عام',
+    shortLabel: 'مدير عام',
+    badgeClass: 'bg-blue-50 text-blue-900 border-blue-200',
+    portalLabel: 'لوحة الإدارة الكاملة (بدون إدارة الحسابات)',
   },
   accountant: {
     label: 'المحاسب المالي',

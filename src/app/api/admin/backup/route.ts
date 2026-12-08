@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
     let actorDisplayName = 'النسخ الاحتياطي التلقائي (جهاز الديسكتوب)';
 
     if (!isDesktopSecretValid) {
-      const auth = verifyAdminRequest(request, ['super_admin']);
+      const auth = verifyAdminRequest(request, ['super_admin', 'admin']);
       if (!auth.isAuthenticated) {
         return NextResponse.json(
           { error: auth.error || 'غير مصرح بالوصول — يتطلب صلاحية المدير العام أو رمز النسخ الاحتياطي المعتمد' },

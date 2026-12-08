@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
       const matched = (db.staffAccounts || []).find(
         (acc) =>
           acc.active !== false &&
-          normalizeAdminRole(acc.role) === 'super_admin' &&
+          (acc.role === 'super_admin' || acc.role === 'admin') &&
           String(acc.username || '').trim().toLowerCase() === cleanUser
       );
       if (matched && verifyPasswordConstantTime(cleanPass, matched.passwordHash)) {
@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!authorized) {
-      const auth = verifyAdminRequest(request, ['super_admin']);
+      const auth = verifyAdminRequest(request, ['super_admin', 'admin']);
       if (auth.isAuthenticated) {
         authorized = true;
         actorUsername = auth.username || 'admin';

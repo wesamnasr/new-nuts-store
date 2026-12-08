@@ -95,15 +95,16 @@ export function useAdminSession({ storeData, refreshStore, applyStoreSnapshot, s
       const requestedUrlTab = getRequestedTabFromUrl();
       const isRequestedAllowed =
         requestedUrlTab &&
-        ((!resolvedCustomRoleId && (resolvedRole === 'super_admin' || resolvedRole === 'admin')) ||
-          (requestedUrlTab !== 'permissions' &&
-            (serverPerms.includes(requestedUrlTab as AdminPermissionId) ||
-              hasRolePermission(
-                resolvedRole,
-                requestedUrlTab as AdminPermissionId,
-                storeData?.settings,
-                resolvedCustomRoleId || undefined
-              ))));
+        (requestedUrlTab === 'permissions'
+          ? !resolvedCustomRoleId && resolvedRole === 'super_admin'
+          : (!resolvedCustomRoleId && (resolvedRole === 'super_admin' || resolvedRole === 'admin')) ||
+            serverPerms.includes(requestedUrlTab as AdminPermissionId) ||
+            hasRolePermission(
+              resolvedRole,
+              requestedUrlTab as AdminPermissionId,
+              storeData?.settings,
+              resolvedCustomRoleId || undefined
+            ));
       const fallbackDefaultTab: AdminTab = resolvedCustomRoleId
         ? ((serverPerms[0] as AdminTab) || getDefaultTabForRole(resolvedRole))
         : getDefaultTabForRole(resolvedRole);

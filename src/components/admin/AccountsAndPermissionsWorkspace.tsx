@@ -270,6 +270,8 @@ export default function AccountsAndPermissionsWorkspace({
         setNewRoleChoice={staff.setNewRoleChoice}
         newUsername={staff.newUsername}
         setNewUsername={staff.setNewUsername}
+        newEmail={staff.newEmail}
+        setNewEmail={staff.setNewEmail}
         newPassword={staff.newPassword}
         setNewPassword={staff.setNewPassword}
         newPhone={staff.newPhone}
@@ -283,6 +285,8 @@ export default function AccountsAndPermissionsWorkspace({
         setEditDisplayName={staff.setEditDisplayName}
         editUsername={staff.editUsername}
         setEditUsername={staff.setEditUsername}
+        editEmail={staff.editEmail}
+        setEditEmail={staff.setEditEmail}
         editRoleChoice={staff.editRoleChoice}
         setEditRoleChoice={staff.setEditRoleChoice}
         editPassword={staff.editPassword}

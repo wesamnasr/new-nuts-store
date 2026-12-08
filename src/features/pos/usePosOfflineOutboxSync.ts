@@ -28,6 +28,7 @@ import { markNetworkConnectivityState, isBrowserNetworkOffline } from '@/lib/off
 interface UsePosOfflineOutboxSyncParams {
   posAuthenticated: boolean;
   posToken: string;
+  posStaffUsername?: string;
   selectedRegisterId: string;
   activeShift: PosShift | null;
   posShifts: PosShift[];
@@ -44,6 +45,7 @@ interface UsePosOfflineOutboxSyncParams {
 export function usePosOfflineOutboxSync({
   posAuthenticated,
   posToken,
+  posStaffUsername,
   selectedRegisterId,
   activeShift,
   posShifts,
@@ -315,6 +317,7 @@ export function usePosOfflineOutboxSync({
         baseOrders: recentPosOrders,
         baseReturns: posReturns,
         selectedRegisterId,
+        actorUsername: posStaffUsername,
         offlineOps,
         offlineInvoices,
         offlineReturns,
@@ -326,6 +329,7 @@ export function usePosOfflineOutboxSync({
       recentPosOrders,
       posReturns,
       selectedRegisterId,
+      posStaffUsername,
       offlineOps,
       offlineInvoices,
       offlineReturns,

@@ -252,6 +252,7 @@ export function projectOfflineOperationsState(params: {
   baseOrders: Order[];
   baseReturns: PosReturnRecord[];
   selectedRegisterId: string;
+  actorUsername?: string;
   offlineOps: PosOfflineOpRecord[];
   offlineInvoices: Order[];
   offlineReturns: PosReturnRecord[];
@@ -450,9 +451,15 @@ export function projectOfflineOperationsState(params: {
       new Date(a.openedAt || a.startTime || 0).getTime()
   );
   const regId = params.selectedRegisterId || 'reg-1';
-  const effectiveActiveShift =
-    effectivePosShifts.find((s) => s.status === 'open' && (s.registerId || 'reg-1') === regId) ||
-    null;
+  const cleanActorUser = String(params.actorUsername || '').trim().toLowerCase();
+  const effectiveActiveShift = cleanActorUser
+    ? effectivePosShifts.find(
+        (s) => s.status === 'open' && String(s.cashierId || '').trim().toLowerCase() === cleanActorUser
+      ) || null
+    : params.baseActiveShift?.id && shiftMap.get(params.baseActiveShift.id)?.status === 'open'
+      ? shiftMap.get(params.baseActiveShift.id)!
+      : effectivePosShifts.find((s) => s.status === 'open' && (s.registerId || 'reg-1') === regId) ||
+        null;
   const latestClosedOnReg = effectivePosShifts.find(
     (s) => s.status === 'closed' && (s.registerId || 'reg-1') === regId
   );

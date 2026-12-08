@@ -106,19 +106,24 @@ export function runOpenShiftInTx(
     matchedReg?.name ||
     (registerId === 'reg-1' ? 'ماكينة كاشير 1 (الرئيسية)' : `ماكينة كاشير (${registerId})`);
 
-  const existingOpenOnReg = db.posShifts.find(
-    (s) => s.status === 'open' && (s.registerId || 'reg-1') === registerId
+  const existingOpenForSameUser = db.posShifts.find(
+    (s) =>
+      s.status === 'open' &&
+      String(s.cashierId || '').trim().toLowerCase() === verifiedShiftCashierId.toLowerCase()
   );
-  if (existingOpenOnReg) {
+  if (existingOpenForSameUser) {
     throw new CommandError(
-      `توجد وردية مفتوحة بالفعل على «${registerName}» برقم ${existingOpenOnReg.shiftNumber} (${existingOpenOnReg.cashierName}) — يجب تقفيلها وجرد الدرج أولاً قبل فتح وردية جديدة.`,
+      `لديك وردية مفتوحة بالفعل برقم ${existingOpenForSameUser.shiftNumber} (${existingOpenForSameUser.cashierName}) — لا يصح وجود ورديتين مفتوحتين لنفس المستخدم. يرجى إغلاق ورديتك الحالية أولاً.`,
       400
     );
   }
 
-  const prevClosedOnReg = db.posShifts.find(
-    (s) => s.status === 'closed' && (s.registerId || 'reg-1') === registerId
+  const hasAnyOpenShiftOnReg = db.posShifts.some(
+    (s) => s.status === 'open' && (s.registerId || 'reg-1') === registerId
   );
+  const prevClosedOnReg = hasAnyOpenShiftOnReg
+    ? undefined
+    : db.posShifts.find((s) => s.status === 'closed' && (s.registerId || 'reg-1') === registerId);
   const rawOpening = body.openingCash ?? body.startingCash;
   const hasExplicitOpening =
     rawOpening !== undefined &&

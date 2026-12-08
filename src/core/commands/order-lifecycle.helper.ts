@@ -332,7 +332,7 @@ export function runOrderDeleteInTx(
   actor: CommandActor,
   orderId: string
 ): { orders: Order[] } {
-  if (actor.role && actor.role !== 'super_admin') {
+  if (actor.role && actor.role !== 'super_admin' && actor.role !== 'admin') {
     throw new CommandError('عزل الأدوار: حذف الطلبات متاح للأدمن (المدير) فقط (403 Forbidden)', 403);
   }
   if (!orderId) {

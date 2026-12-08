@@ -27,19 +27,22 @@ export function resolveActiveShift(
   const openList = (shifts || []).filter((s) => s.status === 'open');
   if (openList.length === 0) return undefined;
 
-  if (requestedShiftId) {
-    const byId = openList.find((s) => s.id === requestedShiftId || s.shiftNumber === requestedShiftId);
+  if (requestedShiftId && requestedShiftId.trim()) {
+    const cleanId = requestedShiftId.trim();
+    const byId = openList.find((s) => s.id === cleanId || s.shiftNumber === cleanId);
     if (byId) return byId;
+  }
+
+  const cleanIdentity = String(cashierIdentity || '').trim().toLowerCase();
+  if (cleanIdentity) {
+    return openList.find(
+      (s) => String(s.cashierId || '').trim().toLowerCase() === cleanIdentity
+    );
   }
 
   if (requestedRegisterId && requestedRegisterId.trim()) {
     const cleanReg = requestedRegisterId.trim();
     return openList.find((s) => (s.registerId || 'reg-1') === cleanReg);
-  }
-
-  if (cashierIdentity) {
-    const byCashier = openList.find((s) => s.cashierId === cashierIdentity);
-    if (byCashier) return byCashier;
   }
 
   return openList[0];

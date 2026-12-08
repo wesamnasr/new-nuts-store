@@ -9,8 +9,8 @@ import {
 } from '@/types/store';
 
 export const ROLE_LABELS_AR: Record<SystemRole, string> = {
-  super_admin: 'الأدمن (المدير العام)',
-  admin: 'الأدمن (المدير العام)',
+  super_admin: 'مدير عام وأدمن',
+  admin: 'مدير عام',
   supplier: 'مسؤول التوريدات والمخزون (داخلي)',
   cashier: 'الكاشير (نقطة البيع وتجهيز الطلبات)',
   accountant: 'المحاسب (المراجعة المالية والورديات)',

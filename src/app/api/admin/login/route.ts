@@ -269,11 +269,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 1. Authoritative Multi-Staff Directory Resolution (scrypt-hashed individual staff accounts ONLY)
+    // 1. Authoritative Multi-Staff Directory Resolution (scrypt-hashed individual staff accounts by username OR email)
     let matchedStaffAccount: StaffAccount | undefined;
     if (hasUsernameInput && Array.isArray(db.staffAccounts)) {
       const candidateStaff = db.staffAccounts.find(
-        (acc) => acc.username.trim().toLowerCase() === normalizedInputUser
+        (acc) =>
+          acc.username.trim().toLowerCase() === normalizedInputUser ||
+          (Boolean(acc.email) && acc.email!.trim().toLowerCase() === normalizedInputUser)
       );
 
       if (candidateStaff) {

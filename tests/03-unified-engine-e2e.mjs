@@ -748,8 +748,12 @@ try {
       const snapBoth = accountingMetrics.computeTodaySnapshot([], dbStore.getDb().posShifts);
       assert.equal(snapBoth.drawerCash, 700);
       await assert.rejects(() => commands.executeShift({ mode: 'close_shift', actor: cash1Actor, body: { registerId: 'reg-1', shiftId: 'missing-shift', actualClosingCash: 300, cupsActualRemaining: 10 } }), (e) => e?.status === 404);
-      // Seamless Open/Close Shift Policy: cash2Actor continuing on reg-1 open shift can close it directly without Manager PIN, audited under cash2Actor
-      await commands.executeShift({ mode: 'close_shift', actor: cash2Actor, body: { registerId: 'reg-1', shiftId: reg1Sh.id, actualClosingCash: 300, floatCarriedForward: 300, cupsActualRemaining: 10 } });
+      // Per-user parallel shifts: cash2Actor cannot close cash1Actor's shift (403); each cashier closes their own shift
+      await assert.rejects(
+        () => commands.executeShift({ mode: 'close_shift', actor: cash2Actor, body: { registerId: 'reg-1', shiftId: reg1Sh.id, actualClosingCash: 300, floatCarriedForward: 300, cupsActualRemaining: 10 } }),
+        (e) => e?.status === 403
+      );
+      await commands.executeShift({ mode: 'close_shift', actor: cash1Actor, body: { registerId: 'reg-1', shiftId: reg1Sh.id, actualClosingCash: 300, floatCarriedForward: 300, cupsActualRemaining: 10 } });
       await commands.executeShift({ mode: 'close_shift', actor: cash2Actor, body: { registerId: 'reg-2', shiftId: reg2Sh.id, actualClosingCash: 400, floatCarriedForward: 0, cupsActualRemaining: 10 } });
       await assert.rejects(() => commands.executeShift({ mode: 'open_shift', actor: cash2Actor, body: { registerId: 'reg-1', openingCash: 200, cupsOpeningCount: 10, employeePassword: C2_PASS } }), (e) => e?.status === 403);
       const shortOpen = await commands.executeShift({ mode: 'open_shift', actor: cash2Actor, body: { registerId: 'reg-1', openingCash: 200, floatDifferenceReason: 'opening_shortage', cupsOpeningCount: 10, employeePassword: C2_PASS, managerPin: MANAGER_PIN } });

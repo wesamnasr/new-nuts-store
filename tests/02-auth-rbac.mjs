@@ -304,6 +304,59 @@ try {
     const supGranted = auth.sanitizeStoreDataForRole({ ...db, settings: customSettings }, 'supplier');
     assert.ok(supGranted.orders.length > 0);
     assert.ok(supGranted.coupons.length > 0);
+
+    // Verify super_admin (الأدمن) vs admin (مدير عام) strict boundary:
+    // admin has full General Manager store access, but ONLY super_admin can access /api/admin/staff or modify rolePermissions
+    const staffRoute = h.loadSrc('app/api/admin/staff/route.ts');
+    const freshOwnerAcc = db.staffAccounts.find((a) => a.role === 'super_admin');
+    const freshSuperAdminToken = auth.generateAdminToken(freshOwnerAcc.passwordHash, 'super_admin', {
+      staffId: freshOwnerAcc.id,
+      username: freshOwnerAcc.username,
+      displayName: freshOwnerAcc.displayName,
+    }).token;
+    const createGmRes = await staffRoute.POST(
+      makeReq('http://localhost:3000/api/admin/staff', 'POST', freshSuperAdminToken, {
+        username: 'gm_ahmed_test',
+        email: 'ahmed.gm@hafsahnuts.com',
+        displayName: 'أستاذ أحمد',
+        role: 'admin',
+        password: '58392047',
+      })
+    );
+    assert.equal(createGmRes.status, 201, 'super_admin must create General Manager (admin) with numeric password & email');
+
+    const gmEmailLogin = await loginRoute.POST(
+      makeReq('http://localhost:3000/api/admin/login', 'POST', '', {
+        username: 'ahmed.gm@hafsahnuts.com',
+        password: '58392047',
+      })
+    );
+    assert.equal(gmEmailLogin.status, 200, 'Login by email + numeric password must succeed');
+    const gmData = await gmEmailLogin.json();
+    assert.equal(gmData.role, 'admin', 'General Manager role must stay admin (not super_admin)');
+    assert.equal(gmData.displayName, 'أستاذ أحمد');
+
+    // General Manager (admin) CAN update general store settings, but gets 403 on /api/admin/staff and rolePermissions
+    assert.equal(
+      (await storeRoute.PUT(makeReq('http://localhost:3000/api/store', 'PUT', gmData.token, { settings: { ...dbStore.getDb().settings, workingHours: '10 ص - 12 م' } }))).status,
+      200,
+      'General Manager (admin) must be allowed to update operational store settings'
+    );
+    assert.equal(
+      (await staffRoute.GET(makeReq('http://localhost:3000/api/admin/staff', 'GET', gmData.token))).status,
+      403,
+      'General Manager (admin) must get 403 on GET /api/admin/staff (reserved for super_admin only)'
+    );
+    assert.equal(
+      (await staffRoute.POST(makeReq('http://localhost:3000/api/admin/staff', 'POST', gmData.token, { username: 'rogue1', displayName: 'تجربة', role: 'cashier', password: '73918264' }))).status,
+      403,
+      'General Manager (admin) must get 403 on POST /api/admin/staff'
+    );
+    assert.equal(
+      (await storeRoute.PUT(makeReq('http://localhost:3000/api/store', 'PUT', gmData.token, { rolePermissions: customSettings.rolePermissions }))).status,
+      403,
+      'General Manager (admin) must get 403 when attempting to alter rolePermissions'
+    );
   });
 
   await h.runCheck('AUTH-07: Login UI contains ZERO leaked staff usernames or client-side role selectors (AGENTS.md)', async () => {

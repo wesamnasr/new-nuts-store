@@ -77,14 +77,15 @@ export default function AdminDashboardPage() {
   const coupons = storeData?.coupons || [];
   const settings = storeData?.settings;
 
+  const isSystemAdmin = !session.currentCustomRoleId && session.currentRole === 'super_admin';
   const isFullAdmin =
     !session.currentCustomRoleId &&
     (session.currentRole === 'super_admin' || session.currentRole === 'admin');
 
   const canAccessTab = useCallback(
     (tabId: AdminTab): boolean => {
+      if (tabId === 'permissions') return isSystemAdmin;
       if (isFullAdmin) return true;
-      if (tabId === 'permissions') return isFullAdmin;
       return hasRolePermission(
         session.currentRole,
         tabId as AdminPermissionId,
@@ -92,7 +93,7 @@ export default function AdminDashboardPage() {
         session.currentCustomRoleId || undefined
       );
     },
-    [isFullAdmin, session.currentRole, session.currentCustomRoleId, settings]
+    [isSystemAdmin, isFullAdmin, session.currentRole, session.currentCustomRoleId, settings]
   );
 
   // Preferences & global Ctrl+K shortcut
@@ -162,16 +163,16 @@ export default function AdminDashboardPage() {
   // RBAC guard on activeTab
   useEffect(() => {
     if (!settings) return;
-    if (session.currentRole === 'super_admin' || session.currentRole === 'admin') return;
-    if (!session.currentCustomRoleId && session.currentRole === 'delivery_rider') {
-      window.location.replace('/rider');
-      return;
-    }
-    if (activeTab === 'permissions') {
-      showToast('ليس لديك صلاحيات للوصول إلى صفحة الحسابات والصلاحيات');
+    if (activeTab === 'permissions' && !isSystemAdmin) {
+      showToast('التحكم في الحسابات والصلاحيات وكلمات المرور متاح للأدمن فقط');
       const fallbackTab = getDefaultTabForRole(session.currentRole);
       setActiveTab(fallbackTab);
       updateUrlQueryParams({ tab: fallbackTab }, { replace: true });
+      return;
+    }
+    if (session.currentRole === 'super_admin' || session.currentRole === 'admin') return;
+    if (!session.currentCustomRoleId && session.currentRole === 'delivery_rider') {
+      window.location.replace('/rider');
       return;
     }
     if (!canAccessTab(activeTab)) {

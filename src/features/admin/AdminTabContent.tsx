@@ -375,7 +375,7 @@ export default function AdminTabContent(props: AdminTabContentProps) {
         />
       )}
 
-      {activeTab === 'permissions' && isFullAdmin && (
+      {activeTab === 'permissions' && currentRole === 'super_admin' && !session.currentCustomRoleId && (
         <AccountsAndPermissionsWorkspace
           adminToken={session.adminToken}
           rolePermissions={getResolvedRolePermissions(settings)}

@@ -42,6 +42,7 @@ export function useStaffAccountsState({
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
   const [newDisplayName, setNewDisplayName] = useState<string>('');
   const [newUsername, setNewUsername] = useState<string>('');
+  const [newEmail, setNewEmail] = useState<string>('');
   const [newPassword, setNewPassword] = useState<string>('');
   const [newRoleChoice, setNewRoleChoice] = useState<string>('cashier');
   const [newPhone, setNewPhone] = useState<string>('');
@@ -50,6 +51,7 @@ export function useStaffAccountsState({
   const [editingAccount, setEditingAccount] = useState<StaffAccountPublic | null>(null);
   const [editDisplayName, setEditDisplayName] = useState<string>('');
   const [editUsername, setEditUsername] = useState<string>('');
+  const [editEmail, setEditEmail] = useState<string>('');
   const [editRoleChoice, setEditRoleChoice] = useState<string>('cashier');
   const [editPassword, setEditPassword] = useState<string>('');
   const [editPhone, setEditPhone] = useState<string>('');
@@ -129,6 +131,7 @@ export function useStaffAccountsState({
     const roleCounts: Record<string, number> = {
       all: staffList.length,
       super_admin: 0,
+      admin: 0,
       accountant: 0,
       cashier: 0,
       supplier: 0,
@@ -142,7 +145,7 @@ export function useStaffAccountsState({
       if (acc.customRoleId && customRolesMap.has(acc.customRoleId)) {
         customCounts[acc.customRoleId] = (customCounts[acc.customRoleId] || 0) + 1;
       } else {
-        const r = acc.role === 'admin' ? 'super_admin' : acc.role;
+        const r = acc.role || 'cashier';
         roleCounts[r] = (roleCounts[r] || 0) + 1;
       }
     }
@@ -156,9 +159,8 @@ export function useStaffAccountsState({
         const targetCustomId = roleFilter.slice('custom:'.length);
         if (s.customRoleId !== targetCustomId) return false;
       } else if (roleFilter !== 'all') {
-        const normalizedRole = s.role === 'admin' ? 'super_admin' : s.role;
         if (s.customRoleId && customRolesMap.has(s.customRoleId)) return false;
-        if (normalizedRole !== roleFilter) return false;
+        if (s.role !== roleFilter) return false;
       }
       if (statusFilter === 'active' && s.active === false) return false;
       if (statusFilter === 'inactive' && s.active !== false) return false;
@@ -167,6 +169,7 @@ export function useStaffAccountsState({
         const hit =
           (s.displayName || '').toLowerCase().includes(q) ||
           (s.username || '').toLowerCase().includes(q) ||
+          (s.email || '').toLowerCase().includes(q) ||
           (s.phone || '').toLowerCase().includes(q) ||
           (s.notes || '').toLowerCase().includes(q) ||
           customName.toLowerCase().includes(q);
@@ -197,6 +200,7 @@ export function useStaffAccountsState({
         body: JSON.stringify({
           displayName: newDisplayName.trim(),
           username: newUsername.trim(),
+          email: newEmail.trim() || undefined,
           password: newPassword,
           role,
           ...(customRoleId ? { customRoleId } : {}),
@@ -213,6 +217,7 @@ export function useStaffAccountsState({
       notify(`تم إنشاء حساب الموظف «${data.account.displayName}» بنجاح`);
       setNewDisplayName('');
       setNewUsername('');
+      setNewEmail('');
       setNewPassword('');
       setNewPhone('');
       setNewNotes('');
@@ -229,12 +234,11 @@ export function useStaffAccountsState({
     setEditingAccount(acc);
     setEditDisplayName(acc.displayName);
     setEditUsername(acc.username);
+    setEditEmail(acc.email || '');
     setEditRoleChoice(
       acc.customRoleId && customRolesMap.has(acc.customRoleId)
         ? `custom:${acc.customRoleId}`
-        : acc.role === 'admin'
-          ? 'super_admin'
-          : acc.role
+        : acc.role
     );
     setEditPassword('');
     setEditPhone(acc.phone || '');
@@ -255,6 +259,7 @@ export function useStaffAccountsState({
           id: editingAccount.id,
           displayName: editDisplayName.trim(),
           username: editUsername.trim(),
+          email: editEmail.trim(),
           role,
           customRoleId,
           password: editPassword.trim() || undefined,
@@ -268,8 +273,7 @@ export function useStaffAccountsState({
         notify(data.error || 'تعذر حفظ التعديلات', 'error');
         return;
       }
-      const resolvedEditedRole: AdminRole =
-        data.account?.role === 'admin' ? 'super_admin' : data.account?.role || 'super_admin';
+      const resolvedEditedRole: AdminRole = data.account?.role || 'super_admin';
       if (data.rotatedToken) {
         notifyAdminSessionUpdated({
           token: data.rotatedToken,
@@ -378,6 +382,8 @@ export function useStaffAccountsState({
     setNewDisplayName,
     newUsername,
     setNewUsername,
+    newEmail,
+    setNewEmail,
     newPassword,
     setNewPassword,
     newRoleChoice,
@@ -392,6 +398,8 @@ export function useStaffAccountsState({
     setEditDisplayName,
     editUsername,
     setEditUsername,
+    editEmail,
+    setEditEmail,
     editRoleChoice,
     setEditRoleChoice,
     editPassword,

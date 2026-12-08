@@ -37,7 +37,7 @@ export function buildAdminNavItems(params: {
     { id: 'operations', group: 'inventory', label: 'أدوات التشغيل والأسعار', icon: <FileText className="w-4 h-4" />, roles: ['super_admin', 'admin', 'accountant'] },
     { id: 'accounting_portal', group: 'accounting', label: 'المحاسبة', icon: <TrendingUp className="w-4 h-4" />, roles: ['super_admin', 'admin', 'accountant'] },
     { id: 'hr_delivery', group: 'management', label: 'شركاء التوصيل والموظفين', icon: <Users className="w-4 h-4" />, roles: ['super_admin', 'admin'] },
-    { id: 'permissions', group: 'management', label: 'الحسابات والصلاحيات', icon: <KeyRound className="w-4 h-4" />, roles: ['super_admin', 'admin'] },
+    { id: 'permissions', group: 'management', label: 'الحسابات والصلاحيات', icon: <KeyRound className="w-4 h-4" />, roles: ['super_admin'] },
     { id: 'settings', group: 'management', label: 'الإعدادات', icon: <Settings className="w-4 h-4" />, roles: ['super_admin', 'admin'] },
   ];
 }
@@ -70,7 +70,8 @@ export function formatLoggedUserHeaderLabel(
     !GENERIC_SEED_DISPLAY_NAMES.has(rawDisplay) &&
     rawDisplay.toLowerCase() !== cleanUser.toLowerCase();
 
-  if (isCustomDisplay && cleanUser) return `${rawDisplay} (${cleanUser})`;
+  if (isCustomDisplay) return rawDisplay;
+  if (rawDisplay && !GENERIC_SEED_DISPLAY_NAMES.has(rawDisplay)) return rawDisplay;
   if (cleanUser) return cleanUser;
   if (rawDisplay) return rawDisplay;
   return fallbackRoleLabel;
@@ -82,11 +83,14 @@ export function getRoleHeaderBadge(
   currentUsername?: string | null,
   currentDisplayName?: string | null
 ) {
-  let roleLabel = 'المدير العام';
-  let cls = 'bg-blue-50 text-blue-800 border-blue-200';
+  let roleLabel = 'مدير عام وأدمن';
+  let cls = 'bg-[#231710] text-[#FAF6F0] border-[#231710]';
   if (currentCustomRoleName) {
     roleLabel = currentCustomRoleName;
     cls = 'bg-slate-100 text-slate-800 border-slate-300';
+  } else if (currentRole === 'admin') {
+    roleLabel = 'مدير عام';
+    cls = 'bg-blue-50 text-blue-900 border-blue-200';
   } else if (currentRole === 'supplier') {
     roleLabel = 'مسؤول التوريدات والمخزون';
     cls = 'bg-amber-50 text-amber-800 border-amber-200';
@@ -94,7 +98,7 @@ export function getRoleHeaderBadge(
     roleLabel = 'المحاسب';
     cls = 'bg-emerald-50 text-emerald-800 border-emerald-200';
   } else if (currentRole === 'cashier') {
-    roleLabel = 'الكاشير';
+    roleLabel = 'كاشير';
     cls = 'bg-blue-50 text-blue-800 border-blue-200';
   } else if (currentRole === 'delivery_rider') {
     roleLabel = 'مندوب التوصيل';
