@@ -23,6 +23,9 @@ import {
   getResolvedPageContent,
   getResolvedReceiptConfig,
   getResolvedThemeConfig,
+  getSafeImageUrl,
+  upgradeLegacyCategoryImage,
+  upgradeLegacyProductImage,
 } from '@/lib/defaults';
 import { getResolvedBarcodeLabelConfig } from '@/lib/barcode-label-config';
 import { ensureConfigRowExists, mapPayloadRows } from './shared';
@@ -60,8 +63,14 @@ export async function queryStorefrontDirect(): Promise<DatabaseSchema> {
     return {
       ...configSlice,
       settings: normalizedSettings,
-      categories: mapPayloadRows<Category>(catRows),
-      products: mapPayloadRows<Product>(prodRows),
+      categories: mapPayloadRows<Category>(catRows).map((c) => ({
+        ...c,
+        image: upgradeLegacyCategoryImage(c.id, getSafeImageUrl(c.image)),
+      })),
+      products: mapPayloadRows<Product>(prodRows).map((p) => ({
+        ...p,
+        image: upgradeLegacyProductImage(p.id, getSafeImageUrl(p.image)),
+      })),
       coupons: mapPayloadRows<Coupon>(couponRows),
       orders: [],
       vipMembers: [],
