@@ -51,9 +51,10 @@ function shouldAllowCashDrawerKick(payload) {
   if (!payload || payload.openDrawer !== true || payload.isReprint === true) return false;
   const mode = typeof payload.mode === 'string' ? payload.mode.trim().toLowerCase() : 'receipt';
   if (mode === 'sticker' || mode === 'zreport' || mode === 'prep_ticket') return false;
+  if (mode === 'expense') return true;
   if (mode === 'return') {
     const rm = String(payload.refundMethod || '').trim().toLowerCase();
-    return rm === 'cash' || rm === 'cod';
+    return rm === 'cash' || rm === 'cod' || rm === 'cash_drawer';
   }
   if (payload.paymentMethod !== undefined && payload.paymentMethod !== null) {
     const method = String(payload.paymentMethod).trim().toLowerCase();
@@ -327,6 +328,8 @@ async function printThermalHtml({
   paperWidthMm = 80,
   publicRootDir = '',
   printEngine = 'auto',
+  kickDrawer = false,
+  drawerProfile = 'strong_100ms',
 }) {
   const preparedHtml = await inlineReceiptImages(html, publicRootDir);
   const mode = String(printEngine || 'auto').trim().toLowerCase();
@@ -341,6 +344,8 @@ async function printThermalHtml({
         printerName,
         paperWidthMm,
         cutPaper: true,
+        kickDrawer: Boolean(kickDrawer) && drawerProfile !== 'driver_blank_job',
+        drawerProfile,
       });
       if (rawRes.ok) return rawRes;
       if (mode === 'escpos_raw' && !rawRes.nonEscPos) return rawRes;

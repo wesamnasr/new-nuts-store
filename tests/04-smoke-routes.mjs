@@ -317,6 +317,17 @@ try {
       true
     );
     assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'return', refundMethod: 'cash' }), true);
+    assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'return', refundMethod: 'cash_drawer' }), true);
+    assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'expense' }), true);
+
+    // Every ESC p / DLE DC4 drawer pulse byte MUST stay <= 0x78 (< 128) so signed-int8 STM32 firmwares never drop pulses
+    for (const [pKey, pDef] of Object.entries(printerMod.DRAWER_PROFILES)) {
+      if (!pDef.hexBytes) continue;
+      for (const hex of pDef.hexBytes.split(',')) {
+        const val = parseInt(hex.trim(), 16);
+        assert.ok(val < 0x80, `Drawer profile ${pKey} byte 0x${hex} must be < 0x80 for signed-char firmware safety`);
+      }
+    }
 
     // Non-cash / Reprint / Non-receipt MUST NEVER kick drawer
     for (const nonCash of ['card', 'vodafone_cash', 'instapay', 'credit', 'vip_wallet']) {

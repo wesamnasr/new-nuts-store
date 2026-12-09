@@ -96,30 +96,38 @@ export default function SupermarketReceiptModal({
     effectiveMode === 'receipt' &&
       order &&
       (order.paymentMethod === 'cod' ||
+        (order.paymentMethod as string) === 'cash' ||
         (order.paymentMethod === 'split' &&
           Array.isArray(order.paymentSplits) &&
-          order.paymentSplits.some((s) => s.method === 'cod' && Number(s.amount) > 0)))
+          order.paymentSplits.some(
+            (s) => (s.method === 'cod' || (s.method as string) === 'cash') && Number(s.amount) > 0
+          )))
   );
-  const isCashReturn = Boolean(effectiveMode === 'return' && returnRecord?.refundMethod === 'cash');
+  const isCashReturn = Boolean(
+    effectiveMode === 'return' &&
+      (returnRecord?.refundMethod === 'cash' ||
+        (returnRecord?.refundMethod as string) === 'cash_drawer')
+  );
+  const isCashExpense = Boolean(effectiveMode === 'expense' && expenseRecord);
   // Never auto-open drawer when reprinting an archived receipt or printing a Barista Prep Ticket!
   const shouldAutoKickDrawer =
     !isReprint &&
     effectiveMode !== 'prep_ticket' &&
     settings?.autoOpenCashDrawer !== false &&
-    (isCashOrder || isCashReturn);
+    (isCashOrder || isCashReturn || isCashExpense);
 
   const receiptConfig = getResolvedReceiptConfig(settings);
   const configuredPaperWidthMm = receiptConfig.paperWidthMm;
   const isNarrow58 = mode === 'sticker' || configuredPaperWidthMm === 58;
 
-  // Task 5: True Silent Auto-Print — when auto-print is active on a fresh sale/return (not reprint),
+  // Task 5: True Silent Auto-Print — when auto-print is active on a fresh sale/return/expense (not reprint),
   // hide preview while printing silently; if printing fails, IMMEDIATELY reveal preview + error so printing never fails silently!
   const isSilentAutoPrintMode = Boolean(
     autoPrintOnMount &&
       !isReprint &&
       !silentPrintFailed &&
-      (effectiveMode === 'receipt' || effectiveMode === 'return') &&
-      Boolean(order || returnRecord)
+      (effectiveMode === 'receipt' || effectiveMode === 'return' || effectiveMode === 'expense') &&
+      Boolean(order || returnRecord || expenseRecord)
   );
 
   // Convert any <img> logos inside receipt element to inline base64 data URIs on web online.

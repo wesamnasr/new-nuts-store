@@ -15,6 +15,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const {
+  getDrawerKickBuffer,
   isNonEscPosPrinterName,
   sendRawFileToPrinterOnce,
   shutdownDrawerWorker,
@@ -311,7 +312,14 @@ async function renderHtmlToEscPosBytes({ html, paperWidthMm = 80, cutPaper = tru
   }
 }
 
-async function printThermalEscPosRaw({ html, printerName = '', paperWidthMm = 80, cutPaper = true }) {
+async function printThermalEscPosRaw({
+  html,
+  printerName = '',
+  paperWidthMm = 80,
+  cutPaper = true,
+  kickDrawer = false,
+  drawerProfile = 'strong_100ms',
+}) {
   if (process.platform !== 'win32') {
     return { ok: false, nonEscPos: true, error: 'WinSpool RAW مدعوم على ويندوز فقط' };
   }
@@ -321,12 +329,14 @@ async function printThermalEscPosRaw({ html, printerName = '', paperWidthMm = 80
   }
 
   const encoded = await renderHtmlToEscPosBytes({ html, paperWidthMm, cutPaper });
+  const kickBuf = kickDrawer ? getDrawerKickBuffer(drawerProfile) : Buffer.alloc(0);
+  const finalBytes = kickBuf.length > 0 ? Buffer.concat([kickBuf, encoded.bytes]) : encoded.bytes;
   const tmpFile = path.join(
     os.tmpdir(),
     `hafsa-escpos-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.bin`
   );
   try {
-    fs.writeFileSync(tmpFile, encoded.bytes);
+    fs.writeFileSync(tmpFile, finalBytes);
     let sendRes = await sendRawFileToPrinterOnce(cleanPrinter, tmpFile);
     if (!sendRes.ok && sendRes.workerDied) {
       shutdownDrawerWorker();
@@ -338,6 +348,7 @@ async function printThermalEscPosRaw({ html, printerName = '', paperWidthMm = 80
         engine: 'escpos_raw',
         printerName: sendRes.printerName || cleanPrinter || 'الطابعة الافتراضية',
         heightMm: encoded.heightMm,
+        drawerKicked: kickBuf.length > 0,
         error: null,
       };
     }

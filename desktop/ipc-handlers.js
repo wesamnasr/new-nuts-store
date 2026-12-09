@@ -47,18 +47,23 @@ function registerDesktopIpcHandlers(ctx) {
   ipcMain.handle('mizan:print-silent', async (_event, payload) => {
     const cfg = readConfig();
     const targetPrinter = payload?.printerName || cfg.printerName || '';
+    const drawerProfile = cfg.drawerProfile || 'strong_100ms';
+    const allowKick = shouldAllowCashDrawerKick(payload);
     const printRes = await printThermalHtml({
       html: payload.html,
       printerName: targetPrinter,
       paperWidthMm: payload.paperWidthMm || 80,
       publicRootDir: PUBLIC_ROOT,
       printEngine: payload?.printEngine || cfg.printEngine || 'auto',
+      kickDrawer: allowKick,
+      drawerProfile,
     });
-    let drawerKicked = false;
+    let drawerKicked = Boolean(printRes.drawerKicked);
     let drawerError = null;
-    // Defense-in-depth Cash-Only Hardware Policy Guard (UX_CONSTITUTION.md §3)
-    if (shouldAllowCashDrawerKick(payload)) {
-      const kickRes = await openCashDrawer(targetPrinter, cfg.drawerProfile || 'strong_100ms');
+    // Defense-in-depth Cash-Only Hardware Policy Guard (UX_CONSTITUTION.md §3):
+    // If RAW print did not already embed the kick pulse (e.g. GDI driver mode), send standalone pulse now.
+    if (allowKick && !drawerKicked) {
+      const kickRes = await openCashDrawer(targetPrinter, drawerProfile);
       drawerKicked = Boolean(kickRes.ok);
       drawerError = kickRes.error || null;
     }

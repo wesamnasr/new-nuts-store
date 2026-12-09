@@ -7,28 +7,19 @@ const { spawn } = require('child_process');
 const readline = require('readline');
 
 const VIRTUAL_PRINTER_PATTERNS = [
-  /microsoft print to pdf/i,
-  /microsoft xps/i,
-  /onenote/i,
-  /^fax$/i,
-  /send to onenote/i,
-  /adobe pdf/i,
-  /foxit.*pdf/i,
-  /pdfcreator/i,
-  /cutepdf/i,
+  /microsoft print to pdf/i, /microsoft xps/i, /onenote/i, /^fax$/i,
+  /send to onenote/i, /adobe pdf/i, /foxit.*pdf/i, /pdfcreator/i, /cutepdf/i,
 ];
 
 const OFFICE_A4_PRINTER_PATTERNS = [
   /\bhp\b.*(laserjet|deskjet|officejet|envy|smart tank|neverstop)/i,
-  /\bcanon\b/i,
-  /\bbrother\b/i,
-  /\bricoh\b/i,
-  /\bkyocera\b/i,
-  /\bxerox\b/i,
-  /\bsamsung\b/i,
-  /\blexmark\b/i,
-  /\bkonica\b/i,
+  /\b(canon|brother|ricoh|kyocera|xerox|samsung|lexmark|konica)\b/i,
   /\bepson\b.*(l\d{3,4}|ecotank|workforce|expression|stylus)/i,
+];
+
+const BARCODE_LABEL_PRINTER_PATTERNS = [
+  /\b(xp|gp|rp|tp)[-\s]?(235|245|350|360|365|370|420|450|460|470|490)b?\b/i,
+  /\b(tsc|zebra|godex|argox|honeywell|datamax|sato|niimbot|barcode|label|sticker)\b/i,
 ];
 
 function isVirtualPrinterName(name) {
@@ -37,30 +28,54 @@ function isVirtualPrinterName(name) {
   return VIRTUAL_PRINTER_PATTERNS.some((re) => re.test(clean));
 }
 
+function isBarcodeLabelPrinterName(name) {
+  const clean = String(name || '').trim();
+  if (!clean) return false;
+  return BARCODE_LABEL_PRINTER_PATTERNS.some((re) => re.test(clean));
+}
+
 function isNonEscPosPrinterName(name) {
   const clean = String(name || '').trim();
   if (!clean) return false;
-  return isVirtualPrinterName(clean) || OFFICE_A4_PRINTER_PATTERNS.some((re) => re.test(clean));
+  return (
+    isVirtualPrinterName(clean) ||
+    isBarcodeLabelPrinterName(clean) ||
+    OFFICE_A4_PRINTER_PATTERNS.some((re) => re.test(clean))
+  );
 }
 
+// IMPORTANT: Keep all ESC p (1B 70 m t1 t2) timing bytes strictly <= 0x78 (< 127) with t2 >= t1!
+// Many Xprinter / Rongta / Zywell STM32 firmwares parse t1/t2 as signed int8_t and silently drop 0xFA / 0xFF!
 const DRAWER_PROFILES = {
   standard: {
-    label: 'قياسي ESC/POS (50ms — Pin 2 + Pin 5)',
-    hexBytes: '1B,70,00,19,FA,1B,70,01,19,FA',
+    label: 'قياسي ESC/POS (60ms — Pin 2 + Pin 5)',
+    hexBytes: '1B,40,1B,70,00,1E,78,1B,70,01,1E,78',
   },
   strong_100ms: {
-    label: 'نبضة قوية 100ms (موصى به لدروج XPrinter / Rongta)',
-    hexBytes: '1B,70,00,32,FF,1B,70,01,32,FF',
+    label: 'نبضة شاملة قوية 120ms (XPrinter / Rongta / Epson — Pin 2+5 + RealTime)',
+    hexBytes: '1B,40,1B,70,00,3C,78,1B,70,01,3C,78,10,14,01,00,04,10,14,01,01,04',
   },
   max_200ms: {
-    label: 'نبضة ممتدة شاملة (200ms + Epson + Star BEL)',
-    hexBytes: '1B,70,00,64,FF,1B,70,01,64,FF,1B,70,30,32,78,07',
+    label: 'نبضة قصوى شاملة 200ms (ESC/POS + ASCII + RealTime + Star)',
+    hexBytes: '1B,40,1B,70,00,64,78,1B,70,01,64,78,1B,70,30,3C,78,1B,70,31,3C,78,10,14,01,00,08,07',
   },
   driver_blank_job: {
     label: 'عبر تعريف ويندوز مباشرة (للطابعات غير الداعمة لـ RAW)',
     hexBytes: '',
   },
 };
+
+function getDrawerKickBuffer(profileId = 'strong_100ms') {
+  const prof = DRAWER_PROFILES[profileId] || DRAWER_PROFILES.strong_100ms;
+  if (!prof.hexBytes) return Buffer.alloc(0);
+  return Buffer.from(
+    prof.hexBytes
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((h) => parseInt(h, 16))
+  );
+}
 
 let drawerWorker = null;
 let drawerWorkerRl = null;
@@ -161,8 +176,14 @@ while ($true) {
     }
     if ([string]::IsNullOrWhiteSpace($targetPrinter)) {
       try {
-        $def = Get-CimInstance Win32_Printer -Filter "Default = True" | Select-Object -First 1
-        if ($def -and $def.Name) { $targetPrinter = $def.Name }
+        $allP = @(Get-CimInstance Win32_Printer)
+        $nonVirt = @($allP | Where-Object { $_.Name -notmatch "(?i)(microsoft print to pdf|microsoft xps|onenote|^fax$|adobe pdf|foxit|pdfcreator|cutepdf|laserjet|deskjet|officejet|smart tank|\bcanon\b|\bbrother\b|\bricoh\b|\bkyocera\b|\bxerox\b|\bsamsung\b|\blexmark\b|\bkonica\b|ecotank|\b(xp|gp|rp|tp)[-\s]?(235|245|350|360|365|370|420|450|460|470|490)b?\b|barcode|label|sticker|\btsc\b|\bzebra\b|\bgodex\b)" })
+        $pick = ($nonVirt | Where-Object { -not $_.WorkOffline -and $_.Default } | Select-Object -First 1)
+        if (-not $pick) { $pick = ($nonVirt | Where-Object { -not $_.WorkOffline -and $_.Name -match "(?i)(80|58|pos|receipt|thermal|xprinter|rongta|epson|tm-t|rp|xp|hprt|zywell|bixolon)" } | Select-Object -First 1) }
+        if (-not $pick) { $pick = ($nonVirt | Where-Object { -not $_.WorkOffline } | Select-Object -First 1) }
+        if (-not $pick) { $pick = ($nonVirt | Select-Object -First 1) }
+        if (-not $pick) { $pick = ($allP | Where-Object { $_.Default } | Select-Object -First 1) }
+        if ($pick -and $pick.Name) { $targetPrinter = $pick.Name }
       } catch {}
     }
     if ([string]::IsNullOrWhiteSpace($targetPrinter)) {
@@ -282,7 +303,7 @@ function ensureDrawerWorker() {
   drawerWorkerReady = false;
   drawerWorkerStderr = '';
   const encodedScript = Buffer.from(DRAWER_WORKER_SCRIPT, 'utf16le').toString('base64');
-  drawerWorker = spawn(
+  const proc = spawn(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodedScript],
     {
@@ -290,16 +311,19 @@ function ensureDrawerWorker() {
       windowsHide: true,
     }
   );
+  drawerWorker = proc;
 
-  if (drawerWorker.stderr) {
-    drawerWorker.stderr.on('data', (chunk) => {
-      drawerWorkerStderr = (drawerWorkerStderr + chunk.toString('utf-8')).slice(-600);
+  if (proc.stderr) {
+    proc.stderr.on('data', (chunk) => {
+      if (drawerWorker === proc) {
+        drawerWorkerStderr = (drawerWorkerStderr + chunk.toString('utf-8')).slice(-600);
+      }
     });
   }
 
   if (drawerWorkerStartupTimer) clearTimeout(drawerWorkerStartupTimer);
   drawerWorkerStartupTimer = setTimeout(() => {
-    if (!drawerWorkerReady) {
+    if (drawerWorker === proc && !drawerWorkerReady) {
       const detail = drawerWorkerStderr.trim()
         ? ` — تفاصيل: ${drawerWorkerStderr.trim().slice(0, 180)}`
         : '';
@@ -310,8 +334,10 @@ function ensureDrawerWorker() {
     }
   }, 10000);
 
-  drawerWorkerRl = readline.createInterface({ input: drawerWorker.stdout });
-  drawerWorkerRl.on('line', (rawLine) => {
+  const rl = readline.createInterface({ input: proc.stdout });
+  drawerWorkerRl = rl;
+  rl.on('line', (rawLine) => {
+    if (drawerWorker !== proc) return;
     const line = String(rawLine || '').trim();
     if (!line) return;
     if (line === 'READY') {
@@ -354,27 +380,25 @@ function ensureDrawerWorker() {
     }
   });
 
-  drawerWorker.on('error', (err) => {
+  proc.on('error', (err) => {
+    if (drawerWorker !== proc) return;
     if (drawerWorkerStartupTimer) {
       clearTimeout(drawerWorkerStartupTimer);
       drawerWorkerStartupTimer = null;
     }
-    flushDrawerQueueWithError(`تعذر تشغيل PowerShell لفتح الدرج: ${err.message}`);
     drawerWorker = null;
+    flushDrawerQueueWithError(`تعذر تشغيل PowerShell لفتح الدرج: ${err.message}`);
   });
 
-  drawerWorker.on('exit', (code) => {
+  proc.on('exit', (code) => {
+    try { rl.close(); } catch {}
+    if (drawerWorker !== proc) return;
     drawerWorkerReady = false;
     if (drawerWorkerStartupTimer) {
       clearTimeout(drawerWorkerStartupTimer);
       drawerWorkerStartupTimer = null;
     }
-    if (drawerWorkerRl) {
-      try {
-        drawerWorkerRl.close();
-      } catch {}
-      drawerWorkerRl = null;
-    }
+    drawerWorkerRl = null;
     drawerWorker = null;
     const detail = drawerWorkerStderr.trim()
       ? ` (${drawerWorkerStderr.trim().slice(0, 160)})`
@@ -403,92 +427,56 @@ function shutdownDrawerWorker() {
     } catch {}
     drawerWorkerRl = null;
   }
-  if (drawerWorker && !drawerWorker.killed) {
-    try {
-      drawerWorker.stdin.write('EXIT\n');
-    } catch {}
-    try {
-      drawerWorker.kill();
-    } catch {}
-  }
+  const oldProc = drawerWorker;
   drawerWorker = null;
+  if (oldProc && !oldProc.killed) {
+    try { oldProc.stdin.write('EXIT\n'); } catch {}
+    try { oldProc.kill(); } catch {}
+  }
+}
+
+function enqueueDrawerJob(spec, timeoutMsg, failMsg) {
+  return new Promise((resolve) => {
+    try {
+      ensureDrawerWorker();
+      const job = { ...spec, resolve, timer: null, queueTimer: null };
+      job.queueTimer = setTimeout(() => {
+        const idx = drawerQueue.indexOf(job);
+        if (idx !== -1) {
+          drawerQueue.splice(idx, 1);
+          resolve({ ok: false, workerDied: true, error: timeoutMsg });
+        }
+      }, 11000);
+      drawerQueue.push(job);
+      pumpDrawerQueue();
+    } catch (err) {
+      resolve({ ok: false, workerDied: true, error: err?.message || failMsg });
+    }
+  });
 }
 
 function openCashDrawerRawOnce(printerName = '', profileId = 'strong_100ms') {
   const chosenProfile = DRAWER_PROFILES[profileId] || DRAWER_PROFILES.strong_100ms;
-  return new Promise((resolve) => {
-    try {
-      ensureDrawerWorker();
-      const job = {
-        printerName: String(printerName || '').trim(),
-        profileId,
-        hexBytes: chosenProfile.hexBytes,
-        resolve,
-        timer: null,
-        queueTimer: null,
-      };
-      job.queueTimer = setTimeout(() => {
-        const idx = drawerQueue.indexOf(job);
-        if (idx !== -1) {
-          drawerQueue.splice(idx, 1);
-          resolve({
-            ok: false,
-            workerDied: true,
-            error: 'انتهت مهلة انتظار عامل فتح الدرج — تحقق من عدم حظر PowerShell وإعادة المحاولة.',
-          });
-        }
-      }, 11000);
-      drawerQueue.push(job);
-      pumpDrawerQueue();
-    } catch (err) {
-      resolve({
-        ok: false,
-        workerDied: true,
-        error: err?.message || 'تعذر إرسال نبضة فتح درج النقدية إلى الطابعة',
-      });
-    }
-  });
+  return enqueueDrawerJob(
+    { printerName: String(printerName || '').trim(), profileId, hexBytes: chosenProfile.hexBytes },
+    'انتهت مهلة انتظار عامل فتح الدرج — تحقق من عدم حظر PowerShell وإعادة المحاولة.',
+    'تعذر إرسال نبضة فتح درج النقدية إلى الطابعة'
+  );
 }
 
 function sendRawFileToPrinterOnce(printerName = '', filePath = '') {
-  return new Promise((resolve) => {
-    try {
-      ensureDrawerWorker();
-      const job = {
-        kind: 'rawfile',
-        printerName: String(printerName || '').trim(),
-        filePath: String(filePath || ''),
-        profileId: 'escpos_raw',
-        resolve,
-        timer: null,
-        queueTimer: null,
-      };
-      job.queueTimer = setTimeout(() => {
-        const idx = drawerQueue.indexOf(job);
-        if (idx !== -1) {
-          drawerQueue.splice(idx, 1);
-          resolve({
-            ok: false,
-            workerDied: true,
-            error: 'انتهت مهلة إرسال بيانات الطباعة الحرارية إلى الطابعة.',
-          });
-        }
-      }, 11000);
-      drawerQueue.push(job);
-      pumpDrawerQueue();
-    } catch (err) {
-      resolve({
-        ok: false,
-        workerDied: true,
-        error: err?.message || 'تعذر إرسال بيانات الطباعة الحرارية إلى الطابعة',
-      });
-    }
-  });
+  return enqueueDrawerJob(
+    { kind: 'rawfile', printerName: String(printerName || '').trim(), filePath: String(filePath || ''), profileId: 'escpos_raw' },
+    'انتهت مهلة إرسال بيانات الطباعة الحرارية إلى الطابعة.',
+    'تعذر إرسال بيانات الطباعة الحرارية إلى الطابعة'
+  );
 }
 
 module.exports = {
   DRAWER_PROFILES,
+  getDrawerKickBuffer,
   isVirtualPrinterName,
+  isBarcodeLabelPrinterName,
   isNonEscPosPrinterName,
   translateDrawerWin32Error,
   warmupDrawerWorker,
