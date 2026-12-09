@@ -254,6 +254,7 @@ export function verifyAndPriceOnlineItems(
         ...rawItem,
         weightId: dbWeight.id,
         weightLabel: dbWeight.label,
+        ...(dbWeight.id === 'w-piece-1' ? { customWeightGrams: dbWeight.weightGrams } : {}),
         productImage: getSafeImageUrl(rawItem.productImage || dbProduct.image),
         unitPrice,
         quantity,

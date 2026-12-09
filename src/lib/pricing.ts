@@ -164,6 +164,61 @@ export function isUnitProduct(product?: Product | null): boolean {
   return product?.sellingMode === 'unit';
 }
 
+/**
+ * Returns true when a weight-based product is ALSO enabled for individual piece sales
+ * derived from `piecesPerKg` (عدد القطع في الكيلو).
+ */
+export function hasDualPieceSale(product?: Product | null): boolean {
+  if (!product || isUnitProduct(product)) return false;
+  const pcs = Number(product.piecesPerKg);
+  return Boolean(product.allowPieceSale && Number.isFinite(pcs) && pcs > 0);
+}
+
+/**
+ * Exact weight of 1 piece in grams (`1000 / piecesPerKg`), rounded to 3 decimals (milligram precision)
+ * so unified `stockKg` inventory deductions match exact physical weight.
+ */
+export function getPieceWeightGrams(product: Product): number {
+  const pcs = Math.max(1, Number(product.piecesPerKg) || 1);
+  return Math.round((1000 / pcs) * 1000) / 1000;
+}
+
+/**
+ * Selling price of 1 piece: uses `piecePriceOverride` if explicitly set (> 0),
+ * otherwise computes `pricePerKg / piecesPerKg` automatically.
+ */
+export function getCalculatedPiecePrice(product: Product): number {
+  if (
+    typeof product.piecePriceOverride === 'number' &&
+    Number.isFinite(product.piecePriceOverride) &&
+    product.piecePriceOverride > 0
+  ) {
+    return Math.round(product.piecePriceOverride * 100) / 100;
+  }
+  const pcs = Math.max(1, Number(product.piecesPerKg) || 1);
+  const w1000 = product.weights?.find(
+    (w) => (w.weightGrams || w.grams) === 1000 || w.id === 'w-1000'
+  );
+  const kiloPrice =
+    (typeof product.pricePerKg === 'number' && product.pricePerKg > 0 ? product.pricePerKg : 0) ||
+    w1000?.price ||
+    0;
+  return Math.round((kiloPrice / pcs) * 100) / 100;
+}
+
+/**
+ * Raw WAC cost of 1 piece (`costPerKg / piecesPerKg`).
+ */
+export function getCalculatedPieceCost(product: Product): number {
+  const pcs = Math.max(1, Number(product.piecesPerKg) || 1);
+  const kiloPrice =
+    product.pricePerKg ||
+    product.weights?.find((w) => (w.weightGrams || w.grams) === 1000)?.price ||
+    400;
+  const costPerKg = product.costPerKg || Math.round(kiloPrice * 0.72 * 100) / 100;
+  return Math.round((costPerKg / pcs) * 100) / 100;
+}
+
 export function getProductStockUnitLabel(product?: Product | null): string {
   if (isUnitProduct(product)) {
     return product?.unitLabel?.trim() || 'قطعة';
@@ -1714,6 +1769,34 @@ export function parseScaleBarcode(
             : rawValue >= 1 && rawValue <= 99
               ? rawValue
               : 1;
+        if (!isUnitProduct(resolvedFound.product) && hasDualPieceSale(resolvedFound.product)) {
+          const pieceGrams = getPieceWeightGrams(resolvedFound.product);
+          const piecePrice = getCalculatedPiecePrice(resolvedFound.product);
+          const pieceCost = getCalculatedPieceCost(resolvedFound.product);
+          const netProfit = Math.round((piecePrice - pieceCost) * 100) / 100;
+          return {
+            product: resolvedFound.product,
+            weightGrams: pieceGrams,
+            barcodeKind: 'sku',
+            matchedVariant: {
+              id: 'w-piece-1',
+              label: 'قطعة واحدة',
+              weightGrams: pieceGrams,
+              grams: pieceGrams,
+              price: piecePrice,
+            },
+            quantity: pcs,
+            calc: {
+              weightGrams: pieceGrams,
+              weightLabel: 'قطعة واحدة',
+              unitPrice: piecePrice,
+              rawCostEgp: pieceCost,
+              netProfitEgp: netProfit,
+              marginPercent: piecePrice > 0 ? Math.round((netProfit / piecePrice) * 1000) / 10 : 0,
+              barcodeLabel: scaleClean,
+            },
+          };
+        }
         const unitScan = buildProductScanResult(
           resolvedFound.product,
           resolvedFound.index,
@@ -1889,21 +1972,25 @@ export function getResolvedProductWeights(
     ];
   }
 
+  const storedWeightVariants = Array.isArray(product.weights)
+    ? product.weights.filter((w) => w.id !== 'w-piece-1' && !w.id?.startsWith('w-piece-'))
+    : [];
+
   let list: WeightVariant[];
-  if (product.weights && product.weights.length >= 4) {
-    list = [...product.weights];
+  if (storedWeightVariants.length >= 4) {
+    list = [...storedWeightVariants];
   } else {
-    const kiloWeight = product.weights?.find((w) => (w.grams || w.weightGrams) === 1000);
+    const kiloWeight = storedWeightVariants.find((w) => (w.grams || w.weightGrams) === 1000);
     const fallbackKiloPrice =
       product.pricePerKg ||
       kiloWeight?.price ||
-      (product.weights?.[0]?.price ? product.weights[0].price * 4 : 400);
+      (storedWeightVariants[0]?.price ? storedWeightVariants[0].price * 4 : 400);
     const generated = generateWeightsFromKiloPrice(
       fallbackKiloPrice,
       kiloWeight?.originalPrice
     );
     list = generated.map((gw) => {
-      const existing = product.weights?.find(
+      const existing = storedWeightVariants.find(
         (ew) => (ew.grams || ew.weightGrams) === gw.weightGrams
       );
       return existing
@@ -1919,6 +2006,27 @@ export function getResolvedProductWeights(
     list.push(generate2000gWeightVariant(kiloPrice, kiloWeight?.originalPrice));
   }
 
+  if (hasDualPieceSale(product)) {
+    const pieceGrams = getPieceWeightGrams(product);
+    const piecePrice = getCalculatedPiecePrice(product);
+    const kiloWeight = list.find((w) => (w.grams || w.weightGrams) === 1000);
+    const pcs = Math.max(1, Number(product.piecesPerKg) || 1);
+    const pieceOrigPrice =
+      !product.piecePriceOverride &&
+      kiloWeight?.originalPrice &&
+      kiloWeight.originalPrice > (product.pricePerKg || kiloWeight.price)
+        ? Math.round((kiloWeight.originalPrice / pcs) * 100) / 100
+        : undefined;
+    list.push({
+      id: 'w-piece-1',
+      label: 'قطعة واحدة',
+      weightGrams: pieceGrams,
+      grams: pieceGrams,
+      price: piecePrice,
+      ...(pieceOrigPrice && pieceOrigPrice > piecePrice ? { originalPrice: pieceOrigPrice } : {}),
+    });
+  }
+
   return list;
 }
 
@@ -1926,6 +2034,9 @@ export function getResolvedProductWeights(
  * Shared short weight/unit label formatter for buttons across ProductCard, ProductModal, and POS.
  */
 export function getShortWeightLabel(w: WeightVariant): string {
+  if (w.id === 'w-piece-1' || w.id?.startsWith('w-piece-')) {
+    return 'بالقطعة';
+  }
   if (w.unitsCount || w.id?.startsWith('u-')) {
     return w.label;
   }

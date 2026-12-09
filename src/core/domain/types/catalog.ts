@@ -116,6 +116,9 @@ export interface Product {
   roastOptions: RoastOption[];
   weights: WeightVariant[];
   sellingMode?: ProductSellingMode; // 'weight' (default) | 'unit' (sold by piece/pack)
+  allowPieceSale?: boolean;  // Allows a weight product to ALSO be sold by individual piece
+  piecesPerKg?: number;      // Number of pieces in 1 Kg (computes piece price = pricePerKg / piecesPerKg)
+  piecePriceOverride?: number; // Optional manual piece price override; when omitted, auto-computed from pricePerKg / piecesPerKg
   unitLabel?: string;        // e.g. "قطعة", "عبوة", "علبة", "زجاجة"
   unitPrice?: number;        // Selling price per unit when sellingMode === 'unit'
   unitCost?: number;         // Raw cost per unit when sellingMode === 'unit'

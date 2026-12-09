@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Image as ImageIcon, Package, Save, SlidersHorizontal, X } from 'lucide-react';
 import type { Category, Product } from '@/types/store';
 import { getSafeImageUrl } from '@/lib/defaults';
+import { getCalculatedPiecePrice, hasDualPieceSale } from '@/lib/pricing';
 import { preventEnterFormSubmit } from '@/lib/form-guards';
 import AdminProductBasicTab from './AdminProductBasicTab';
 import { getResolvedSalePrice, type ProductEditorTabId } from './product-editor.helpers';
@@ -80,6 +81,16 @@ export default function AdminProductEditorModal({
       e.preventDefault();
       setActiveTab('basic');
       setValidationError('يرجى إدخال سعر بيع صحيح أكبر من صفر.');
+      return;
+    }
+    if (
+      editingProduct.sellingMode !== 'unit' &&
+      editingProduct.allowPieceSale &&
+      !(Number(editingProduct.piecesPerKg) > 0)
+    ) {
+      e.preventDefault();
+      setActiveTab('basic');
+      setValidationError('يرجى تحديد عدد القطع في الكيلو الواحد (أكبر من صفر) لتفعيل البيع بالقطعة.');
       return;
     }
     setValidationError(null);
@@ -229,6 +240,14 @@ export default function AdminProductEditorModal({
             <span className="text-emerald-800 font-extrabold">
               {summaryPrice} {currencySymbol}
             </span>{' '}
+            {hasDualPieceSale(editingProduct) && (
+              <>
+                • القطعة:{' '}
+                <span className="text-amber-900 font-extrabold">
+                  {getCalculatedPiecePrice(editingProduct)} {currencySymbol}
+                </span>{' '}
+              </>
+            )}
             • الرصيد:{' '}
             <span className="text-slate-900 font-extrabold">
               {editingProduct.stockKg ?? 0} {summaryUnit}

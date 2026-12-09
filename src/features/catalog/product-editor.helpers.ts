@@ -39,25 +39,44 @@ export function getResolvedCostPrice(product: Product): number {
 
 export function switchProductSellingMode(
   product: Product,
-  targetMode: 'weight' | 'unit'
+  targetMode: 'weight' | 'dual' | 'unit'
 ): Product {
   const isUnit = product.sellingMode === 'unit';
-  if ((targetMode === 'unit') === isUnit) return product;
+  const isDual = !isUnit && Boolean(product.allowPieceSale);
+  if (
+    (targetMode === 'unit' && isUnit) ||
+    (targetMode === 'dual' && isDual) ||
+    (targetMode === 'weight' && !isUnit && !isDual)
+  ) {
+    return product;
+  }
 
-  if (targetMode === 'weight') {
-    const hasGramWeights = product.weights.some(
-      (w) => !w.unitsCount && w.weightGrams > 0 && w.weightGrams !== 1000
+  if (targetMode === 'weight' || targetMode === 'dual') {
+    const cleanWeights = product.weights.filter(
+      (w) => !w.unitsCount && w.id !== 'w-piece-1' && !w.id?.startsWith('w-piece-')
+    );
+    const hasGramWeights = cleanWeights.some(
+      (w) => w.weightGrams > 0 && w.weightGrams !== 1000
     );
     const baseKilo = product.pricePerKg && product.pricePerKg > 0 ? product.pricePerKg : 680;
+    const enableDual = targetMode === 'dual';
+    const nextPieces = enableDual
+      ? product.piecesPerKg && product.piecesPerKg > 0
+        ? product.piecesPerKg
+        : 60
+      : product.piecesPerKg;
     return {
       ...product,
       sellingMode: 'weight',
+      allowPieceSale: enableDual,
+      piecesPerKg: nextPieces,
       weights: hasGramWeights
-        ? product.weights
+        ? cleanWeights
         : [
-            { id: 'w-250', label: '250 جم (ربع كيلو)', weightGrams: 250, price: Math.round(baseKilo * 0.25) },
-            { id: 'w-500', label: '500 جم (نصف كيلو)', weightGrams: 500, price: Math.round(baseKilo * 0.5) },
-            { id: 'w-1000', label: '1 كجم (كيلو كامل)', weightGrams: 1000, price: baseKilo },
+            { id: 'w-125', label: 'ثمن 125 جم', weightGrams: 125, grams: 125, price: Math.round(baseKilo * 0.125) },
+            { id: 'w-250', label: '250 جم (ربع كيلو)', weightGrams: 250, grams: 250, price: Math.round(baseKilo * 0.25) },
+            { id: 'w-500', label: '500 جم (نصف كيلو)', weightGrams: 500, grams: 500, price: Math.round(baseKilo * 0.5) },
+            { id: 'w-1000', label: '1 كجم (كيلو كامل)', weightGrams: 1000, grams: 1000, price: baseKilo },
           ],
     };
   }
@@ -72,6 +91,7 @@ export function switchProductSellingMode(
   return {
     ...product,
     sellingMode: 'unit',
+    allowPieceSale: false,
     unitLabel: defUnitLabel,
     unitPrice: defUnitPrice,
     unitCost: defUnitCost,
@@ -169,7 +189,26 @@ export function createBlankProductDraft(categories: Category[]): Product {
 
 export function finalizeProductFromEditor(editingProduct: Product): Product {
   const isUnit = editingProduct.sellingMode === 'unit';
-  const cleanedWeights = editingProduct.weights.filter((w) => w.label.trim() && w.price > 0);
+  const cleanedWeights = editingProduct.weights.filter(
+    (w) =>
+      w.label.trim() &&
+      w.price > 0 &&
+      (isUnit || (w.id !== 'w-piece-1' && !w.id?.startsWith('w-piece-')))
+  );
+  const dualActive =
+    !isUnit &&
+    Boolean(editingProduct.allowPieceSale) &&
+    Number(editingProduct.piecesPerKg) > 0;
+  const resolvedPiecesPerKg = dualActive
+    ? Math.max(1, Math.round(Number(editingProduct.piecesPerKg) * 100) / 100)
+    : undefined;
+  const resolvedPieceOverride =
+    dualActive &&
+    typeof editingProduct.piecePriceOverride === 'number' &&
+    Number.isFinite(editingProduct.piecePriceOverride) &&
+    editingProduct.piecePriceOverride > 0
+      ? Math.round(editingProduct.piecePriceOverride * 100) / 100
+      : undefined;
   const resolvedUnitLabel = (editingProduct.unitLabel || 'قطعة').trim() || 'قطعة';
   const resolvedUnitPrice =
     typeof editingProduct.unitPrice === 'number' && editingProduct.unitPrice > 0
@@ -217,6 +256,9 @@ export function finalizeProductFromEditor(editingProduct: Product): Product {
     adHighlights: cleanedHighlights.length > 0 ? cleanedHighlights : undefined,
     proofImages: cleanedProofImages.length > 0 ? cleanedProofImages : undefined,
     sellingMode: isUnit ? 'unit' : 'weight',
+    allowPieceSale: dualActive,
+    piecesPerKg: resolvedPiecesPerKg,
+    piecePriceOverride: resolvedPieceOverride,
     ...(isUnit
       ? { unitLabel: resolvedUnitLabel, unitPrice: resolvedUnitPrice, unitCost: resolvedUnitCost, pricePerKg: resolvedUnitPrice, costPerKg: resolvedUnitCost }
       : { pricePerKg: derivedWeightPricePerKg, costPerKg: derivedWeightCostPerKg }),

@@ -27,9 +27,13 @@ import {
 import {
   calculatePosItemByAmountEgp,
   calculatePosItemByGrams,
+  getCalculatedPieceCost,
+  getCalculatedPiecePrice,
+  getPieceWeightGrams,
   getProductBarcode,
   getProductStockUnitLabel,
   getResolvedProductWeights,
+  hasDualPieceSale,
   isUnitProduct,
   normalizeBarcodeScanInput,
   productMatchesBarcodeQuery,
@@ -151,11 +155,12 @@ export default function PosDirectSalesPage({
   // Per-product remembered roast (when customized)
   const [cardRoasts, setCardRoasts] = useState<Record<string, string>>({});
 
-  // On-Demand Custom Scale / Roast / Sell-by-Amount Modal State
+  // On-Demand Custom Scale / Roast / Sell-by-Amount / Sell-by-Pieces Modal State
   const [scaleModalProduct, setScaleModalProduct] = useState<Product | null>(null);
-  const [scaleMode, setScaleMode] = useState<'by_amount_egp' | 'by_grams'>('by_amount_egp');
+  const [scaleMode, setScaleMode] = useState<'by_amount_egp' | 'by_grams' | 'by_pieces'>('by_amount_egp');
   const [scaleGramsInput, setScaleGramsInput] = useState<string>('250');
   const [scaleTargetEgpInput, setScaleTargetEgpInput] = useState<string>('50');
+  const [scalePiecesInput, setScalePiecesInput] = useState<string>('1');
   const [scaleRoast, setScaleRoast] = useState<string>('');
   const [scaleWorkerNotes, setScaleWorkerNotes] = useState<string>('');
   const [scaleSelectedAddons, setScaleSelectedAddons] = useState<ProductAddonOption[]>([]);
@@ -167,11 +172,19 @@ export default function PosDirectSalesPage({
   };
   const parsedScaleGrams = parseNumericDraft(scaleGramsInput);
   const parsedScaleTargetEgp = parseNumericDraft(scaleTargetEgpInput);
+  const parsedScalePieces = parseNumericDraft(scalePiecesInput);
   const isScaleGramsValid = Number.isFinite(parsedScaleGrams) && parsedScaleGrams > 0;
   const isScaleAmountValid = Number.isFinite(parsedScaleTargetEgp) && parsedScaleTargetEgp > 0;
+  const isScalePiecesValid = Number.isFinite(parsedScalePieces) && parsedScalePieces >= 1;
   const scaleGrams = isScaleGramsValid ? Math.round(parsedScaleGrams) : 0;
   const scaleTargetEgp = isScaleAmountValid ? Math.round(parsedScaleTargetEgp * 100) / 100 : 0;
-  const isScaleInputValid = scaleMode === 'by_amount_egp' ? isScaleAmountValid : isScaleGramsValid;
+  const scalePieces = isScalePiecesValid ? Math.max(1, Math.round(parsedScalePieces)) : 0;
+  const isScaleInputValid =
+    scaleMode === 'by_pieces'
+      ? isScalePiecesValid
+      : scaleMode === 'by_amount_egp'
+        ? isScaleAmountValid
+        : isScaleGramsValid;
 
   const shortageCount = useMemo(() => {
     return products.filter((p) => {
@@ -190,7 +203,7 @@ export default function PosDirectSalesPage({
       }
 
       if (sellingTypeFilter === 'weight' && isUnitProduct(p)) return false;
-      if (sellingTypeFilter === 'unit' && !isUnitProduct(p)) return false;
+      if (sellingTypeFilter === 'unit' && !isUnitProduct(p) && !hasDualPieceSale(p)) return false;
       if (sellingTypeFilter === 'low_stock') {
         const s = typeof p.stockKg === 'number' ? p.stockKg : 50;
         if (!(!p.inStock || s <= LOW_STOCK_THRESHOLD_KG)) return false;
@@ -261,6 +274,35 @@ export default function PosDirectSalesPage({
   const scaleCalculation = useMemo(() => {
     if (!scaleModalProduct) return null;
     const prodIdx = Math.max(0, products.findIndex((p) => p.id === scaleModalProduct.id));
+    if (scaleMode === 'by_pieces' && hasDualPieceSale(scaleModalProduct)) {
+      if (!isScalePiecesValid) {
+        return {
+          weightGrams: 0,
+          weightLabel: 'أدخل عدد قطع صحيحاً',
+          unitPrice: 0,
+          rawCostEgp: 0,
+          netProfitEgp: 0,
+          marginPercent: 0,
+          barcodeLabel: getProductBarcode(scaleModalProduct, prodIdx),
+        };
+      }
+      const onePieceGrams = getPieceWeightGrams(scaleModalProduct);
+      const onePiecePrice = getCalculatedPiecePrice(scaleModalProduct);
+      const onePieceCost = getCalculatedPieceCost(scaleModalProduct);
+      const totalGrams = Math.round(onePieceGrams * scalePieces * 10) / 10;
+      const totalPrice = Math.round(onePiecePrice * scalePieces * 100) / 100;
+      const totalCost = Math.round(onePieceCost * scalePieces * 100) / 100;
+      const netProfitEgp = Math.round((totalPrice - totalCost) * 100) / 100;
+      return {
+        weightGrams: totalGrams,
+        weightLabel: scalePieces === 1 ? 'قطعة واحدة' : `${scalePieces} قطعة`,
+        unitPrice: totalPrice,
+        rawCostEgp: totalCost,
+        netProfitEgp,
+        marginPercent: totalPrice > 0 ? Math.round((netProfitEgp / totalPrice) * 1000) / 10 : 0,
+        barcodeLabel: getProductBarcode(scaleModalProduct, prodIdx),
+      };
+    }
     if (scaleMode === 'by_amount_egp') {
       if (!isScaleAmountValid) {
         return {
@@ -292,8 +334,10 @@ export default function PosDirectSalesPage({
     scaleMode,
     scaleGrams,
     scaleTargetEgp,
+    scalePieces,
     isScaleGramsValid,
     isScaleAmountValid,
+    isScalePiecesValid,
     products,
   ]);
 
@@ -327,6 +371,30 @@ export default function PosDirectSalesPage({
     });
   };
 
+  // 1-Click Add Dual Piece (on a Weight + Piece Product)
+  const handleQuickAddDualPiece = (prod: Product, piecesQty: number = 1) => {
+    const prodIdx = Math.max(0, products.findIndex((p) => p.id === prod.id));
+    const roast = cardRoasts[prod.id] || prod.roastOptions?.[0] || '';
+    const piecePrice = getCalculatedPiecePrice(prod);
+    const pieceCost = getCalculatedPieceCost(prod);
+    const pieceGrams = getPieceWeightGrams(prod);
+
+    onAddPosItem({
+      cartItemId: `pos-piece-${prod.id}-${roast}`,
+      productId: prod.id,
+      productName: prod.name,
+      productImage: getSafeImageUrl(prod.image),
+      weightId: 'w-piece-1',
+      weightLabel: 'قطعة واحدة',
+      roastOption: roast,
+      unitPrice: piecePrice,
+      quantity: Math.max(1, Math.round(piecesQty)),
+      rawCostEgp: pieceCost,
+      customWeightGrams: pieceGrams,
+      barcodeLabel: getProductBarcode(prod, prodIdx),
+    });
+  };
+
   // 1-Click Add Weight Product using Unified Top Weight Bar
   const handleQuickAddWeight = (prod: Product, weightGrams: number) => {
     const prodIdx = Math.max(0, products.findIndex((p) => p.id === prod.id));
@@ -349,16 +417,17 @@ export default function PosDirectSalesPage({
     });
   };
 
-  // Open Scale / Roast / Amount Modal for a Product
+  // Open Scale / Roast / Amount / Pieces Modal for a Product
   const openProductScaleModal = (
     prod: Product,
-    defaultMode: 'by_amount_egp' | 'by_grams' = 'by_grams'
+    defaultMode: 'by_amount_egp' | 'by_grams' | 'by_pieces' = 'by_grams'
   ) => {
     setScaleModalProduct(prod);
-    setScaleMode(defaultMode);
+    setScaleMode(defaultMode === 'by_pieces' && !hasDualPieceSale(prod) ? 'by_grams' : defaultMode);
     setScaleRoast(cardRoasts[prod.id] || prod.roastOptions?.[0] || '');
     setScaleTargetEgpInput('50');
     setScaleGramsInput(String(activeWeightObj.grams > 0 ? activeWeightObj.grams : 250));
+    setScalePiecesInput('1');
     setScaleWorkerNotes('');
     setScaleSelectedAddons([]);
   };
@@ -374,6 +443,38 @@ export default function PosDirectSalesPage({
       Number(prepMethods.find((m) => m.name === scaleRoast)?.extraPrice || 0)
     );
     const addonsLabel = scaleSelectedAddons.map((a) => a.name).join(' + ');
+    if (scaleMode === 'by_pieces' && hasDualPieceSale(scaleModalProduct)) {
+      const prodIdx = Math.max(0, products.findIndex((p) => p.id === scaleModalProduct.id));
+      const onePiecePrice = Number(
+        (getCalculatedPiecePrice(scaleModalProduct) + addonsExtra + prepExtra).toFixed(2)
+      );
+      const onePieceCost = getCalculatedPieceCost(scaleModalProduct);
+      const onePieceGrams = getPieceWeightGrams(scaleModalProduct);
+      const pieceNotes = [addonsLabel ? `إضافات: ${addonsLabel}` : '', scaleWorkerNotes.trim()]
+        .filter(Boolean)
+        .join(' • ');
+      onAddPosItem({
+        cartItemId: `pos-piece-${scaleModalProduct.id}-${onePiecePrice}-${scaleRoast}-${pieceNotes}`,
+        productId: scaleModalProduct.id,
+        productName: scaleModalProduct.name,
+        productImage: getSafeImageUrl(scaleModalProduct.image),
+        weightId: 'w-piece-1',
+        weightLabel: 'قطعة واحدة',
+        roastOption: scaleRoast,
+        unitPrice: onePiecePrice,
+        quantity: scalePieces,
+        rawCostEgp: onePieceCost,
+        customWeightGrams: onePieceGrams,
+        barcodeLabel: getProductBarcode(scaleModalProduct, prodIdx),
+        workerNotes: pieceNotes || undefined,
+        selectedAddons:
+          scaleSelectedAddons.length > 0
+            ? scaleSelectedAddons.map((a) => ({ id: a.id, name: a.name, extraPrice: a.extraPrice }))
+            : undefined,
+      });
+      setScaleModalProduct(null);
+      return;
+    }
     const combinedNotes = [
       scaleMode === 'by_amount_egp' ? `بيع بالمبلغ (${fmtNum(scaleTargetEgp)} ${currencySymbol})` : '',
       addonsLabel ? `إضافات: ${addonsLabel}` : '',
@@ -680,6 +781,8 @@ export default function PosDirectSalesPage({
           {filteredProducts.map((prod) => {
             const prodIdx = Math.max(0, products.findIndex((p) => p.id === prod.id));
             const unitMode = isUnitProduct(prod);
+            const dualPieceMode = hasDualPieceSale(prod);
+            const dualPiecePrice = dualPieceMode ? getCalculatedPiecePrice(prod) : 0;
             const stockUnitLabel = getProductStockUnitLabel(prod);
             const unitVariants = unitMode ? getResolvedProductWeights(prod) : [];
             const activeRoast = cardRoasts[prod.id] || prod.roastOptions?.[0] || '';
@@ -724,6 +827,11 @@ export default function PosDirectSalesPage({
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-slate-900/90 text-white px-2 py-0.5 rounded-md shadow-xs">
                           <Package className="w-3 h-3" />
                           <span>قطعة</span>
+                        </span>
+                      ) : dualPieceMode ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-slate-900/90 text-white px-2 py-0.5 rounded-md shadow-xs tabular-nums">
+                          <Scale className="w-3 h-3" />
+                          <span>{fmtNum(prod.pricePerKg || 400)}/كجم • {fmtNum(dualPiecePrice)}/ق</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-slate-900/90 text-white px-2 py-0.5 rounded-md shadow-xs tabular-nums">
@@ -774,6 +882,11 @@ export default function PosDirectSalesPage({
                           <span className="inline-flex items-center gap-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 px-1.5 py-0.5 rounded">
                             <Package className="w-2.5 h-2.5" />
                             <span>قطعة</span>
+                          </span>
+                        ) : dualPieceMode ? (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold bg-amber-50 text-amber-950 border border-amber-300 px-1.5 py-0.5 rounded tabular-nums">
+                            <Scale className="w-2.5 h-2.5" />
+                            <span>{fmtNum(prod.pricePerKg || 400)}/كجم • {fmtNum(dualPiecePrice)}/ق</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 px-1.5 py-0.5 rounded tabular-nums">
@@ -835,64 +948,119 @@ export default function PosDirectSalesPage({
                       ))}
                     </div>
                   ) : (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={isBlockedOutOfStock}
-                        onClick={() => {
-                          if (isBlockedOutOfStock) {
-                            playCashierBeep(300, 0.2);
-                            showToast('نفد المخزون', `صنف "${prod.name}" غير متوفر حالياً`);
-                            return;
-                          }
-                          if (activeWeightMode === 'custom' || !activeWeightCalc) {
-                            openProductScaleModal(prod, 'by_amount_egp');
-                          } else {
-                            handleQuickAddWeight(prod, activeWeightObj.grams);
-                          }
-                        }}
-                        className={`flex-1 min-w-0 pos-touch-btn min-h-[44px] rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-1.5 transition group ${
-                          isBlockedOutOfStock
-                            ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
-                            : 'bg-slate-50 hover:bg-blue-700 text-slate-900 hover:text-white border border-slate-200 hover:border-blue-700 cursor-pointer'
-                        }`}
-                      >
-                        <span className="text-xs font-bold flex items-center gap-1 truncate min-w-0">
-                          <Plus className="w-3.5 h-3.5 shrink-0 text-blue-700 group-hover:text-white" />
-                          <span className="truncate">
-                            {activeWeightMode === 'custom' ? 'وزن / مبلغ' : activeWeightObj.label}
-                          </span>
-                        </span>
-                        {activeWeightCalc && (
-                          <span
-                            className={`text-xs font-extrabold tabular-nums shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md ${
+                    <div className="space-y-1.5">
+                      {!(dualPieceMode && sellingTypeFilter === 'unit') && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isBlockedOutOfStock}
+                            onClick={() => {
+                              if (isBlockedOutOfStock) {
+                                playCashierBeep(300, 0.2);
+                                showToast('نفد المخزون', `صنف "${prod.name}" غير متوفر حالياً`);
+                                return;
+                              }
+                              if (activeWeightMode === 'custom' || !activeWeightCalc) {
+                                openProductScaleModal(prod, 'by_amount_egp');
+                              } else {
+                                handleQuickAddWeight(prod, activeWeightObj.grams);
+                              }
+                            }}
+                            className={`flex-1 min-w-0 pos-touch-btn min-h-[44px] rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-1.5 transition group ${
                               isBlockedOutOfStock
-                                ? 'text-slate-400'
-                                : 'bg-slate-900 text-white group-hover:bg-white group-hover:text-blue-700'
+                                ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                                : 'bg-slate-50 hover:bg-blue-700 text-slate-900 hover:text-white border border-slate-200 hover:border-blue-700 cursor-pointer'
                             }`}
                           >
-                            {fmtNum(activeWeightCalc.unitPrice)} {currencySymbol}
-                          </span>
-                        )}
-                      </button>
+                            <span className="text-xs font-bold flex items-center gap-1 truncate min-w-0">
+                              <Plus className="w-3.5 h-3.5 shrink-0 text-blue-700 group-hover:text-white" />
+                              <span className="truncate">
+                                {activeWeightMode === 'custom' ? 'وزن / مبلغ' : activeWeightObj.label}
+                              </span>
+                            </span>
+                            {activeWeightCalc && (
+                              <span
+                                className={`text-xs font-extrabold tabular-nums shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md ${
+                                  isBlockedOutOfStock
+                                    ? 'text-slate-400'
+                                    : 'bg-slate-900 text-white group-hover:bg-white group-hover:text-blue-700'
+                                }`}
+                              >
+                                {fmtNum(activeWeightCalc.unitPrice)} {currencySymbol}
+                              </span>
+                            )}
+                          </button>
 
-                      <button
-                        type="button"
-                        disabled={isBlockedOutOfStock}
-                        onClick={() => openProductScaleModal(prod, 'by_grams')}
-                        title={
-                          activeRoast
-                            ? `تعديل التحميص (${activeRoast}) أو إدخال وزن / مبلغ حر`
-                            : 'تعديل التحميص أو وزن / مبلغ حر'
-                        }
-                        className={`pos-touch-btn min-h-[44px] w-11 rounded-xl border flex items-center justify-center shrink-0 transition ${
-                          isBlockedOutOfStock
-                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-                            : 'bg-white hover:bg-slate-100 text-slate-700 hover:text-slate-900 border-slate-300 cursor-pointer'
-                        }`}
-                      >
-                        <SlidersHorizontal className="w-4 h-4" />
-                      </button>
+                          <button
+                            type="button"
+                            disabled={isBlockedOutOfStock}
+                            onClick={() => openProductScaleModal(prod, 'by_grams')}
+                            title={
+                              activeRoast
+                                ? `تعديل التحميص (${activeRoast}) أو إدخال وزن / مبلغ حر`
+                                : 'تعديل التحميص أو وزن / مبلغ حر'
+                            }
+                            className={`pos-touch-btn min-h-[44px] w-11 rounded-xl border flex items-center justify-center shrink-0 transition ${
+                              isBlockedOutOfStock
+                                ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                                : 'bg-white hover:bg-slate-100 text-slate-700 hover:text-slate-900 border-slate-300 cursor-pointer'
+                            }`}
+                          >
+                            <SlidersHorizontal className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+
+                      {dualPieceMode && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isBlockedOutOfStock}
+                            onClick={() => {
+                              if (isBlockedOutOfStock) {
+                                playCashierBeep(300, 0.2);
+                                showToast('نفد المخزون', `صنف "${prod.name}" غير متوفر حالياً`);
+                                return;
+                              }
+                              handleQuickAddDualPiece(prod, 1);
+                            }}
+                            className={`flex-1 min-w-0 min-h-[38px] rounded-lg px-2.5 py-1 flex items-center justify-between gap-1.5 transition group ${
+                              isBlockedOutOfStock
+                                ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                                : 'bg-amber-50 hover:bg-[#D4AF37] text-[#231710] border border-amber-300 hover:border-[#D4AF37] cursor-pointer'
+                            }`}
+                          >
+                            <span className="text-xs font-extrabold flex items-center gap-1 truncate min-w-0">
+                              <Package className="w-3.5 h-3.5 shrink-0 text-amber-900 group-hover:text-[#231710]" />
+                              <span className="truncate">+ قطعة</span>
+                            </span>
+                            <span
+                              className={`text-xs font-black tabular-nums shrink-0 whitespace-nowrap px-2 py-0.5 rounded-md ${
+                                isBlockedOutOfStock
+                                  ? 'text-slate-400'
+                                  : 'bg-[#231710] text-white'
+                              }`}
+                            >
+                              {fmtNum(dualPiecePrice)} {currencySymbol}
+                            </span>
+                          </button>
+                          {sellingTypeFilter === 'unit' && (
+                            <button
+                              type="button"
+                              disabled={isBlockedOutOfStock}
+                              onClick={() => openProductScaleModal(prod, 'by_pieces')}
+                              title="تحديد عدد القطع أو البيع بالوزن"
+                              className={`min-h-[38px] w-10 rounded-lg border flex items-center justify-center shrink-0 transition ${
+                                isBlockedOutOfStock
+                                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300 cursor-pointer'
+                              }`}
+                            >
+                              <SlidersHorizontal className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -979,8 +1147,12 @@ export default function PosDirectSalesPage({
               </div>
             )}
 
-            {/* Mode Switcher: By EGP Amount vs By Weight Grams */}
-            <div className="grid grid-cols-2 gap-2 bg-[#FAF6F0] p-1 rounded-xl border border-[#E8E0D5]">
+            {/* Mode Switcher: By EGP Amount vs By Weight Grams vs By Pieces */}
+            <div
+              className={`grid ${
+                hasDualPieceSale(scaleModalProduct) ? 'grid-cols-3' : 'grid-cols-2'
+              } gap-2 bg-[#FAF6F0] p-1 rounded-xl border border-[#E8E0D5]`}
+            >
               <button
                 type="button"
                 onClick={() => setScaleMode('by_amount_egp')}
@@ -999,10 +1171,66 @@ export default function PosDirectSalesPage({
               >
                 وزن بالجرام (جم)
               </button>
+              {hasDualPieceSale(scaleModalProduct) && (
+                <button
+                  type="button"
+                  onClick={() => setScaleMode('by_pieces')}
+                  className={`min-h-[38px] py-1.5 rounded-lg font-cairo font-bold text-xs cursor-pointer transition ${
+                    scaleMode === 'by_pieces' ? 'bg-[#D4AF37] text-[#231710]' : 'text-[#231710]'
+                  }`}
+                >
+                  بالقطعة ({fmtNum(getCalculatedPiecePrice(scaleModalProduct))} {currencySymbol})
+                </button>
+              )}
             </div>
 
             {/* Input & Quick Buttons */}
-            {scaleMode === 'by_amount_egp' ? (
+            {scaleMode === 'by_pieces' && hasDualPieceSale(scaleModalProduct) ? (
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    dir="ltr"
+                    value={scalePiecesInput}
+                    onChange={(e) => {
+                      const cleaned = e.target.value.replace(/[^0-9٠-٩]/g, '');
+                      setScalePiecesInput(cleaned);
+                    }}
+                    placeholder="أدخل عدد القطع..."
+                    className={`w-full bg-[#FAF6F0] border rounded-xl px-4 py-2.5 text-lg font-bold text-center text-[#231710] tabular-nums outline-none ${
+                      !isScalePiecesValid
+                        ? 'border-rose-400 focus:border-rose-600 bg-rose-50/50'
+                        : 'border-[#E8E0D5] focus:border-[#231710]'
+                    }`}
+                  />
+                  <span className="font-cairo font-bold text-sm text-[#231710] shrink-0">قطعة</span>
+                </div>
+                <div className="grid grid-cols-6 gap-1.5">
+                  {[1, 2, 3, 5, 10, 15].map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => setScalePiecesInput(String(cnt))}
+                      className={`min-h-[40px] py-1.5 rounded-lg text-xs font-extrabold tabular-nums cursor-pointer border transition ${
+                        scalePieces === cnt
+                          ? 'bg-[#231710] text-white border-[#231710]'
+                          : 'bg-[#FAF6F0] text-[#231710] border-[#E8E0D5]'
+                      }`}
+                    >
+                      {cnt} ق
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-[#6B5B4E] bg-[#FAF6F0] border border-[#E8E0D5] rounded-lg px-2.5 py-1.5 tabular-nums">
+                  الكيلو يحتوي على <strong>{scaleModalProduct.piecesPerKg} قطعة</strong> • سعر القطعة:{' '}
+                  <strong>
+                    {fmtNum(getCalculatedPiecePrice(scaleModalProduct))} {currencySymbol}
+                  </strong>{' '}
+                  • وزن القطعة: <strong>{fmtNum(getPieceWeightGrams(scaleModalProduct))} جم</strong>
+                </p>
+              </div>
+            ) : scaleMode === 'by_amount_egp' ? (
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
                   <input

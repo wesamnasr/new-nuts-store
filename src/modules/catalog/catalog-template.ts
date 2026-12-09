@@ -1,6 +1,6 @@
 import type { Category, Product } from '@/types/store';
 import { formatCategoryName } from '@/lib/defaults';
-import { isUnitProduct } from '@/lib/pricing';
+import { hasDualPieceSale, isUnitProduct } from '@/lib/pricing';
 import {
   downloadExcelWorkbook,
   type ExcelCellInput,
@@ -20,6 +20,7 @@ export const CATALOG_FULL_EXPORT_HEADERS = [
   'معرف الصنف',
   'مسار الصورة',
   'الوصف التفصيلي',
+  'عدد القطع في الكيلو',
 ] as const;
 
 export function buildCatalogImportTemplateSheets(categories: Category[]): ExcelSheetSpec[] {
@@ -119,7 +120,7 @@ export function buildCatalogExportSheets(
         resolvedBc,
         p.name,
         catMap.get(p.categoryId) || p.categoryId,
-        unitMode ? 'قطعة' : 'وزن',
+        unitMode ? 'قطعة' : hasDualPieceSale(p) ? 'وزن + قطعة' : 'وزن',
         retail,
         cost,
         stock,
@@ -136,6 +137,7 @@ export function buildCatalogExportSheets(
         p.id,
         p.image || '',
         p.description || '',
+        hasDualPieceSale(p) && p.piecesPerKg ? p.piecesPerKg : '',
       ];
     }),
   ];

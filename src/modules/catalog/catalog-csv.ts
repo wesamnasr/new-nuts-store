@@ -72,6 +72,8 @@ export interface RapidScanUpsertInput {
   description?: string;
   showInPos?: boolean;
   showOnline?: boolean;
+  allowPieceSale?: boolean;
+  piecesPerKg?: number;
   stockOperation?: 'set' | 'increment';
 }
 
@@ -110,7 +112,14 @@ export function upsertRapidScannedProduct(
     categories.some((c) => c.id === input.categoryId) ? input.categoryId : fallbackCategoryId;
 
   const cleanId = (input.id || '').trim();
-  const cleanImage = (input.image || '').trim();
+  const rawImgTrimmed = (input.image || '').trim();
+  const cleanImage =
+    rawImgTrimmed.startsWith('/') ||
+    rawImgTrimmed.startsWith('http://') ||
+    rawImgTrimmed.startsWith('https://') ||
+    rawImgTrimmed.startsWith('data:image/')
+      ? rawImgTrimmed
+      : '';
   const existingIdx = existingProducts.findIndex((p) => {
     if (cleanId && p.id === cleanId) return true;
     if (cleanBarcode && productHasBarcode(p, cleanBarcode)) return true;
@@ -201,6 +210,16 @@ export function upsertRapidScannedProduct(
         : {}),
       categoryId: input.categoryId ? resolvedCategoryId : prev.categoryId,
       sellingMode,
+      allowPieceSale:
+        sellingMode === 'weight'
+          ? input.allowPieceSale ?? prev.allowPieceSale
+          : false,
+      piecesPerKg:
+        sellingMode === 'weight' &&
+        (input.allowPieceSale ?? prev.allowPieceSale) &&
+        Number(input.piecesPerKg ?? prev.piecesPerKg) > 0
+          ? Number(input.piecesPerKg ?? prev.piecesPerKg)
+          : undefined,
       unitLabel: sellingMode === 'unit' ? unitLabel : prev.unitLabel,
       unitPrice: sellingMode === 'unit' ? safeRetail : undefined,
       unitCost: sellingMode === 'unit' ? safeCost : undefined,
@@ -241,6 +260,9 @@ export function upsertRapidScannedProduct(
     proteinPer100g: '0g',
     roastOptions: sellingMode === 'unit' ? [] : ['محمص مملح'],
     sellingMode,
+    ...(sellingMode === 'weight' && input.allowPieceSale && Number(input.piecesPerKg) > 0
+      ? { allowPieceSale: true, piecesPerKg: Number(input.piecesPerKg) }
+      : {}),
     unitLabel: sellingMode === 'unit' ? unitLabel : undefined,
     unitPrice: sellingMode === 'unit' ? safeRetail : undefined,
     unitCost: sellingMode === 'unit' ? safeCost : undefined,
@@ -387,6 +409,7 @@ export function parseCatalogProductsRows(
   const colProductId = findCol(['معرف الصنف', 'product_id', 'productid'], -1);
   const colImage = findCol(['مسار الصورة', 'رابط الصورة', 'image'], -1);
   const colDescription = findCol(['الوصف التفصيلي', 'description'], -1);
+  const colPiecesPerKg = findCol(['عدد القطع في الكيلو', 'قطع في الكيلو', 'pieces_per_kg', 'piecesperkg'], -1);
 
   let workingProducts = [...existingProducts];
   let createdCount = 0;
@@ -442,20 +465,26 @@ export function parseCatalogProductsRows(
       : categories[0];
 
     const rawMode = String(cols[colMode] || '').trim().toLowerCase();
+    const isDualWeightPiece =
+      (rawMode.includes('وزن') || rawMode.includes('كيلو') || rawMode.includes('weight')) &&
+      (rawMode.includes('قطعة') || rawMode.includes('قطعه') || rawMode.includes('piece'));
     const isExplicitUnit =
-      rawMode.includes('قطعة') ||
-      rawMode.includes('قطعه') ||
-      rawMode.includes('عبوة') ||
-      rawMode.includes('عبوه') ||
-      rawMode.includes('ماركت') ||
-      rawMode === 'unit' ||
-      rawMode === 'piece';
-    const isWeight = isExplicitUnit
-      ? false
-      : rawMode.includes('وزن') ||
-        rawMode.includes('كيلو') ||
-        rawMode === 'weight' ||
-        (!rawMode && /^(20|21|22)\d{4}$/.test(rawBarcode));
+      !isDualWeightPiece &&
+      (rawMode.includes('قطعة') ||
+        rawMode.includes('قطعه') ||
+        rawMode.includes('عبوة') ||
+        rawMode.includes('عبوه') ||
+        rawMode.includes('ماركت') ||
+        rawMode === 'unit' ||
+        rawMode === 'piece');
+    const isWeight = isDualWeightPiece
+      ? true
+      : isExplicitUnit
+        ? false
+        : rawMode.includes('وزن') ||
+          rawMode.includes('كيلو') ||
+          rawMode === 'weight' ||
+          (!rawMode && /^(20|21|22)\d{4}$/.test(rawBarcode));
 
     const rawCostStr = normalizeBarcodeScanInput(String(cols[colCost] || ''))
       .replace(/,/g, '')
@@ -484,6 +513,12 @@ export function parseCatalogProductsRows(
     const rawProductId = colProductId >= 0 ? String(cols[colProductId] || '').trim() : '';
     const rawImage = colImage >= 0 ? String(cols[colImage] || '').trim() : '';
     const rawDescription = colDescription >= 0 ? String(cols[colDescription] || '').trim() : '';
+    const rawPiecesStr =
+      colPiecesPerKg >= 0
+        ? normalizeBarcodeScanInput(String(cols[colPiecesPerKg] || '')).replace(/,/g, '').trim()
+        : '';
+    const parsedPiecesPerKg = rawPiecesStr ? Number(rawPiecesStr) : NaN;
+    const hasPiecesPerKg = Number.isFinite(parsedPiecesPerKg) && parsedPiecesPerKg > 0;
 
     const res = upsertRapidScannedProduct(
       {
@@ -497,6 +532,9 @@ export function parseCatalogProductsRows(
         name: rawName,
         categoryId: matchedCat?.id || 'cat-general',
         sellingMode: isWeight ? 'weight' : 'unit',
+        ...(isWeight && (isDualWeightPiece || hasPiecesPerKg) && hasPiecesPerKg
+          ? { allowPieceSale: true, piecesPerKg: Math.round(parsedPiecesPerKg * 100) / 100 }
+          : {}),
         retailPrice: rawPrice,
         costPrice: resolvedCost,
         stockQty: resolvedStock,

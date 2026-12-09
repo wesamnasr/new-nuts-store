@@ -27,6 +27,7 @@ import {
   switchProductSellingMode,
   type ProductEditorTabId,
 } from './product-editor.helpers';
+import DualPieceSaleSection from './DualPieceSaleSection';
 
 interface AdminProductBasicTabProps {
   editingProduct: Product;
@@ -54,6 +55,7 @@ export default function AdminProductBasicTab({
   onJumpToTab,
 }: AdminProductBasicTabProps) {
   const isUnit = editingProduct.sellingMode === 'unit';
+  const isDualPiece = !isUnit && Boolean(editingProduct.allowPieceSale);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -205,12 +207,14 @@ export default function AdminProductBasicTab({
             )}
           </div>
 
-          <div className="inline-flex bg-white p-1 rounded-xl border border-slate-200 gap-1">
+          <div className="inline-flex flex-wrap bg-white p-1 rounded-xl border border-slate-200 gap-1">
             <button
               type="button"
               onClick={() => onChange(switchProductSellingMode(editingProduct, 'weight'))}
-              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                !isUnit ? 'bg-[#231710] text-white' : 'text-slate-600 hover:text-slate-900'
+              className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                !isUnit && !isDualPiece
+                  ? 'bg-[#231710] text-white'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Scale className="w-3.5 h-3.5" />
@@ -218,13 +222,25 @@ export default function AdminProductBasicTab({
             </button>
             <button
               type="button"
+              onClick={() => onChange(switchProductSellingMode(editingProduct, 'dual'))}
+              className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                isDualPiece
+                  ? 'bg-[#D4AF37] text-[#231710]'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Scale className="w-3.5 h-3.5" />
+              <span>وزن + بالقطعة</span>
+            </button>
+            <button
+              type="button"
               onClick={() => onChange(switchProductSellingMode(editingProduct, 'unit'))}
-              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+              className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                 isUnit ? 'bg-[#231710] text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Package className="w-3.5 h-3.5" />
-              <span>بالقطعة / العبوة</span>
+              <span>بالقطعة / العبوة فقط</span>
             </button>
           </div>
         </div>
@@ -288,6 +304,14 @@ export default function AdminProductBasicTab({
             </div>
           )}
         </div>
+
+        {isDualPiece && (
+          <DualPieceSaleSection
+            editingProduct={editingProduct}
+            currencySymbol={currencySymbol}
+            onChange={onChange}
+          />
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600">
           <span>

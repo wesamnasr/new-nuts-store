@@ -2,6 +2,7 @@ import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getDbAsync } from '@/lib/db';
 import { getOgSafeImageUrl, getSafeImageUrl } from '@/lib/defaults';
+import { getResolvedProductWeights } from '@/lib/pricing';
 import { resolveProductBySlug, getRelatedProducts } from '@/lib/slugs';
 import { SITE_URL, toAbsoluteUrl } from '@/lib/seo';
 import { safeJsonLdStringify } from '@/lib/security';
@@ -47,7 +48,8 @@ export async function generateMetadata({
   }
 
   const title = `${product.name} | ${storeName} — بني مزار`;
-  const minPrice = Math.min(...product.weights.map((w) => w.price));
+  const resolvedMetaWeights = getResolvedProductWeights(product);
+  const minPrice = Math.min(...resolvedMetaWeights.map((w) => w.price));
   const canonicalUrl = `${SITE_URL}/product/${product.slug || product.id}`;
   const description = `${product.name} - ${product.subtitle}. ${product.description.slice(
     0,
@@ -108,8 +110,9 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
 
   const category = db.categories.find((c) => c.id === product.categoryId);
   const relatedProducts = getRelatedProducts(product, 4, db);
-  const minPrice = Math.min(...product.weights.map((w) => w.price));
-  const maxPrice = Math.max(...product.weights.map((w) => w.price));
+  const resolvedOfferWeights = getResolvedProductWeights(product);
+  const minPrice = Math.min(...resolvedOfferWeights.map((w) => w.price));
+  const maxPrice = Math.max(...resolvedOfferWeights.map((w) => w.price));
   const writtenReviews = Array.isArray(product.reviews) ? product.reviews : [];
   const computedReviewAvg =
     writtenReviews.length > 0
@@ -200,16 +203,16 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
           name: db.settings?.storeName || 'محمصة حفصة للبن والمكسرات',
         },
         offers:
-          product.weights.length > 1
+          resolvedOfferWeights.length > 1
             ? {
                 '@type': 'AggregateOffer',
                 url: productUrl,
                 priceCurrency: 'EGP',
                 lowPrice: minPrice,
                 highPrice: maxPrice,
-                offerCount: product.weights.length,
+                offerCount: resolvedOfferWeights.length,
                 availability: availabilityUrl,
-                offers: product.weights.map((w) =>
+                offers: resolvedOfferWeights.map((w) =>
                   buildSingleOffer(w.price, w.label)
                 ),
               }

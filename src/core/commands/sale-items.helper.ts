@@ -15,9 +15,12 @@ import {
   calculateCoffeeBlendPrice,
   calculateCustomBoxPrice,
   calculatePartitionedBox,
+  getCalculatedPieceCost,
+  getCalculatedPiecePrice,
   getProductCostForWeight,
   getProductPriceForWeight,
   getResolvedProductWeights,
+  hasDualPieceSale,
   isUnitProduct,
 } from '@/lib/pricing';
 import {
@@ -318,7 +321,16 @@ export function resolvePosItemServerValuation(
       unitRawCost = Math.round(serverBasePrice * 0.7);
     }
   } else if (prod) {
-    if (item.customWeightGrams && item.customWeightGrams > 0 && !isUnitProduct(prod)) {
+    if (
+      hasDualPieceSale(prod) &&
+      typeof item.weightId === 'string' &&
+      (item.weightId === 'w-piece-1' || item.weightId.startsWith('w-piece-'))
+    ) {
+      const pieceMatch = item.weightId.match(/^w-piece-(\d+)$/);
+      const piecesInVariant = pieceMatch ? Math.max(1, parseInt(pieceMatch[1], 10) || 1) : 1;
+      serverBasePrice = Math.round(getCalculatedPiecePrice(prod) * piecesInVariant * 100) / 100;
+      unitRawCost = Math.round(getCalculatedPieceCost(prod) * piecesInVariant * 100) / 100;
+    } else if (item.customWeightGrams && item.customWeightGrams > 0 && !isUnitProduct(prod)) {
       const exactWeightPrice = getProductPriceForWeight(prod, item.customWeightGrams);
       if (item.sellByAmountMode && Math.abs(clientPrice - addonsPrice - exactWeightPrice) <= 2) {
         serverBasePrice = Math.max(1, clientPrice - addonsPrice);

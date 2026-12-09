@@ -5093,6 +5093,231 @@ try {
     assert.equal(supImpJson.importedCount, origSupply.length);
     assert.equal(dbStore.getDb().supplyInvoices.length, origSupply.length);
   });
+
+  await h.runCheck('SMK-33: Dual Weight + Piece selling (piecesPerKg -> piecePrice & unified stockKg) across POS, Storefront, Returns & 100% Real Product Images Gate', async () => {
+    const pricingLib = h.loadSrc('lib/pricing.ts');
+    const catalogTemplate = h.loadSrc('modules/catalog/catalog-template.ts');
+    const catalogCsv = h.loadSrc('modules/catalog/catalog-csv.ts');
+    const excelExport = h.loadSrc('lib/excel-export.ts');
+    const excelReader = h.loadSrc('lib/excel-reader.ts');
+
+    // 1. 100% Catalog Real Image Integrity Gate on data/store-db.json
+    const rawSeedJson = JSON.parse(
+      fs.readFileSync(path.join(h.ROOT_DIR, 'data/store-db.json'), 'utf8')
+    );
+    assert.ok(rawSeedJson.products.length >= 125, 'Expected full catalog in data/store-db.json');
+    for (const p of rawSeedJson.products) {
+      assert.ok(
+        typeof p.image === 'string' && p.image.startsWith('/images/products/'),
+        `Product ${p.id} (${p.name}) has invalid image path: ${p.image}`
+      );
+      const diskPath = path.join(h.ROOT_DIR, 'public', p.image.replace(/^\//, ''));
+      assert.equal(
+        fs.existsSync(diskPath),
+        true,
+        `Product ${p.id} (${p.name}) image missing on disk: ${p.image}`
+      );
+      if (p.categoryId === 'cat-choco-candy' || p.categoryId === 'cat-candy-jelly') {
+        assert.notEqual(
+          p.image,
+          '/images/products/royal-mix.webp',
+          `Chocolate/Candy product ${p.id} (${p.name}) must not use mixed-nuts placeholder`
+        );
+      }
+    }
+
+    // 2. Dual Weight + Piece Math & Unified stockKg Algebra
+    const dualDb = structuredClone(seedDb);
+    const adminPass = 'Hafsa#Dual2026!';
+    dualDb.staffAccounts = [
+      {
+        id: 'st-dual-admin',
+        username: 'dual_admin',
+        displayName: 'وسام',
+        role: 'super_admin',
+        passwordHash: passwordHash.hashPasswordScrypt(adminPass),
+        active: true,
+        isPrimary: true,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    const chocoIdx = dualDb.products.findIndex((p) => p.id === 'prod-b2-19');
+    assert.ok(chocoIdx !== -1, 'Expected prod-b2-19 bulk chocolate in catalog');
+    dualDb.products[chocoIdx] = {
+      ...dualDb.products[chocoIdx],
+      sellingMode: 'weight',
+      pricePerKg: 750,
+      costPerKg: 550,
+      stockKg: 4,
+      warehouseStocks: { 'wh-pos': 4 },
+      allowPieceSale: true,
+      piecesPerKg: 50, // 50 pieces/kg => 15 EGP/piece, 20g/piece, 11 EGP cost/piece
+      inStock: true,
+      showInPos: true,
+      showOnline: true,
+      weights: pricingLib.generateWeightsFromKiloPrice(750),
+    };
+    dualDb.posShifts = [];
+    dualDb.orders = [];
+    dbStore.saveDb(dualDb);
+
+    const targetChoco = dbStore.getDb().products[chocoIdx];
+    assert.equal(pricingLib.hasDualPieceSale(targetChoco), true);
+    assert.equal(pricingLib.getCalculatedPiecePrice(targetChoco), 15);
+    assert.equal(pricingLib.getPieceWeightGrams(targetChoco), 20);
+    assert.equal(pricingLib.getCalculatedPieceCost(targetChoco), 11);
+
+    const resolvedVars = pricingLib.getResolvedProductWeights(targetChoco);
+    const pieceVar = resolvedVars.find((w) => w.id === 'w-piece-1');
+    assert.ok(pieceVar, 'Dual product must expose w-piece-1 variant');
+    assert.equal(pieceVar.price, 15);
+    assert.equal(pieceVar.weightGrams, 20);
+
+    const loginRes = await loginRoute.POST(
+      new NextRequest('http://localhost:3000/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'dual_admin', password: adminPass }),
+      })
+    );
+    assert.equal(loginRes.status, 200);
+    const token = (await loginRes.json()).token;
+    const authHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+
+    // Open POS Shift
+    const shiftRes = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          action: 'open_shift',
+          registerId: 'reg-1',
+          registerName: 'كاشير 1',
+          cashierName: 'وسام',
+          openingCash: 500,
+        }),
+      })
+    );
+    assert.equal(shiftRes.status, 200);
+    const openShiftId = (await shiftRes.json()).activeShift.id;
+
+    // 3. POS Sale combining 5 Pieces (5 * 15 = 75 EGP, 100g) + 250g Weight (188 EGP, 250g) of SAME product!
+    const posSaleRes = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          shiftId: openShiftId,
+          registerId: 'reg-1',
+          posOrderType: 'counter_takeaway',
+          paymentMethod: 'cod',
+          cashTendered: 263,
+          items: [
+            {
+              cartItemId: 'ci-dual-piece',
+              productId: 'prod-b2-19',
+              productName: targetChoco.name,
+              weightId: 'w-piece-1',
+              weightLabel: 'قطعة واحدة',
+              unitPrice: 15,
+              quantity: 5,
+              customWeightGrams: 20,
+            },
+            {
+              cartItemId: 'ci-dual-weight',
+              productId: 'prod-b2-19',
+              productName: targetChoco.name,
+              weightId: 'w-250',
+              weightLabel: 'ربع 250 جم',
+              unitPrice: 188,
+              quantity: 1,
+              customWeightGrams: 250,
+            },
+          ],
+        }),
+      })
+    );
+    assert.equal(posSaleRes.status, 201);
+    const posOrder = (await posSaleRes.json()).order;
+    assert.equal(posOrder.total, 263, '5 pieces (75) + 250g (188) must equal 263 EGP');
+    const afterPosStock = dbStore.getDb().products.find((p) => p.id === 'prod-b2-19').stockKg;
+    assert.equal(afterPosStock, 3.65, 'Unified stockKg must drop from 4.000 to 3.650 Kg (100g + 250g)');
+
+    // Partial POS Return of 2 pieces -> restores 2 * 20g = 0.040 Kg (3.650 -> 3.690 Kg)
+    const retRes = await posRoute.POST(
+      new NextRequest('http://localhost:3000/api/pos', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          action: 'create_return',
+          registerId: 'reg-1',
+          orderId: posOrder.id,
+          shiftId: openShiftId,
+          refundMethod: 'cash_drawer',
+          reason: 'إرجاع قطعتين سليمتين',
+          items: [
+            {
+              cartItemId: 'ci-dual-piece',
+              productId: 'prod-b2-19',
+              returnQty: 2,
+              condition: 'restock',
+            },
+          ],
+        }),
+      })
+    );
+    assert.equal(retRes.status, 201);
+    const afterRetStock = dbStore.getDb().products.find((p) => p.id === 'prod-b2-19').stockKg;
+    assert.equal(afterRetStock, 3.69, 'Returning 2 pieces must restore 0.040 Kg to unified stockKg');
+
+    // 4. Online Storefront Order buying 10 pieces (10 * 15 = 150 EGP, 200g -> 3.690 -> 3.490 Kg)
+    const onlineRes = await ordersRoute.POST(
+      new NextRequest('http://localhost:3000/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'عميل شوكولاتة بالقطعة',
+          customerPhone: '01012345678',
+          deliveryMethod: 'store_pickup',
+          governorate: 'بني مزار',
+          address: 'استلام من الفرع',
+          paymentMethod: 'cod',
+          items: [
+            {
+              cartItemId: 'online-piece-10',
+              productId: 'prod-b2-19',
+              productName: targetChoco.name,
+              weightId: 'w-piece-1',
+              weightLabel: 'قطعة واحدة',
+              unitPrice: 15,
+              quantity: 10,
+            },
+          ],
+        }),
+      })
+    );
+    assert.equal(onlineRes.status, 201);
+    const onlineOrder = (await onlineRes.json()).order;
+    assert.equal(onlineOrder.subtotal, 150);
+    const afterOnlineStock = dbStore.getDb().products.find((p) => p.id === 'prod-b2-19').stockKg;
+    assert.equal(afterOnlineStock, 3.49, 'Online 10-piece order must deduct 0.200 Kg from unified stockKg');
+
+    // 5. Updating pricePerKg from 750 -> 900 automatically updates piece price to 900 / 50 = 18 EGP
+    const updatedChoco = {
+      ...dbStore.getDb().products.find((p) => p.id === 'prod-b2-19'),
+      pricePerKg: 900,
+      weights: pricingLib.generateWeightsFromKiloPrice(900),
+    };
+    assert.equal(pricingLib.getCalculatedPiecePrice(updatedChoco), 18);
+
+    // 6. Excel Full Export/Import Round-Trip preserves allowPieceSale & piecesPerKg
+    const expSheets = catalogTemplate.buildCatalogExportSheets([updatedChoco], dualDb.categories);
+    const xlsxBuf = excelExport.buildXlsxUint8Array(expSheets);
+    const parsedBuf = await excelReader.parseSpreadsheetFileBuffer(xlsxBuf);
+    const roundTripped = catalogCsv.parseCatalogProductsRows(parsedBuf.rows, [], dualDb.categories);
+    assert.equal(roundTripped.mergedProducts[0].allowPieceSale, true);
+    assert.equal(roundTripped.mergedProducts[0].piecesPerKg, 50);
+  });
 } finally {
   h.finish();
 }

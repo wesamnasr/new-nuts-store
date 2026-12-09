@@ -465,7 +465,13 @@ export const WEBP_ENHANCED_LOCAL_IMAGES: Record<string, string> = {
 };
 
 export function getSafeImageUrl(url?: string | null, fallback: string = DEFAULT_PRODUCT_IMAGE): string {
-  const resolved = typeof url === 'string' && url.trim().length > 0 ? url.trim() : fallback;
+  const trimmed = typeof url === 'string' ? url.trim() : '';
+  const isValidUrl =
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:image/');
+  const resolved = isValidUrl ? trimmed : fallback;
   return WEBP_ENHANCED_LOCAL_IMAGES[resolved] || resolved;
 }
 
@@ -612,8 +618,13 @@ export function upgradeLegacyProductImage(productId: string, url: string): strin
 }
 
 export function getOgSafeImageUrl(url?: string | null, fallback: string = DEFAULT_PRODUCT_IMAGE): string {
-  if (typeof url === 'string' && url.trim().length > 0) {
-    return url.trim();
+  const trimmed = typeof url === 'string' ? url.trim() : '';
+  if (
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://')
+  ) {
+    return trimmed;
   }
   return fallback;
 }

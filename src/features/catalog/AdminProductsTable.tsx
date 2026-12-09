@@ -6,8 +6,10 @@ import DataTableShell from '@/components/ui/DataTableShell';
 import type { Category, Product } from '@/types/store';
 import { formatCategoryName, getSafeImageUrl } from '@/lib/defaults';
 import {
+  getCalculatedPiecePrice,
   getProductExtraBarcodesCount,
   getProductStockUnitLabel,
+  hasDualPieceSale,
   isUnitProduct,
   normalizeBarcodeScanInput,
 } from '@/lib/pricing';
@@ -210,8 +212,13 @@ export default function AdminProductsTable({
                       </div>
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-                          {unitMode ? `قطعة (${stockUnit})` : 'بالوزن'}
+                          {unitMode ? `قطعة (${stockUnit})` : hasDualPieceSale(prod) ? 'وزن + بالقطعة' : 'بالوزن'}
                         </span>
+                        {hasDualPieceSale(prod) && (
+                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-50 text-amber-950 border border-amber-300 tabular-nums">
+                            القطعة {getCalculatedPiecePrice(prod)} {currencySymbol} ({prod.piecesPerKg}/كجم)
+                          </span>
+                        )}
                         {cleanBc && (
                           <span
                             dir="ltr"

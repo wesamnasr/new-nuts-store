@@ -76,6 +76,9 @@ export function runMergeCanonicalCatalogInTx(
         image: canProd.image || existing.image,
         showInPos: canProd.showInPos,
         showOnline: canProd.showOnline,
+        allowPieceSale: canProd.allowPieceSale ?? existing.allowPieceSale,
+        piecesPerKg: canProd.piecesPerKg ?? existing.piecesPerKg,
+        piecePriceOverride: canProd.piecePriceOverride ?? existing.piecePriceOverride,
       };
       if (typeof canProd.pluCode === 'number' && Number.isFinite(canProd.pluCode) && canProd.pluCode > 0) {
         nextProd.pluCode = canProd.pluCode;

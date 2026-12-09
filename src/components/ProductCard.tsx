@@ -23,6 +23,9 @@ function formatCompactWeightLabel(
   unitMode: boolean,
   unitLabel?: string
 ): string {
+  if (w.id === 'w-piece-1' || w.id?.startsWith('w-piece-')) {
+    return 'بالقطعة';
+  }
   if (unitMode) {
     return w.label || unitLabel || 'قطعة';
   }
@@ -203,12 +206,14 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
             >
               {resolvedWeights.map((w) => {
                 const isSelected = selectedWeight?.id === w.id;
+                const isOddPieceRow =
+                  w.id === 'w-piece-1' && resolvedWeights.length % 2 === 1;
                 return (
                   <button
                     key={w.id}
                     type="button"
                     onClick={() => setSelectedWeight(w)}
-                    className={`min-h-[28px] sm:min-h-[40px] px-1 sm:px-1.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg font-cairo text-xs transition-all duration-200 flex items-center justify-center text-center leading-none cursor-pointer tabular-nums ${
+                    className={`${isOddPieceRow ? 'col-span-2' : ''} min-h-[28px] sm:min-h-[40px] px-1 sm:px-1.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg font-cairo text-xs transition-all duration-200 flex items-center justify-center text-center leading-none cursor-pointer tabular-nums ${
                       isSelected
                         ? 'bg-[#231710] text-[#FAF6F0] font-extrabold shadow-subtle'
                         : 'bg-[#FFFDF9] text-[#5C493C] hover:text-[#231710] hover:border-[#C88A4B] border border-[#E6DDD0]/80 font-bold'

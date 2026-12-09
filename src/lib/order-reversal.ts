@@ -5,6 +5,7 @@ import { applyStockMovement } from './inventory-ledger';
 import { reverseJournalEntriesForReference } from './journal-engine';
 import { reverseOrderDirectTreasury } from './treasury';
 import { resolveCoffeeBlendDeductions } from './pos-coffee-catalog';
+import { getResolvedProductWeights } from './pricing';
 
 function normalizePhone(phone: string): string {
   const res = validateEgyptianPhone(phone);
@@ -305,7 +306,9 @@ export function computeOrderStockConsumptionKg(
         }
         let weightGrams = Number(item.customWeightGrams) || 0;
         if (weightGrams <= 0 && item.weightId) {
-          const matchedWeight = prod.weights.find((w) => w.id === item.weightId);
+          const matchedWeight =
+            getResolvedProductWeights(prod).find((w) => w.id === item.weightId) ||
+            prod.weights.find((w) => w.id === item.weightId);
           if (matchedWeight) {
             weightGrams = matchedWeight.weightGrams;
           }
