@@ -56,7 +56,7 @@ export function applyOperationalCatalogAndStaffHygiene(parsed: DatabaseSchema): 
         ...structuredClone(base),
         id: 'prod-hf-h1-1kg',
         slug: 'hafsa-sidr-honey-1kg',
-        name: 'عسل سدر جبلي ملكي حفصة (1 كجم)',
+        name: 'عسل سدر جبلي 1 كجم',
         subtitle: 'برطمان زجاجي عائلي مختوم بملصق وشريط أمان محمصة حفصة — 1 كجم',
         description:
           'عسل سدر جبلي طبيعي 100% في البرطمان العائلي المختوم بشريط ضمان محمصة حفصة — وزن صافي 1 كجم.',
@@ -106,7 +106,7 @@ export function applyOperationalCatalogAndStaffHygiene(parsed: DatabaseSchema): 
         ...structuredClone(base),
         id: 'prod-hf-h2-1kg',
         slug: 'hafsa-citrus-honey-1kg',
-        name: 'عسل زهور الموالح الذهبي حفصة (1 كجم)',
+        name: 'عسل موالح 1 كجم',
         subtitle: 'عسل موالح ذهبي صافي مختوم بشريط أمان حفصة — برطمان عائلي 1 كجم',
         description:
           'عسل زهور الموالح الذهبي الفاتح بطعمه العطري النقي في البرطمان العائلي المختوم — وزن صافي 1 كجم.',

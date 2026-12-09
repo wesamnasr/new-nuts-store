@@ -17,6 +17,7 @@ import {
   upgradeLegacyCategoryImage,
   upgradeLegacyProductImage,
 } from '@/lib/defaults';
+import { upgradeLegacyProductName } from '@/lib/product-name-upgrades';
 import { normalizeCanonicalAliasesAcrossDb } from '@/lib/legacy-aliases';
 import seedJson from '../../../data/store-db.json';
 import { applyOperationalCatalogAndStaffHygiene } from './catalog-hygiene';
@@ -299,6 +300,7 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
 
   if (Array.isArray(parsed.products)) {
     for (const prod of parsed.products) {
+      prod.name = upgradeLegacyProductName(prod.id, prod.name);
       prod.image = upgradeLegacyProductImage(prod.id, getSafeImageUrl(prod.image));
       if (prod.subCategory === 'بيكان ومكاديميا') {
         prod.subCategory = 'بيكان وماكاديميا';

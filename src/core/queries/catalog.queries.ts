@@ -27,6 +27,7 @@ import {
   upgradeLegacyCategoryImage,
   upgradeLegacyProductImage,
 } from '@/lib/defaults';
+import { upgradeLegacyProductName } from '@/lib/product-name-upgrades';
 import { getResolvedBarcodeLabelConfig } from '@/lib/barcode-label-config';
 import { ensureConfigRowExists, mapPayloadRows } from './shared';
 
@@ -69,6 +70,7 @@ export async function queryStorefrontDirect(): Promise<DatabaseSchema> {
       })),
       products: mapPayloadRows<Product>(prodRows).map((p) => ({
         ...p,
+        name: upgradeLegacyProductName(p.id, p.name),
         image: upgradeLegacyProductImage(p.id, getSafeImageUrl(p.image)),
       })),
       coupons: mapPayloadRows<Coupon>(couponRows),

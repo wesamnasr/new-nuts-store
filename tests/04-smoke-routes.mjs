@@ -5101,11 +5101,28 @@ try {
     const excelExport = h.loadSrc('lib/excel-export.ts');
     const excelReader = h.loadSrc('lib/excel-reader.ts');
 
-    // 1. 100% Catalog Real Image Integrity Gate on data/store-db.json
+    // 1. 100% Catalog Real Image & Concise Name Integrity Gate on data/store-db.json
+    const nameUpgrades = h.loadSrc('lib/product-name-upgrades.ts');
     const rawSeedJson = JSON.parse(
       fs.readFileSync(path.join(h.ROOT_DIR, 'data/store-db.json'), 'utf8')
     );
     assert.ok(rawSeedJson.products.length >= 125, 'Expected full catalog in data/store-db.json');
+    const seenConciseNames = new Set();
+    for (const p of rawSeedJson.products) {
+      assert.ok(p.name.trim().length >= 3 && p.name.trim().length <= 32, `Product ${p.id} name must be concise (<=32 chars): "${p.name}"`);
+      assert.equal(/بالوزن|خامة تحويج|خامات تغليف/.test(p.name), false, `Product ${p.id} name must not contain noisy suffix: "${p.name}"`);
+      assert.equal(seenConciseNames.has(p.name.trim()), false, `Duplicate product name: "${p.name}"`);
+      seenConciseNames.add(p.name.trim());
+    }
+    assert.equal(
+      nameUpgrades.upgradeLegacyProductName('prod-b2-21', 'شوكولا فانسي حليب روشر بالمكسرات'),
+      'شوكولاتة روشر مكسرات'
+    );
+    assert.equal(
+      nameUpgrades.upgradeLegacyProductName('prod-b2-21', 'اسم مخصص من الأدمن'),
+      'اسم مخصص من الأدمن',
+      'Custom admin name edits must never be overwritten'
+    );
     for (const p of rawSeedJson.products) {
       assert.ok(
         typeof p.image === 'string' && p.image.startsWith('/images/products/'),
