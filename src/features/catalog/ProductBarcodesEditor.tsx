@@ -2,6 +2,10 @@
 
 import React, { useState } from 'react';
 import { AlertCircle, Barcode, Plus, Trash2 } from 'lucide-react';
+import {
+  formatCanonicalScaleBarcode,
+  isCanonicalScalePrefixBarcode,
+} from '@/lib/scale-plu';
 import type { Product } from '@/types/store';
 import {
   findProductBarcodeCollision,
@@ -155,9 +159,20 @@ export default function ProductBarcodesEditor({
             onChange={(e) => {
               const val = e.target.value.trim();
               const parsed = parseInt(val, 10);
+              const nextPlu = val && Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+              const shouldSyncPrimaryScaleBarcode =
+                Boolean(nextPlu) && isCanonicalScalePrefixBarcode(editingProduct.barcode);
               onChange({
                 ...editingProduct,
-                pluCode: val && Number.isFinite(parsed) ? parsed : undefined,
+                pluCode: nextPlu,
+                ...(shouldSyncPrimaryScaleBarcode && nextPlu
+                  ? {
+                      barcode: formatCanonicalScaleBarcode(
+                        nextPlu,
+                        editingProduct.sellingMode === 'unit'
+                      ),
+                    }
+                  : {}),
               });
             }}
             placeholder="مثال: 15 أو 104"

@@ -8,7 +8,11 @@ import FilterToolbar from '@/components/ui/FilterToolbar';
 import type { AdminRole, Category, Product, RoastOption, StoreSettings } from '@/types/store';
 import { formatCategoryName } from '@/lib/defaults';
 import { productMatchesBarcodeQuery } from '@/lib/pricing';
-import { downloadScalePluCsv } from '@/lib/scale-plu';
+import {
+  computeNextAvailableScalePlu,
+  downloadScaleUploadXlsx,
+  formatCanonicalScaleBarcode,
+} from '@/lib/scale-plu';
 import { downloadCatalogExportWorkbook, downloadCatalogImportTemplate } from '@/modules/catalog/catalog-template';
 import { updateUrlQueryParams } from '@/lib/url-sync';
 import { ALL_ROAST_OPTIONS } from '@/features/admin/admin.constants';
@@ -163,7 +167,7 @@ export default function AdminProductsTab({
 
   const openCreateProductModal = () => {
     setIsCreatingProduct(true);
-    setEditingProduct(createBlankProductDraft(categories));
+    setEditingProduct(createBlankProductDraft(categories, products));
   };
 
   const handleSaveProductModal = async (e: React.FormEvent) => {
@@ -188,7 +192,17 @@ export default function AdminProductsTab({
   };
 
   const handleDuplicateProduct = async (prod: Product) => {
-    const copy: Product = { ...prod, id: `prod-${Date.now()}`, slug: `${prod.slug}-copy-${Date.now().toString().slice(-3)}`, name: `${prod.name} (نسخة)` };
+    const isUnit = prod.sellingMode === 'unit';
+    const freshPlu = !isUnit ? computeNextAvailableScalePlu(products) : undefined;
+    const copy: Product = {
+      ...prod,
+      id: `prod-${Date.now()}`,
+      slug: `${prod.slug}-copy-${Date.now().toString().slice(-3)}`,
+      name: `${prod.name} (نسخة)`,
+      pluCode: freshPlu,
+      barcode: freshPlu ? formatCanonicalScaleBarcode(freshPlu, false) : undefined,
+      additionalBarcodes: undefined,
+    };
     await updateStorePayload({ products: [copy, ...products] }, `تم نسخ "${prod.name}"`);
   };
 
@@ -269,9 +283,34 @@ export default function AdminProductsTab({
         }
         actionsSlot={
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const count = await downloadScaleUploadXlsx(products);
+                showToast(
+                  `تم تحميل ملف رفع الميزان جاهزاً (${count} صنف — ٦ أعمدة بدون عناوين)`
+                );
+              }}
+              className="min-h-[40px] bg-[#D4AF37] hover:bg-[#c49f2e] text-[#231710] text-xs font-extrabold px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+              title="تحميل ملف إكسيل الميزان الجاهز للرفع المباشر على برنامج الميزان (٦ أعمدة بدون عناوين)"
+            >
+              <Scale className="w-4 h-4 text-[#231710]" />
+              <span>ملف إكسيل الميزان</span>
+            </button>
             <ExportMenu
               label="تصدير / تمبلت ▾"
               items={[
+                {
+                  id: 'scale-plu',
+                  label: 'تحميل ملف إكسيل رفع الميزان (٦ أعمدة جاهز للرفع)',
+                  description: 'جميع أصناف الوزن (٢٠) وأصناف القطعة المربوطة (٢٩) بنفس باركود الميزان والنظام',
+                  icon: <Scale className="w-4 h-4 text-[#9A6836]" />,
+                  onClick: () => {
+                    void downloadScaleUploadXlsx(products).then((count) => {
+                      showToast(`تم تحميل ملف إكسيل الميزان جاهزاً (${count} صنف)`);
+                    });
+                  },
+                },
                 {
                   id: 'new-products-template',
                   label: 'تحميل تمبلت منتجات جديدة (Excel)',
@@ -290,16 +329,6 @@ export default function AdminProductsTab({
                   onClick: () => {
                     downloadCatalogExportWorkbook(products, categories);
                     showToast('تم تصدير كتالوج المنتجات بالكامل إلى ملف Excel (.xlsx) بنجاح');
-                  },
-                },
-                {
-                  id: 'scale-plu',
-                  label: 'تصدير شيت الميزان (PLU Excel)',
-                  description: 'تصدير أصناف وأكواد وأسعار الميزان الإلكتروني',
-                  icon: <Scale className="w-4 h-4 text-[#9A6836]" />,
-                  onClick: () => {
-                    downloadScalePluCsv(products);
-                    showToast('تم تصدير ملف أصناف وأسعار الميزان الإلكتروني (Excel .xlsx) بنجاح');
                   },
                 },
               ]}

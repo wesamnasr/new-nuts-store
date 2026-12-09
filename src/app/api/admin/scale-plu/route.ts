@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getDbAsync } from '@/lib/db';
 import { verifyAdminRequest } from '@/lib/auth';
-import { generateScalePluCsv } from '@/lib/scale-plu';
-import { createXlsxHttpResponse, csvTextToXlsxUint8Array } from '@/lib/excel-export';
+import { buildScaleUploadXlsxBytes, generateScalePluCsv } from '@/lib/scale-plu';
+import { createXlsxHttpResponse } from '@/lib/excel-export';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,25 +17,23 @@ export async function GET(request: Request) {
       );
     }
 
-    const format = new URL(request.url).searchParams.get('format')?.toLowerCase() || 'csv';
+    const format = new URL(request.url).searchParams.get('format')?.toLowerCase() || 'xlsx';
     const products = db.products || [];
-    const csvContent = generateScalePluCsv(products);
 
-    if (format === 'xlsx') {
-      return createXlsxHttpResponse(
-        csvTextToXlsxUint8Array(csvContent, 'أكواد الميزان PLU', [0, 1]),
-        'mizan-pos-scale-plu.xlsx'
-      );
+    if (format === 'csv') {
+      const csvContent = generateScalePluCsv(products);
+      return new Response(csvContent, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="hafsa-scale-upload.csv"',
+          'Cache-Control': 'no-store, max-age=0',
+        },
+      });
     }
 
-    return new Response(csvContent, {
-      status: 200,
-      headers: {
-        'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="mizan-pos-scale-plu.csv"',
-        'Cache-Control': 'no-store, max-age=0',
-      },
-    });
+    const xlsxBytes = await buildScaleUploadXlsxBytes(products);
+    return createXlsxHttpResponse(xlsxBytes, 'hafsa-scale-upload.xlsx');
   } catch (error) {
     console.error('GET /api/admin/scale-plu error:', error);
     return NextResponse.json(

@@ -16,6 +16,7 @@ import {
   sanitizeProductBarcodes,
 } from '@/lib/product-barcodes';
 import { lookupIdempotencyKey, registerIdempotencyKey } from '@/lib/pg-targeted-tx';
+import { autoAssignScalePlusAndBarcodes } from '@/lib/scale-plu';
 import { CommandActor, CommandError, asAdminRole, assertAccountingPeriodOpen } from './pipeline';
 import { hasProductCatalogChanged } from './desktop-sync-catalog.helper';
 
@@ -50,7 +51,9 @@ export function syncCatalogProductsStockInTx(
   actor: CommandActor,
   rawIncomingProds: Product[]
 ): void {
-  const incomingProds = (rawIncomingProds || []).map((p) => sanitizeProductBarcodes(p));
+  const incomingProds = autoAssignScalePlusAndBarcodes(
+    (rawIncomingProds || []).map((p) => sanitizeProductBarcodes(p))
+  );
   const prevStockMap = new Map((db.products || []).map((p) => [p.id, p]));
   assertNoNewBarcodeCollisions(incomingProds, prevStockMap);
   const hasAnyStockMutation = incomingProds.some((nextP) => {

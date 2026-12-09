@@ -20,7 +20,10 @@ import {
   normalizeBarcodeScanInput,
   productHasBarcode,
 } from '@/lib/pricing';
-import { resolveStablePluNumber } from '@/lib/scale-plu';
+import {
+  computeNextAvailableScalePlu,
+  formatCanonicalScaleBarcode,
+} from '@/lib/scale-plu';
 import { applyStockMovement } from '@/lib/inventory-ledger';
 import { createInventoryBatch } from '@/lib/batch-fefo';
 import { appendAuditLog } from '@/lib/audit-log';
@@ -45,14 +48,7 @@ function makeSupplyProductSlug(db: DatabaseSchema, name: string, barcode: string
 }
 
 function nextAvailablePluCode(db: DatabaseSchema): number {
-  let maxPlu = 0;
-  const allProducts = db.products || [];
-  allProducts.forEach((p, idx) => {
-    const explicit = typeof p.pluCode === 'number' && Number.isFinite(p.pluCode) ? p.pluCode : 0;
-    const resolved = p.sellingMode !== 'unit' ? resolveStablePluNumber(p, idx) : explicit;
-    if (resolved > maxPlu) maxPlu = resolved;
-  });
-  return maxPlu + 1;
+  return computeNextAvailableScalePlu(db.products || []);
 }
 
 function buildSupplyProductWeights(
@@ -215,15 +211,21 @@ export function materializeSupplyNewProductInTx(
 
   const assignedPlu =
     sellingMode === 'weight' || !cleanBarcode ? nextAvailablePluCode(db) : undefined;
-  const generatedFallbackBarcode =
-    !cleanBarcode && assignedPlu
-      ? String((sellingMode === 'unit' ? 290000 : 200000) + assignedPlu)
-      : undefined;
+  const generatedScaleBarcode = assignedPlu
+    ? formatCanonicalScaleBarcode(assignedPlu, sellingMode === 'unit')
+    : undefined;
+  const canUseGeneratedScaleBarcode = Boolean(
+    generatedScaleBarcode && !db.products.some((p) => productHasBarcode(p, generatedScaleBarcode))
+  );
   const resolvedBarcode =
-    cleanBarcode ||
-    (generatedFallbackBarcode && !db.products.some((p) => productHasBarcode(p, generatedFallbackBarcode))
-      ? generatedFallbackBarcode
-      : undefined);
+    cleanBarcode || (canUseGeneratedScaleBarcode ? generatedScaleBarcode : undefined);
+  const resolvedAdditionalBarcodes =
+    cleanBarcode &&
+    sellingMode === 'weight' &&
+    canUseGeneratedScaleBarcode &&
+    generatedScaleBarcode !== cleanBarcode
+      ? [generatedScaleBarcode!]
+      : undefined;
 
   const tempKey = item.productId;
   const newId = `prod-sup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -254,8 +256,10 @@ export function materializeSupplyNewProductInTx(
     showInPos: spec.showInPos !== false,
     showOnline: spec.showOnline !== false,
     barcode: resolvedBarcode,
+    ...(resolvedAdditionalBarcodes ? { additionalBarcodes: resolvedAdditionalBarcodes } : {}),
     ...(assignedPlu ? { pluCode: assignedPlu } : {}),
     lastRestockedAt: opts.nowIso,
+    updatedAt: opts.nowIso,
     featured: false,
     rating: 5,
     reviewsCount: 0,

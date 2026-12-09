@@ -1,5 +1,9 @@
 import type { Category, Product, WeightVariant } from '@/types/store';
 import { sanitizeProductBarcodes } from '@/lib/pricing';
+import {
+  computeNextAvailableScalePlu,
+  formatCanonicalScaleBarcode,
+} from '@/lib/scale-plu';
 
 export type ProductEditorTabId = 'basic' | 'storefront' | 'advanced';
 
@@ -154,7 +158,11 @@ export function applyProductSalePrice(
   };
 }
 
-export function createBlankProductDraft(categories: Category[]): Product {
+export function createBlankProductDraft(
+  categories: Category[],
+  existingProducts: Product[] = []
+): Product {
+  const nextPlu = computeNextAvailableScalePlu(existingProducts);
   return {
     id: `prod-${Date.now()}`,
     slug: `nut-${Date.now()}`,
@@ -175,6 +183,8 @@ export function createBlankProductDraft(categories: Category[]): Product {
       { id: 'w-500', label: '500 جم (نصف كيلو)', weightGrams: 500, price: 350 },
       { id: 'w-1000', label: '1 كجم (كيلو كامل)', weightGrams: 1000, price: 680 },
     ],
+    pluCode: nextPlu,
+    barcode: formatCanonicalScaleBarcode(nextPlu, false),
     inStock: true,
     featured: true,
     stockKg: 50,

@@ -5335,6 +5335,123 @@ try {
     assert.equal(roundTripped.mergedProducts[0].allowPieceSale, true);
     assert.equal(roundTripped.mergedProducts[0].piecesPerKg, 50);
   });
+
+  await h.runCheck(
+    'SMK-34: Canonical 6-Column No-Header Rongta/U-POS Scale Upload (.xlsx) & Automatic PLU + Scale Barcode Parity on New Weight Products',
+    async () => {
+      const scalePlu = h.loadSrc('lib/scale-plu.ts');
+      const pricingLib = h.loadSrc('lib/pricing.ts');
+      const excelReader = h.loadSrc('lib/excel-reader.ts');
+      const storeRoute = h.loadSrc('app/api/store/route.ts');
+      const scaleRoute = h.loadSrc('app/api/admin/scale-plu/route.ts');
+      const editorHelpers = h.loadSrc('features/catalog/product-editor.helpers.ts');
+      const authMod = h.loadSrc('lib/auth.ts');
+
+      const testDb = structuredClone(seedDb);
+      const testPassHash = authMod.hashPasswordScrypt('Hafsa#Scale2026!');
+      testDb.staffAccounts = [
+        {
+          id: 'st-scale-test-admin',
+          username: 'scale_admin',
+          displayName: 'وسام',
+          role: 'super_admin',
+          passwordHash: testPassHash,
+          active: true,
+          isPrimary: true,
+          createdAt: new Date().toISOString(),
+        },
+      ];
+      dbStore.saveDb(testDb);
+
+      // 1. Canonical 6-column NO-HEADER rows include all 64 weight items (20 / 90) + all 8 scale-linked piece items (29 / 365)
+      const rows = scalePlu.buildScaleUploadRows(testDb.products);
+      assert.ok(rows.length >= 72, `Expected >= 72 scale rows (64 weight + 8 piece), got ${rows.length}`);
+      assert.equal(rows[0].length, 6, 'Scale row must have strictly 6 columns');
+      assert.equal(typeof rows[0][0], 'number', 'Row 1 Col A must be numeric PLU (ZERO header row!)');
+      assert.equal(rows[0][0], 1, 'First row must start at PLU 1');
+      assert.equal(rows[0][1], 1, 'Col B (LFCode) must match PLU 1');
+      assert.equal(rows[0][4], 20, 'Weight PLU 1 must use prefix 20');
+      assert.equal(rows[0][5], 90, 'Weight PLU 1 must use 90-day shelf life');
+
+      const honey19 = rows.find((r) => r[0] === 19);
+      assert.ok(honey19, 'Honey PLU 19 (unit with pluCode=19) must be included in unified scale upload file');
+      assert.equal(honey19[4], 29, 'Unit PLU 19 must use piece prefix 29');
+      assert.equal(honey19[5], 365, 'Unit PLU 19 must use 365-day shelf life');
+
+      // Zero duplicate PLUs across entire file
+      const pluSet = new Set(rows.map((r) => r[0]));
+      assert.equal(pluSet.size, rows.length, 'Every exported scale row must have a unique PLU number');
+
+      // 2. Generated OOXML .xlsx binary parses cleanly with 6 columns & NO header row
+      const xlsxBytes = await scalePlu.buildScaleUploadXlsxBytes(testDb.products);
+      assert.ok(xlsxBytes.length > 2000 && xlsxBytes[0] === 0x50 && xlsxBytes[1] === 0x4b, 'Must be valid PK ZIP .xlsx');
+      const parsedXlsx = await excelReader.parseSpreadsheetFileBuffer(xlsxBytes);
+      assert.equal(parsedXlsx.rows.length, rows.length, 'XLSX row count must equal exact rows count (no header row)');
+      assert.equal(String(parsedXlsx.rows[0][0]), '1');
+      assert.equal(String(parsedXlsx.rows[0][4]), '20');
+
+      // 3. Adding a new weight product WITHOUT typing pluCode or barcode auto-assigns first free PLU (63) & barcode "200063"
+      const draft = editorHelpers.createBlankProductDraft(testDb.categories, testDb.products);
+      assert.equal(draft.pluCode, 63, 'First free PLU slot after 1..62 must be 63 without shifting 101..110');
+      assert.equal(draft.barcode, '200063', 'Blank draft barcode must default to matching scale barcode 200063');
+
+      const uncodedNewWeightProd = {
+        ...draft,
+        id: 'prod-auto-scale-63',
+        slug: 'pistachio-halabi-new-63',
+        name: 'فستق حلبي طازج',
+        pricePerKg: 1350,
+        weights: pricingLib.generateWeightsFromKiloPrice(1350),
+        pluCode: undefined,
+        barcode: undefined,
+      };
+
+      const adminToken = authMod.generateAdminToken(testPassHash, 'super_admin', {
+        staffId: 'st-scale-test-admin',
+        username: 'scale_admin',
+        displayName: 'وسام',
+      }).token;
+      const putRes = await storeRoute.PUT(
+        new NextRequest('http://localhost:3000/api/store', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({
+            products: [uncodedNewWeightProd, ...testDb.products],
+          }),
+        })
+      );
+      assert.equal(putRes.status, 200);
+
+      const savedProd = dbStore.getDb().products.find((p) => p.id === 'prod-auto-scale-63');
+      assert.equal(savedProd.pluCode, 63, 'Backend catalog sync must auto-assign PLU 63 to uncoded weight product');
+      assert.equal(savedProd.barcode, '200063', 'Backend catalog sync must auto-assign scale barcode 200063');
+
+      // New product immediately appears in Scale Upload rows & API download, and POS scanner matches its printed scale ticket!
+      const updatedRows = scalePlu.buildScaleUploadRows(dbStore.getDb().products);
+      const newRow = updatedRows.find((r) => r[0] === 63);
+      assert.deepEqual(newRow, [63, 63, 'فستق حلبي طازج', 1350, 20, 90]);
+
+      const ticket500g = pricingLib.calculatePosItemByGrams(savedProd, 500, 0).barcodeLabel;
+      const scanned = pricingLib.parseScaleBarcode(ticket500g, dbStore.getDb().products);
+      assert.equal(scanned?.product.id, 'prod-auto-scale-63', 'Printed scale EAN-13 ticket must scan directly to the new product');
+      assert.equal(scanned?.weightGrams, 500);
+      assert.equal(scanned?.calc.unitPrice, 675);
+
+      const apiRes = await scaleRoute.GET(
+        new NextRequest('http://localhost:3000/api/admin/scale-plu', {
+          headers: { Authorization: `Bearer ${adminToken}` },
+        })
+      );
+      assert.equal(apiRes.status, 200);
+      assert.ok(
+        (apiRes.headers.get('content-type') || '').includes('spreadsheetml.sheet'),
+        'GET /api/admin/scale-plu must serve .xlsx by default'
+      );
+    }
+  );
 } finally {
   h.finish();
 }
