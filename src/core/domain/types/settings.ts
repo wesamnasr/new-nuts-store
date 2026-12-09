@@ -410,6 +410,7 @@ export interface StoreSettings {
 
   // Local-First Desktop Hub <-> Cloud Sync Metadata
   cmsUpdatedAt?: string;             // Isolated timestamp for Storefront CMS edits (theme, pageContent, shipping)
+  settingsUpdatedAt?: string;        // Timestamp for general settings & rolePermissions edits (bidirectional sync)
   lastDesktopSyncAt?: string;        // Last successful push timestamp received from Shop Desktop Hub
   lastDesktopHubVersion?: string;    // App version of the paired Shop Desktop Hub
   desktopHubPairedAt?: string;       // First pairing / bootstrap timestamp

@@ -1,6 +1,7 @@
 /**
- * Background Bidirectional Cloud Sync Engine (`desktop/sync-engine.js`)
- * Pull-Before-Push every 20s online (15s->30s->60s backoff offline) + 2.5s debounced local mutation push.
+ * Manual-Command-Only Bidirectional Cloud Sync Engine (`desktop/sync-engine.js`)
+ * Strict User-Controlled Sync (`v2.1.0+`): ZERO automatic polling, ZERO startup sync,
+ * and ZERO background mutation auto-push. Sync executes exclusively on explicit user command.
  */
 
 const http = require('http');
@@ -85,6 +86,7 @@ function createDesktopSyncEngine({
 
   let state = {
     mode: 'local_hub',
+    manualOnly: true,
     cloudReachable: false,
     syncing: false,
     paired: false,
@@ -379,10 +381,20 @@ function createDesktopSyncEngine({
       state.lastSyncError = '';
       backoffStep = 0;
       emit('bootstrap_completed', { counts: applyRes.data.counts, preservedLocalRecordsCount: applyRes.data.preservedLocalRecordsCount || 0, freshSession: applyRes.data.freshSession || null });
+      let pushedPreserved = false;
       if (applyRes.data.needsImmediatePush) {
-        setTimeout(() => runSyncCycle({ forcePush: true, reason: 'bootstrap_preserve_local' }).catch(() => {}), 300);
+        state.syncing = false;
+        const mergePushRes = await runSyncCycle({ forcePush: true, reason: 'manual_bootstrap_merge' });
+        pushedPreserved = Boolean(mergePushRes?.pushed);
       }
-      return { ok: true, counts: applyRes.data.counts, preservedLocalRecordsCount: applyRes.data.preservedLocalRecordsCount || 0, freshSession: applyRes.data.freshSession || null, state: { ...state } };
+      return {
+        ok: true,
+        pushedPreserved,
+        counts: applyRes.data.counts,
+        preservedLocalRecordsCount: applyRes.data.preservedLocalRecordsCount || 0,
+        freshSession: applyRes.data.freshSession || null,
+        state: { ...state },
+      };
     } finally {
       state.syncing = false;
       emit('status_updated');
@@ -418,36 +430,32 @@ function createDesktopSyncEngine({
   }
 
   function scheduleNextPoll() {
-    if (stopped) return;
-    if (pollTimer) clearTimeout(pollTimer);
-    const delayMs = state.cloudReachable
-      ? ONLINE_POLL_INTERVAL_MS
-      : OFFLINE_BACKOFF_STEPS_MS[Math.min(backoffStep, OFFLINE_BACKOFF_STEPS_MS.length - 1)];
-    pollTimer = setTimeout(async () => {
-      if (stopped) return;
-      try {
-        await runSyncCycle({ forcePush: false, reason: 'poll' });
-      } catch {}
-      scheduleNextPoll();
-    }, delayMs);
+    // Manual-command-only sync mode (`v2.1.0+`): periodic background polling is disabled by policy.
+    if (pollTimer) {
+      clearTimeout(pollTimer);
+      pollTimer = null;
+    }
   }
 
-  function nudgeLocalMutation(delayMs = 2500) {
+  function nudgeLocalMutation(delayMs = 400) {
+    // Manual-command-only sync mode: only refresh local pending-revision counter for UI badge; NEVER auto-sync.
     if (stopped) return;
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
       if (stopped) return;
-      runSyncCycle({ forcePush: false, reason: 'local_mutation' }).catch(() => {});
-    }, delayMs);
+      refreshLocalStatus()
+        .then(() => emit('status_updated'))
+        .catch(() => {});
+    }, Math.max(50, Math.min(delayMs, 1000)));
   }
 
   function start() {
     stopped = false;
+    // Refresh local SQLite status & pending count ONLY — never contact Cloud automatically on startup.
     refreshLocalStatus()
-      .then(() => runSyncCycle({ forcePush: false, reason: 'startup' }))
-      .catch(() => {})
-      .finally(() => scheduleNextPoll());
+      .then(() => emit('status_updated'))
+      .catch(() => {});
   }
 
   function stop() {

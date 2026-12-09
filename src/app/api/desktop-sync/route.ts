@@ -7,6 +7,8 @@ import {
   applyDesktopPushBatchToCloud,
   buildCloudPullPayloadForDesktop,
   DesktopPushPayload,
+  isDesktopHubVersionSupported,
+  MIN_SUPPORTED_DESKTOP_HUB_VERSION,
   resolveConfiguredSyncSecret,
   verifyDesktopSyncSecret,
 } from '@/core/commands/desktop-sync.helper';
@@ -101,6 +103,16 @@ export async function POST(request: NextRequest) {
     }
 
     const sanitized = stripPrototypePollutionKeys(rawBody) as Partial<DesktopPushPayload>;
+    if (!isDesktopHubVersionSupported(sanitized.hubVersion)) {
+      return NextResponse.json(
+        {
+          error: `تم إيقاف الرفع من إصدار الديسك توب القديم (${sanitized.hubVersion || 'غير معروف'}) لحماية بيانات السحابة والمستخدمين — يرجى تثبيت تحديث الديسك توب الجديد (v${MIN_SUPPORTED_DESKTOP_HUB_VERSION}) أولاً.`,
+          upgradeRequired: true,
+          minHubVersion: MIN_SUPPORTED_DESKTOP_HUB_VERSION,
+        },
+        { status: 426 }
+      );
+    }
     if (!Array.isArray(sanitized.products) || !Array.isArray(sanitized.categories) || !sanitized.settings) {
       return NextResponse.json(
         { error: 'حزمة المزامنة غير مكتملة — يلزم وجود الإعدادات والأقسام والمنتجات' },

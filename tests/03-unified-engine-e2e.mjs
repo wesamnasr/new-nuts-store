@@ -981,6 +981,189 @@ try {
       );
     }
   );
+
+  await h.runCheck(
+    'ENG-10: Manual-Command-Only Sync, Min Hub Version 426 Guard & Bidirectional Catalog/Staff/Settings Timestamp Sync',
+    async () => {
+      const desktopSync = h.loadSrc('core/commands/desktop-sync.helper.ts');
+      const syncRoute = h.loadSrc('app/api/desktop-sync/route.ts');
+      const { NextRequest } = h.require('next/server');
+      const syncEngineMod = h.require(path.join(h.ROOT_DIR, 'desktop/sync-engine.js'));
+
+      // 1. Verify Manual-Command-Only Desktop Engine: start() + nudgeLocalMutation() NEVER call Cloud
+      const syncEngineSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'desktop/sync-engine.js'), 'utf8');
+      assert.equal(
+        /reason:\s*'startup'|reason:\s*'poll'|reason:\s*'local_mutation'/.test(syncEngineSrc),
+        false,
+        'desktop/sync-engine.js must contain ZERO automatic startup, periodic poll, or post-mutation sync triggers'
+      );
+      const engine = syncEngineMod.createDesktopSyncEngine({
+        getLocalBaseUrl: () => '',
+        getLocalIpcSecret: () => 'local-secret-test-1234567890',
+        getCloudBaseUrl: () => 'http://127.0.0.1:59999',
+        getSyncSecret: () => 'HFSB-123456789012345678901234567890',
+        getAppVersion: () => '2.1.0',
+      });
+      engine.start();
+      engine.nudgeLocalMutation(50);
+      await new Promise((r) => setTimeout(r, 120));
+      assert.equal(engine.getState().manualOnly, true);
+      assert.equal(engine.getState().totalPushesCompleted, 0);
+      engine.stop();
+
+      // 2. Verify Minimum Hub Version Guard (`< 2.1.0` rejected with HTTP 426 on POST /api/desktop-sync)
+      const secret = 'HFSB-MANUAL-SYNC-GUARD-2026-SECRET-KEY';
+      const baseCloud = makeBaseDb();
+      baseCloud.settings.desktopBackupSecret = secret;
+      dbStore.saveDb(structuredClone(baseCloud));
+
+      const oldPushPayload = desktopSync.buildDesktopPushPayload(baseCloud, '2.0.5', '');
+      const oldPushRes = await syncRoute.POST(
+        new NextRequest('http://localhost:3000/api/desktop-sync', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-desktop-sync-secret': secret,
+          },
+          body: JSON.stringify(oldPushPayload),
+        })
+      );
+      assert.equal(
+        oldPushRes.status,
+        426,
+        'Old Desktop (< 2.1.0) push must be blocked with 426 Upgrade Required to protect Cloud catalog & staff'
+      );
+      const oldPushJson = await oldPushRes.json();
+      assert.equal(oldPushJson.upgradeRequired, true);
+
+      // 3. Bidirectional Timestamp-Aware Sync for Products (Price + Piece Sale), Staff & RolePermissions
+      //    while preserving Shop Desktop's unsynced offline POS stock deduction!
+      const tOld = '2026-12-09T10:00:00.000Z';
+      const tNewCloud = '2026-12-09T12:00:00.000Z';
+      const cloudDb = makeBaseDb();
+      cloudDb.settings.desktopBackupSecret = secret;
+      cloudDb.settings.settingsUpdatedAt = tNewCloud;
+      cloudDb.settings.storeName = 'محمصة حفصة — تحديث أونلاين';
+      cloudDb.products[0] = {
+        ...cloudDb.products[0],
+        pricePerKg: 760,
+        allowPieceSale: true,
+        piecesPerKg: 80,
+        stockKg: 10,
+        inStock: true,
+        updatedAt: tNewCloud,
+      };
+      cloudDb.staffAccounts = [
+        {
+          id: 'st-wesam',
+          username: 'wesam',
+          displayName: 'وسام',
+          role: 'super_admin',
+          passwordHash: 'scrypt$test$wesam',
+          active: true,
+          createdAt: tNewCloud,
+          updatedAt: tNewCloud,
+        },
+      ];
+
+      const localDesktopDb = makeBaseDb();
+      localDesktopDb.settings.settingsUpdatedAt = tOld;
+      localDesktopDb.settings.storeName = 'محمصة حفصة — قديم';
+      localDesktopDb.products[0] = {
+        ...localDesktopDb.products[0],
+        pricePerKg: 640,
+        allowPieceSale: false,
+        stockKg: 8.5, // Shop sold 1.5 kg offline before syncing!
+        inStock: true,
+        updatedAt: tOld,
+      };
+      localDesktopDb.stockMovements = [
+        {
+          id: 'mv-local-offline-sale-1',
+          productId: localDesktopDb.products[0].id,
+          productName: localDesktopDb.products[0].name,
+          warehouseId: 'wh-pos',
+          movementType: 'pos_sale_out',
+          qtyDelta: -1.5,
+          stockBefore: 10,
+          stockAfter: 8.5,
+          unitCost: 400,
+          totalCost: 600,
+          wacAfter: 400,
+          referenceType: 'order',
+          referenceId: 'POS-OFF-001',
+          actorUsername: 'mostafa',
+          createdAt: '2026-12-09T11:30:00.000Z',
+        },
+      ];
+
+      const pull = desktopSync.buildCloudPullPayloadForDesktop(cloudDb);
+      assert.equal(
+        desktopSync.hasPendingCloudPullChanges(localDesktopDb, pull, { hadLocalChangesBeforePull: true }),
+        true
+      );
+      desktopSync.applyCloudPullToLocalDb(localDesktopDb, pull, {
+        localLastPushAtIso: '2026-12-09T09:00:00.000Z',
+        hadLocalChangesBeforePull: true,
+      });
+
+      assert.equal(localDesktopDb.products[0].pricePerKg, 760, 'Newer Cloud product price must sync to Desktop');
+      assert.equal(localDesktopDb.products[0].allowPieceSale, true, 'Newer Cloud piece-sale toggle must sync to Desktop');
+      assert.equal(localDesktopDb.products[0].piecesPerKg, 80, 'Newer Cloud piecesPerKg must sync to Desktop');
+      assert.equal(
+        localDesktopDb.products[0].stockKg,
+        8.5,
+        'Desktop offline POS stock deduction (-1.5 kg) must combine algebraically with Cloud stock (10 kg -> 8.5 kg)'
+      );
+      assert.equal(
+        localDesktopDb.staffAccounts.some((s) => s.username === 'wesam'),
+        true,
+        'Newer Cloud staff accounts must sync to Desktop on manual pull'
+      );
+      assert.equal(
+        localDesktopDb.settings.storeName,
+        'محمصة حفصة — تحديث أونلاين',
+        'Newer Cloud settingsUpdatedAt must sync to Desktop'
+      );
+
+      // Even if a Desktop with older product/settings timestamps pushes directly, Cloud keeps newer Cloud edits + applies Desktop stock movement!
+      const stalePushDb = makeBaseDb();
+      stalePushDb.settings.settingsUpdatedAt = tOld;
+      stalePushDb.settings.storeName = 'اسم قديم من جهاز آخر';
+      stalePushDb.products[0] = {
+        ...cloudDb.products[0],
+        pricePerKg: 500,
+        allowPieceSale: false,
+        stockKg: 9,
+        updatedAt: tOld,
+      };
+      stalePushDb.stockMovements = [
+        {
+          id: 'mv-desktop-pos-2',
+          productId: cloudDb.products[0].id,
+          productName: cloudDb.products[0].name,
+          warehouseId: 'wh-pos',
+          movementType: 'pos_sale_out',
+          qtyDelta: -1,
+          stockBefore: 10,
+          stockAfter: 9,
+          unitCost: 400,
+          totalCost: 400,
+          wacAfter: 400,
+          referenceType: 'order',
+          referenceId: 'POS-OFF-002',
+          actorUsername: 'mohamed',
+          createdAt: '2026-12-09T12:05:00.000Z',
+        },
+      ];
+      const v210Push = desktopSync.buildDesktopPushPayload(stalePushDb, '2.1.0', tOld);
+      desktopSync.applyDesktopPushBatchToCloud(cloudDb, v210Push);
+      assert.equal(cloudDb.products[0].pricePerKg, 760, 'Older Desktop push must NEVER overwrite newer Cloud product price');
+      assert.equal(cloudDb.products[0].allowPieceSale, true, 'Older Desktop push must NEVER overwrite newer Cloud piece sale');
+      assert.equal(cloudDb.products[0].stockKg, 9, 'New Desktop POS stock movement (-1 kg) must still apply on Cloud');
+      assert.equal(cloudDb.settings.storeName, 'محمصة حفصة — تحديث أونلاين', 'Older Desktop push must NEVER overwrite newer Cloud settings');
+    }
+  );
 } finally {
   h.finish();
 }

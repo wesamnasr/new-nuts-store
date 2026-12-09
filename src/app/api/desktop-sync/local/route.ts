@@ -88,7 +88,7 @@ export async function POST(request: NextRequest) {
     if (action === 'apply_cloud_pull') {
       const pull = body.pull as CloudPullPayload;
       const forcePush = body.forcePush === true;
-      const hubVersion = String(body.hubVersion || '2.0.0');
+      const hubVersion = String(body.hubVersion || '2.1.0');
 
       let pullResult: ReturnType<typeof applyCloudPullToLocalDb> = {
         newlyPulledOnlineOrders: [],
@@ -101,11 +101,16 @@ export async function POST(request: NextRequest) {
       const prevMeta = readLocalSyncMeta();
       const hadLocalChangesBeforePull = prevMeta.localRevision > prevMeta.lastPushedRevision;
       const previewDb = await getDbAsync();
-      const hasPullChanges = hasPendingCloudPullChanges(previewDb, pull);
+      const hasPullChanges = hasPendingCloudPullChanges(previewDb, pull, {
+        hadLocalChangesBeforePull,
+      });
 
       if (hasPullChanges) {
         await withDbTransaction((localDb) => {
-          pullResult = applyCloudPullToLocalDb(localDb, pull);
+          pullResult = applyCloudPullToLocalDb(localDb, pull, {
+            localLastPushAtIso: prevMeta.lastPushAt,
+            hadLocalChangesBeforePull,
+          });
         });
       }
 

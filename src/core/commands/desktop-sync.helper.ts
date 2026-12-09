@@ -71,7 +71,8 @@ export function buildCloudPullPayloadForDesktop(
 
 export function hasPendingCloudPullChanges(
   localDb: DatabaseSchema,
-  pull: CloudPullPayload
+  pull: CloudPullPayload,
+  opts?: { hadLocalChangesBeforePull?: boolean }
 ): boolean {
   const localOrders = localDb.orders || [];
   for (const inc of pull.onlineOrders || []) {
@@ -104,7 +105,11 @@ export function hasPendingCloudPullChanges(
     if (!existing || (!existing.pinHash && Boolean(incVip.pinHash))) return true;
   }
 
-  return hasPendingOperationalPullChanges(localDb, pull.operationalSlice);
+  return hasPendingOperationalPullChanges(
+    localDb,
+    pull.operationalSlice,
+    Boolean(opts?.hadLocalChangesBeforePull)
+  );
 }
 
 function ensureOnlineSaleJournalOnce(db: DatabaseSchema, order: Order): void {
@@ -123,7 +128,8 @@ function ensureOnlineSaleJournalOnce(db: DatabaseSchema, order: Order): void {
 
 export function applyCloudPullToLocalDb(
   localDb: DatabaseSchema,
-  pull: CloudPullPayload
+  pull: CloudPullPayload,
+  opts?: { localLastPushAtIso?: string; hadLocalChangesBeforePull?: boolean }
 ): {
   newlyPulledOnlineOrders: Array<{ id: string; orderNumber: string; customerName: string; total: number }>;
   updatedOnlineOrdersCount: number;
@@ -279,7 +285,8 @@ export function applyCloudPullToLocalDb(
 
   const operationalMergedCount = applyCloudOperationalPullToLocalDb(
     localDb,
-    pull.operationalSlice
+    pull.operationalSlice,
+    opts
   );
 
   return {

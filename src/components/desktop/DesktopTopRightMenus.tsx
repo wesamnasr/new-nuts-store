@@ -409,9 +409,7 @@ export default function DesktopTopRightMenus({
             </div>
 
             <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900">
-              {cfg.activeConnectionKind === 'remote' || !cfg.activeConnectionKind
-                ? '✓ الوضع السحابي المباشر هو الأصل (مزامنة تلقائية)'
-                : 'وضع أوفلاين طارئ نشط — يرجع للسحابة تلقائياً'}
+              ✓ وضع العمل المحلي المستقل نشط — المزامنة تتم بأمر يدوي مباشر فقط
             </div>
             <button
               type="button"
@@ -419,15 +417,15 @@ export default function DesktopTopRightMenus({
                 setOpenMenu(null);
                 const res = await (bridge.reconnectCloud?.() ?? bridge.switchConnectionMode?.('remote'));
                 if (res && !res.ok) {
-                  notify('السحابة غير متاحة حالياً', res.error || 'سيتم الرجوع والمزامنة تلقائياً فور عودة الإنترنت');
+                  notify('تعذر إتمام المزامنة اليدوية', res.error || 'تأكد من اتصال الإنترنت ثم أعد المحاولة');
                 } else {
-                  notify('تم تأكيد الاتصال بالسحابة المباشرة', 'جميع البيانات متصلة وموحدة مع المتجر الأونلاين');
+                  notify('تمت المزامنة اليدوية مع السحابة بنجاح', 'تم سحب تحديثات الموقع ورفع عمليات المحل');
                 }
               }}
               className="w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-slate-100 font-bold text-slate-800 cursor-pointer flex items-center gap-1.5"
             >
               <RefreshCw className="w-3.5 h-3.5 text-emerald-700" />
-              <span>إعادة الاتصال والمزامنة مع السحابة الآن</span>
+              <span>تنفيذ مزامنة يدوية مع السحابة الآن</span>
             </button>
 
             <div className="border-t border-slate-200 pt-1 space-y-0.5">

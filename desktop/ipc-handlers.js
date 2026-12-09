@@ -185,7 +185,7 @@ function registerDesktopIpcHandlers(ctx) {
       applyAutoLaunch(cleanPartial.openAtLogin);
     }
     if ((cleanPartial.remoteUrl && cleanPartial.remoteUrl !== prev.remoteUrl) || cleanPartial.backupSecret) {
-      getDesktopSyncEngine?.().runSyncCycle({ forcePush: false, reason: 'config_updated' }).catch(() => {});
+      await getDesktopSyncEngine?.().refreshLocalStatus().catch(() => {});
     }
     const { backupSecret: _hidden, ...safeNext } = next;
     return {

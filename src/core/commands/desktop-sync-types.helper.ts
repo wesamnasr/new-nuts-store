@@ -62,6 +62,11 @@ export interface CloudOperationalPullSlice {
   promotions?: NonNullable<DatabaseSchema['promotions']>;
   employees?: NonNullable<DatabaseSchema['employees']>;
   deliveryCompanies?: NonNullable<DatabaseSchema['deliveryCompanies']>;
+  products?: DatabaseSchema['products'];
+  categories?: DatabaseSchema['categories'];
+  staffAccounts?: NonNullable<DatabaseSchema['staffAccounts']>;
+  settingsUpdatedAt?: string;
+  cloudSettings?: Partial<StoreSettings>;
 }
 
 export interface CloudPullPayload {
@@ -236,9 +241,29 @@ export function applyCmsSnapshotToDb(db: DatabaseSchema, cms: CloudCmsSnapshot):
   }
 }
 
+export const MIN_SUPPORTED_DESKTOP_HUB_VERSION = '2.1.0';
+
+export function isDesktopHubVersionSupported(
+  hubVersion?: string | null,
+  minVersion = MIN_SUPPORTED_DESKTOP_HUB_VERSION
+): boolean {
+  const raw = String(hubVersion || '').trim().replace(/^v/i, '').split('-')[0];
+  if (!raw) return false;
+  const pa = raw.split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = minVersion.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i += 1) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va > vb) return true;
+    if (va < vb) return false;
+  }
+  return true;
+}
+
 export function buildDesktopPushPayload(
   localDb: DatabaseSchema,
-  hubVersion = '2.0.5',
+  hubVersion = '2.1.0',
   lastPullAt = ''
 ): DesktopPushPayload {
   const safeSettings = structuredClone(localDb.settings);

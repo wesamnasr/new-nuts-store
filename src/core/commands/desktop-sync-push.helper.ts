@@ -99,8 +99,18 @@ export function applyDesktopPushBatchToCloud(
       });
 
   const existingReviewsMap = new Map<string, NonNullable<Product['reviews']>>();
+  const cloudProductsBeforePush = new Map<string, Product>();
   for (const p of cloudDb.products || []) {
+    cloudProductsBeforePush.set(p.id, p);
     if (Array.isArray(p.reviews) && p.reviews.length > 0) existingReviewsMap.set(p.id, p.reviews);
+  }
+  const existingCloudMovementIds = new Set((cloudDb.stockMovements || []).map((m) => m.id));
+  const cloudNewerProductIds = new Set<string>();
+  for (const pushProd of push.products || []) {
+    const cloudProd = pushProd?.id ? cloudProductsBeforePush.get(pushProd.id) : undefined;
+    if (cloudProd && getRecordTimestampMs(cloudProd) > getRecordTimestampMs(pushProd)) {
+      cloudNewerProductIds.add(pushProd.id);
+    }
   }
 
   cloudDb.categories = mergeMasterCollectionOnPush(
@@ -204,14 +214,20 @@ export function applyDesktopPushBatchToCloud(
     );
   }
 
+  const cloudSettingsTs = Date.parse(cloudDb.settings?.settingsUpdatedAt || '') || 0;
+  const pushSettingsTs = Date.parse(push.settings?.settingsUpdatedAt || '') || 0;
+  const baseMergedSettings =
+    cloudSettingsTs > pushSettingsTs
+      ? { ...structuredClone(push.settings), ...structuredClone(cloudDb.settings) }
+      : { ...cloudDb.settings, ...structuredClone(push.settings) };
+
   cloudDb.settings = {
-    ...cloudDb.settings,
-    ...structuredClone(push.settings),
+    ...baseMergedSettings,
     ...(preservedSecret ? { desktopBackupSecret: preservedSecret } : {}),
     deletedSyncIds: mergedTombstones,
     ...(effectiveResetIso ? { lastTransactionsResetAt: effectiveResetIso } : {}),
     lastDesktopSyncAt: nowIso,
-    lastDesktopHubVersion: push.hubVersion || '2.0.0',
+    lastDesktopHubVersion: push.hubVersion || '2.1.0',
     desktopHubPairedAt: cloudDb.settings?.desktopHubPairedAt || nowIso,
   };
   if (cloudCmsIsNewer && cloudCms) {
@@ -366,6 +382,22 @@ export function applyDesktopPushBatchToCloud(
     const nextQty = (Number(prod.stockKg) || 0) + Number(mv.qtyDelta);
     prod.stockKg = isU ? Math.round(nextQty) : Math.round(nextQty * 1000) / 1000;
     prod.inStock = prod.stockKg > 0;
+  }
+
+  // If Cloud kept a newer product edit (`cloudTs > pushTs`), also apply any newly pushed Desktop stock movements for it
+  if (cloudNewerProductIds.size > 0) {
+    for (const mv of push.stockMovements || []) {
+      if (!mv?.id || existingCloudMovementIds.has(mv.id) || mv.movementType === 'opening_balance') {
+        continue;
+      }
+      if (!cloudNewerProductIds.has(mv.productId) || !mv.qtyDelta) continue;
+      const prod = (cloudDb.products || []).find((p) => p.id === mv.productId);
+      if (!prod) continue;
+      const isU = prod.sellingMode === 'unit';
+      const nextQty = (Number(prod.stockKg) || 0) + Number(mv.qtyDelta);
+      prod.stockKg = isU ? Math.round(nextQty) : Math.round(nextQty * 1000) / 1000;
+      prod.inStock = prod.stockKg > 0;
+    }
   }
 
   return {

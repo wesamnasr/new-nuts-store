@@ -251,7 +251,7 @@ export default function DesktopStatusBar() {
       if (res?.ok) {
         await refreshStore({ force: true });
         broadcastLiveSync('all');
-        showToast('تمت المزامنة مع السحابة بنجاح', 'المصروفات والطلبات والتقارير والمخزون محدّثة الآن');
+        showToast('تمت المزامنة اليدوية بنجاح', 'المنتجات والمستخدمين والطلبات والمصروفات محدّثة الآن بين المحل والموقع');
       } else if (res?.error) {
         showToast('تعذر إتمام المزامنة حالياً', res.error);
       }
@@ -329,6 +329,19 @@ export default function DesktopStatusBar() {
             <span>محلي فائق</span>
           </span>
 
+          {isPaired ? (
+            <button
+              type="button"
+              disabled={syncingNow}
+              onClick={() => void handleManualSyncNow(true)}
+              title="تنفيذ أمر مزامنة مباشر الآن (سحب التحديثات وطلبات المتجر ثم رفع عمليات المحل)"
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#D4AF37] hover:bg-[#c49f2e] text-[#231710] font-extrabold transition disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw className={`w-3 h-3 ${syncingNow ? 'animate-spin' : ''}`} />
+              <span>{syncingNow ? 'جاري المزامنة...' : 'مزامنة الآن'}</span>
+            </button>
+          ) : null}
+
           <button
             type="button"
             onClick={() => setShowSyncCenter(true)}
@@ -337,13 +350,13 @@ export default function DesktopStatusBar() {
                 ? 'bg-red-500/25 text-red-100 border border-red-400/50 hover:bg-red-500/35'
                 : !isPaired
                   ? 'bg-[#D4AF37] text-[#231710] hover:bg-[#c49f2e]'
-                  : isCloudReachable
-                    ? pendingRevisions > 0
-                      ? 'bg-amber-500/20 text-amber-200 border border-amber-400/40 hover:bg-amber-500/30'
-                      : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25'
-                    : 'bg-amber-500/25 text-amber-100 border border-amber-400/50 hover:bg-amber-500/35'
+                  : pendingRevisions > 0
+                    ? 'bg-amber-500/20 text-amber-200 border border-amber-400/40 hover:bg-amber-500/30'
+                    : isCloudReachable
+                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25'
+                      : 'bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700'
             }`}
-            title="اضغط لفتح مركز المزامنة السحابية ومراقبة طلبات الأونلاين"
+            title="اضغط لفتح مركز المزامنة اليدوية ومراقبة طلبات الأونلاين"
           >
             {syncingNow ? (
               <RefreshCw className="w-3 h-3 animate-spin" />
@@ -360,12 +373,10 @@ export default function DesktopStatusBar() {
                 : !isPaired
                   ? 'ربط بالسحابة'
                   : syncingNow
-                    ? 'جاري المزامنة...'
-                    : !isCloudReachable
-                      ? `أوفلاين${pendingRevisions > 0 ? ` • ${pendingRevisions} بانتظار الرفع` : ''}`
-                      : pendingRevisions > 0
-                        ? `بانتظار الرفع (${pendingRevisions})`
-                        : 'سحابة متصلة'}
+                    ? 'تفاصيل المزامنة'
+                    : pendingRevisions > 0
+                      ? `بانتظار أمر مزامنة (${pendingRevisions})`
+                      : 'مزامنة يدوية'}
             </span>
           </button>
 

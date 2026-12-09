@@ -9,6 +9,11 @@ import {
   isSyncIdDeleted,
   mergeDeletedSyncIds,
 } from './desktop-sync-types.helper';
+import {
+  applyCatalogAndStaffPullToLocalDb,
+  extractSanitizedSettingsForPull,
+  hasPendingCatalogOrStaffPullChanges,
+} from './desktop-sync-catalog.helper';
 
 type IdRecord = { id: string; [key: string]: unknown };
 
@@ -26,18 +31,8 @@ export function getRecordTimestampMs(rec: unknown): number {
   const r = rec as Record<string, unknown>;
   let best = 0;
   for (const k of [
-    'updatedAt',
-    'statusUpdatedAt',
-    'reviewedAt',
-    'closedAt',
-    'endTime',
-    'reversedAt',
-    'deliveredAt',
-    'receivedAt',
-    'openedAt',
-    'startTime',
-    'joinedAt',
-    'createdAt',
+    'updatedAt', 'statusUpdatedAt', 'reviewedAt', 'closedAt', 'endTime', 'reversedAt',
+    'deliveredAt', 'receivedAt', 'openedAt', 'startTime', 'joinedAt', 'createdAt',
   ]) {
     if (typeof r[k] === 'string' && r[k]) {
       const ms = Date.parse(r[k] as string) || 0;
@@ -131,12 +126,23 @@ export function mergeMasterCollectionOnPush<T extends { id: string }>(
   pushList: T[] | undefined,
   tombstones?: Record<string, string> | null
 ): T[] {
+  const cloudMap = new Map<string, T>();
+  for (const c of cloudList || []) {
+    if (c?.id && !isSyncIdDeleted(tombstones, collection, c.id, getRecordCreatedIso(c))) {
+      cloudMap.set(c.id, c);
+    }
+  }
   const pushIds = new Set<string>();
   const result: T[] = [];
   for (const item of pushList || []) {
     if (!item?.id) continue;
     if (isSyncIdDeleted(tombstones, collection, item.id, getRecordCreatedIso(item))) continue;
     pushIds.add(item.id);
+    const cloudExisting = cloudMap.get(item.id);
+    if (cloudExisting && getRecordTimestampMs(cloudExisting) > getRecordTimestampMs(item)) {
+      result.push(structuredClone(cloudExisting));
+      continue;
+    }
     result.push(structuredClone(item));
   }
   for (const cloudItem of cloudList || []) {
@@ -190,12 +196,18 @@ export function buildCloudOperationalPullSlice(
     promotions: cloudDb.promotions || cloudDb.flashPromotions || [],
     employees: cloudDb.employees || [],
     deliveryCompanies: cloudDb.deliveryCompanies || [],
+    products: cloudDb.products || [],
+    categories: cloudDb.categories || [],
+    staffAccounts: cloudDb.staffAccounts || [],
+    settingsUpdatedAt: cloudDb.settings?.settingsUpdatedAt || '',
+    cloudSettings: extractSanitizedSettingsForPull(cloudDb.settings),
   };
 }
 
 export function hasPendingOperationalPullChanges(
   localDb: DatabaseSchema,
-  slice?: CloudOperationalPullSlice
+  slice?: CloudOperationalPullSlice,
+  hadLocalChangesBeforePull = false
 ): boolean {
   if (!slice) return false;
 
@@ -244,7 +256,8 @@ export function hasPendingOperationalPullChanges(
     checkDiff('journalEntries', localDb.journalEntries, slice.journalEntries) ||
     checkDiff('stockMovements', localDb.stockMovements, slice.stockMovements) ||
     checkDiff('expenseCategories', localDb.expenseCategories, slice.expenseCategories) ||
-    checkDiff('suppliers', localDb.suppliers, slice.suppliers)
+    checkDiff('suppliers', localDb.suppliers, slice.suppliers) ||
+    hasPendingCatalogOrStaffPullChanges(localDb, slice, hadLocalChangesBeforePull)
   );
 }
 
@@ -264,7 +277,8 @@ function applyStockDeltaToProduct(localDb: DatabaseSchema, productId: string, qt
 
 export function applyCloudOperationalPullToLocalDb(
   localDb: DatabaseSchema,
-  slice?: CloudOperationalPullSlice
+  slice?: CloudOperationalPullSlice,
+  opts?: { localLastPushAtIso?: string; hadLocalChangesBeforePull?: boolean }
 ): number {
   if (!slice) return 0;
 
@@ -314,42 +328,14 @@ export function applyCloudOperationalPullToLocalDb(
   localDb.supplyInvoices = mergeOp('supplyInvoices', localDb.supplyInvoices, slice.supplyInvoices);
   localDb.supplierPayments = mergeOp('supplierPayments', localDb.supplierPayments, slice.supplierPayments);
   localDb.supplyReturns = mergeOp('supplyReturns', localDb.supplyReturns, slice.supplyReturns);
-  localDb.treasuryTransactions = mergeOp(
-    'treasuryTransactions',
-    localDb.treasuryTransactions,
-    slice.treasuryTransactions
-  );
-  localDb.inventoryAdjustments = mergeOp(
-    'inventoryAdjustments',
-    localDb.inventoryAdjustments,
-    slice.inventoryAdjustments
-  );
+  localDb.treasuryTransactions = mergeOp('treasuryTransactions', localDb.treasuryTransactions, slice.treasuryTransactions);
+  localDb.inventoryAdjustments = mergeOp('inventoryAdjustments', localDb.inventoryAdjustments, slice.inventoryAdjustments);
   localDb.roastingBatches = mergeOp('roastingBatches', localDb.roastingBatches, slice.roastingBatches);
-  localDb.warehouseTransfers = mergeOp(
-    'warehouseTransfers',
-    localDb.warehouseTransfers,
-    slice.warehouseTransfers
-  );
-  localDb.partnerWithdrawals = mergeOp(
-    'partnerWithdrawals',
-    localDb.partnerWithdrawals,
-    slice.partnerWithdrawals
-  );
+  localDb.warehouseTransfers = mergeOp('warehouseTransfers', localDb.warehouseTransfers, slice.warehouseTransfers);
+  localDb.partnerWithdrawals = mergeOp('partnerWithdrawals', localDb.partnerWithdrawals, slice.partnerWithdrawals);
   localDb.journalEntries = mergeOp('journalEntries', localDb.journalEntries, slice.journalEntries);
-  localDb.inventoryBatches = mergeOp(
-    'inventoryBatches',
-    localDb.inventoryBatches,
-    slice.inventoryBatches,
-    false
-  );
-
-  // Master collections: merge additions & apply tombstones without overriding local edits on tie
-  localDb.expenseCategories = mergeOp(
-    'expenseCategories',
-    localDb.expenseCategories,
-    slice.expenseCategories,
-    false
-  );
+  localDb.inventoryBatches = mergeOp('inventoryBatches', localDb.inventoryBatches, slice.inventoryBatches, false);
+  localDb.expenseCategories = mergeOp('expenseCategories', localDb.expenseCategories, slice.expenseCategories, false);
   localDb.suppliers = mergeOp('suppliers', localDb.suppliers, slice.suppliers, false);
   localDb.coupons = mergeOp('coupons', localDb.coupons, slice.coupons, false);
   if (Array.isArray(slice.promotions)) {
@@ -358,13 +344,15 @@ export function applyCloudOperationalPullToLocalDb(
     localDb.flashPromotions = structuredClone(mergedPromos);
   }
   localDb.employees = mergeOp('employees', localDb.employees, slice.employees, false);
-  localDb.deliveryCompanies = mergeOp(
-    'deliveryCompanies',
-    localDb.deliveryCompanies,
-    slice.deliveryCompanies,
-    false
-  );
+  localDb.deliveryCompanies = mergeOp('deliveryCompanies', localDb.deliveryCompanies, slice.deliveryCompanies, false);
   localDb.stockMovements = mergeOp('stockMovements', localDb.stockMovements, slice.stockMovements);
+  changes += applyCatalogAndStaffPullToLocalDb({
+    localDb,
+    slice,
+    mergedTombstones,
+    localLastPushAtIso: opts?.localLastPushAtIso,
+    hadLocalChangesBeforePull: opts?.hadLocalChangesBeforePull,
+  });
 
   return changes;
 }

@@ -17,6 +17,7 @@ import {
 } from '@/lib/product-barcodes';
 import { lookupIdempotencyKey, registerIdempotencyKey } from '@/lib/pg-targeted-tx';
 import { CommandActor, CommandError, asAdminRole, assertAccountingPeriodOpen } from './pipeline';
+import { hasProductCatalogChanged } from './desktop-sync-catalog.helper';
 
 function assertNoNewBarcodeCollisions(
   incomingProds: Product[],
@@ -82,6 +83,7 @@ export function syncCatalogProductsStockInTx(
       wac > 0 ? wac : Math.max(1, Math.round((fallbackRetail || 200) * 0.65));
 
     if (!prevP) {
+      nextP.updatedAt = nowIso;
       if (nextStock > 0.0005) {
         const cleanOpening = Math.round(nextStock * 1000) / 1000;
         nextP.stockKg = 0;
@@ -175,6 +177,12 @@ export function syncCatalogProductsStockInTx(
         beforeValue: { stockKg: prevStock },
         afterValue: { stockKg: adj.newStockKg, differenceKg: diff, totalCostImpact: costImpact },
       });
+    }
+
+    if (hasProductCatalogChanged(prevP, nextP)) {
+      nextP.updatedAt = nowIso;
+    } else if (prevP.updatedAt && !nextP.updatedAt) {
+      nextP.updatedAt = prevP.updatedAt;
     }
   }
 

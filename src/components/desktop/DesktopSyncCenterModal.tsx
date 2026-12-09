@@ -74,7 +74,7 @@ export default function DesktopSyncCenterModal({
                 مركز المزامنة والعمل المحلي — محمصة حفصة
               </h2>
               <p className="text-[11px] text-[#FAF6F0]/75">
-                جهاز المحل يعمل محلياً بالكامل (SQLite WAL) ويزامن تلقائياً مع {cloudUrl}
+                جهاز المحل يعمل محلياً بالكامل — والمزامنة مع {cloudUrl} تتم بأمر يدوي مباشر فقط
               </p>
             </div>
           </div>
@@ -112,10 +112,10 @@ export default function DesktopSyncCenterModal({
                 <span>الربط السحابي</span>
               </div>
               <div className="text-sm font-extrabold">
-                {!isPaired ? 'غير مربوط بعد' : isOnline ? 'متصل بالسحابة' : 'أوفلاين (محفوظ محلياً)'}
+                {!isPaired ? 'غير مربوط بعد' : 'مربوط — مزامنة بأمر يدوي'}
               </div>
               <div className="text-[11px] text-[#231710]/65 mt-1">
-                تعديلات بانتظار الرفع: <strong>{pendingRevisions}</strong>
+                تعديلات محلية بانتظار أمرك: <strong>{pendingRevisions}</strong>
               </div>
             </div>
 

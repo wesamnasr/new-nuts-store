@@ -145,6 +145,8 @@ export interface Product {
   etaItemCode?: string;       // Egyptian Tax Authority (EGS / GS1) item code
   /** Explicit packaging/cup custody binding (replaces fragile Arabic name keyword guessing) */
   packagingCustodyKey?: 'turkish_cup' | 'espresso_cold_cup' | 'snacks_cup' | 'gift_box' | 'none';
+  /** ISO timestamp of last catalog/pricing/piece-sale edit for bidirectional Cloud <-> Desktop sync */
+  updatedAt?: string;
 }
 
 export interface Category {
@@ -156,6 +158,7 @@ export interface Category {
   image: string;
   subCategories?: string[];
   showOnline?: boolean;
+  updatedAt?: string;
 }
 
 export type FulfillmentHub = 'bani_mazar' | 'cairo_october';

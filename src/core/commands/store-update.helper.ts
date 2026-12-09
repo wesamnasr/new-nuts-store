@@ -17,7 +17,6 @@ import {
   getResolvedThemeConfig,
 } from '@/lib/defaults';
 import { getResolvedBarcodeLabelConfig } from '@/lib/barcode-label-config';
-import { getProductCostForWeight } from '@/lib/pricing';
 import { appendAuditLog } from '@/lib/audit-log';
 import { CommandActor, CommandError } from './pipeline';
 import { applyPrimaryRoleCredentialsInTx } from './store-role-creds.helper';
@@ -27,56 +26,11 @@ import {
 } from './stock-catalog-sync.helper';
 import { runMergeCanonicalCatalogInTx } from './catalog-canonical-merge.helper';
 import { recordStoreCatalogDiffTombstones, stampCmsUpdatedAtIfTouched } from './desktop-sync.helper';
-
-const MIN_SAFE_PROMO_MARGIN_PCT = 18;
-
-function validatePromotionsMarginSafety(
-  incomingPromos: FlashPromotion[],
-  products: Product[]
-): { ok: true } | { ok: false; error: string; suggestedSafePrice?: number } {
-  for (const promo of incomingPromos) {
-    if (!promo || promo.active === false) continue;
-    const promoPrice = Number(promo.promoPrice ?? promo.discountedPrice ?? 0);
-    if (!Number.isFinite(promoPrice) || promoPrice <= 0) {
-      return {
-        ok: false,
-        error: `سعر العرض «${promo.title || 'بدون اسم'}» يجب أن يكون أكبر من صفر`,
-      };
-    }
-
-    let computedCost = 0;
-    if (Array.isArray(promo.items) && promo.items.length > 0) {
-      const itemsCost = promo.items.reduce((sum, it) => {
-        const prod = products.find((p) => p.id === it.productId);
-        const grams = Number(it.weightGrams) || 250;
-        const qty = Math.max(1, Number(it.quantity) || 1);
-        const unitCost = prod
-          ? getProductCostForWeight(prod, grams)
-          : Math.max(0, Number(it.unitCost) || 0);
-        return sum + unitCost * qty;
-      }, 0);
-      computedCost =
-        Math.round((itemsCost + Math.max(0, Number(promo.packagingCost) || 0)) * 100) / 100;
-    } else if (typeof promo.totalRawCost === 'number' && promo.totalRawCost > 0) {
-      computedCost = promo.totalRawCost;
-    } else if (typeof promo.costPrice === 'number' && promo.costPrice > 0) {
-      computedCost = promo.costPrice;
-    }
-
-    if (computedCost > 0) {
-      const marginPct = ((promoPrice - computedCost) / promoPrice) * 100;
-      if (marginPct + 0.05 < MIN_SAFE_PROMO_MARGIN_PCT) {
-        const suggestedSafePrice = Math.ceil(computedCost / (1 - MIN_SAFE_PROMO_MARGIN_PCT / 100));
-        return {
-          ok: false,
-          suggestedSafePrice,
-          error: `قفل حماية الأرباح: العرض «${promo.title}» يحقق هامش ربح (${Math.round(marginPct * 10) / 10}%) أقل من الحد الآمن (${MIN_SAFE_PROMO_MARGIN_PCT}%). السعر الأدنى الآمن للنشر هو ${suggestedSafePrice} ج.م.`,
-        };
-      }
-    }
-  }
-  return { ok: true };
-}
+import {
+  hasProductCatalogChanged,
+  stampCategoriesUpdatedAt,
+  validatePromotionsMarginSafety,
+} from './desktop-sync-catalog.helper';
 
 export function runStoreConfigUpdateInTx(
   db: DatabaseSchema,
@@ -133,14 +87,17 @@ export function runStoreConfigUpdateInTx(
       }
       if (!hasFullCategoriesPerm && hasStorefrontCmsPerm) {
         const incomingCats = Array.isArray(body.categories) ? body.categories : [];
-        db.categories = db.categories.map((existing) => {
-          const updated = incomingCats.find((c: { id?: string; showOnline?: boolean }) => c?.id === existing.id);
-          if (!updated) return existing;
-          return {
-            ...existing,
-            showOnline: typeof updated.showOnline === 'boolean' ? updated.showOnline : existing.showOnline,
-          };
-        });
+        db.categories = stampCategoriesUpdatedAt(
+          db.categories,
+          db.categories.map((existing) => {
+            const updated = incomingCats.find((c: { id?: string; showOnline?: boolean }) => c?.id === existing.id);
+            if (!updated) return existing;
+            return {
+              ...existing,
+              showOnline: typeof updated.showOnline === 'boolean' ? updated.showOnline : existing.showOnline,
+            };
+          })
+        );
         scopedCategoryApplied = true;
       }
     }
@@ -230,7 +187,11 @@ export function runStoreConfigUpdateInTx(
                 }
               : {}),
           };
-        });
+        }).map((candidate, idx) =>
+          hasProductCatalogChanged(db.products[idx], candidate)
+            ? { ...candidate, updatedAt: new Date().toISOString() }
+            : candidate
+        );
         scopedProductApplied = true;
       }
       if (!hasFullProductsPerm && hasSupplyPerm) {
@@ -248,7 +209,7 @@ export function runStoreConfigUpdateInTx(
         db.products = db.products.map((existing) => {
           const updated = incomingProducts.find((p) => p.id === existing.id);
           if (!updated) return existing;
-          return {
+          const nextCandidate = {
             ...existing,
             costPerKg: typeof updated.costPerKg === 'number' ? updated.costPerKg : existing.costPerKg,
             packagingCost:
@@ -258,6 +219,9 @@ export function runStoreConfigUpdateInTx(
             origin: typeof updated.origin === 'string' ? updated.origin : existing.origin,
             inStock: typeof updated.inStock === 'boolean' ? updated.inStock : existing.inStock,
           };
+          return hasProductCatalogChanged(existing, nextCandidate)
+            ? { ...nextCandidate, updatedAt: new Date().toISOString() }
+            : nextCandidate;
         });
         supplierOnlyProductApplied = true;
       }
@@ -267,6 +231,7 @@ export function runStoreConfigUpdateInTx(
   if (body.rolePermissions && isSystemAdmin) {
     db.settings = {
       ...db.settings,
+      settingsUpdatedAt: new Date().toISOString(),
       rolePermissions: getResolvedRolePermissions({
         ...db.settings,
         rolePermissions: body.rolePermissions,
@@ -321,7 +286,11 @@ export function runStoreConfigUpdateInTx(
         promoLine: body.settings.receiptConfig.promoLine,
       };
     }
-    db.settings = { ...db.settings, ...safePatch };
+    db.settings = {
+      ...db.settings,
+      ...safePatch,
+      settingsUpdatedAt: new Date().toISOString(),
+    };
     appendAuditLog(db, {
       action: 'settings_update',
       actorUsername: actor.username || 'staff',
@@ -427,6 +396,7 @@ export function runStoreConfigUpdateInTx(
       posWorkMode: 'shift',
       rolePermissions: incomingRolePermissions,
       customRoles: incomingCustomRoles,
+      settingsUpdatedAt: new Date().toISOString(),
     } as Record<string, unknown>;
     for (const k of SECRET_KEYS.slice(0, 5)) delete nextSettings[k];
     db.settings = nextSettings as unknown as typeof db.settings;
@@ -461,7 +431,12 @@ export function runStoreConfigUpdateInTx(
   }
 
   recordStoreCatalogDiffTombstones(db, body);
-  if (body.categories && !scopedCategoryApplied) db.categories = body.categories;
+  if (body.categories && !scopedCategoryApplied) {
+    db.categories = stampCategoriesUpdatedAt(
+      db.categories,
+      Array.isArray(body.categories) ? body.categories : []
+    );
+  }
   if (body.catalogImportBatch && Array.isArray(body.catalogImportBatch.products)) {
     syncCatalogImportBatchInTx(db, actor, body.catalogImportBatch);
   }
