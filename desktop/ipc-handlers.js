@@ -5,7 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { BrowserWindow, ipcMain, dialog, shell, session } = require('electron');
 const {
   printThermalHtml,
   openCashDrawer,
@@ -316,6 +316,46 @@ function registerDesktopIpcHandlers(ctx) {
     fs.writeFileSync(res.filePath, finalText, 'utf-8');
     return { ok: true, filePath: res.filePath };
   });
+
+  ipcMain.handle('mizan:save-binary-file', async (_event, payload) => {
+    const base64 = String(payload?.base64 || '');
+    if (!base64) return { ok: false, error: 'محتوى الملف فارغ' };
+    const defaultName = String(payload?.defaultFilename || `export-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    const extensions =
+      Array.isArray(payload?.extensions) && payload.extensions.length > 0
+        ? payload.extensions
+        : ['xlsx'];
+    const filterName = String(payload?.filterName || 'Excel Workbook (.xlsx)');
+    let baseDir = app.getPath('desktop');
+    if (payload?.preferScaleDrive && fs.existsSync('E:\\الميزان')) {
+      baseDir = 'E:\\الميزان';
+    }
+    const res = await dialog.showSaveDialog(getMainWindow() || undefined, {
+      title: String(payload?.title || 'حفظ الملف على الجهاز'),
+      defaultPath: path.join(baseDir, defaultName),
+      filters: [{ name: filterName, extensions }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(res.filePath, Buffer.from(base64, 'base64'));
+    return { ok: true, filePath: res.filePath };
+  });
+
+  if (session?.defaultSession && !session.defaultSession.__hafsaDownloadHooked) {
+    session.defaultSession.__hafsaDownloadHooked = true;
+    session.defaultSession.on('will-download', (_event, item) => {
+      try {
+        const fname = item.getFilename() || 'export.xlsx';
+        let baseDir = app.getPath('desktop');
+        if (fname.includes('الميزان') && fs.existsSync('E:\\الميزان')) {
+          baseDir = 'E:\\الميزان';
+        }
+        item.setSaveDialogOptions({
+          title: 'حفظ الملف على الجهاز',
+          defaultPath: path.join(baseDir, fname),
+        });
+      } catch {}
+    });
+  }
 
   // Crash-Safe Local Offline POS Outbox Queue IPC Handlers (`AGENTS.md` §1)
   ipcMain.handle('mizan:offline-info', async () => getOfflinePosStore().getEngineInfo());

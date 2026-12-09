@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('mizanDesktop', {
   saveLocalBackup: (jsonContent) => ipcRenderer.invoke('mizan:save-local-backup', jsonContent),
   saveHtmlAsPdf: (payload) => ipcRenderer.invoke('mizan:save-html-pdf', payload),
   saveTextFile: (payload) => ipcRenderer.invoke('mizan:save-text-file', payload),
+  saveBinaryFile: (payload) => ipcRenderer.invoke('mizan:save-binary-file', payload),
   getBackupStatus: () => ipcRenderer.invoke('mizan:get-backup-status'),
   runBackupNow: () => ipcRenderer.invoke('mizan:run-backup-now'),
   chooseBackupDir: () => ipcRenderer.invoke('mizan:choose-backup-dir'),

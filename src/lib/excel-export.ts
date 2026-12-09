@@ -455,13 +455,46 @@ export function normalizeXlsxFilename(filename: string): string {
 export function downloadExcelWorkbook(sheets: ExcelSheetSpec[], filename: string): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const bytes = buildXlsxUint8Array(sheets);
+  const cleanName = normalizeXlsxFilename(filename);
+
+  const desktopBridge = (
+    window as unknown as {
+      mizanDesktop?: {
+        isDesktop?: boolean;
+        saveBinaryFile?: (payload: {
+          base64: string;
+          defaultFilename: string;
+          title?: string;
+          filterName?: string;
+          extensions?: string[];
+        }) => Promise<{ ok?: boolean }>;
+      };
+    }
+  ).mizanDesktop;
+
+  if (desktopBridge?.isDesktop && typeof desktopBridge.saveBinaryFile === 'function') {
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    void desktopBridge.saveBinaryFile({
+      base64: btoa(binary),
+      defaultFilename: cleanName,
+      title: 'حفظ ملف Excel على الجهاز',
+      filterName: 'Excel Workbook (.xlsx)',
+      extensions: ['xlsx'],
+    });
+    return;
+  }
+
   const blob = new Blob([bytes.buffer as ArrayBuffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.setAttribute('download', normalizeXlsxFilename(filename));
+  link.setAttribute('download', cleanName);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

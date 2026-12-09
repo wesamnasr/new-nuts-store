@@ -5390,6 +5390,24 @@ try {
       assert.equal(String(parsedXlsx.rows[0][0]), '1');
       assert.equal(String(parsedXlsx.rows[0][4]), '20');
 
+      // 2b. Multi-chunk (>55 KB XML / 300+ items) CompressionStream stress check (guards against Chromium TransformStream backpressure deadlock)
+      const largeCatalog = [
+        ...testDb.products,
+        ...Array.from({ length: 240 }, (_, idx) => ({
+          ...testDb.products[0],
+          id: `prod-stress-${idx + 1}`,
+          slug: `stress-scale-item-${idx + 1}`,
+          name: `صنف اختبار ضغط الميزان رقم ${idx + 1}`,
+          pluCode: undefined,
+          barcode: undefined,
+          additionalBarcodes: undefined,
+          pricePerKg: 250 + idx,
+        })),
+      ];
+      const largeXlsxBytes = await scalePlu.buildScaleUploadXlsxBytes(largeCatalog);
+      const parsedLarge = await excelReader.parseSpreadsheetFileBuffer(largeXlsxBytes);
+      assert.equal(parsedLarge.rows.length, rows.length + 240, '300+ item multi-chunk DEFLATE .xlsx must compress and parse without backpressure deadlock');
+
       // 3. Adding a new weight product WITHOUT typing pluCode or barcode auto-assigns first free PLU (63) & barcode "200063"
       const draft = editorHelpers.createBlankProductDraft(testDb.categories, testDb.products);
       assert.equal(draft.pluCode, 63, 'First free PLU slot after 1..62 must be 63 without shifting 101..110');

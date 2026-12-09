@@ -287,9 +287,11 @@ export default function AdminProductsTab({
               type="button"
               onClick={async () => {
                 const count = await downloadScaleUploadXlsx(products);
-                showToast(
-                  `تم تحميل ملف رفع الميزان جاهزاً (${count} صنف — ٦ أعمدة بدون عناوين)`
-                );
+                if (count > 0) {
+                  showToast(
+                    `تم حفظ ملف رفع الميزان جاهزاً (${count} صنف — ٦ أعمدة بدون عناوين)`
+                  );
+                }
               }}
               className="min-h-[40px] bg-[#D4AF37] hover:bg-[#c49f2e] text-[#231710] text-xs font-extrabold px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-xs transition cursor-pointer"
               title="تحميل ملف إكسيل الميزان الجاهز للرفع المباشر على برنامج الميزان (٦ أعمدة بدون عناوين)"
@@ -307,7 +309,9 @@ export default function AdminProductsTab({
                   icon: <Scale className="w-4 h-4 text-[#9A6836]" />,
                   onClick: () => {
                     void downloadScaleUploadXlsx(products).then((count) => {
-                      showToast(`تم تحميل ملف إكسيل الميزان جاهزاً (${count} صنف)`);
+                      if (count > 0) {
+                        showToast(`تم حفظ ملف إكسيل الميزان جاهزاً (${count} صنف)`);
+                      }
                     });
                   },
                 },

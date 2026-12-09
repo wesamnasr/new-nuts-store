@@ -256,8 +256,11 @@ async function deflateRawBytes(input: Uint8Array): Promise<{ compressed: Uint8Ar
     try {
       const cs = new CompressionStream('deflate-raw');
       const writer = cs.writable.getWriter();
-      await writer.write(input as unknown as BufferSource);
-      await writer.close();
+      // IMPORTANT: Never `await writer.close()` before draining `cs.readable`, otherwise Chromium/Electron
+      // TransformStream backpressure deadlocks on payloads > 1 chunk (~10 KB+).
+      const writeDone = writer
+        .write(input as unknown as BufferSource)
+        .then(() => writer.close());
       const reader = cs.readable.getReader();
       const chunks: Uint8Array[] = [];
       let total = 0;
@@ -269,6 +272,7 @@ async function deflateRawBytes(input: Uint8Array): Promise<{ compressed: Uint8Ar
           total += value.length;
         }
       }
+      await writeDone;
       const out = new Uint8Array(total);
       let offset = 0;
       for (const c of chunks) {
@@ -468,9 +472,19 @@ export async function buildScaleUploadXlsxBytes(products: Product[]): Promise<Ui
   ]);
 }
 
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
 /**
  * Triggers a browser / Electron Desktop download of the ready-to-upload Scale `.xlsx` file.
- * Returns the exact number of exported scale items (`20` weight + `29` scale-linked piece).
+ * On Electron Desktop, opens a native Windows "Save As" dialog (defaulting to `E:\الميزان` or Desktop).
+ * Returns the exact number of exported scale items (`0` if user canceled the Save dialog).
  */
 export async function downloadScaleUploadXlsx(
   products: Product[],
@@ -480,6 +494,36 @@ export async function downloadScaleUploadXlsx(
   if (typeof window === 'undefined' || typeof document === 'undefined') return rows.length;
   const bytes = await buildScaleUploadXlsxBytes(products);
   const cleanName = /\.xlsx$/i.test(filename) ? filename : `${filename}.xlsx`;
+
+  const desktopBridge = (
+    window as unknown as {
+      mizanDesktop?: {
+        isDesktop?: boolean;
+        saveBinaryFile?: (payload: {
+          base64: string;
+          defaultFilename: string;
+          title?: string;
+          filterName?: string;
+          extensions?: string[];
+          preferScaleDrive?: boolean;
+        }) => Promise<{ ok?: boolean; canceled?: boolean; filePath?: string }>;
+      };
+    }
+  ).mizanDesktop;
+
+  if (desktopBridge?.isDesktop && typeof desktopBridge.saveBinaryFile === 'function') {
+    const saved = await desktopBridge.saveBinaryFile({
+      base64: uint8ArrayToBase64(bytes),
+      defaultFilename: cleanName,
+      title: 'حفظ ملف إكسيل الميزان الجاهز للرفع المباشر',
+      filterName: 'ملف إكسيل الميزان (Excel .xlsx)',
+      extensions: ['xlsx'],
+      preferScaleDrive: true,
+    });
+    if (saved?.canceled) return 0;
+    if (saved?.ok) return rows.length;
+  }
+
   const blob = new Blob([bytes.buffer as ArrayBuffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
