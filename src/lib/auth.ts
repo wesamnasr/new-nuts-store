@@ -506,6 +506,12 @@ export function stripAllPasswords(settings: StoreSettings): StoreSettings {
   delete sanitizedSettings.promoPartnerPassword;
   delete sanitizedSettings.telegramBotToken;
   delete sanitizedSettings.telegramChatId;
+  delete sanitizedSettings.telegramPrepGroupChatId;
+  delete sanitizedSettings.whatsappApiKey;
+  delete sanitizedSettings.whatsappInstanceId;
+  delete sanitizedSettings.whatsappApiBaseUrl;
+  delete sanitizedSettings.whatsappNotifyRecipients;
+  delete sanitizedSettings.whatsappPrepGroupId;
   delete sanitizedSettings.desktopBackupSecret;
   delete sanitizedSettings.metaCapiAccessToken;
   delete sanitizedSettings.metaCapiTestEventCode;

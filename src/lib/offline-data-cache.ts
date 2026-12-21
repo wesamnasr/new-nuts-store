@@ -46,6 +46,7 @@ const SECRET_SETTINGS_KEYS = [
   'desktopBackupSecret',
   'metaCapiAccessToken',
   'telegramBotToken',
+  'whatsappApiKey',
 ];
 
 let softOfflineFlag = false;

@@ -1,24 +1,55 @@
 /**
  * Telegram Bot Webhook & Instant Push Notifications Engine
  * Target: ميزان كلاود للتجارة الذكية (MizanPOS White-Label Blueprint)
- * 
- * Provides automated instant alerts to roastery management on:
- * 1. New Online Orders (Delivery/Pickup, Items, Customer, Address, Total)
- * 2. Supply Invoices (Arafat's Stock Replenishment, Quantities, Costs, Status)
- * 3. Cashier Shift Closing Z-Report (Revenue, Cash in Drawer, Card Sales, Expenses, Variance)
+ *
+ * Provides automated instant alerts to roastery management & preparation team on:
+ * 1. New Online Orders (Full zero-truncation items, custom boxes, coffee blends, customer, address, payment ref, receipt photo)
+ * 2. Post-Checkout 1-Click Upsell additions on online orders
+ * 3. Supply Invoices (Admin chat only — never sent to prep group)
+ * 4. Cashier Shift Closing Z-Report (Admin chat only — never sent to prep group)
+ * 5. Critical Low-Stock & Inventory Adjustments (Admin chat only)
  */
 
-import type { Order, PosShift, StoreSettings, SupplyInvoice, InventoryAdjustment } from '@/types/store';
-import { getFulfillmentHubLabel } from '@/lib/egypt-shipping';
+import type {
+  CartItem,
+  InventoryAdjustment,
+  Order,
+  PosShift,
+  StoreSettings,
+  SupplyInvoice,
+} from '@/types/store';
+import {
+  escapeNotificationHtml,
+  formatCairoTime,
+  formatOrderPrepTelegramHtml,
+  formatOrderReceiptCaption,
+  formatUpsellUpdateTelegramHtml,
+  parseRecipientList,
+  splitMessageIntoChunks,
+} from '@/core/domain/order-notification-formatter';
 
 export interface TelegramNotificationResult {
   success: boolean;
   skipped?: boolean;
   messageId?: number;
+  sentCount?: number;
+  failedCount?: number;
+  recipientResults?: Array<{
+    chatId: string;
+    success: boolean;
+    messageId?: number;
+    error?: string;
+  }>;
   error?: string;
 }
 
-export type TelegramNotificationEventType = 'new_order' | 'supply_invoice' | 'z_report' | 'low_stock' | 'inventory_adjustment';
+export type TelegramNotificationEventType =
+  | 'new_order'
+  | 'order_upsell'
+  | 'supply_invoice'
+  | 'z_report'
+  | 'low_stock'
+  | 'inventory_adjustment';
 
 export interface LowStockAlertItem {
   productId: string;
@@ -27,59 +58,49 @@ export interface LowStockAlertItem {
   remainingStockKg: number;
 }
 
+export interface TelegramSendOptions {
+  timeoutMs?: number;
+  bypassDesktopGuard?: boolean;
+  manualDispatch?: boolean;
+}
+
 /**
  * Escapes characters that have special meaning in Telegram HTML mode
  */
 export function escapeTelegramHtml(text: string | number | null | undefined): string {
-  if (text === null || text === undefined) return '';
-  return String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return escapeNotificationHtml(text);
+}
+
+function isDesktopOutboundDisabled(bypass?: boolean): boolean {
+  if (bypass) return false;
+  return process.env.HAFSA_DESKTOP_HUB === '1' || process.env.HAFSA_LOCAL_DB_ONLY === '1';
+}
+
+function validateBotToken(token?: string | null): { valid: boolean; clean: string; error?: string } {
+  const clean = (token || '').trim();
+  if (!clean) {
+    return { valid: false, clean: '', error: 'Missing Telegram bot token' };
+  }
+  if (
+    clean.startsWith('YOUR_') ||
+    clean === 'TELEGRAM_BOT_TOKEN' ||
+    clean.length < 15 ||
+    !clean.includes(':')
+  ) {
+    return { valid: false, clean: '', error: 'Invalid or placeholder Telegram bot token' };
+  }
+  return { valid: true, clean };
 }
 
 /**
- * Sends a raw HTML-formatted message to Telegram Bot API
+ * Sends a single HTML-formatted chunk to Telegram Bot API.
  */
-export async function sendRawTelegramMessage(
-  token?: string | null,
-  chatId?: string | null,
-  htmlText?: string | null,
-  timeoutMs = 5000
+async function sendSingleTelegramChunk(
+  cleanToken: string,
+  cleanChatId: string,
+  chunkHtml: string,
+  timeoutMs: number
 ): Promise<TelegramNotificationResult> {
-  if (process.env.HAFSA_DESKTOP_HUB === '1' || process.env.HAFSA_LOCAL_DB_ONLY === '1') {
-    return {
-      success: false,
-      skipped: true,
-      error: 'Standalone Desktop Local Mode — outbound Telegram webhooks disabled',
-    };
-  }
-  const cleanToken = (token || '').trim();
-  const cleanChatId = (chatId || '').trim();
-  const cleanText = (htmlText || '').trim();
-
-  if (!cleanToken || !cleanChatId || !cleanText) {
-    return {
-      success: false,
-      skipped: true,
-      error: 'Missing Telegram bot token, chat ID, or message text',
-    };
-  }
-
-  // Reject obvious placeholder / dummy tokens
-  if (
-    cleanToken.startsWith('YOUR_') ||
-    cleanToken === 'TELEGRAM_BOT_TOKEN' ||
-    cleanToken.length < 15 ||
-    !cleanToken.includes(':')
-  ) {
-    return {
-      success: false,
-      skipped: true,
-      error: 'Invalid or placeholder Telegram bot token',
-    };
-  }
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -91,7 +112,7 @@ export async function sendRawTelegramMessage(
       },
       body: JSON.stringify({
         chat_id: cleanChatId,
-        text: cleanText,
+        text: chunkHtml,
         parse_mode: 'HTML',
         disable_web_page_preview: true,
       }),
@@ -117,7 +138,7 @@ export async function sendRawTelegramMessage(
     return {
       success: false,
       error:
-        err.name === 'AbortError'
+        err?.name === 'AbortError'
           ? 'Telegram Bot API request timed out'
           : err?.message || 'Network communication error',
     };
@@ -125,84 +146,145 @@ export async function sendRawTelegramMessage(
 }
 
 /**
- * Formats a new incoming online order into a rich, readable Arabic Telegram message
+ * Sends a raw HTML-formatted message to Telegram Bot API (auto-chunks > 3950 chars safely).
+ */
+export async function sendRawTelegramMessage(
+  token?: string | null,
+  chatId?: string | null,
+  htmlText?: string | null,
+  timeoutMs = 7000,
+  options: TelegramSendOptions = {}
+): Promise<TelegramNotificationResult> {
+  if (isDesktopOutboundDisabled(options.bypassDesktopGuard)) {
+    return {
+      success: false,
+      skipped: true,
+      error: 'Standalone Desktop Local Mode — outbound Telegram webhooks disabled',
+    };
+  }
+
+  const tokenCheck = validateBotToken(token);
+  const cleanChatId = (chatId || '').trim();
+  const cleanText = (htmlText || '').trim();
+
+  if (!tokenCheck.valid || !cleanChatId || !cleanText) {
+    return {
+      success: false,
+      skipped: true,
+      error: tokenCheck.error || 'Missing Telegram bot token, chat ID, or message text',
+    };
+  }
+
+  const chunks = splitMessageIntoChunks(cleanText, 3950);
+  let lastMessageId: number | undefined;
+  for (const chunk of chunks) {
+    const res = await sendSingleTelegramChunk(
+      tokenCheck.clean,
+      cleanChatId,
+      chunk,
+      options.timeoutMs ?? timeoutMs
+    );
+    if (!res.success) {
+      return res;
+    }
+    lastMessageId = res.messageId;
+  }
+
+  return {
+    success: true,
+    messageId: lastMessageId,
+  };
+}
+
+/**
+ * Sends a base64 Data-URL image (such as a customer's InstaPay/Vodafone Cash transfer receipt)
+ * directly to a Telegram chat using Bot API `sendPhoto`.
+ */
+export async function sendRawTelegramPhoto(
+  token?: string | null,
+  chatId?: string | null,
+  imageDataUrl?: string | null,
+  caption?: string | null,
+  timeoutMs = 9000,
+  options: TelegramSendOptions = {}
+): Promise<TelegramNotificationResult> {
+  if (isDesktopOutboundDisabled(options.bypassDesktopGuard)) {
+    return {
+      success: false,
+      skipped: true,
+      error: 'Standalone Desktop Local Mode — outbound Telegram photo disabled',
+    };
+  }
+
+  const tokenCheck = validateBotToken(token);
+  const cleanChatId = (chatId || '').trim();
+  if (!tokenCheck.valid || !cleanChatId || !imageDataUrl) {
+    return { success: false, skipped: true, error: 'Missing Telegram photo parameters' };
+  }
+
+  const match = /^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/i.exec(
+    imageDataUrl.trim()
+  );
+  if (!match) {
+    return { success: false, skipped: true, error: 'Unsupported receipt image format' };
+  }
+
+  const mimeType = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const ext = mimeType.split('/')[1] || 'jpg';
+  const rawBuffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+  if (rawBuffer.length === 0) {
+    return { success: false, skipped: true, error: 'Empty receipt image payload' };
+  }
+
+  const formData = new FormData();
+  formData.append('chat_id', cleanChatId);
+  formData.append(
+    'photo',
+    new Blob([new Uint8Array(rawBuffer)], { type: mimeType }),
+    `receipt.${ext}`
+  );
+  if (caption?.trim()) {
+    formData.append('caption', caption.trim().slice(0, 1000));
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? timeoutMs);
+
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${tokenCheck.clean}/sendPhoto`, {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json.ok) {
+      return { success: true, messageId: json.result?.message_id };
+    }
+    return {
+      success: false,
+      error: json.description || `HTTP ${res.status}: ${res.statusText}`,
+    };
+  } catch (err: any) {
+    clearTimeout(timer);
+    return {
+      success: false,
+      error:
+        err?.name === 'AbortError'
+          ? 'Telegram photo upload timed out'
+          : err?.message || 'Telegram photo network error',
+    };
+  }
+}
+
+/**
+ * Formats a new incoming online order into a complete, zero-truncation Arabic Telegram message
  */
 export function formatOrderTelegramMessage(
   order: Order,
   storeSettings?: StoreSettings
 ): string {
-  const storeName = storeSettings?.storeName || 'محمصة حفصة للبن والمكسرات';
-  const currency = storeSettings?.currencySymbol?.trim() || 'ج.م';
-  const currencyFull = currency === 'ج.م' ? 'جنيه مصري' : currency;
-  const cityName = storeSettings?.cityName?.trim() || 'المدينة';
-
-  const deliveryLabel =
-    order.deliveryMethod === 'bandar_fast'
-      ? `🛵 توصيل فوري داخل ${escapeTelegramHtml(cityName)}`
-      : order.deliveryMethod === 'villages_scheduled'
-      ? `🚚 دورة توصيل مجدولة (${escapeTelegramHtml(order.villageName || 'المناطق الفرعية')} - ${escapeTelegramHtml(order.deliverySlot || 'دورة مجدولة')})`
-      : order.deliveryMethod === 'governorate_shipping'
-      ? `📦 شحن محافظات (${escapeTelegramHtml(order.governorate)})`
-      : '🏪 استلام فوري من الفرع';
-
-  const hubLabel = getFulfillmentHubLabel(order.fulfillmentHub);
-
-  const paymentLabel =
-    order.paymentMethod === 'cod'
-      ? '💵 الدفع عند الاستلام (COD)'
-      : order.paymentMethod === 'instapay'
-      ? '📱 إنستاباي (InstaPay)'
-      : order.paymentMethod === 'vodafone_cash'
-      ? '💳 محفظة إلكترونية'
-      : order.paymentMethod === 'card'
-      ? '💳 ماكينة فيزا بالفرع'
-      : '👑 محفظة ولاء VIP';
-
-  const itemsFormatted = (order.items || [])
-    .map((item, idx) => {
-      const weightDesc = item.weightLabel ? ` (${escapeTelegramHtml(item.weightLabel)})` : '';
-      const roastDesc = item.roastOption ? ` [${escapeTelegramHtml(item.roastOption)}]` : '';
-      const lineTotal = item.unitPrice * (item.quantity || 1);
-      return `${idx + 1}. <b>${escapeTelegramHtml(item.productName)}</b>${weightDesc}${roastDesc} × ${item.quantity} = <b>${lineTotal} ${escapeTelegramHtml(currency)}</b>`;
-    })
-    .slice(0, 8)
-    .join('\n');
-
-  const extraCount = (order.items?.length || 0) - 8;
-  const extraText = extraCount > 0 ? `\n<i>... وعدد ${extraCount} أصناف أخرى بالطلب</i>` : '';
-
-  const discountText =
-    order.discountAmount > 0
-      ? `\n🎟 <b>الخصم المطبق:</b> -${order.discountAmount} ${escapeTelegramHtml(currency)} ${order.couponCode ? `(كوبون: ${escapeTelegramHtml(order.couponCode)})` : ''}`
-      : '';
-
-  const vipRedeemedText =
-    (order.vipRedeemedAmount || order.vipWalletRedeemed || 0) > 0
-      ? `\n👑 <b>كاش باك VIP مخصوم:</b> -${order.vipRedeemedAmount || order.vipWalletRedeemed} ${escapeTelegramHtml(currency)}`
-      : '';
-
-  const cashbackEarnedText =
-    (order.vipCashbackEarned || 0) > 0
-      ? `\n✨ <b>كاش باك مكتسب:</b> +${order.vipCashbackEarned} ${escapeTelegramHtml(currency)}`
-      : '';
-
-  return `🔔 <b>طلب أونلاين جديد! | ${escapeTelegramHtml(storeName)}</b>
-━━━━━━━━━━━━━━━━━━━━
-📦 <b>رقم الطلب:</b> <code>${escapeTelegramHtml(order.orderNumber)}</code>
-👤 <b>العميل:</b> ${escapeTelegramHtml(order.customerName)}
-📞 <b>رقم الهاتف:</b> <code>${escapeTelegramHtml(order.customerPhone)}</code>
-📍 <b>العنوان:</b> ${escapeTelegramHtml(order.address || cityName)}
-🚚 <b>نوع الاستلام:</b> ${deliveryLabel}
-🏭 <b>مخزن التجهيز:</b> ${escapeTelegramHtml(hubLabel)}
-${order.notes ? `📝 <b>ملاحظات:</b> <i>${escapeTelegramHtml(order.notes)}</i>\n` : ''}
-📋 <b>الأصناف المطلوبة (${order.items?.length || 0}):</b>
-${itemsFormatted}${extraText}
-━━━━━━━━━━━━━━━━━━━━
-💰 <b>قيمة الطلب:</b> ${order.subtotal} ${escapeTelegramHtml(currency)}
-🛵 <b>تكلفة الشحن:</b> ${order.shippingCost} ${escapeTelegramHtml(currency)}${discountText}${vipRedeemedText}${cashbackEarnedText}
-🏷 <b>المبلغ الإجمالي المستحق:</b> <b>${order.total} ${escapeTelegramHtml(currencyFull)}</b>
-💳 <b>طريقة الدفع:</b> ${paymentLabel}
-⏰ <b>توقيت الطلب:</b> ${new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`;
+  return formatOrderPrepTelegramHtml(order, storeSettings);
 }
 
 /**
@@ -218,17 +300,17 @@ export function formatSupplyInvoiceTelegramMessage(
     invoice.status === 'approved'
       ? '✅ تم اعتماد الفاتورة وتحديث المخزون الفعلي'
       : invoice.status === 'rejected'
-      ? '❌ تم رفض الفاتورة من الإدارة'
-      : '⏳ مسودة توريد جديدة مرفوعة بانتظار اعتماد الإدارة';
+        ? '❌ تم رفض الفاتورة من الإدارة'
+        : '⏳ مسودة توريد جديدة مرفوعة بانتظار اعتماد الإدارة';
 
   const itemsFormatted = (invoice.items || [])
     .map((item, idx) => {
       return `${idx + 1}. <b>${escapeTelegramHtml(item.productName)}</b>: ${item.quantityKg} × ${item.costPerKg} = <b>${item.totalCost} ${escapeTelegramHtml(currency)}</b>`;
     })
-    .slice(0, 8)
+    .slice(0, 12)
     .join('\n');
 
-  const extraCount = (invoice.items?.length || 0) - 8;
+  const extraCount = (invoice.items?.length || 0) - 12;
   const extraText = extraCount > 0 ? `\n<i>... وعدد ${extraCount} أصناف توريد أخرى</i>` : '';
 
   return `📦 <b>فاتورة توريد مخزون | ${escapeTelegramHtml(storeName)}</b>
@@ -241,7 +323,7 @@ ${invoice.notes ? `📝 <b>ملاحظات المورد:</b> <i>${escapeTelegramH
 📋 <b>أصناف الفاتورة:</b>
 ${itemsFormatted}${extraText}
 ━━━━━━━━━━━━━━━━━━━━
-⏰ <b>التوقيت:</b> ${new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`;
+⏰ <b>التوقيت:</b> ${escapeTelegramHtml(formatCairoTime())}`;
 }
 
 /**
@@ -258,8 +340,8 @@ export function formatShiftZReportTelegramMessage(
     variance === 0
       ? `✅ مطابق تماماً (0 ${escapeTelegramHtml(currency)} عجز / زيادة)`
       : variance > 0
-      ? `🟢 زيادة بالدرج: +${variance} ${escapeTelegramHtml(currency)}`
-      : `🔴 عجز بالدرج: ${variance} ${escapeTelegramHtml(currency)}`;
+        ? `🟢 زيادة بالدرج: +${variance} ${escapeTelegramHtml(currency)}`
+        : `🔴 عجز بالدرج: ${variance} ${escapeTelegramHtml(currency)}`;
 
   return `🧾 <b>تقفيل وردية الكاشير (Z-Report) | ${escapeTelegramHtml(storeName)}</b>
 ━━━━━━━━━━━━━━━━━━━━
@@ -276,7 +358,7 @@ export function formatShiftZReportTelegramMessage(
 💸 <b>مصروفات الوردية المسجلة:</b> <b>${shift.expensesTotal ?? shift.expenses ?? 0} ${escapeTelegramHtml(currency)}</b>
 ⚖️ <b>نتيجة مطابقة درج النقدية:</b> ${varianceLabel}
 ━━━━━━━━━━━━━━━━━━━━
-⏰ <b>توقيت تقفيل الوردية:</b> ${new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`;
+⏰ <b>توقيت تقفيل الوردية:</b> ${escapeTelegramHtml(formatCairoTime())}`;
 }
 
 /**
@@ -305,7 +387,7 @@ export function formatLowStockTelegramMessage(
 ${lines}
 ━━━━━━━━━━━━━━━━━━━━
 📦 <i>يرجى مراجعة بوابة التوريد والمخزون لرفع فاتورة استعاضة فورية.</i>
-⏰ <b>التوقيت:</b> ${new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`;
+⏰ <b>التوقيت:</b> ${escapeTelegramHtml(formatCairoTime())}`;
 }
 
 export function formatInventoryAdjustmentTelegramMessage(
@@ -330,39 +412,58 @@ export function formatInventoryAdjustmentTelegramMessage(
 💰 <b>الأثر المالي للتكلفة:</b> <b>${costImpactFormatted}</b>
 👤 <b>القائم بالتسوية:</b> ${escapeTelegramHtml(adj.adjustedBy)} (${escapeTelegramHtml(adj.adjustedByRole)})
 ${adj.notes ? `📝 <b>ملاحظات:</b> ${escapeTelegramHtml(adj.notes)}\n` : ''}━━━━━━━━━━━━━━━━━━━━
-⏰ <b>التوقيت:</b> ${new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`;
+⏰ <b>التوقيت:</b> ${escapeTelegramHtml(formatCairoTime())}`;
 }
 
 /**
- * High-level automated dispatcher that checks store settings and dispatches Telegram notifications safely
+ * High-level automated dispatcher that checks store settings and dispatches Telegram
+ * notifications safely across one or more target Chat IDs (including dedicated Prep Group for orders).
  */
 export async function sendStoreTelegramAlert(
   settings: StoreSettings | undefined | null,
   eventType: TelegramNotificationEventType,
-  data: any
+  data: any,
+  options: TelegramSendOptions = {}
 ): Promise<TelegramNotificationResult> {
   if (!settings) {
     return { success: false, skipped: true, error: 'No store settings provided' };
   }
 
-  // Master notification switch
-  if (!settings.telegramNotificationsEnabled) {
-    return { success: false, skipped: true, error: 'Telegram notifications disabled in store settings' };
+  if (!settings.telegramNotificationsEnabled && !options.manualDispatch) {
+    return {
+      success: false,
+      skipped: true,
+      error: 'Telegram notifications disabled in store settings',
+    };
   }
 
   const token = settings.telegramBotToken;
-  const chatId = settings.telegramChatId;
+  const isOrderEvent = eventType === 'new_order' || eventType === 'order_upsell';
 
-  if (!token || !chatId) {
-    return { success: false, skipped: true, error: 'Telegram bot token or chat ID is missing' };
+  // Orders & upsells go to Admin chat(s) AND optional Team Preparation Group;
+  // financial/stock/Z-report alerts strictly stay in Admin chat(s) only.
+  const targetChatIds = isOrderEvent
+    ? parseRecipientList(settings.telegramChatId, settings.telegramPrepGroupChatId)
+    : parseRecipientList(settings.telegramChatId);
+
+  if (!token || targetChatIds.length === 0) {
+    return {
+      success: false,
+      skipped: true,
+      error: 'Telegram bot token or chat ID is missing',
+    };
   }
 
   // Check event-specific granular toggles (default to true if not explicitly false)
-  if (eventType === 'new_order' && settings.telegramNotifyNewOrders === false) {
+  if (isOrderEvent && settings.telegramNotifyNewOrders === false && !options.manualDispatch) {
     return { success: false, skipped: true, error: 'New order Telegram notifications disabled' };
   }
   if (eventType === 'supply_invoice' && settings.telegramNotifySupplyInvoices === false) {
-    return { success: false, skipped: true, error: 'Supply invoice Telegram notifications disabled' };
+    return {
+      success: false,
+      skipped: true,
+      error: 'Supply invoice Telegram notifications disabled',
+    };
   }
   if (eventType === 'z_report' && settings.telegramNotifyZReport === false) {
     return { success: false, skipped: true, error: 'Z-Report Telegram notifications disabled' };
@@ -372,10 +473,21 @@ export async function sendStoreTelegramAlert(
   }
 
   let messageHtml = '';
+  let orderForPhoto: Order | null = null;
 
   try {
     if (eventType === 'new_order') {
-      messageHtml = formatOrderTelegramMessage(data as Order, settings);
+      const order = data as Order;
+      messageHtml = formatOrderTelegramMessage(order, settings);
+      if (order?.paymentReceiptImage && settings.telegramSendReceiptPhoto !== false) {
+        orderForPhoto = order;
+      }
+    } else if (eventType === 'order_upsell') {
+      const payload = data as { order: Order; addedItem: CartItem };
+      if (!payload?.order || !payload?.addedItem) {
+        return { success: false, skipped: true, error: 'Invalid upsell payload' };
+      }
+      messageHtml = formatUpsellUpdateTelegramHtml(payload.order, payload.addedItem, settings);
     } else if (eventType === 'supply_invoice') {
       messageHtml = formatSupplyInvoiceTelegramMessage(data as SupplyInvoice, settings);
     } else if (eventType === 'z_report') {
@@ -389,15 +501,57 @@ export async function sendStoreTelegramAlert(
       }
       messageHtml = formatLowStockTelegramMessage(payload.items, payload.sourceLabel, settings);
     } else if (eventType === 'inventory_adjustment') {
-      messageHtml = formatInventoryAdjustmentTelegramMessage(data as InventoryAdjustment, settings);
+      messageHtml = formatInventoryAdjustmentTelegramMessage(
+        data as InventoryAdjustment,
+        settings
+      );
     }
   } catch (err: any) {
-    return { success: false, error: `Failed to format Telegram message: ${err?.message || err}` };
+    return {
+      success: false,
+      error: `Failed to format Telegram message: ${err?.message || err}`,
+    };
   }
 
   if (!messageHtml) {
     return { success: false, skipped: true, error: 'Empty message generated' };
   }
 
-  return await sendRawTelegramMessage(token, chatId, messageHtml);
+  const settled = await Promise.all(
+    targetChatIds.map(async (targetChatId) => {
+      const res = await sendRawTelegramMessage(token, targetChatId, messageHtml, 7000, options);
+      if (res.success && orderForPhoto?.paymentReceiptImage) {
+        await sendRawTelegramPhoto(
+          token,
+          targetChatId,
+          orderForPhoto.paymentReceiptImage,
+          formatOrderReceiptCaption(orderForPhoto, settings),
+          9000,
+          options
+        ).catch((photoErr) =>
+          console.error(`Telegram receipt photo failed for ${targetChatId}:`, photoErr)
+        );
+      }
+      return {
+        chatId: targetChatId,
+        success: res.success,
+        messageId: res.messageId,
+        error: res.error,
+      };
+    })
+  );
+
+  const sentCount = settled.filter((r) => r.success).length;
+  const failedCount = settled.length - sentCount;
+  const firstSuccess = settled.find((r) => r.success);
+  const firstError = settled.find((r) => !r.success)?.error;
+
+  return {
+    success: sentCount > 0,
+    messageId: firstSuccess?.messageId,
+    sentCount,
+    failedCount,
+    recipientResults: settled,
+    error: sentCount > 0 ? undefined : firstError || 'Failed to deliver Telegram notification',
+  };
 }

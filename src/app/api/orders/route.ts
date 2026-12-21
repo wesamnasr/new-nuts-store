@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbAsync } from '@/lib/db';
+import { scheduleAfterResponse } from '@/lib/background-task';
 import { hasRolePermission, verifyAdminRequest } from '@/lib/auth';
 import { validateEgyptianPhone } from '@/lib/validation';
 import { checkMemoryRateLimit, getTrustedClientIp } from '@/lib/security';
 import { buildOrdersGetPayload } from '@/core/queries';
 import {
-  buildCommandActor,
-  commandErrorToResponse,
-  executeReturn,
-  executeSale,
+  buildCommandActor, commandErrorToResponse, executeReturn, executeSale,
 } from '@/core/commands';
 
 export const dynamic = 'force-dynamic';
@@ -19,10 +17,7 @@ export async function GET(request: NextRequest) {
     const auth = verifyAdminRequest(request);
     const { searchParams } = new URL(request.url);
     const { status, payload, noStore } = await buildOrdersGetPayload({
-      db,
-      auth,
-      searchParams,
-      clientIp: getTrustedClientIp(request),
+      db, auth, searchParams, clientIp: getTrustedClientIp(request),
     });
     return NextResponse.json(
       payload,
@@ -70,6 +65,7 @@ export async function POST(request: NextRequest) {
       clientIp,
       userAgent: request.headers.get('user-agent') || undefined,
       refererUrl: request.headers.get('referer') || undefined,
+      scheduleBackground: scheduleAfterResponse,
     });
     return NextResponse.json(result.payload, { status: result.status });
   } catch (error) {
@@ -115,12 +111,7 @@ export async function PATCH(request: NextRequest) {
 
     const result = isFullEdit
       ? await executeReturn({ mode: 'order_full_edit', actor, body })
-      : await executeReturn({
-          mode: 'order_status_transition',
-          actor,
-          body,
-          sourceChannel: 'admin_orders',
-        });
+      : await executeReturn({ mode: 'order_status_transition', actor, body, sourceChannel: 'admin_orders' });
 
     return NextResponse.json(result.payload, { status: result.status });
   } catch (error) {

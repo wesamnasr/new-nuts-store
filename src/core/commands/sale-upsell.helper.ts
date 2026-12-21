@@ -4,7 +4,7 @@
  * Closes Pre-Launch Gap #1: enforces `assertAccountingPeriodOpen` + `appendAuditLog` + unified COGS/VIP sync.
  */
 
-import type { CartItem, DatabaseSchema, Order } from '@/types/store';
+import type { CartItem, DatabaseSchema, Order, StoreSettings } from '@/types/store';
 import {
   calculateVipCashback,
   getProductCostForWeight,
@@ -29,9 +29,11 @@ export interface UpsellAdditionInput {
 
 export interface UpsellAdditionOutcome {
   order: Order;
+  rawOrder: Order;
   addedItem: CartItem;
   upsellPrice: number;
   originalPrice: number;
+  settingsSnapshot: StoreSettings;
 }
 
 export function runOnlineUpsellInTx(
@@ -228,8 +230,10 @@ export function runOnlineUpsellInTx(
 
   return {
     order: stripOrderCosts(order),
+    rawOrder: order,
     addedItem: upsellCartItem,
     upsellPrice: upsellUnitPrice,
     originalPrice: originalUnitPrice,
+    settingsSnapshot: db.settings,
   };
 }

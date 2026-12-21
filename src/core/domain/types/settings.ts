@@ -310,6 +310,14 @@ export interface BarcodeLabelConfig {
   showQrCode?: boolean;
 }
 
+export type WhatsAppNotificationProvider =
+  | 'callmebot'
+  | 'green_api'
+  | 'ultramsg'
+  | 'evolution_api'
+  | 'meta_cloud'
+  | 'custom_webhook';
+
 export interface StoreSettings {
   storeName: string;
   tagline: string;
@@ -347,12 +355,27 @@ export interface StoreSettings {
 
   // Telegram Bot Notifications Integration
   telegramBotToken?: string;
-  telegramChatId?: string;
+  telegramChatId?: string;           // Admin / personal chat ID(s) — supports comma/newline-separated IDs
+  telegramPrepGroupChatId?: string;  // Optional dedicated team preparation group Chat ID (receives online orders & upsells only, never financial Z-reports)
+  telegramSendReceiptPhoto?: boolean; // Automatically forward customer InstaPay/Vodafone Cash receipt screenshot as Telegram photo (default true)
   telegramNotificationsEnabled?: boolean;
   telegramNotifyNewOrders?: boolean;
   telegramNotifySupplyInvoices?: boolean;
   telegramNotifyZReport?: boolean;
   telegramNotifyLowStock?: boolean;
+
+  // WhatsApp Instant Order Notifications Integration (Multi-Provider)
+  whatsappNotificationsEnabled?: boolean;
+  whatsappNotifyNewOrders?: boolean;
+  whatsappNotificationProvider?: WhatsAppNotificationProvider;
+  whatsappNotifyRecipients?: string;  // Primary recipient(s): personal phone(s) or CallMeBot `phone:apikey` lines
+  whatsappPrepGroupId?: string;       // Optional WhatsApp Team Prep Group JID (`120363...@g.us`) or additional colleague number
+  whatsappApiKey?: string;            // Provider API Key / Token (SECRET — redacted in public store, backups & offline cache)
+  whatsappInstanceId?: string;        // Green-API idInstance / UltraMsg instanceId / Evolution instanceName / Meta phoneNumberId
+  whatsappApiBaseUrl?: string;        // Evolution API server URL, Green-API custom host, or Custom Webhook URL
+  whatsappMetaTemplateName?: string;  // Optional Meta Cloud API approved template name (empty = direct text)
+  whatsappMetaTemplateLang?: string;  // Meta Cloud API template language (default 'ar')
+  whatsappSendReceiptImage?: boolean; // Automatically forward transfer receipt image on media-capable gateways (default true)
 
   // White-Label Blueprint & Dynamic Regional Configuration
   currencySymbol?: string;           // e.g. "ج.م"

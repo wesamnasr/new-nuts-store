@@ -14,9 +14,13 @@ import {
   Image as ImageIcon,
   X,
   Coffee,
+  Forward,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { CartItem, Order, OrderStatus } from '@/types/store';
 import { formatWhatsAppPhone } from '@/lib/validation';
+import { formatOrderPrepText } from '@/core/domain/order-notification-formatter';
 import { StickerPreviewData } from '@/components/SupermarketReceiptModal';
 import { useStore } from '@/context/StoreContext';
 import { getFulfillmentHubLabel } from '@/lib/egypt-shipping';
@@ -71,6 +75,7 @@ export default function PosOnlineOrdersPage({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const [receiptPreviewOrder, setReceiptPreviewOrder] = useState<Order | null>(null);
+  const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
 
   const unsettledCodOrders = useMemo(
     () =>
@@ -459,6 +464,42 @@ export default function PosOnlineOrdersPage({
             >
               <Printer className="w-3.5 h-3.5" />
               <span>بون</span>
+            </button>
+
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(
+                formatOrderPrepText(ord, storeData?.settings)
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              title="تحويل تفاصيل التجهيز الكاملة لجروب الفريق عبر واتساب"
+              className="min-h-[40px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] px-2.5 py-1.5 rounded-xl text-[11px] font-cairo font-extrabold flex items-center gap-1 transition"
+            >
+              <Forward className="w-3.5 h-3.5" />
+              <span>تحويل للفريق</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(
+                    formatOrderPrepText(ord, storeData?.settings)
+                  );
+                  setCopiedOrderId(ord.id);
+                  window.setTimeout(() => setCopiedOrderId(null), 1800);
+                } catch {
+                  // Ignore clipboard denial in restricted frames
+                }
+              }}
+              title="نسخ رسالة التجهيز الكاملة"
+              className="min-h-[40px] min-w-[40px] bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] border border-[#E8E0D5] p-2 rounded-xl flex items-center justify-center cursor-pointer transition"
+            >
+              {copiedOrderId === ord.id ? (
+                <Check className="w-4 h-4 text-emerald-700" />
+              ) : (
+                <Copy className="w-4 h-4" />
+              )}
             </button>
 
             {ord.customerPhone && (

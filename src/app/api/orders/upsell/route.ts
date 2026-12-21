@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkMemoryRateLimit, getTrustedClientIp } from '@/lib/security';
+import { scheduleAfterResponse } from '@/lib/background-task';
 import { commandErrorToResponse, executeSale } from '@/core/commands';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +26,7 @@ export async function POST(request: NextRequest) {
       channel: 'upsell_addition',
       body,
       clientIp,
+      scheduleBackground: scheduleAfterResponse,
     });
     return NextResponse.json(result.payload, { status: result.status });
   } catch (error) {

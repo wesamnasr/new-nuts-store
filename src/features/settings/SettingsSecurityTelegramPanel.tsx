@@ -9,26 +9,40 @@ import {
   ChevronUp,
   Send,
 } from 'lucide-react';
+import type { StoreSettings } from '@/types/store';
+import { stripUiEmojis } from '@/lib/defaults';
+
+export interface TelegramNotifyDraft {
+  botToken: string;
+  chatId: string;
+  prepGroupChatId: string;
+  sendReceiptPhoto: boolean;
+  enabled: boolean;
+  notifyOrders: boolean;
+  notifySupply: boolean;
+  notifyZReport: boolean;
+  notifyLowStock: boolean;
+}
+
+export function buildTelegramNotifyDraft(settings: StoreSettings): TelegramNotifyDraft {
+  return {
+    botToken: settings.telegramBotToken || '',
+    chatId: settings.telegramChatId || '',
+    prepGroupChatId: settings.telegramPrepGroupChatId || '',
+    sendReceiptPhoto: settings.telegramSendReceiptPhoto !== false,
+    enabled: Boolean(settings.telegramNotificationsEnabled),
+    notifyOrders: settings.telegramNotifyNewOrders !== false,
+    notifySupply: settings.telegramNotifySupplyInvoices !== false,
+    notifyZReport: settings.telegramNotifyZReport !== false,
+    notifyLowStock: settings.telegramNotifyLowStock !== false,
+  };
+}
 
 interface SettingsSecurityTelegramPanelProps {
   visible: boolean;
-  telegramBotToken: string;
-  telegramChatId: string;
-  telegramEnabled: boolean;
-  telegramNotifyOrders: boolean;
-  telegramNotifySupply: boolean;
-  telegramNotifyZReport: boolean;
-  telegramNotifyLowStock: boolean;
-  telegramTesting: boolean;
-  telegramTestFeedback: { success: boolean; message: string } | null;
-  onTelegramBotTokenChange: (v: string) => void;
-  onTelegramChatIdChange: (v: string) => void;
-  onTelegramEnabledChange: (v: boolean) => void;
-  onTelegramNotifyOrdersChange: (v: boolean) => void;
-  onTelegramNotifySupplyChange: (v: boolean) => void;
-  onTelegramNotifyZReportChange: (v: boolean) => void;
-  onTelegramNotifyLowStockChange: (v: boolean) => void;
-  onTestTelegram: (botToken: string, chatId: string) => void;
+  draft: TelegramNotifyDraft;
+  adminToken: string;
+  onChangeDraft: (patch: Partial<TelegramNotifyDraft>) => void;
 }
 
 const TELEGRAM_SETUP_STEPS = [
@@ -39,44 +53,74 @@ const TELEGRAM_SETUP_STEPS = [
   },
   {
     step: '٢',
-    title: 'تفعيل البوت (لحسابك الشخصي أو لجروب الإدارة)',
-    body: 'إذا كنت تريد وصول الإشعارات لحسابك الشخصي: افتح رابط البوت الذي أنشأته للتو واضغط على زر Start (خطوة إلزامية). أما إذا كنت تريد وصول الإشعارات لجروب فريق العمل: أضف البوت داخل الجروب وارفعه إلى «مشرف / Admin» ليتمكن من الإرسال.',
+    title: 'تفعيل البوت (لحسابك الشخصي أو لجروب التجهيز)',
+    body: 'إذا كنت تريد وصول الإشعارات لحسابك الشخصي: افتح رابط البوت الذي أنشأته للتو واضغط على زر Start (خطوة إلزامية). أما إذا كنت تريد وصول الإشعارات لجروب فريق التجهيز: أضف البوت داخل الجروب وارفعه إلى «مشرف / Admin» ليتمكن من الإرسال.',
   },
   {
     step: '٣',
     title: 'استخراج معرّف المحادثة أو المجموعة (Chat ID)',
-    body: 'للحساب الشخصي: ابحث في تلجرام عن @userinfobot أو @getmyid_bot واضغط Start وانسخ الرقم المقابل لكلمة Id (مثال: 123456789). أما لجروب الإدارة: أضف البوت @RawDataBot للجروب مؤقتاً وانسخ الرقم الموجود بجانب chat.id (يبدأ غالباً بـ -100 مثل -1001987654321)، ثم يمكنك إزالة @RawDataBot من الجروب بعد نسخ الرقم.',
+    body: 'للحساب الشخصي: ابحث في تلجرام عن @userinfobot أو @getmyid_bot واضغط Start وانسخ الرقم المقابل لكلمة Id (مثال: 123456789). أما لجروب التجهيز: أضف البوت @RawDataBot للجروب مؤقتاً وانسخ الرقم الموجود بجانب chat.id (يبدأ غالباً بـ -100 مثل -1001987654321)، ثم يمكنك إزالة @RawDataBot من الجروب بعد نسخ الرقم.',
   },
   {
     step: '٤',
     title: 'التفعيل والاختبار الفوري ثم الحفظ',
-    body: 'الصق رمز البوت ومعرّف المحادثة في الخانتين بالأسفل، فعّل خيار «تفعيل إشعارات تلجرام»، حدّد التنبيهات المطلوبة، واضغط على «إرسال إشعار تجريبي». فور وصول رسالة التهنئة على تلجرام اضغط «حفظ التغييرات» لتثبيت الربط.',
+    body: 'الصق رمز البوت ومعرّف المحادثة (وجروب التجهيز إن وجد) في الخانات بالأسفل، فعّل خيار «تفعيل إشعارات تلجرام»، واضغط «إرسال إشعار تلجرام تجريبي». فور وصول رسالة التهنئة اضغط «حفظ التغييرات».',
   },
 ] as const;
 
 export default function SettingsSecurityTelegramPanel({
   visible,
-  telegramBotToken,
-  telegramChatId,
-  telegramEnabled,
-  telegramNotifyOrders,
-  telegramNotifySupply,
-  telegramNotifyZReport,
-  telegramNotifyLowStock,
-  telegramTesting,
-  telegramTestFeedback,
-  onTelegramBotTokenChange,
-  onTelegramChatIdChange,
-  onTelegramEnabledChange,
-  onTelegramNotifyOrdersChange,
-  onTelegramNotifySupplyChange,
-  onTelegramNotifyZReportChange,
-  onTelegramNotifyLowStockChange,
-  onTestTelegram,
+  draft,
+  adminToken,
+  onChangeDraft,
 }: SettingsSecurityTelegramPanelProps) {
   const [showGuide, setShowGuide] = useState<boolean>(
-    !telegramBotToken.trim() || !telegramChatId.trim()
+    !draft.botToken.trim() || !draft.chatId.trim()
   );
+  const [testing, setTesting] = useState<boolean>(false);
+  const [testFeedback, setTestFeedback] = useState<{ success: boolean; message: string } | null>(
+    null
+  );
+
+  const handleTestTelegram = async () => {
+    setTesting(true);
+    setTestFeedback(null);
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (adminToken) {
+        headers['Authorization'] = `Bearer ${adminToken}`;
+        headers['x-admin-token'] = adminToken;
+      }
+      const res = await fetch('/api/admin/telegram-test', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({
+          token: draft.botToken.trim(),
+          chatId: draft.chatId.trim(),
+          prepGroupChatId: draft.prepGroupChatId.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setTestFeedback({ success: true, message: stripUiEmojis(data.message || '') });
+      } else {
+        setTestFeedback({
+          success: false,
+          message: stripUiEmojis(
+            data.error || 'فشل الاتصال بسيرفر تلجرام. تحقق من رمز البوت ومعرف المحادثة'
+          ),
+        });
+      }
+    } catch (err: unknown) {
+      setTestFeedback({
+        success: false,
+        message: `خطأ في الاتصال: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
 
   return (
     <div className={visible ? 'space-y-4' : 'hidden'}>
@@ -87,7 +131,7 @@ export default function SettingsSecurityTelegramPanel({
             <span>إشعارات بوت تلجرام الفورية</span>
           </h3>
           <p className="text-xs text-[#6B5644] mt-0.5">
-            إرسال تنبيهات لحظية لإدارة المحمصة عند وصول طلبات أونلاين جديدة، فواتير التوريد، تقفيل الوردية، والنواقص الحرجة.
+            إرسال تنبيهات لحظية لحسابك ولجروب فريق التجهيز عند وصول طلبات أونلاين جديدة، مع صور إيصالات التحويل وتقارير الإدارة.
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -103,8 +147,8 @@ export default function SettingsSecurityTelegramPanel({
           <label className="flex items-center gap-2 cursor-pointer bg-white px-3.5 py-2 rounded-xl border border-[#E8E0D5]">
             <input
               type="checkbox"
-              checked={telegramEnabled}
-              onChange={(e) => onTelegramEnabledChange(e.target.checked)}
+              checked={draft.enabled}
+              onChange={(e) => onChangeDraft({ enabled: e.target.checked })}
               className="w-4 h-4 rounded text-[#231710] cursor-pointer"
             />
             <span className="text-xs font-bold text-[#231710]">تفعيل إشعارات تلجرام</span>
@@ -161,24 +205,41 @@ export default function SettingsSecurityTelegramPanel({
           <input
             name="telegramBotToken"
             dir="ltr"
-            value={telegramBotToken}
-            onChange={(e) => onTelegramBotTokenChange(e.target.value)}
+            value={draft.botToken}
+            onChange={(e) => onChangeDraft({ botToken: e.target.value })}
             placeholder="123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ..."
             className="w-full bg-white border border-[#E8E0D5] rounded-xl px-3.5 py-2.5 text-xs font-mono font-bold text-[#231710] focus:outline-none focus:border-[#231710]"
           />
         </div>
         <div>
           <label className="block text-xs font-bold text-[#231710] mb-1.5">
-            معرّف محادثة أو مجموعة الإدارة (Chat ID)
+            معرّف محادثتك الشخصية / الإدارة (Chat ID)
           </label>
           <input
             name="telegramChatId"
             dir="ltr"
-            value={telegramChatId}
-            onChange={(e) => onTelegramChatIdChange(e.target.value)}
+            value={draft.chatId}
+            onChange={(e) => onChangeDraft({ chatId: e.target.value })}
+            placeholder="123456789 (يمكن فصل أكثر من رقم بفاصلة)"
+            className="w-full bg-white border border-[#E8E0D5] rounded-xl px-3.5 py-2.5 text-xs font-mono font-bold text-[#231710] focus:outline-none focus:border-[#231710]"
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="block text-xs font-bold text-[#231710] mb-1.5">
+            معرّف جروب فريق التجهيز على تلجرام (اختياري — Chat ID)
+          </label>
+          <input
+            name="telegramPrepGroupChatId"
+            dir="ltr"
+            value={draft.prepGroupChatId}
+            onChange={(e) => onChangeDraft({ prepGroupChatId: e.target.value })}
             placeholder="-1001234567890"
             className="w-full bg-white border border-[#E8E0D5] rounded-xl px-3.5 py-2.5 text-xs font-mono font-bold text-[#231710] focus:outline-none focus:border-[#231710]"
           />
+          <p className="text-[11px] text-[#6B5644] mt-1">
+            جروب التجهيز يستقبل تفاصيل الطلبات الأونلاين الجديدة وإضافاتها فقط ليبدأ الزملاء التجهيز فوراً — ولا تصله تقارير تقفيل الورديات أو فواتير التوريد المالية حفاظاً على سرية الحسابات.
+          </p>
         </div>
 
         <div className="sm:col-span-2 pt-3 border-t border-[#E8E0D5] flex flex-wrap items-center justify-between gap-3">
@@ -186,8 +247,8 @@ export default function SettingsSecurityTelegramPanel({
             <label className="flex items-center gap-1.5 text-xs font-medium text-[#231710] cursor-pointer">
               <input
                 type="checkbox"
-                checked={telegramNotifyOrders}
-                onChange={(e) => onTelegramNotifyOrdersChange(e.target.checked)}
+                checked={draft.notifyOrders}
+                onChange={(e) => onChangeDraft({ notifyOrders: e.target.checked })}
                 className="rounded text-[#231710]"
               />
               <span>طلبات الأونلاين الجديدة</span>
@@ -195,8 +256,17 @@ export default function SettingsSecurityTelegramPanel({
             <label className="flex items-center gap-1.5 text-xs font-medium text-[#231710] cursor-pointer">
               <input
                 type="checkbox"
-                checked={telegramNotifySupply}
-                onChange={(e) => onTelegramNotifySupplyChange(e.target.checked)}
+                checked={draft.sendReceiptPhoto}
+                onChange={(e) => onChangeDraft({ sendReceiptPhoto: e.target.checked })}
+                className="rounded text-[#231710]"
+              />
+              <span>إرسال صورة إيصال التحويل تلقائياً</span>
+            </label>
+            <label className="flex items-center gap-1.5 text-xs font-medium text-[#231710] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.notifySupply}
+                onChange={(e) => onChangeDraft({ notifySupply: e.target.checked })}
                 className="rounded text-[#231710]"
               />
               <span>فواتير التوريد والمخزون</span>
@@ -204,8 +274,8 @@ export default function SettingsSecurityTelegramPanel({
             <label className="flex items-center gap-1.5 text-xs font-medium text-[#231710] cursor-pointer">
               <input
                 type="checkbox"
-                checked={telegramNotifyZReport}
-                onChange={(e) => onTelegramNotifyZReportChange(e.target.checked)}
+                checked={draft.notifyZReport}
+                onChange={(e) => onChangeDraft({ notifyZReport: e.target.checked })}
                 className="rounded text-[#231710]"
               />
               <span>تقفيل وردية الكاشير</span>
@@ -213,8 +283,8 @@ export default function SettingsSecurityTelegramPanel({
             <label className="flex items-center gap-1.5 text-xs font-medium text-[#231710] cursor-pointer">
               <input
                 type="checkbox"
-                checked={telegramNotifyLowStock}
-                onChange={(e) => onTelegramNotifyLowStockChange(e.target.checked)}
+                checked={draft.notifyLowStock}
+                onChange={(e) => onChangeDraft({ notifyLowStock: e.target.checked })}
                 className="rounded text-[#231710]"
               />
               <span>تنبيهات النواقص الحرجة (≤ 5 كجم)</span>
@@ -223,29 +293,29 @@ export default function SettingsSecurityTelegramPanel({
 
           <button
             type="button"
-            disabled={telegramTesting}
-            onClick={() => onTestTelegram(telegramBotToken.trim(), telegramChatId.trim())}
-            className="px-4 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+            disabled={testing}
+            onClick={() => void handleTestTelegram()}
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
           >
             <Send className="w-3.5 h-3.5" />
-            <span>{telegramTesting ? 'جاري الإرسال...' : 'إرسال إشعار تجريبي'}</span>
+            <span>{testing ? 'جاري الإرسال...' : 'إرسال إشعار تلجرام تجريبي'}</span>
           </button>
         </div>
 
-        {telegramTestFeedback && (
+        {testFeedback && (
           <div
             className={`sm:col-span-2 text-xs font-bold p-3 rounded-xl border flex items-center gap-2 ${
-              telegramTestFeedback.success
+              testFeedback.success
                 ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
                 : 'bg-rose-50 text-rose-900 border-rose-300'
             }`}
           >
-            {telegramTestFeedback.success ? (
+            {testFeedback.success ? (
               <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
             ) : (
               <AlertCircle className="w-4 h-4 text-rose-700 shrink-0" />
             )}
-            <span>{telegramTestFeedback.message}</span>
+            <span>{testFeedback.message}</span>
           </div>
         )}
       </div>

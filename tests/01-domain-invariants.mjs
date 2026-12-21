@@ -393,6 +393,134 @@ try {
     assert.deepEqual(reviewsLib.recalculateProductRating(4.5, 2, 3), { newRating: 4, newCount: 3 });
     assert.throws(() => reviewsLib.recalculateProductRating(5, 1, 6));
   });
+
+  await h.runCheck('DOM-12: Order prep notification formatter (zero-truncation, boxes, coffee blends, WhatsApp/Telegram routing & secret redaction)', async () => {
+    const formatter = h.loadSrc('core/domain/order-notification-formatter.ts');
+    const waNotify = h.loadSrc('lib/whatsapp-notify.ts');
+    const authLib = h.loadSrc('lib/auth.ts');
+
+    const manyItems = Array.from({ length: 12 }, (_, idx) => ({
+      cartItemId: `ci-${idx + 1}`,
+      productId: `p-${idx + 1}`,
+      productName: `صنف تحميص رقم ${idx + 1}`,
+      productImage: '',
+      weightId: 'w-250',
+      weightLabel: 'ربع كيلو 250 جم',
+      roastOption: 'محمص مملح',
+      unitPrice: 100,
+      quantity: 1,
+      ...(idx === 0
+        ? {
+            isPartitionedBox: true,
+            partitionedSlots: [
+              { slotNumber: 1, productId: 's1', productName: 'كاجو جامبو', productImage: '', roastOption: 'مملح', slotGrams: 125 },
+              { slotNumber: 2, productId: 's2', productName: 'لوز أمريكي', productImage: '', roastOption: 'بدون ملح', slotGrams: 125 },
+            ],
+            workerNotes: 'تقسيم على كيسين',
+          }
+        : {}),
+      ...(idx === 1
+        ? {
+            isCoffeeBlend: true,
+            coffeeBlendSpec: {
+              roastLevel: 'وسط',
+              spicing: 'محوج مخصوص',
+              grindType: 'تركي ناعم',
+              weightGrams: 250,
+              baristaLabel: 'برازيلي 70% + حبشي 30% • وسط محوج مخصوص • تركي ناعم',
+            },
+          }
+        : {}),
+    }));
+
+    const sampleOrder = {
+      id: 'ord-notify-1',
+      orderNumber: 'HFS-9988',
+      customerName: 'أحمد محمد',
+      customerPhone: '01012345678',
+      customerAltPhone: '01198765432',
+      governorate: 'المنيا',
+      villageName: 'بني مزار - القيس',
+      deliveryMethod: 'villages_scheduled',
+      deliveryBatchSlot: 'دورة الساعة 8:00 مساءً',
+      fulfillmentHub: 'bani_mazar',
+      address: 'شارع الجمهورية بجوار المسجد',
+      notes: 'الاتصال قبل الوصول بربع ساعة',
+      items: manyItems,
+      subtotal: 1200,
+      shippingCost: 25,
+      discountAmount: 50,
+      couponCode: 'VIP50',
+      total: 1175,
+      paymentMethod: 'instapay',
+      paymentReference: 'ahmed@instapay',
+      paymentReceiptImage: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      status: 'pending',
+      createdAt: '2026-12-21T17:00:00.000Z',
+    };
+
+    const waText = formatter.formatOrderPrepText(sampleOrder, { storeName: 'محمصة حفصة', currencySymbol: 'ج.م' });
+    const tgHtml = formatter.formatOrderPrepTelegramHtml(sampleOrder, { storeName: 'محمصة حفصة', currencySymbol: 'ج.م' });
+
+    for (const out of [waText, tgHtml]) {
+      assert.ok(out.includes('HFS-9988'), 'Missing order number');
+      assert.ok(out.includes('أحمد محمد'), 'Missing customer name');
+      assert.ok(out.includes('01198765432'), 'Missing alt phone');
+      assert.ok(out.includes('دورة الساعة 8:00 مساءً'), 'Missing deliveryBatchSlot');
+      assert.ok(out.includes('ahmed@instapay'), 'Missing paymentReference');
+      assert.ok(out.includes('كاجو جامبو') && out.includes('لوز أمريكي'), 'Missing partitioned box slots');
+      assert.ok(out.includes('برازيلي 70% + حبشي 30%'), 'Missing coffee blend spec');
+      assert.ok(out.includes('تقسيم على كيسين'), 'Missing workerNotes');
+      assert.ok(out.includes('صنف تحميص رقم 12'), 'Items were truncated before item 12!');
+      assert.ok(out.includes('https://wa.me/201012345678'), 'Missing direct customer WhatsApp link');
+    }
+
+    assert.deepEqual(
+      formatter.parseRecipientList('12345, -100999\n12345؛ -100888', '-100999'),
+      ['12345', '-100999', '-100888']
+    );
+    assert.ok(formatter.splitMessageIntoChunks('a\nb\nc\nd', 3).length >= 2);
+
+    assert.deepEqual(waNotify.normalizeWhatsAppRecipient('01107677672'), {
+      isGroup: false,
+      jid: '201107677672@c.us',
+      digits: '201107677672',
+    });
+    assert.deepEqual(waNotify.normalizeWhatsAppRecipient('120363012345678901@g.us'), {
+      isGroup: true,
+      jid: '120363012345678901@g.us',
+      digits: '120363012345678901@g.us',
+    });
+
+    const prevEnv = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = 'production';
+      assert.equal(waNotify.isSafeOutboundGatewayUrl('http://169.254.169.254/latest').valid, false);
+      assert.equal(waNotify.isSafeOutboundGatewayUrl('https://127.0.0.1:8080/hook').valid, false);
+      assert.equal(waNotify.isSafeOutboundGatewayUrl('https://hook.eu1.make.com/abc123').valid, true);
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+    }
+
+    const stripped = authLib.stripAllPasswords({
+      storeName: 'محمصة حفصة',
+      telegramBotToken: '123:secret',
+      telegramChatId: '111',
+      telegramPrepGroupChatId: '-100222',
+      whatsappApiKey: 'wa-secret-token',
+      whatsappInstanceId: 'inst-99',
+      whatsappApiBaseUrl: 'https://evo.example.com',
+      whatsappNotifyRecipients: '201107677672',
+      whatsappPrepGroupId: '120363@g.us',
+    });
+    assert.equal(stripped.telegramBotToken, undefined);
+    assert.equal(stripped.telegramPrepGroupChatId, undefined);
+    assert.equal(stripped.whatsappApiKey, undefined);
+    assert.equal(stripped.whatsappInstanceId, undefined);
+    assert.equal(stripped.whatsappApiBaseUrl, undefined);
+    assert.equal(stripped.whatsappNotifyRecipients, undefined);
+    assert.equal(stripped.whatsappPrepGroupId, undefined);
+  });
 } finally {
   h.finish();
 }

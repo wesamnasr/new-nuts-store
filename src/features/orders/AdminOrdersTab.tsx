@@ -414,6 +414,7 @@ export default function AdminOrdersTab({
       <AdminOrderDetailDrawer
         order={selectedOrderDetail}
         settings={settings}
+        adminToken={adminToken}
         isFullAdmin={isFullAdmin}
         currentRole={currentRole}
         onClose={() => setSelectedOrderDetailId(null)}
@@ -421,6 +422,7 @@ export default function AdminOrdersTab({
         onPrintInvoice={onPrintInvoice}
         onDeleteOrder={handleDeleteOrder}
         onSaveNotes={handleSaveOrderNotes}
+        showToast={showToast}
       />
     </div>
   );

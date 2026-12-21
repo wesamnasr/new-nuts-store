@@ -10,6 +10,7 @@
 
 import type { PosShift } from '@/types/store';
 import { sendStoreTelegramAlert, type LowStockAlertItem } from '@/lib/telegram';
+import { sendStoreWhatsAppAlert } from '@/lib/whatsapp-notify';
 import { sendMetaCapiPurchase } from '@/lib/meta-capi';
 import { lookupIdempotencyKey } from '@/lib/pg-targeted-tx';
 import {
@@ -46,11 +47,13 @@ export type SaleCommand =
       clientIp: string;
       userAgent?: string;
       refererUrl?: string;
+      scheduleBackground?: (task: () => Promise<void>) => void;
     }
   | {
       channel: 'upsell_addition';
       body: Record<string, any>;
       clientIp: string;
+      scheduleBackground?: (task: () => Promise<void>) => void;
     }
   | {
       channel: 'offline_sync';
@@ -109,32 +112,49 @@ export async function executeSale(command: SaleCommand): Promise<any> {
     );
 
     if (!outcome.deduplicated) {
-      sendStoreTelegramAlert(outcome.settingsSnapshot, 'new_order', outcome.rawOrder).catch((e) =>
-        console.error('Telegram notification error:', e)
-      );
-      sendMetaCapiPurchase(outcome.settingsSnapshot, outcome.rawOrder, {
-        eventId: outcome.metaEventId || outcome.rawOrder.metaEventId || outcome.rawOrder.id,
-        eventSourceUrl:
-          typeof command.body.eventSourceUrl === 'string' && command.body.eventSourceUrl.trim()
-            ? command.body.eventSourceUrl.trim()
-            : command.refererUrl || process.env.NEXT_PUBLIC_SITE_URL || 'https://hafsahnuts.com',
-        clientIpAddress: command.clientIp !== 'local' ? command.clientIp : undefined,
-        clientUserAgent: command.userAgent,
-        fbp:
-          typeof command.body.fbp === 'string' && command.body.fbp.trim()
-            ? command.body.fbp.trim()
-            : undefined,
-        fbc:
-          typeof command.body.fbc === 'string' && command.body.fbc.trim()
-            ? command.body.fbc.trim()
-            : undefined,
-      }).catch((e) => console.error('Meta CAPI Purchase error:', e));
+      const dispatchOrderNotifications = async () => {
+        const tasks: Array<Promise<unknown>> = [
+          sendStoreTelegramAlert(outcome.settingsSnapshot, 'new_order', outcome.rawOrder).catch(
+            (e) => console.error('Telegram notification error:', e)
+          ),
+          sendStoreWhatsAppAlert(outcome.settingsSnapshot, 'new_order', outcome.rawOrder).catch(
+            (e) => console.error('WhatsApp notification error:', e)
+          ),
+          sendMetaCapiPurchase(outcome.settingsSnapshot, outcome.rawOrder, {
+            eventId: outcome.metaEventId || outcome.rawOrder.metaEventId || outcome.rawOrder.id,
+            eventSourceUrl:
+              typeof command.body.eventSourceUrl === 'string' && command.body.eventSourceUrl.trim()
+                ? command.body.eventSourceUrl.trim()
+                : command.refererUrl || process.env.NEXT_PUBLIC_SITE_URL || 'https://hafsahnuts.com',
+            clientIpAddress: command.clientIp !== 'local' ? command.clientIp : undefined,
+            clientUserAgent: command.userAgent,
+            fbp:
+              typeof command.body.fbp === 'string' && command.body.fbp.trim()
+                ? command.body.fbp.trim()
+                : undefined,
+            fbc:
+              typeof command.body.fbc === 'string' && command.body.fbc.trim()
+                ? command.body.fbc.trim()
+                : undefined,
+          }).catch((e) => console.error('Meta CAPI Purchase error:', e)),
+        ];
 
-      if (outcome.crossedLowStockAlerts.length > 0) {
-        sendStoreTelegramAlert(outcome.settingsSnapshot, 'low_stock', {
-          items: outcome.crossedLowStockAlerts,
-          sourceLabel: `طلب إلكتروني رقم #${outcome.rawOrder.orderNumber}`,
-        }).catch((e) => console.error('Telegram low-stock alert error:', e));
+        if (outcome.crossedLowStockAlerts.length > 0) {
+          tasks.push(
+            sendStoreTelegramAlert(outcome.settingsSnapshot, 'low_stock', {
+              items: outcome.crossedLowStockAlerts,
+              sourceLabel: `طلب إلكتروني رقم #${outcome.rawOrder.orderNumber}`,
+            }).catch((e) => console.error('Telegram low-stock alert error:', e))
+          );
+        }
+
+        await Promise.allSettled(tasks);
+      };
+
+      if (command.scheduleBackground) {
+        command.scheduleBackground(dispatchOrderNotifications);
+      } else {
+        void dispatchOrderNotifications();
       }
     }
 
@@ -147,6 +167,25 @@ export async function executeSale(command: SaleCommand): Promise<any> {
     const outcome = await executeAtomicCommand({}, (db) =>
       runOnlineUpsellInTx(db, { body: command.body, clientIp: command.clientIp })
     );
+
+    const dispatchUpsellNotifications = async () => {
+      const payload = { order: outcome.rawOrder, addedItem: outcome.addedItem };
+      await Promise.allSettled([
+        sendStoreTelegramAlert(outcome.settingsSnapshot, 'order_upsell', payload).catch((e) =>
+          console.error('Telegram upsell alert error:', e)
+        ),
+        sendStoreWhatsAppAlert(outcome.settingsSnapshot, 'order_upsell', payload).catch((e) =>
+          console.error('WhatsApp upsell alert error:', e)
+        ),
+      ]);
+    };
+
+    if (command.scheduleBackground) {
+      command.scheduleBackground(dispatchUpsellNotifications);
+    } else {
+      void dispatchUpsellNotifications();
+    }
+
     return {
       status: 200,
       payload: {

@@ -13,7 +13,6 @@ import {
   getCurrencySymbol,
   getOrderPrefix,
   getResolvedFeatureFlags,
-  stripUiEmojis,
 } from '@/lib/defaults';
 import { parseNonNegNum, preventEnterFormSubmit } from '@/lib/form-guards';
 import { updateUrlQueryParams } from '@/lib/url-sync';
@@ -23,7 +22,14 @@ import SettingsPaymentHardwarePanel, {
   type PaymentHardwareDraft,
 } from './SettingsPaymentHardwarePanel';
 import SettingsDesktopUpdatesPanel from './SettingsDesktopUpdatesPanel';
-import SettingsSecurityTelegramPanel from './SettingsSecurityTelegramPanel';
+import SettingsSecurityTelegramPanel, {
+  buildTelegramNotifyDraft,
+  type TelegramNotifyDraft,
+} from './SettingsSecurityTelegramPanel';
+import SettingsWhatsAppNotifyPanel, {
+  buildWhatsAppNotifyDraft,
+  type WhatsAppNotifyDraft,
+} from './SettingsWhatsAppNotifyPanel';
 import SettingsBackupPanel from './SettingsBackupPanel';
 import BarcodeLabelSettingsStudio from './BarcodeLabelSettingsStudio';
 
@@ -44,7 +50,7 @@ export const SETTINGS_SUBTAB_ITEMS: ReadonlyArray<{ id: SettingsSubTab; label: s
   { id: 'modules', label: 'موديولات النظام' },
   { id: 'pos_tax', label: 'الضرائب وأجهزة الكاشير' },
   { id: 'desktop_updates', label: 'تحديثات الديسكتوب' },
-  { id: 'telegram', label: 'إشعارات تلجرام' },
+  { id: 'telegram', label: 'إشعارات تلجرام وواتساب' },
   { id: 'backup', label: 'النسخ الاحتياطي وتصفير النظام' },
 ];
 
@@ -52,6 +58,7 @@ export function normalizeSettingsSubTab(raw: string | null | undefined): Setting
   if (raw === 'blueprint') return 'modules';
   if (raw === 'payment') return 'pos_tax';
   if (raw === 'barcode') return 'barcode_label';
+  if (raw === 'whatsapp' || raw === 'notifications') return 'telegram';
   if (
     raw === 'branch' ||
     raw === 'receipt' ||
@@ -125,32 +132,12 @@ export default function AdminSettingsTab({
   const [settingsSyncVersion, setSettingsSyncVersion] = useState<number>(0);
   const lastSettingsSigRef = useRef<string>(JSON.stringify(settings));
 
-  const [telegramBotTokenDraft, setTelegramBotTokenDraft] = useState<string>(
-    () => settings.telegramBotToken || ''
+  const [telegramDraft, setTelegramDraft] = useState<TelegramNotifyDraft>(() =>
+    buildTelegramNotifyDraft(settings)
   );
-  const [telegramChatIdDraft, setTelegramChatIdDraft] = useState<string>(
-    () => settings.telegramChatId || ''
+  const [whatsappDraft, setWhatsappDraft] = useState<WhatsAppNotifyDraft>(() =>
+    buildWhatsAppNotifyDraft(settings)
   );
-  const [telegramEnabled, setTelegramEnabled] = useState<boolean>(
-    Boolean(settings.telegramNotificationsEnabled)
-  );
-  const [telegramNotifyOrders, setTelegramNotifyOrders] = useState<boolean>(
-    settings.telegramNotifyNewOrders !== false
-  );
-  const [telegramNotifySupply, setTelegramNotifySupply] = useState<boolean>(
-    settings.telegramNotifySupplyInvoices !== false
-  );
-  const [telegramNotifyZReport, setTelegramNotifyZReport] = useState<boolean>(
-    settings.telegramNotifyZReport !== false
-  );
-  const [telegramNotifyLowStock, setTelegramNotifyLowStock] = useState<boolean>(
-    settings.telegramNotifyLowStock !== false
-  );
-  const [telegramTesting, setTelegramTesting] = useState<boolean>(false);
-  const [telegramTestFeedback, setTelegramTestFeedback] = useState<{
-    success: boolean;
-    message: string;
-  } | null>(null);
 
   useEffect(() => {
     const nextSig = JSON.stringify(settings);
@@ -166,50 +153,9 @@ export default function AdminSettingsTab({
     setDesktopUpdateUrlDraft(settings.desktopUpdateUrl || '');
     setDesktopUpdateNotesDraft(settings.desktopUpdateNotes || '');
     setDesktopUpdateSha256Draft(settings.desktopUpdateSha256 || '');
-    setTelegramBotTokenDraft(settings.telegramBotToken || '');
-    setTelegramChatIdDraft(settings.telegramChatId || '');
-    setTelegramEnabled(Boolean(settings.telegramNotificationsEnabled));
-    setTelegramNotifyOrders(settings.telegramNotifyNewOrders !== false);
-    setTelegramNotifySupply(settings.telegramNotifySupplyInvoices !== false);
-    setTelegramNotifyZReport(settings.telegramNotifyZReport !== false);
-    setTelegramNotifyLowStock(settings.telegramNotifyLowStock !== false);
+    setTelegramDraft(buildTelegramNotifyDraft(settings));
+    setWhatsappDraft(buildWhatsAppNotifyDraft(settings));
   }, [settings]);
-
-  const handleTestTelegram = async (botToken: string, chatId: string) => {
-    setTelegramTesting(true);
-    setTelegramTestFeedback(null);
-    try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (adminToken) {
-        headers['Authorization'] = `Bearer ${adminToken}`;
-        headers['x-admin-token'] = adminToken;
-      }
-      const res = await fetch('/api/admin/telegram-test', {
-        method: 'POST',
-        credentials: 'include',
-        headers,
-        body: JSON.stringify({ token: botToken, chatId }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.success) {
-        setTelegramTestFeedback({ success: true, message: stripUiEmojis(data.message || '') });
-      } else {
-        setTelegramTestFeedback({
-          success: false,
-          message: stripUiEmojis(
-            data.error || 'فشل الاتصال بسيرفر تلجرام. تحقق من رمز البوت ومعرف المحادثة'
-          ),
-        });
-      }
-    } catch (err: unknown) {
-      setTelegramTestFeedback({
-        success: false,
-        message: `خطأ في الاتصال: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    } finally {
-      setTelegramTesting(false);
-    }
-  };
 
   const handleSubmitForm = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -264,13 +210,26 @@ export default function AdminSettingsTab({
           .trim()
           .toUpperCase()
           .replace(/[^A-Z0-9]/g, '') || 'NUT',
-      telegramBotToken: telegramBotTokenDraft.trim(),
-      telegramChatId: telegramChatIdDraft.trim(),
-      telegramNotificationsEnabled: telegramEnabled,
-      telegramNotifyNewOrders: telegramNotifyOrders,
-      telegramNotifySupplyInvoices: telegramNotifySupply,
-      telegramNotifyZReport,
-      telegramNotifyLowStock,
+      telegramBotToken: telegramDraft.botToken.trim(),
+      telegramChatId: telegramDraft.chatId.trim(),
+      telegramPrepGroupChatId: telegramDraft.prepGroupChatId.trim(),
+      telegramSendReceiptPhoto: telegramDraft.sendReceiptPhoto,
+      telegramNotificationsEnabled: telegramDraft.enabled,
+      telegramNotifyNewOrders: telegramDraft.notifyOrders,
+      telegramNotifySupplyInvoices: telegramDraft.notifySupply,
+      telegramNotifyZReport: telegramDraft.notifyZReport,
+      telegramNotifyLowStock: telegramDraft.notifyLowStock,
+      whatsappNotificationsEnabled: whatsappDraft.enabled,
+      whatsappNotifyNewOrders: whatsappDraft.notifyOrders,
+      whatsappNotificationProvider: whatsappDraft.provider,
+      whatsappNotifyRecipients: whatsappDraft.recipients.trim(),
+      whatsappPrepGroupId: whatsappDraft.prepGroupId.trim(),
+      whatsappApiKey: whatsappDraft.apiKey.trim(),
+      whatsappInstanceId: whatsappDraft.instanceId.trim(),
+      whatsappApiBaseUrl: whatsappDraft.apiBaseUrl.trim(),
+      whatsappMetaTemplateName: whatsappDraft.metaTemplateName.trim(),
+      whatsappMetaTemplateLang: whatsappDraft.metaTemplateLang.trim() || 'ar',
+      whatsappSendReceiptImage: whatsappDraft.sendReceiptImage,
       enableTax: paymentDraft.enableTax,
       taxRatePercent: parseNonNegNum(paymentDraft.taxRatePercent, settings.taxRatePercent ?? 14, 100),
       taxPricingMode: paymentDraft.taxPricingMode,
@@ -372,23 +331,16 @@ export default function AdminSettingsTab({
 
         <SettingsSecurityTelegramPanel
           visible={settingsSubTab === 'telegram'}
-          telegramBotToken={telegramBotTokenDraft}
-          telegramChatId={telegramChatIdDraft}
-          telegramEnabled={telegramEnabled}
-          telegramNotifyOrders={telegramNotifyOrders}
-          telegramNotifySupply={telegramNotifySupply}
-          telegramNotifyZReport={telegramNotifyZReport}
-          telegramNotifyLowStock={telegramNotifyLowStock}
-          telegramTesting={telegramTesting}
-          telegramTestFeedback={telegramTestFeedback}
-          onTelegramBotTokenChange={setTelegramBotTokenDraft}
-          onTelegramChatIdChange={setTelegramChatIdDraft}
-          onTelegramEnabledChange={setTelegramEnabled}
-          onTelegramNotifyOrdersChange={setTelegramNotifyOrders}
-          onTelegramNotifySupplyChange={setTelegramNotifySupply}
-          onTelegramNotifyZReportChange={setTelegramNotifyZReport}
-          onTelegramNotifyLowStockChange={setTelegramNotifyLowStock}
-          onTestTelegram={(t, c) => void handleTestTelegram(t, c)}
+          draft={telegramDraft}
+          adminToken={adminToken}
+          onChangeDraft={(patch) => setTelegramDraft((prev) => ({ ...prev, ...patch }))}
+        />
+
+        <SettingsWhatsAppNotifyPanel
+          visible={settingsSubTab === 'telegram'}
+          draft={whatsappDraft}
+          adminToken={adminToken}
+          onChangeDraft={(patch) => setWhatsappDraft((prev) => ({ ...prev, ...patch }))}
         />
 
         <div className="pt-3 border-t border-[#E8E0D5] flex items-center justify-between gap-3 flex-wrap">

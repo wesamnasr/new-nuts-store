@@ -322,6 +322,7 @@ export function buildRedactedLocalBackupPayload(db: DatabaseSchema): Record<stri
     'customerPassword',
     'managerPin',
     'telegramBotToken',
+    'whatsappApiKey',
     'desktopBackupSecret',
     'metaCapiAccessToken',
   ]) {

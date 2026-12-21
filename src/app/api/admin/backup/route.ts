@@ -79,6 +79,7 @@ export async function GET(request: NextRequest) {
     delete (safeSettings as Record<string, unknown>).customerPassword;
     delete safeSettings.managerPin;
     delete safeSettings.telegramBotToken;
+    delete safeSettings.whatsappApiKey;
     delete safeSettings.desktopBackupSecret;
     delete safeSettings.metaCapiAccessToken;
 
@@ -274,6 +275,8 @@ export async function POST(request: NextRequest) {
         managerPin: incomingSettings.managerPin?.trim() || existingSettings.managerPin,
         telegramBotToken:
           incomingSettings.telegramBotToken?.trim() || existingSettings.telegramBotToken,
+        whatsappApiKey:
+          incomingSettings.whatsappApiKey?.trim() || existingSettings.whatsappApiKey,
         desktopBackupSecret:
           incomingSettings.desktopBackupSecret?.trim() || existingSettings.desktopBackupSecret,
         metaCapiAccessToken:
