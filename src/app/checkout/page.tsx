@@ -140,6 +140,8 @@ export default function CheckoutPage() {
                 setCustomerName={c.setCustomerName}
                 customerPhone={c.customerPhone}
                 setCustomerPhone={c.setCustomerPhone}
+                customerAltPhone={c.customerAltPhone}
+                setCustomerAltPhone={c.setCustomerAltPhone}
                 deliveryMethod={c.deliveryMethod}
                 setDeliveryMethod={c.setDeliveryMethod}
                 selectedGovernorate={c.selectedGovernorate}
@@ -150,6 +152,12 @@ export default function CheckoutPage() {
                 setVillageName={c.setVillageName}
                 deliveryBatchSlot={c.deliveryBatchSlot}
                 setDeliveryBatchSlot={c.setDeliveryBatchSlot}
+                addressArea={c.addressArea}
+                setAddressArea={c.setAddressArea}
+                addressStreet={c.addressStreet}
+                setAddressStreet={c.setAddressStreet}
+                addressDetails={c.addressDetails}
+                setAddressDetails={c.setAddressDetails}
                 address={c.address}
                 setAddress={c.setAddress}
                 notes={c.notes}

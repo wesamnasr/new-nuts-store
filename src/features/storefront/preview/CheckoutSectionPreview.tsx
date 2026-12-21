@@ -123,6 +123,10 @@ export default function CheckoutSectionPreview({ mode }: CheckoutSectionPreviewP
 
   const [customerName, setCustomerName] = useState('أحمد محمد حسن');
   const [customerPhone, setCustomerPhone] = useState('01012345678');
+  const [customerAltPhone, setCustomerAltPhone] = useState('');
+  const [addressArea, setAddressArea] = useState('مدينة نصر');
+  const [addressStreet, setAddressStreet] = useState('شارع بورسعيد');
+  const [addressDetails, setAddressDetails] = useState('عمارة ١٢ — بجوار محمصة حفصة');
   const [address, setAddress] = useState('شارع بورسعيد — بجوار محمصة حفصة');
   const [notes, setNotes] = useState('');
   const [copiedTransferTarget, setCopiedTransferTarget] = useState(false);
@@ -308,6 +312,8 @@ export default function CheckoutSectionPreview({ mode }: CheckoutSectionPreviewP
               setCustomerName={setCustomerName}
               customerPhone={customerPhone}
               setCustomerPhone={setCustomerPhone}
+              customerAltPhone={customerAltPhone}
+              setCustomerAltPhone={setCustomerAltPhone}
               deliveryMethod={deliveryMethod}
               setDeliveryMethod={setDeliveryMethod}
               selectedGovernorate={selectedGovernorate}
@@ -318,6 +324,12 @@ export default function CheckoutSectionPreview({ mode }: CheckoutSectionPreviewP
               setVillageName={setVillageName}
               deliveryBatchSlot={deliveryBatchSlot}
               setDeliveryBatchSlot={setDeliveryBatchSlot}
+              addressArea={addressArea}
+              setAddressArea={setAddressArea}
+              addressStreet={addressStreet}
+              setAddressStreet={setAddressStreet}
+              addressDetails={addressDetails}
+              setAddressDetails={setAddressDetails}
               address={address}
               setAddress={setAddress}
               notes={notes}

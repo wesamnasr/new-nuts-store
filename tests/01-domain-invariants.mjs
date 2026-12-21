@@ -444,7 +444,10 @@ try {
       deliveryMethod: 'villages_scheduled',
       deliveryBatchSlot: 'دورة الساعة 8:00 مساءً',
       fulfillmentHub: 'bani_mazar',
-      address: 'شارع الجمهورية بجوار المسجد',
+      addressArea: 'القيس — بني مزار',
+      addressStreet: 'شارع الجمهورية',
+      addressDetails: 'عمارة ١٢ الدور الثالث بجوار المسجد',
+      address: 'المنطقة: القيس — بني مزار — الشارع: شارع الجمهورية — عمارة ١٢ الدور الثالث بجوار المسجد',
       notes: 'الاتصال قبل الوصول بربع ساعة',
       items: manyItems,
       subtotal: 1200,
@@ -467,6 +470,7 @@ try {
       assert.ok(out.includes('أحمد محمد'), 'Missing customer name');
       assert.ok(out.includes('01198765432'), 'Missing alt phone');
       assert.ok(out.includes('دورة الساعة 8:00 مساءً'), 'Missing deliveryBatchSlot');
+      assert.ok(out.includes('القيس — بني مزار') && out.includes('شارع الجمهورية') && out.includes('عمارة ١٢'), 'Missing structured address fields');
       assert.ok(out.includes('ahmed@instapay'), 'Missing paymentReference');
       assert.ok(out.includes('كاجو جامبو') && out.includes('لوز أمريكي'), 'Missing partitioned box slots');
       assert.ok(out.includes('برازيلي 70% + حبشي 30%'), 'Missing coffee blend spec');

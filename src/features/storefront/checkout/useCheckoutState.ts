@@ -91,7 +91,7 @@ export function useCheckoutState() {
 
   const [customerName, setCustomerName] = useState(activeVipMember?.customerName || '');
   const [customerPhone, setCustomerPhone] = useState(activeVipMember?.phone || '');
-  const [customerAltPhone] = useState('');
+  const [customerAltPhone, setCustomerAltPhone] = useState('');
 
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethodType>('bandar_fast');
   const [selectedGovernorate, setSelectedGovernorate] = useState<string>(
@@ -100,6 +100,9 @@ export function useCheckoutState() {
   const [bandarZone, setBandarZone] = useState<string>(bandarZones[0] || '');
   const [villageName, setVillageName] = useState<string>(villageZones[0] || '');
   const [deliveryBatchSlot, setDeliveryBatchSlot] = useState<string>(deliveryBatches[0] || '');
+  const [addressArea, setAddressArea] = useState('');
+  const [addressStreet, setAddressStreet] = useState('');
+  const [addressDetails, setAddressDetails] = useState('');
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -252,14 +255,51 @@ export function useCheckoutState() {
     if (submittingOrderRef.current) return;
     setErrorMsg(null);
 
+    const resolvedArea =
+      deliveryMethod === 'governorate_shipping'
+        ? addressArea.trim()
+        : deliveryMethod === 'bandar_fast'
+          ? bandarZone.trim()
+          : deliveryMethod === 'villages_scheduled'
+            ? villageName.trim()
+            : '';
+    const cleanStreet = addressStreet.trim();
+    const cleanDetails = addressDetails.trim();
+
+    if (deliveryMethod === 'governorate_shipping' && (!resolvedArea || !cleanStreet)) {
+      setErrorMsg('يرجى إدخال المنطقة / الحي واسم الشارع بالتفصيل لشحن المحافظات');
+      return;
+    }
+    if (
+      (deliveryMethod === 'bandar_fast' || deliveryMethod === 'villages_scheduled') &&
+      !cleanStreet
+    ) {
+      setErrorMsg('يرجى إدخال اسم الشارع بالتفصيل لإتمام الطلب');
+      return;
+    }
+
     const resolvedAddress =
       deliveryMethod === 'store_pickup'
         ? address.trim() || `استلام من الفرع (${storeAddress})`
-        : address.trim();
+        : [
+            resolvedArea ? `المنطقة: ${resolvedArea}` : '',
+            cleanStreet ? `الشارع: ${cleanStreet}` : '',
+            cleanDetails,
+          ]
+            .filter(Boolean)
+            .join(' — ');
 
     if (!customerName.trim() || !customerPhone.trim() || !resolvedAddress) {
       setErrorMsg('يرجى إدخال الاسم ورقم الموبايل والعنوان بالتفصيل لإتمام الطلب');
       return;
+    }
+
+    if (customerAltPhone.trim()) {
+      const altCheck = validateEgyptianPhone(customerAltPhone);
+      if (!altCheck.isValid) {
+        setErrorMsg(`رقم الموبايل البديل غير صحيح: ${altCheck.error || 'يرجى إدخال رقم مصري من 11 رقماً'}`);
+        return;
+      }
     }
 
     const phoneValidation = validateEgyptianPhone(customerPhone);
@@ -336,6 +376,9 @@ export function useCheckoutState() {
           villageName: deliveryMethod === 'villages_scheduled' ? villageName : undefined,
           deliveryBatchSlot:
             deliveryMethod === 'villages_scheduled' ? deliveryBatchSlot : undefined,
+          addressArea: resolvedArea || undefined,
+          addressStreet: deliveryMethod !== 'store_pickup' ? cleanStreet || undefined : undefined,
+          addressDetails: deliveryMethod !== 'store_pickup' ? cleanDetails || undefined : undefined,
           address: resolvedAddress,
           notes: notes.trim(),
           items: cart,
@@ -414,9 +457,12 @@ export function useCheckoutState() {
     bandarZones, villageZones, deliveryBatches, governorateRates,
     freeShippingThreshold, governoratesFreeThreshold, minOrderVillages,
     activeVipMember, customerName, setCustomerName, customerPhone, setCustomerPhone,
+    customerAltPhone, setCustomerAltPhone,
     deliveryMethod, setDeliveryMethod, selectedGovernorate, setSelectedGovernorate,
     bandarZone, setBandarZone, villageName, setVillageName,
-    deliveryBatchSlot, setDeliveryBatchSlot, address, setAddress, notes, setNotes,
+    deliveryBatchSlot, setDeliveryBatchSlot,
+    addressArea, setAddressArea, addressStreet, setAddressStreet, addressDetails, setAddressDetails,
+    address, setAddress, notes, setNotes,
     paymentMethod, setPaymentMethod, paymentReference, setPaymentReference,
     copiedTransferTarget, setCopiedTransferTarget, paymentReceiptImage, setPaymentReceiptImage,
     compressingReceipt, setCompressingReceipt, useVipWallet, setUseVipWallet,

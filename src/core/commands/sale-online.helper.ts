@@ -66,7 +66,22 @@ export function runOnlineCheckoutInTx(
 
   const cleanCustomerName =
     typeof body.customerName === 'string' ? body.customerName.trim().slice(0, 80) : '';
-  const cleanAddress = typeof body.address === 'string' ? body.address.trim().slice(0, 300) : '';
+  const cleanAddressArea =
+    typeof body.addressArea === 'string' ? body.addressArea.trim().slice(0, 100) : '';
+  const cleanAddressStreet =
+    typeof body.addressStreet === 'string' ? body.addressStreet.trim().slice(0, 140) : '';
+  const cleanAddressDetails =
+    typeof body.addressDetails === 'string' ? body.addressDetails.trim().slice(0, 180) : '';
+  const rawAddressStr = typeof body.address === 'string' ? body.address.trim().slice(0, 300) : '';
+  const composedStructuredAddress = [
+    cleanAddressArea ? `المنطقة: ${cleanAddressArea}` : '',
+    cleanAddressStreet ? `الشارع: ${cleanAddressStreet}` : '',
+    cleanAddressDetails,
+  ]
+    .filter(Boolean)
+    .join(' — ')
+    .slice(0, 300);
+  const cleanAddress = rawAddressStr || composedStructuredAddress;
   const cleanNotes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 300) : '';
 
   if (!cleanCustomerName || !body.customerPhone?.trim() || !cleanAddress) {
@@ -393,6 +408,9 @@ export function runOnlineCheckoutInTx(
     deliveryBatchSlot: body.deliveryBatchSlot
       ? String(body.deliveryBatchSlot).trim().slice(0, 120)
       : undefined,
+    addressArea: cleanAddressArea || undefined,
+    addressStreet: cleanAddressStreet || undefined,
+    addressDetails: cleanAddressDetails || undefined,
     address: cleanAddress,
     notes: cleanNotes,
     items: verifiedItems,

@@ -299,7 +299,19 @@ export function formatOrderPrepText(
         : order.governorate.trim();
     lines.push(rtl(`المحافظة: ${areaLine}`));
   }
-  lines.push(rtl(`العنوان: ${order.address || cityName}`));
+  if (order.addressArea?.trim() || order.addressStreet?.trim()) {
+    if (order.addressArea?.trim()) {
+      lines.push(rtl(`المنطقة / الحي: ${order.addressArea.trim()}`));
+    }
+    if (order.addressStreet?.trim()) {
+      lines.push(rtl(`الشارع: ${order.addressStreet.trim()}`));
+    }
+    if (order.addressDetails?.trim()) {
+      lines.push(rtl(`العمارة وعلامة مميزة: ${order.addressDetails.trim()}`));
+    }
+  } else {
+    lines.push(rtl(`العنوان: ${order.address || cityName}`));
+  }
   lines.push(rtl(`التجهيز من: ${hubLabel}`));
   if (order.notes?.trim()) {
     lines.push(rtl(`ملاحظات العميل: ${order.notes.trim()}`));
@@ -439,7 +451,19 @@ export function formatOrderPrepTelegramHtml(
         : order.governorate.trim();
     lines.push(rtl(`المحافظة: ${e(areaLine)}`));
   }
-  lines.push(rtl(`العنوان: ${e(order.address || cityName)}`));
+  if (order.addressArea?.trim() || order.addressStreet?.trim()) {
+    if (order.addressArea?.trim()) {
+      lines.push(rtl(`المنطقة / الحي: <b>${e(order.addressArea.trim())}</b>`));
+    }
+    if (order.addressStreet?.trim()) {
+      lines.push(rtl(`الشارع: <b>${e(order.addressStreet.trim())}</b>`));
+    }
+    if (order.addressDetails?.trim()) {
+      lines.push(rtl(`العمارة وعلامة مميزة: ${e(order.addressDetails.trim())}`));
+    }
+  } else {
+    lines.push(rtl(`العنوان: ${e(order.address || cityName)}`));
+  }
   lines.push(rtl(`التجهيز من: ${e(hubLabel)}`));
   if (order.notes?.trim()) {
     lines.push(rtl(`ملاحظات العميل: <i>${e(order.notes.trim())}</i>`));

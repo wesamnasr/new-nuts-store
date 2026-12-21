@@ -23,6 +23,7 @@ import { getFulfillmentHubLabel } from '@/lib/egypt-shipping';
 import { getLowestGovernorateShippingFee } from '@/lib/cart-whatsapp';
 import type { FulfillmentHub } from '@/types/store';
 import CheckoutMobileCartBar from './CheckoutMobileCartBar';
+import CheckoutAddressFields from './CheckoutAddressFields';
 
 interface CheckoutDeliveryStepProps {
   cart: CartItem[];
@@ -50,6 +51,8 @@ interface CheckoutDeliveryStepProps {
   setCustomerName: (v: string) => void;
   customerPhone: string;
   setCustomerPhone: (v: string) => void;
+  customerAltPhone: string;
+  setCustomerAltPhone: (v: string) => void;
   deliveryMethod: DeliveryMethodType;
   setDeliveryMethod: (m: DeliveryMethodType) => void;
   selectedGovernorate: string;
@@ -60,6 +63,12 @@ interface CheckoutDeliveryStepProps {
   setVillageName: (v: string) => void;
   deliveryBatchSlot: string;
   setDeliveryBatchSlot: (v: string) => void;
+  addressArea: string;
+  setAddressArea: (v: string) => void;
+  addressStreet: string;
+  setAddressStreet: (v: string) => void;
+  addressDetails: string;
+  setAddressDetails: (v: string) => void;
   address: string;
   setAddress: (v: string) => void;
   notes: string;
@@ -96,6 +105,8 @@ export default function CheckoutDeliveryStep({
   setCustomerName,
   customerPhone,
   setCustomerPhone,
+  customerAltPhone,
+  setCustomerAltPhone,
   deliveryMethod,
   setDeliveryMethod,
   selectedGovernorate,
@@ -106,6 +117,12 @@ export default function CheckoutDeliveryStep({
   setVillageName,
   deliveryBatchSlot,
   setDeliveryBatchSlot,
+  addressArea,
+  setAddressArea,
+  addressStreet,
+  setAddressStreet,
+  addressDetails,
+  setAddressDetails,
   address,
   setAddress,
   notes,
@@ -414,40 +431,23 @@ export default function CheckoutDeliveryStep({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="text-xs font-bold text-[#231710] block mb-1.5">
-              {deliveryMethod === 'store_pickup'
-                ? 'موعد الاستلام المفضل (اختياري):'
-                : 'العنوان بالتفصيل وأقرب علامة مميزة *'}
-            </label>
-            <input
-              type="text"
-              required={deliveryMethod !== 'store_pickup'}
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder={
-                deliveryMethod === 'store_pickup'
-                  ? 'مثال: الساعة 9 مساءً'
-                  : 'الشارع، رقم العمارة، الدور، وأقرب علامة مميزة...'
-              }
-              className="w-full min-h-[44px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] focus:bg-white rounded-xl px-3.5 py-2.5 text-xs font-medium focus:outline-none transition"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-bold text-[#231710] block mb-1.5">
-              ملاحظات إضافية (اختياري):
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="مثال: الاتصال قبل الوصول..."
-              className="w-full min-h-[44px] bg-[#FAF6F0] border border-[#E8E0D5] focus:border-[#231710] focus:bg-white rounded-xl px-3.5 py-2.5 text-xs focus:outline-none transition"
-            />
-          </div>
-        </div>
+        <CheckoutAddressFields
+          deliveryMethod={deliveryMethod}
+          selectedGovernorate={selectedGovernorate}
+          cityName={cityName}
+          addressArea={addressArea}
+          setAddressArea={setAddressArea}
+          addressStreet={addressStreet}
+          setAddressStreet={setAddressStreet}
+          addressDetails={addressDetails}
+          setAddressDetails={setAddressDetails}
+          address={address}
+          setAddress={setAddress}
+          customerAltPhone={customerAltPhone}
+          setCustomerAltPhone={setCustomerAltPhone}
+          notes={notes}
+          setNotes={setNotes}
+        />
       </div>
     </>
   );

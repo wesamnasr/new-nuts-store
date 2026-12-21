@@ -135,6 +135,9 @@ export interface Order {
   customerPhone: string;
   customerAltPhone?: string;
   governorate: string;
+  addressArea?: string;       // المنطقة / المركز / الحي
+  addressStreet?: string;     // اسم الشارع
+  addressDetails?: string;    // رقم العمارة / الدور / الشقة / أقرب علامة مميزة
   address: string;
   notes?: string;
   deliveryMethod?: DeliveryMethodType;
