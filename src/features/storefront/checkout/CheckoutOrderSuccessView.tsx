@@ -1,12 +1,17 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, MessageCircle, PackageSearch, Printer } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  PackageSearch,
+  Printer,
+  ShoppingBag,
+} from 'lucide-react';
 import type { Order, StoreSettings } from '@/types/store';
-import { formatWhatsAppPhone } from '@/lib/validation';
 import SupermarketReceiptModal from '@/components/SupermarketReceiptModal';
-import { buildOrderWhatsAppMessage } from './checkout.helpers';
 
 interface CheckoutOrderSuccessViewProps {
   completedOrder: Order;
@@ -22,22 +27,22 @@ interface CheckoutOrderSuccessViewProps {
 export default function CheckoutOrderSuccessView({
   completedOrder,
   settings,
-  storeName,
-  storeAddress,
   currency,
   enableVipWallet,
   showReceiptModal,
   setShowReceiptModal,
 }: CheckoutOrderSuccessViewProps) {
-  const whatsappNumber = formatWhatsAppPhone(settings?.whatsappNumber);
-  const whatsappMessage = buildOrderWhatsAppMessage({
-    order: completedOrder,
-    storeName,
-    storeAddress,
-    currency,
-    enableVipWallet,
-  });
-  const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappMessage)}`;
+  const [copiedOrderNum, setCopiedOrderNum] = useState(false);
+
+  const handleCopyOrderNumber = async () => {
+    try {
+      await navigator.clipboard.writeText(completedOrder.orderNumber);
+      setCopiedOrderNum(true);
+      window.setTimeout(() => setCopiedOrderNum(false), 2000);
+    } catch {
+      // Ignore clipboard permission denial
+    }
+  };
 
   return (
     <div className="max-w-xl mx-auto px-4 py-10">
@@ -46,11 +51,14 @@ export default function CheckoutOrderSuccessView({
           <CheckCircle2 className="w-6 h-6" />
         </div>
 
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <span className="text-xs font-bold text-[#3B6E4C]">تم تسجيل الطلب بنجاح</span>
-          <h1 className="font-cairo text-xl sm:text-2xl font-bold text-[#231710] pt-1">
+          <h1 className="font-cairo text-xl sm:text-2xl font-bold text-[#231710] pt-0.5">
             شكراً لك يا {completedOrder.customerName}
           </h1>
+          <p className="text-xs font-medium text-[#6E5D4F]">
+            وصل طلبك لفريق التجهيز تلقائياً وجاري العمل عليه الآن
+          </p>
           {settings?.storefrontCheckoutSuccessNote && (
             <div className="mt-2 bg-amber-50 border border-amber-200 text-amber-950 rounded-xl px-3.5 py-2 text-xs font-bold">
               {settings.storefrontCheckoutSuccessNote}
@@ -59,22 +67,44 @@ export default function CheckoutOrderSuccessView({
         </div>
 
         <div className="bg-[#FAF6F0] p-4 rounded-xl border border-[#E8E0D5] space-y-2.5 text-right text-xs tabular-nums">
-          <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-2">
+          <div className="flex items-center justify-between gap-2 border-b border-[#E8E0D5] pb-2.5">
             <span className="text-[#6E5D4F]">رقم الطلب</span>
-            <span className="font-cairo font-bold text-sm text-[#231710] bg-white px-2.5 py-0.5 rounded-lg border border-[#E8E0D5]">
-              {completedOrder.orderNumber}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="font-cairo font-bold text-sm text-[#231710] bg-white px-2.5 py-1 rounded-lg border border-[#E8E0D5]">
+                {completedOrder.orderNumber}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopyOrderNumber()}
+                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer transition"
+              >
+                {copiedOrderNum ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-[#3B6E4C]" />
+                    <span className="text-[#3B6E4C]">تم النسخ</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>نسخ الرقم</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
-          <div className="flex items-center justify-between">
-            <span className="text-[#6E5D4F]">طريقة الاستلام</span>
-            <span className="font-bold text-[#231710]">{completedOrder.governorate}</span>
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#6E5D4F] shrink-0">طريقة الاستلام</span>
+            <span className="font-bold text-[#231710] text-left">{completedOrder.governorate}</span>
           </div>
-          <div className="flex items-center justify-between">
+
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[#6E5D4F]">الإجمالي النهائي</span>
             <span className="font-cairo font-bold text-base text-[#231710]">
               {completedOrder.total} {currency}
             </span>
           </div>
+
           {enableVipWallet && (completedOrder.vipCashbackEarned || 0) > 0 && (
             <div className="bg-[#EEF5F0] p-2.5 rounded-xl border border-[#D4E8DA] space-y-1">
               <div className="flex items-center justify-between">
@@ -91,42 +121,40 @@ export default function CheckoutOrderSuccessView({
         </div>
 
         <div className="space-y-2.5 pt-1">
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="w-full py-3 px-4 rounded-xl bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition"
+          <Link
+            href="/shop"
+            className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition"
           >
-            <MessageCircle className="w-4 h-4 text-emerald-400" />
-            <span>إرسال تفاصيل الطلب عبر واتساب</span>
-          </a>
+            <ShoppingBag className="w-4 h-4 text-[#D4AF37]" />
+            <span>متابعة التسوق</span>
+          </Link>
 
-          <button
-            type="button"
-            onClick={() => setShowReceiptModal(true)}
-            className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#FAF6F0] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition"
-          >
-            <Printer className="w-4 h-4" />
-            <span>عرض وطباعة الفاتورة</span>
-          </button>
-
-          <div className={`grid ${enableVipWallet ? 'grid-cols-2' : 'grid-cols-1'} gap-2.5`}>
+          <div className="grid grid-cols-2 gap-2.5">
             <Link
               href={`/track?q=${encodeURIComponent(completedOrder.orderNumber)}&p=${encodeURIComponent((completedOrder.customerPhone || '').slice(-4))}`}
-              className="py-2.5 px-3 rounded-xl bg-[#FAF6F0] hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-xs flex items-center justify-center gap-1.5 transition"
+              className="min-h-[44px] py-2.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-extrabold text-xs flex items-center justify-center gap-1.5 transition"
             >
-              <PackageSearch className="w-3.5 h-3.5" />
+              <PackageSearch className="w-4 h-4" />
               <span>تتبع حالة الطلب</span>
             </Link>
-            {enableVipWallet && (
-              <Link
-                href="/vip"
-                className="py-2.5 px-3 rounded-xl bg-[#FAF6F0] hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-xs flex items-center justify-center gap-1.5 transition"
-              >
-                <span>محفظة VIP</span>
-              </Link>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowReceiptModal(true)}
+              className="min-h-[44px] py-2.5 px-3 rounded-xl bg-white hover:bg-[#FAF6F0] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition"
+            >
+              <Printer className="w-4 h-4" />
+              <span>عرض الفاتورة</span>
+            </button>
           </div>
+
+          {enableVipWallet && (
+            <Link
+              href="/vip"
+              className="w-full min-h-[40px] py-2 px-3 rounded-xl bg-[#FAF6F0] hover:bg-[#F4EFE6] text-[#231710] border border-[#E8E0D5] font-cairo font-bold text-xs flex items-center justify-center gap-1.5 transition"
+            >
+              <span>محفظة ومكافآت VIP</span>
+            </Link>
+          )}
         </div>
       </div>
 
