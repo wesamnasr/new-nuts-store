@@ -6,7 +6,10 @@ import { ArrowLeft } from 'lucide-react';
 import type { Category, Product } from '@/types/store';
 import ProductCard from '@/components/ProductCard';
 import { formatCategoryName } from '@/lib/defaults';
-import { sortProductsForStorefront } from '@/lib/storefront-order';
+import {
+  pickHomepageBestSellers,
+  sortProductsForStorefront,
+} from '@/lib/storefront-order';
 
 interface CategoryShowcaseStripsProps {
   categories: Category[];
@@ -16,6 +19,7 @@ interface CategoryShowcaseStripsProps {
 const FEATURED_SHOWCASE_CATEGORY_IDS = [
   'cat-luxury-nuts',
   'cat-coffee-espresso',
+  'cat-honey-spices',
   'cat-choco-candy',
 ] as const;
 
@@ -40,6 +44,10 @@ export default function CategoryShowcaseStrips({
       }
     }
 
+    const bestSellerIds = new Set(
+      pickHomepageBestSellers(onlineProducts, categories, 8).map((p) => p.id)
+    );
+
     const result: Array<{
       id: string;
       title: string;
@@ -57,7 +65,14 @@ export default function CategoryShowcaseStrips({
       if (catProducts.length === 0) continue;
 
       const inStockOnly = catProducts.filter((p) => p.inStock !== false);
-      const selected = (inStockOnly.length >= 4 ? inStockOnly : catProducts).slice(0, 4);
+      const freshInStock = inStockOnly.filter((p) => !bestSellerIds.has(p.id));
+      // Avoid repeating cards already shown directly above in Best Sellers when enough variety exists
+      const selected =
+        freshInStock.length >= 4
+          ? freshInStock.slice(0, 4)
+          : inStockOnly.length >= 4
+            ? inStockOnly.slice(0, 4)
+            : catProducts.slice(0, 4);
 
       result.push({
         id: cat.id,

@@ -8,6 +8,7 @@ import ProductCard from '@/components/ProductCard';
 import { SectionHeader } from '@/components/ui/StorePrimitives';
 import { formatCategoryName } from '@/lib/defaults';
 import {
+  pickHomepageBestSellers,
   sortCategoriesForStorefront,
   sortProductsForStorefront,
 } from '@/lib/storefront-order';
@@ -67,15 +68,11 @@ export default function BestSellersSection({
 
   const displayedProducts = useMemo(() => {
     if (onlineProducts.length === 0) return [];
-    const prioritized = sortProductsForStorefront(onlineProducts, categories);
-    const inStockFirst = [
-      ...prioritized.filter((p) => p.inStock !== false),
-      ...prioritized.filter((p) => p.inStock === false),
-    ];
     if (activeFilter === 'all') {
-      return inStockFirst.slice(0, 8);
+      return pickHomepageBestSellers(onlineProducts, categories, 8);
     }
-    return inStockFirst
+    const prioritized = sortProductsForStorefront(onlineProducts, categories);
+    return prioritized
       .filter((p) => p.categoryId === activeFilter)
       .slice(0, 8);
   }, [onlineProducts, categories, activeFilter]);
