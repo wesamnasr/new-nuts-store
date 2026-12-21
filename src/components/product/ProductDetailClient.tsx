@@ -29,6 +29,7 @@ import {
   getSafeImageUrl,
 } from '@/lib/defaults';
 import NutritionFactsCard from '@/components/product/NutritionFactsCard';
+import ProductShareButton from '@/components/product/ProductShareButton';
 import ProductAutoSlideshow from '@/modules/catalog/ProductAutoSlideshow';
 import ProductBundleCards from '@/modules/catalog/ProductBundleCards';
 import {
@@ -393,15 +394,24 @@ export default function ProductDetailClient({
                       <span>({reviewsCount} تقييم)</span>
                     </div>
                   )}
-                  <span
-                    className={`text-[11px] sm:text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                      canBuyProduct
-                        ? 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]'
-                        : 'bg-[#FDF2F0] text-[#B84A39] border border-[#F2D6D0]'
-                    }`}
-                  >
-                    {canBuyProduct ? 'متوفر طازج وجاهز للشحن النهارده' : 'نفدت الكمية مؤقتاً'}
-                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className={`text-[11px] sm:text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                        canBuyProduct
+                          ? 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]'
+                          : 'bg-[#FDF2F0] text-[#B84A39] border border-[#F2D6D0]'
+                      }`}
+                    >
+                      {canBuyProduct ? 'متوفر طازج وجاهز للشحن النهارده' : 'نفدت الكمية مؤقتاً'}
+                    </span>
+                    <ProductShareButton
+                      productName={product.name}
+                      productSlug={product.slug || product.id}
+                      price={selectedWeight?.price}
+                      weightLabel={selectedWeight?.label}
+                      currency={currency}
+                    />
+                  </div>
                 </div>
 
                 <h1 className="font-cairo text-lg sm:text-2xl lg:text-[26px] font-extrabold text-[#261A13] leading-snug">

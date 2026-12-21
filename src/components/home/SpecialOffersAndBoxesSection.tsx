@@ -37,6 +37,12 @@ const BOX_SIZES: ReadonlyArray<PartitionedBoxSize> = [
   'vip_6',
 ];
 
+const BOX_VISUAL_IMAGES: Record<PartitionedBoxSize, string> = {
+  roqan_4: '/images/products/energy-mix.webp',
+  family_6: '/images/products/royal-mix.webp',
+  vip_6: '/images/products/gift-box.webp',
+};
+
 export default function SpecialOffersAndBoxesSection({
   promotions,
   products,
@@ -247,64 +253,95 @@ export default function SpecialOffersAndBoxesSection({
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-5">
             {BOX_SIZES.map((size) => {
               const preset = boxPresets[size];
               const isJustAdded = addedBoxId === size;
+              const boxImg = BOX_VISUAL_IMAGES[size] || '/images/products/gift-box.webp';
+              const cleanSubtitle = stripUiEmojis(preset.subtitle || '');
 
               return (
                 <div
                   key={size}
-                  className="rounded-xl sm:rounded-card bg-[#FFFDF9] border border-[#E6DDD0] p-3.5 sm:p-6 flex flex-col justify-between gap-3 sm:gap-6 shadow-card hover:shadow-card-hover hover:border-[#C88A4B] hover:-translate-y-0.5 transition-all duration-300"
+                  className="group rounded-xl sm:rounded-card bg-[#FFFDF9] border border-[#E6DDD0] overflow-hidden flex flex-col justify-between shadow-card hover:shadow-card-hover hover:border-[#C88A4B] hover:-translate-y-0.5 transition-all duration-300"
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-xs text-[#9A6836] font-bold tabular-nums">
-                      <span className="bg-[#F3ECE1] text-[#231710] px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full border border-[#E6DDD0]">
+                  {/* Visual Gift Box Header Photo */}
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F3ECE1]">
+                    <img
+                      src={boxImg}
+                      alt={preset.title}
+                      width={520}
+                      height={325}
+                      loading="lazy"
+                      decoding="async"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (!img.dataset.fallbackApplied) {
+                          img.dataset.fallbackApplied = '1';
+                          img.src = '/images/products/gift-box.webp';
+                        }
+                      }}
+                      className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#1A110B]/55 to-transparent pointer-events-none" />
+                    <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2 text-[11px] sm:text-xs font-cairo font-extrabold tabular-nums pointer-events-none">
+                      <span className="bg-[#231710]/85 backdrop-blur-md text-[#F4D393] px-2.5 sm:px-3 py-1 rounded-full border border-[#D4AF37]/40 shadow-sm">
                         {preset.slotsCount} أقسام منفصلة
                       </span>
-                      <span>{preset.approximateTotalGrams} جم</span>
+                      <span className="bg-[#FFFDF9]/95 text-[#231710] px-2.5 py-1 rounded-full border border-[#E6DDD0] shadow-sm">
+                        {preset.approximateTotalGrams} جم
+                      </span>
                     </div>
-
-                    <h3 className="font-cairo text-base sm:text-xl font-extrabold text-[#231710]">
-                      {preset.title}
-                    </h3>
                   </div>
 
-                  <div className="pt-2.5 sm:pt-4 border-t border-[#EFE7DB] flex items-center justify-between gap-2 sm:gap-3">
-                    <div className="tabular-nums">
-                      <span className="font-cairo text-lg sm:text-2xl font-black text-[#231710]">
-                        {preset.basePrice}
-                      </span>
-                      <span className="text-xs text-[#9A6836] font-bold mr-1">
-                        {currency}
-                      </span>
+                  <div className="p-3.5 sm:p-5 flex-1 flex flex-col justify-between gap-3 sm:gap-4">
+                    <div className="space-y-1.5">
+                      <h3 className="font-cairo text-base sm:text-xl font-extrabold text-[#231710]">
+                        {preset.title}
+                      </h3>
+                      {cleanSubtitle && (
+                        <p className="text-xs text-[#5C493C] leading-relaxed line-clamp-2">
+                          {cleanSubtitle}
+                        </p>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 sm:gap-2">
-                      <Link
-                        href={`/build-box?size=${size}`}
-                        className="min-h-[36px] sm:min-h-[46px] inline-flex items-center justify-center px-3 sm:px-4 py-1.5 sm:py-2 rounded-control text-xs sm:text-sm font-cairo font-bold border border-[#E6DDD0] bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] transition-colors"
-                      >
-                        تخصيص
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => handleQuickAddBox(size)}
-                        className={`min-h-[36px] sm:min-h-[46px] px-3 sm:px-4 py-1.5 sm:py-2 rounded-control text-xs sm:text-sm font-cairo font-black transition-all duration-200 active:scale-[0.98] cursor-pointer flex items-center gap-1.5 shadow-subtle ${
-                          isJustAdded
-                            ? 'bg-[#2F5D46] text-white'
-                            : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710]'
-                        }`}
-                      >
-                        {isJustAdded ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                            <span>تمت الإضافة</span>
-                          </>
-                        ) : (
-                          <span>أضف للسلة</span>
-                        )}
-                      </button>
+                    <div className="pt-2.5 sm:pt-3.5 border-t border-[#EFE7DB] flex items-center justify-between gap-2 sm:gap-3">
+                      <div className="tabular-nums">
+                        <span className="font-cairo text-lg sm:text-2xl font-black text-[#231710]">
+                          {preset.basePrice}
+                        </span>
+                        <span className="text-xs text-[#9A6836] font-bold mr-1">
+                          {currency}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 sm:gap-2">
+                        <Link
+                          href={`/build-box?size=${size}`}
+                          className="min-h-[38px] sm:min-h-[46px] inline-flex items-center justify-center px-3 sm:px-4 py-1.5 sm:py-2 rounded-control text-xs sm:text-sm font-cairo font-bold border border-[#E6DDD0] bg-[#FAF6F0] hover:bg-[#F3ECE1] text-[#231710] transition-colors"
+                        >
+                          تخصيص
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => handleQuickAddBox(size)}
+                          className={`min-h-[38px] sm:min-h-[46px] px-3 sm:px-4 py-1.5 sm:py-2 rounded-control text-xs sm:text-sm font-cairo font-black transition-all duration-200 active:scale-[0.98] cursor-pointer flex items-center gap-1.5 shadow-subtle ${
+                            isJustAdded
+                              ? 'bg-[#2F5D46] text-white'
+                              : 'bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710]'
+                          }`}
+                        >
+                          {isJustAdded ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                              <span>تمت الإضافة</span>
+                            </>
+                          ) : (
+                            <span>أضف للسلة</span>
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>

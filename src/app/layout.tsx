@@ -94,9 +94,9 @@ export const metadata: Metadata = {
     type: 'website',
     images: [
       {
-        url: toAbsoluteUrl('/images/brand/hafsa-logo-main.png'),
-        width: 800,
-        height: 800,
+        url: toAbsoluteUrl('/images/brand/og-hafsa-share.jpg'),
+        width: 1200,
+        height: 630,
         alt: 'محمصة حفصة للبن والمكسرات — بني مزار أمام مسجد ومجمع الزراعيين | Hafsa Roastery',
       },
       {
@@ -112,7 +112,7 @@ export const metadata: Metadata = {
     title: 'محمصة حفصة للبن والمكسرات — بني مزار المنيا | Hafsa Roastery & Nuts',
     description:
       'مكسرات فاخرة محمصة يومياً (بندق، فستق، لوز، كاجو)، بن تركي ومحوج، عسل سدر وشوكولاتة مستوردة — أمام مسجد ومجمع الزراعيين ببني مزار مع توصيل لجميع محافظات مصر.',
-    images: [toAbsoluteUrl('/images/brand/hafsa-logo-main.png')],
+    images: [toAbsoluteUrl('/images/brand/og-hafsa-share.jpg')],
   },
   verification: {
     google: '3yz5vOgCVBCYlz2zHZsdx_qU7mXzcOEUwNsqr37RH-M',

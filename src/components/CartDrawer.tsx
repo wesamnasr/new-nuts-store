@@ -35,12 +35,14 @@ import {
   getLowestGovernorateShippingFee,
 } from '@/lib/cart-whatsapp';
 import { calculateVipCashback } from '@/lib/pricing';
+import CartFreeShippingUpsellStrip from '@/components/cart/CartFreeShippingUpsellStrip';
 
 export default function CartDrawer() {
   const {
     cart,
     isCartOpen,
     setIsCartOpen,
+    addToCart,
     updateQuantity,
     removeFromCart,
     clearCart,
@@ -385,6 +387,17 @@ export default function CartDrawer() {
                 )}
               </div>
             ))
+          )}
+
+          {cart.length > 0 && remainingForFree > 0 && (
+            <CartFreeShippingUpsellStrip
+              cart={cart}
+              products={storeData?.products || []}
+              categories={storeData?.categories}
+              remainingForFree={remainingForFree}
+              currency={currency}
+              onAdd={addToCart}
+            />
           )}
         </div>
 
