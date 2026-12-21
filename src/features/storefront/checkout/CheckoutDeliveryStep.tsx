@@ -20,6 +20,7 @@ import type {
 } from '@/types/store';
 import { sortProductsForStorefront } from '@/lib/storefront-order';
 import { getFulfillmentHubLabel } from '@/lib/egypt-shipping';
+import { getLowestGovernorateShippingFee } from '@/lib/cart-whatsapp';
 import type { FulfillmentHub } from '@/types/store';
 import CheckoutMobileCartBar from './CheckoutMobileCartBar';
 
@@ -273,7 +274,9 @@ export default function CheckoutDeliveryStep({
               <span className="font-cairo text-xs font-bold shrink-0 tabular-nums">
                 {cartSubtotal >= governoratesFreeThreshold
                   ? 'مجاني'
-                  : `${selectedGovRate?.price ?? 55} ${currency}`}
+                  : deliveryMethod === 'governorate_shipping'
+                    ? `${selectedGovRate?.price ?? 55} ${currency}`
+                    : `يبدأ من ${getLowestGovernorateShippingFee(governorateRates)} ${currency}`}
               </span>
             </button>
           </div>

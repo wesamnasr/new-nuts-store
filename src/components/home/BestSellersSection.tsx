@@ -68,10 +68,14 @@ export default function BestSellersSection({
   const displayedProducts = useMemo(() => {
     if (onlineProducts.length === 0) return [];
     const prioritized = sortProductsForStorefront(onlineProducts, categories);
+    const inStockFirst = [
+      ...prioritized.filter((p) => p.inStock !== false),
+      ...prioritized.filter((p) => p.inStock === false),
+    ];
     if (activeFilter === 'all') {
-      return prioritized.slice(0, 8);
+      return inStockFirst.slice(0, 8);
     }
-    return prioritized
+    return inStockFirst
       .filter((p) => p.categoryId === activeFilter)
       .slice(0, 8);
   }, [onlineProducts, categories, activeFilter]);
@@ -117,8 +121,8 @@ export default function BestSellersSection({
 
       {/* Responsive 2-Col Mobile / 3-Col Tablet / 4-Col Desktop Product Cards Grid */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-5">
-        {displayedProducts.map((product) => (
-          <ProductCard key={product.id} product={product} />
+        {displayedProducts.map((product, idx) => (
+          <ProductCard key={product.id} product={product} priority={idx < 4} />
         ))}
       </div>
 

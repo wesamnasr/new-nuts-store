@@ -18,6 +18,8 @@ import {
   Gift,
   Wallet,
   ShieldCheck,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import {
@@ -52,6 +54,8 @@ export default function CartDrawer() {
 
   const pathname = usePathname();
   const [couponInput, setCouponInput] = useState('');
+  const [showCouponForm, setShowCouponForm] = useState(false);
+  const [showShippingDetails, setShowShippingDetails] = useState(false);
   const [couponFeedback, setCouponFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -384,43 +388,68 @@ export default function CartDrawer() {
           )}
         </div>
 
-        {/* Drawer Footer: Coupon & Royal Gold Checkout CTA */}
+        {/* Drawer Footer: Compact Collapsible Coupon & Shipping + Royal Gold Checkout CTA */}
         {cart.length > 0 && (
-          <div className="p-4 bg-[#FFFDF9] border-t border-[#E6DDD0] space-y-3 pb-safe-bottom">
-            {/* Coupon Box */}
+          <div className="p-3.5 sm:p-4 bg-[#FFFDF9] border-t border-[#E6DDD0] space-y-2.5 pb-safe-bottom">
+            {/* Compact Coupon Trigger / Applied Banner */}
             <div className="space-y-1.5">
               {appliedCoupon ? (
-                <div className="bg-[#EEF5F0] border border-[#D4E8DA] rounded-control p-2.5 flex items-center justify-between text-xs">
+                <div className="bg-[#EEF5F0] border border-[#D4E8DA] rounded-control px-2.5 py-2 flex items-center justify-between text-xs">
                   <div className="flex items-center gap-1.5 text-[#2F5D46] font-bold">
-                    <Tag className="w-4 h-4" />
+                    <Tag className="w-3.5 h-3.5 shrink-0" />
                     <span>
-                      كود الخصم: <strong>{appliedCoupon.code}</strong> (خصم {discountAmount} {currency})
+                      كود الخصم: <strong>{appliedCoupon.code}</strong> (-{discountAmount} {currency})
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={removeCoupon}
-                    className="min-h-[36px] px-2 text-[#A8382B] font-bold hover:underline cursor-pointer"
+                    className="min-h-[32px] px-2 text-[#A8382B] font-bold hover:underline cursor-pointer"
                   >
                     إلغاء
                   </button>
                 </div>
-              ) : (
+              ) : showCouponForm ? (
                 <form onSubmit={handleApplyCoupon} className="flex gap-2">
                   <input
                     type="text"
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value)}
-                    placeholder="لديك كود خصم؟"
-                    className="flex-1 min-h-[44px] text-sm border border-[#E6DDD0] bg-[#FAF6F0] rounded-control px-3.5 py-2 focus:outline-none focus:border-[#231710]"
+                    placeholder="أدخل كود الخصم..."
+                    className="flex-1 min-h-[40px] text-xs sm:text-sm border border-[#E6DDD0] bg-[#FAF6F0] rounded-control px-3 py-1.5 focus:outline-none focus:border-[#231710]"
                   />
                   <button
                     type="submit"
-                    className="min-h-[44px] bg-[#F3ECE1] hover:bg-[#E6DDD0] border border-[#E6DDD0] text-[#231710] font-cairo font-extrabold text-xs sm:text-sm px-4 py-2 rounded-control transition cursor-pointer shrink-0"
+                    className="min-h-[40px] bg-[#F3ECE1] hover:bg-[#E6DDD0] border border-[#E6DDD0] text-[#231710] font-cairo font-extrabold text-xs px-3.5 py-1.5 rounded-control transition cursor-pointer shrink-0"
                   >
                     تطبيق
                   </button>
                 </form>
+              ) : (
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowCouponForm(true)}
+                    className="inline-flex items-center gap-1.5 font-cairo font-bold text-[#9A6836] hover:text-[#231710] transition cursor-pointer py-0.5"
+                  >
+                    <Tag className="w-3.5 h-3.5" />
+                    <span>لديك كود خصم؟</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowShippingDetails((v) => !v)}
+                    aria-expanded={showShippingDetails}
+                    className="inline-flex items-center gap-1 font-cairo font-bold text-[#5C493C] hover:text-[#231710] transition cursor-pointer py-0.5"
+                  >
+                    <Truck className="w-3.5 h-3.5 text-[#9A6836]" />
+                    <span>تفاصيل الشحن</span>
+                    {showShippingDetails ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
               )}
               {couponFeedback && !appliedCoupon && (
                 <p
@@ -433,12 +462,60 @@ export default function CartDrawer() {
               )}
             </div>
 
-            {/* Totals Summary */}
-            <div className="space-y-1.5 text-sm border-t border-[#EFE7DB] pt-3 tabular-nums">
-              <div className="flex justify-between text-[#5C493C]">
-                <span>المجموع الفرعي</span>
-                <span className="font-bold text-[#231710]">{cartSubtotal} {currency}</span>
+            {/* Collapsible Shipping & COD Breakdown (expanded on tap so cart items stay spacious) */}
+            {showShippingDetails && (
+              <div className="bg-[#FAF6F0] border border-[#E6DDD0] rounded-control p-2.5 space-y-1.5 text-[11.5px] text-[#5C493C]">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-0.5 tabular-nums leading-snug">
+                    <div>
+                      <strong className="text-[#231710]">بندر {cityName}:</strong>{' '}
+                      {cartSubtotal >= freeShippingThreshold
+                        ? 'مجاني'
+                        : `${bandarShippingFee} ${currency}`}{' '}
+                      (خلال ٣٠–٤٥ دقيقة)
+                    </div>
+                    {featureFlags.enableVillageBatches && (
+                      <div>
+                        <strong className="text-[#231710]">قرى المركز:</strong>{' '}
+                        {cartSubtotal >= freeShippingThreshold
+                          ? 'مجاني'
+                          : `${villagesShippingFee} ${currency}`}{' '}
+                        • حد أدنى {minOrderVillages} {currency}
+                      </div>
+                    )}
+                    <div>
+                      <strong className="text-[#231710]">شحن المحافظات:</strong> يبدأ من{' '}
+                      {getLowestGovernorateShippingFee(storeData?.shippingRates)} {currency} (مجاني فوق {govFreeThreshold} {currency})
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowShippingDetails(false)}
+                    aria-label="إخفاء تفاصيل الشحن"
+                    className="text-[11px] font-bold text-[#9A6836] hover:text-[#231710] shrink-0 cursor-pointer"
+                  >
+                    إخفاء
+                  </button>
+                </div>
+                <div className="flex items-center gap-1.5 text-[#2F5D46] font-bold pt-1 border-t border-[#EFE7DB]">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {pageContent.enableCod !== false
+                      ? 'الدفع عند الاستلام متاح • طلب بدون تسجيل حساب'
+                      : 'طلب سريع بدون تسجيل حساب'}
+                  </span>
+                </div>
               </div>
+            )}
+
+            {/* Compact Totals Summary */}
+            <div className="space-y-1 text-xs sm:text-sm border-t border-[#EFE7DB] pt-2.5 tabular-nums">
+              {(discountAmount > 0 || earnedCashback > 0) && (
+                <div className="flex justify-between text-[#5C493C]">
+                  <span>المجموع الفرعي</span>
+                  <span className="font-bold text-[#231710]">{cartSubtotal} {currency}</span>
+                </div>
+              )}
               {discountAmount > 0 && (
                 <div className="flex justify-between text-[#2F5D46] font-bold">
                   <span>الخصم</span>
@@ -451,50 +528,35 @@ export default function CartDrawer() {
                   <span>+ {earnedCashback} {currency}</span>
                 </div>
               )}
-              <div className="flex justify-between text-[#231710] font-cairo font-black text-base pt-2 border-t border-[#EFE7DB]">
+              <div className="flex justify-between items-baseline text-[#231710] font-cairo font-black text-base pt-1">
                 <span>الإجمالي قبل التوصيل</span>
                 <span>{netSubtotal} {currency}</span>
               </div>
-            </div>
-
-            {/* Transparent Delivery Fees, Village Minimum & COD Reassurance BEFORE Checkout */}
-            <div className="bg-[#FAF6F0] border border-[#E6DDD0] rounded-control p-2.5 space-y-1.5 text-[11.5px] text-[#5C493C]">
-              <div className="flex items-start gap-1.5 leading-snug">
-                <Truck className="w-3.5 h-3.5 text-[#9A6836] shrink-0 mt-0.5" />
-                <div className="space-y-0.5 tabular-nums">
-                  <div>
-                    <strong className="text-[#231710]">بندر {cityName}:</strong>{' '}
-                    {cartSubtotal >= freeShippingThreshold
-                      ? 'مجاني'
-                      : `${bandarShippingFee} ${currency}`}{' '}
-                    (خلال ٣٠–٤٥ دقيقة)
-                  </div>
-                  {featureFlags.enableVillageBatches && (
-                    <div>
-                      <strong className="text-[#231710]">قرى المركز (دورتين يومياً):</strong>{' '}
+              {!showShippingDetails && (
+                <div className="flex items-center justify-between text-[11px] text-[#5C493C]">
+                  <span>
+                    توصيل {cityName}:{' '}
+                    <strong className="text-[#231710]">
                       {cartSubtotal >= freeShippingThreshold
                         ? 'مجاني'
-                        : `${villagesShippingFee} ${currency}`}{' '}
-                      • حد أدنى {minOrderVillages} {currency}
-                    </div>
+                        : `${bandarShippingFee} ${currency}`}
+                    </strong>
+                    {' '}• محافظات من {getLowestGovernorateShippingFee(storeData?.shippingRates)} {currency}
+                  </span>
+                  {(appliedCoupon || showCouponForm) && (
+                    <button
+                      type="button"
+                      onClick={() => setShowShippingDetails(true)}
+                      className="text-[#9A6836] font-bold hover:underline cursor-pointer shrink-0 mr-1"
+                    >
+                      التفاصيل
+                    </button>
                   )}
-                  <div>
-                    <strong className="text-[#231710]">شحن المحافظات:</strong> يبدأ من{' '}
-                    {getLowestGovernorateShippingFee(storeData?.shippingRates)} {currency} (مجاني فوق {govFreeThreshold} {currency})
-                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-1.5 text-[#2F5D46] font-bold pt-1 border-t border-[#EFE7DB]">
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {pageContent.enableCod !== false
-                    ? 'الدفع عند الاستلام متاح • طلب بدون تسجيل حساب'
-                    : 'طلب سريع بدون تسجيل حساب'}
-                </span>
-              </div>
+              )}
             </div>
 
-            <div className="space-y-2">
+            <div className="grid grid-cols-1 gap-2">
               <Link
                 href="/checkout"
                 onClick={() => {
@@ -503,7 +565,7 @@ export default function CartDrawer() {
                   }
                   setIsCartOpen(false, true);
                 }}
-                className="w-full min-h-[44px] sm:min-h-[52px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] py-2.5 sm:py-3 px-4 rounded-control font-cairo font-black text-sm sm:text-[15px] flex items-center justify-center gap-2 transition shadow-subtle"
+                className="w-full min-h-[44px] sm:min-h-[50px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] py-2.5 px-4 rounded-control font-cairo font-black text-sm sm:text-[15px] flex items-center justify-center gap-2 transition shadow-subtle"
               >
                 <span>إتمام الطلب</span>
                 <ArrowLeft className="w-4 h-4" />
@@ -521,7 +583,7 @@ export default function CartDrawer() {
                 })}
                 target="_blank"
                 rel="noreferrer"
-                className="w-full min-h-[46px] bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] py-2.5 px-3 rounded-control font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition"
+                className="w-full min-h-[40px] sm:min-h-[44px] bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] py-2 px-3 rounded-control font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition"
               >
                 <MessageCircle className="w-4 h-4 text-[#2F5D46]" />
                 <span>طلب سريع عبر واتساب</span>

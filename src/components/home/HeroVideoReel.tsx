@@ -61,6 +61,7 @@ export default function HeroVideoReel({
   const [activeIdx, setActiveIdx] = useState(0);
   const [progress, setProgress] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
   const [failedVideos, setFailedVideos] = useState<Record<string, boolean>>({});
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -69,6 +70,7 @@ export default function HeroVideoReel({
 
   const advanceToNext = useCallback(() => {
     setProgress(0);
+    setVideoReady(false);
     setActiveIdx((prev) => (prev + 1) % safeClips.length);
   }, [safeClips.length]);
 
@@ -80,6 +82,11 @@ export default function HeroVideoReel({
       return;
     }
     el.currentTime = 0;
+    const applyCalmPlaybackRate = () => {
+      // Smooth slow-motion glide for short 4s clips; native 1x for longer 6-8s HD clips
+      el.playbackRate = Number.isFinite(el.duration) && el.duration > 0 && el.duration <= 4.5 ? 0.8 : 1;
+    };
+    applyCalmPlaybackRate();
     const playPromise = el.play();
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {
@@ -132,25 +139,26 @@ export default function HeroVideoReel({
   }, [activeIdx, safeClips]);
 
   const handleSelectClip = (idx: number) => {
+    setVideoReady(false);
     setActiveIdx(idx);
     setProgress(0);
   };
 
   return (
     <>
-      {/* Poster Base Layer (instant first paint / LCP) */}
+      {/* Poster Base Layer (instant first paint / crisp fallback while video buffers) */}
       <img
         src={activeClip.posterSrc || fallbackPoster}
         alt={altText}
-        width={1200}
-        height={640}
+        width={960}
+        height={600}
         loading="eager"
         fetchPriority="high"
         decoding="async"
-        className="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-500"
+        className="absolute inset-0 w-full h-full object-cover object-center contrast-[1.04] saturate-[1.06] transition-opacity duration-500"
       />
 
-      {/* Sequential Auto-Playing Video Layer */}
+      {/* Sequential Auto-Playing Video Layer (smooth crossfade + calm cinematic grading) */}
       {!isCurrentVideoFailed && (
         <video
           key={activeClip.id}
@@ -161,25 +169,39 @@ export default function HeroVideoReel({
           muted
           playsInline
           preload="metadata"
+          onLoadedMetadata={(e) => {
+            const v = e.currentTarget;
+            v.playbackRate = Number.isFinite(v.duration) && v.duration > 0 && v.duration <= 4.5 ? 0.8 : 1;
+          }}
+          onLoadedData={() => setVideoReady(true)}
           onEnded={advanceToNext}
           onError={() =>
             setFailedVideos((prev) => ({ ...prev, [activeClip.id]: true }))
           }
-          className="absolute inset-0 w-full h-full object-cover object-center"
+          className={`absolute inset-0 w-full h-full object-cover object-center brightness-[0.96] contrast-[1.06] saturate-[1.08] transition-opacity duration-500 ${
+            videoReady ? 'opacity-100' : 'opacity-0'
+          }`}
         />
       )}
 
-      {/* Deep Cinematic Espresso Scrim + Bottom Rail Contrast Scrim */}
-      <div className="absolute inset-0 bg-gradient-to-l from-[#170E09]/92 via-[#231710]/75 to-[#170E09]/35 pointer-events-none" />
-      <div className="absolute inset-x-0 bottom-0 h-16 sm:h-20 bg-gradient-to-t from-[#120A06]/90 via-[#120A06]/45 to-transparent pointer-events-none" />
+      {/* Subtle Bottom Rail Contrast Scrim Only (keeps products vibrant & appetizing) */}
+      <div className="absolute inset-x-0 bottom-0 h-20 sm:h-24 bg-gradient-to-t from-[#120A06]/90 via-[#120A06]/45 to-transparent pointer-events-none" />
+
+      {/* Mobile Active Clip Pill (top-right — keeps bottom rail super clean on small screens) */}
+      <div className="sm:hidden absolute top-2.5 right-2.5 z-20 inline-flex items-center gap-1.5 bg-[#231710]/80 backdrop-blur-md border border-white/15 rounded-full px-2.5 py-1 pointer-events-none">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37]" />
+        <span className="font-cairo text-[10px] font-extrabold text-[#FAF6F0]">
+          {activeClip.label}
+        </span>
+      </div>
 
       {/* Sequential Video Timeline Rail (خط الفيديو المتتابع) */}
-      <div className="absolute bottom-2.5 sm:bottom-3.5 inset-x-3 sm:inset-x-8 lg:inset-x-12 z-20 flex items-center gap-2 sm:gap-3">
+      <div className="absolute bottom-2.5 sm:bottom-3.5 inset-x-3 sm:inset-x-5 z-20 flex items-center gap-2 sm:gap-2.5">
         <button
           type="button"
           onClick={() => setIsPaused((p) => !p)}
           aria-label={isPaused ? 'تشغيل الفيديو' : 'إيقاف الفيديو مؤقتاً'}
-          className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#231710]/80 hover:bg-[#231710] border border-[#D4AF37]/50 text-[#F4D393] flex items-center justify-center shrink-0 transition cursor-pointer"
+          className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#231710]/85 hover:bg-[#231710] border border-[#D4AF37]/50 text-[#F4D393] flex items-center justify-center shrink-0 transition cursor-pointer"
         >
           {isPaused ? (
             <Play className="w-3 h-3 fill-current" />
@@ -201,17 +223,17 @@ export default function HeroVideoReel({
                 aria-label={clip.label}
                 className="group flex flex-col gap-1 text-right cursor-pointer py-1"
               >
-                <span className="w-full h-1 sm:h-1.5 rounded-full bg-white/25 overflow-hidden block">
+                <span className="w-full h-1 sm:h-1.5 rounded-full bg-white/30 overflow-hidden block">
                   <span
                     style={{ width: `${fillWidth}%` }}
                     className="h-full bg-[#D4AF37] rounded-full block transition-[width] duration-75 ease-linear"
                   />
                 </span>
                 <span
-                  className={`font-cairo text-[10px] sm:text-[11px] font-bold truncate transition-colors ${
+                  className={`hidden sm:block font-cairo text-[11px] font-bold truncate transition-colors ${
                     isCurrent
                       ? 'text-[#F4D393]'
-                      : 'text-white/70 group-hover:text-white'
+                      : 'text-white/75 group-hover:text-white'
                   }`}
                 >
                   {clip.label}

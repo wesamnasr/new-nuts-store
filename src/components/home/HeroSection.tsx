@@ -16,6 +16,7 @@ import {
 import { useStore } from '@/context/StoreContext';
 import type { StoreSettings } from '@/types/store';
 import {
+  getCurrencySymbol,
   getResolvedFeatureFlags,
   getResolvedPageContent,
   getSafeImageUrl,
@@ -102,40 +103,23 @@ export default function HeroSection({
         ? { label: 'صمّم بوكس السهرة', href: '/build-box' }
         : { label: 'تواصل معنا', href: '/about' };
 
-  return (
-    <section className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-2 sm:pt-6 space-y-2.5 sm:space-y-5">
-      {/* Focused Luxury Roastery Hero with Sequential Continuous Video Reel */}
-      <div className="relative w-full min-h-[215px] sm:min-h-[380px] lg:min-h-[430px] rounded-2xl sm:rounded-[28px] overflow-hidden bg-[#231710] shadow-elevated">
-        {hasCustomHeroImage ? (
-          <>
-            <img
-              src={heroImage}
-              alt={`${storeName} — مكسرات وبن محمص طازج يومياً`}
-              width={1200}
-              height={640}
-              loading="eager"
-              decoding="async"
-              className="absolute inset-0 w-full h-full object-cover object-center"
-            />
-            <div className="absolute inset-0 bg-gradient-to-l from-[#170E09]/92 via-[#231710]/75 to-[#170E09]/35 pointer-events-none" />
-            <div className="absolute inset-x-0 bottom-0 h-16 sm:h-20 bg-gradient-to-t from-[#120A06]/90 via-[#120A06]/45 to-transparent pointer-events-none" />
-          </>
-        ) : (
-          <HeroVideoReel
-            clips={heroReelClips}
-            fallbackPoster={heroImage}
-            altText={`${storeName} — مكسرات وبن محمص طازج يومياً`}
-          />
-        )}
+  const currency = getCurrencySymbol(settings);
+  const freeShippingThreshold = settings?.freeShippingThreshold || 300;
+  const vipCashbackPct = settings?.vipCashbackPercent ?? 5;
 
-        <div className="relative z-10 px-4 sm:px-12 lg:px-16 min-h-[215px] sm:min-h-[380px] lg:min-h-[430px] flex items-center pt-5 pb-12 sm:pt-10 sm:pb-16">
-          <div className="max-w-xl space-y-2.5 sm:space-y-4 text-right text-[#FAF6F0]">
-            <div className="inline-flex items-center gap-1.5 bg-[#231710]/75 backdrop-blur-md text-[#F4D393] border border-[#D4AF37]/35 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-xs font-cairo font-bold max-w-full">
+  return (
+    <section className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-2 sm:pt-5 space-y-2.5 sm:space-y-5">
+      {/* Editorial Split Luxury Roastery Hero — 100% High-Contrast Text Stage + Native-Sharp Video Stage */}
+      <div className="relative w-full rounded-2xl sm:rounded-[28px] overflow-hidden bg-[#231710] border border-[#3A271B] shadow-elevated grid grid-cols-1 lg:grid-cols-12">
+        {/* Right Panel (RTL Start): Clean Uncluttered Espresso Copy Stage */}
+        <div className="relative z-10 order-2 lg:order-1 lg:col-span-6 flex items-center px-4 py-4 sm:px-10 sm:py-8 lg:px-12 lg:py-11 bg-[#231710] bg-[radial-gradient(circle_at_90%_12%,rgba(212,175,55,0.16),transparent_58%)]">
+          <div className="w-full max-w-xl space-y-3 sm:space-y-5 text-right text-[#FAF6F0]">
+            <div className="inline-flex items-center gap-1.5 bg-[#2F2016] text-[#F4D393] border border-[#D4AF37]/35 px-2.5 sm:px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-cairo font-bold max-w-full">
               <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 text-[#D4AF37]" />
               <span className="truncate">{heroBadgeText}</span>
             </div>
 
-            <h1 className="font-cairo text-xl sm:text-[36px] lg:text-[44px] font-black leading-[1.22] tracking-tight text-[#FAF6F0]">
+            <h1 className="font-cairo text-xl sm:text-[32px] lg:text-[40px] font-black leading-[1.24] tracking-tight text-[#FAF6F0]">
               {hasCustomTitle ? (
                 <>
                   {heroTitlePrefix && <span>{heroTitlePrefix} </span>}
@@ -145,14 +129,17 @@ export default function HeroSection({
                   {heroTitleSuffix && <span> {heroTitleSuffix}</span>}
                 </>
               ) : (
-                'مكسرات وبن محمّص طازة يومياً في بني مزار'
+                <>
+                  <span>مكسرات وبن محمّص طازة يومياً </span>
+                  <span className="text-[#F4D393]">لباب بيتك</span>
+                </>
               )}
             </h1>
 
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3.5 pt-1">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 pt-0.5">
               <Link
                 href={primaryCtaHref}
-                className="min-h-[38px] sm:min-h-[52px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black text-xs sm:text-[15px] px-4 sm:px-8 py-2 sm:py-3 rounded-control flex items-center gap-1.5 sm:gap-2 shadow-card transition-all duration-200 active:scale-[0.98]"
+                className="min-h-[40px] sm:min-h-[52px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black text-xs sm:text-[15px] px-5 sm:px-8 py-2 sm:py-3 rounded-control flex items-center gap-1.5 sm:gap-2 shadow-card transition-all duration-200 active:scale-[0.98]"
               >
                 <span>{heroPrimaryCtaText}</span>
                 <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
@@ -160,12 +147,71 @@ export default function HeroSection({
 
               <Link
                 href={secondaryCta.href}
-                className="min-h-[38px] sm:min-h-[52px] bg-white/15 hover:bg-white/25 backdrop-blur-md text-[#FAF6F0] border border-white/30 font-cairo font-bold text-xs sm:text-[15px] px-3.5 sm:px-6 py-2 sm:py-3 rounded-control flex items-center gap-1.5 sm:gap-2 transition-all duration-200"
+                className="min-h-[40px] sm:min-h-[52px] bg-white/10 hover:bg-white/20 text-[#FAF6F0] border border-[#D4AF37]/35 font-cairo font-bold text-xs sm:text-[15px] px-4 sm:px-6 py-2 sm:py-3 rounded-control flex items-center gap-1.5 sm:gap-2 transition-all duration-200"
               >
                 <Coffee className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-[#F4D393]" />
                 <span>{secondaryCta.label}</span>
               </Link>
             </div>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 border-t border-white/10 text-[11px] sm:text-xs font-cairo font-bold text-[#E6D9C7]/90 tabular-nums">
+              <span className="inline-flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                <span>الدفع عند الاستلام</span>
+              </span>
+              <span className="text-[#D4AF37]/50">•</span>
+              <span>شحن مجاني فوق {freeShippingThreshold} {currency}</span>
+              {featureFlags.enableVipWallet && (
+                <>
+                  <span className="text-[#D4AF37]/50">•</span>
+                  <span className="text-[#F4D393]">{vipCashbackPct}% كاش باك VIP</span>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Left Panel (RTL End): Dedicated Media Stage (keeps 720p/1080p clips crisp without stretching) */}
+        <div className="relative order-1 lg:order-2 lg:col-span-6 aspect-[16/10] sm:aspect-[16/9] lg:aspect-auto lg:min-h-[420px] bg-[#180F0A] overflow-hidden">
+          {hasCustomHeroImage ? (
+            <>
+              <img
+                src={heroImage}
+                alt={`${storeName} — مكسرات وبن محمص طازج يومياً`}
+                width={960}
+                height={600}
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
+                className="absolute inset-0 w-full h-full object-cover object-center contrast-[1.04] saturate-[1.06]"
+              />
+              <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#120A06]/75 to-transparent pointer-events-none" />
+            </>
+          ) : (
+            <HeroVideoReel
+              clips={heroReelClips}
+              fallbackPoster={heroImage}
+              altText={`${storeName} — مكسرات وبن محمص طازج يومياً`}
+            />
+          )}
+
+          {/* Seamless Espresso Feather Blending Text Stage into Visual Stage on Desktop */}
+          <div className="hidden lg:block absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-[#231710] via-[#231710]/55 to-transparent z-10 pointer-events-none" />
+
+          {/* Hafsa Authentic Brand Seal Stamp on Visual Stage */}
+          <div className="absolute top-2.5 left-2.5 sm:top-4 sm:left-4 z-20 inline-flex items-center gap-2 bg-[#231710]/85 backdrop-blur-md border border-[#D4AF37]/45 rounded-full pl-3 pr-1.5 py-1 shadow-card pointer-events-none">
+            <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#FFFDF9] ring-1 ring-[#D4AF37]/70 overflow-hidden flex items-center justify-center shrink-0">
+              <img
+                src="/images/brand/hafsa-sticker-gold.webp"
+                alt={storeName}
+                width={28}
+                height={28}
+                className="w-full h-full object-contain"
+              />
+            </span>
+            <span className="font-cairo text-[10px] sm:text-[11px] font-extrabold text-[#F4D393] whitespace-nowrap">
+              تغليف محمصة حفصة
+            </span>
           </div>
         </div>
       </div>

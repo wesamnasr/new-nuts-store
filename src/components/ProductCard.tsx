@@ -183,15 +183,15 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
       </div>
 
       {/* Compact Mobile / Generous Desktop Card Body */}
-      <div className="p-2 sm:p-4 flex-1 flex flex-col justify-between gap-1.5 sm:gap-3">
-        <h3 className="font-cairo text-xs sm:text-[15.5px] font-extrabold text-[#231710] hover:text-[#9A6836] text-center line-clamp-2 leading-[1.32] transition-colors duration-200 min-h-[2.64em] flex items-center justify-center">
+      <div className="p-2 sm:p-3.5 flex-1 flex flex-col justify-between gap-1 sm:gap-2.5">
+        <h3 className="font-cairo text-xs sm:text-[15px] font-extrabold text-[#231710] hover:text-[#9A6836] text-center line-clamp-2 leading-[1.28] transition-colors duration-200 min-h-[2.56em] flex items-center justify-center">
           <Link href={productDetailHref}>{product.name}</Link>
         </h3>
 
-        <div className="space-y-1.5 sm:space-y-3">
+        <div className="space-y-1.5 sm:space-y-2.5">
           {/* Zero-Clip 2x2 Grid Weight Selector (never truncates at 173px mobile width) */}
           {resolvedWeights.length <= 1 ? (
-            <div className="bg-[#F3ECE1]/80 min-h-[28px] sm:min-h-[40px] px-2 py-1 rounded-lg sm:rounded-control border border-[#E6DDD0] flex items-center justify-center gap-1 text-xs">
+            <div className="bg-[#F3ECE1]/80 min-h-[26px] sm:min-h-[36px] px-2 py-0.5 sm:py-1 rounded-lg sm:rounded-control border border-[#E6DDD0] flex items-center justify-center gap-1 text-[11px] sm:text-xs">
               <span className="font-cairo font-extrabold text-[#231710] truncate">
                 {selectedWeight
                   ? formatCompactWeightLabel(selectedWeight, unitMode, product.unitLabel)
@@ -202,7 +202,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
             <div
               role="group"
               aria-label={`اختر الوزن لـ ${product.name}`}
-              className="grid grid-cols-2 gap-1 sm:gap-1.5 bg-[#F3ECE1]/75 p-1 sm:p-1.5 rounded-lg sm:rounded-control border border-[#E6DDD0]"
+              className="grid grid-cols-2 gap-1 sm:gap-1.5 bg-[#F3ECE1]/75 p-0.5 sm:p-1.5 rounded-lg sm:rounded-control border border-[#E6DDD0]"
             >
               {resolvedWeights.map((w) => {
                 const isSelected = selectedWeight?.id === w.id;
@@ -213,7 +213,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
                     key={w.id}
                     type="button"
                     onClick={() => setSelectedWeight(w)}
-                    className={`${isOddPieceRow ? 'col-span-2' : ''} min-h-[28px] sm:min-h-[40px] px-1 sm:px-1.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg font-cairo text-xs transition-all duration-200 flex items-center justify-center text-center leading-none cursor-pointer tabular-nums ${
+                    className={`${isOddPieceRow ? 'col-span-2' : ''} min-h-[26px] sm:min-h-[36px] px-1 sm:px-1.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg font-cairo text-[11px] sm:text-xs transition-all duration-200 flex items-center justify-center text-center leading-none cursor-pointer tabular-nums ${
                       isSelected
                         ? 'bg-[#231710] text-[#FAF6F0] font-extrabold shadow-subtle'
                         : 'bg-[#FFFDF9] text-[#5C493C] hover:text-[#231710] hover:border-[#C88A4B] border border-[#E6DDD0]/80 font-bold'

@@ -95,14 +95,15 @@ export default function CheckoutSummarySidebar({
         <button
           type="button"
           onClick={clearCart}
-          className="text-[11px] font-bold text-[#B83B2B] hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+          className="hidden lg:inline-flex text-[11px] font-bold text-[#B83B2B] hover:underline items-center gap-1 cursor-pointer shrink-0"
         >
           <Trash2 className="w-3.5 h-3.5" />
           <span>تفريغ السلة</span>
         </button>
       </div>
 
-      <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+      {/* Rendered on Desktop only — Mobile uses collapsible CheckoutMobileCartBar to avoid duplicating items */}
+      <div className="hidden lg:block space-y-2.5 max-h-72 overflow-y-auto pr-1">
         {cart.map((item) => (
           <div
             key={item.cartItemId}

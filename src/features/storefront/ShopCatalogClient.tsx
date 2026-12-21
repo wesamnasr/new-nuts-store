@@ -215,7 +215,7 @@ function ShopCatalogContent({
   }, [categories, selectedCategory]);
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-24 lg:pb-16">
+    <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-28 lg:pb-28">
       <div className="bg-[#FFFDF9] border-b border-[#E6DDD0] py-2.5 sm:py-6 px-2.5 sm:px-4">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
           <h1 className="font-cairo text-lg sm:text-2xl font-black text-[#231710] tabular-nums">

@@ -12,6 +12,7 @@ import type {
 import HeroSection from '@/components/home/HeroSection';
 import CategoriesGridSection from '@/components/home/CategoriesGridSection';
 import BestSellersSection from '@/components/home/BestSellersSection';
+import CategoryShowcaseStrips from '@/components/home/CategoryShowcaseStrips';
 import SpecialOffersAndBoxesSection from '@/components/home/SpecialOffersAndBoxesSection';
 import StoreBranchAndVipSection from '@/components/home/StoreBranchAndVipSection';
 import ZainLandingSections from '@/modules/storefront/ZainLandingSections';
@@ -68,10 +69,11 @@ export default function HomePageClient({
   }, [storeData?.promotions, initialPromotions]);
 
   return (
-    <div className="bg-[#FAF6F0] text-[#231710] space-y-5 sm:space-y-14 pb-24 lg:pb-12">
+    <div className="bg-[#FAF6F0] text-[#231710] space-y-5 sm:space-y-14 pb-28 lg:pb-24">
       <HeroSection initialSettings={initialSettings} />
       <CategoriesGridSection categories={categories} products={products} />
       <BestSellersSection products={products} categories={categories} />
+      <CategoryShowcaseStrips categories={categories} products={products} />
       <SpecialOffersAndBoxesSection
         promotions={activePromotions}
         products={products}

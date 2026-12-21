@@ -82,7 +82,7 @@ export function DiscountBadge({
   if (!percent || percent <= 0) return null;
   return (
     <span
-      className={`inline-flex items-center justify-center bg-[#A8382B] text-[#FAF6F0] font-cairo text-[11px] sm:text-xs font-extrabold px-2.5 py-1 rounded-full shadow-sm tabular-nums leading-none ${className}`}
+      className={`inline-flex items-center justify-center bg-[#B91C1C] text-white font-cairo text-[11px] sm:text-xs font-black px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full ring-2 ring-[#FFFDF9]/90 shadow-md tabular-nums leading-none ${className}`}
     >
       خصم {percent}%
     </span>

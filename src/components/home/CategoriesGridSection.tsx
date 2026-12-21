@@ -83,35 +83,47 @@ export default function CategoriesGridSection({
           const targetHref =
             CATEGORY_CUSTOM_HREF[cat.id] || `/shop?cat=${cat.id}`;
           const cleanName = formatCategoryName(cat.name);
+          const itemCount = products.filter(
+            (p) => p.categoryId === cat.id && p.showOnline !== false
+          ).length;
 
           return (
             <Link
               key={cat.id}
               href={targetHref}
-              className="group flex flex-col items-center text-center gap-1.5 sm:gap-2.5 shrink-0 w-[64px] sm:w-[116px] lg:w-[126px]"
+              className="group flex flex-col items-center text-center gap-1.5 sm:gap-2 shrink-0 w-[68px] sm:w-[116px] lg:w-[126px]"
             >
-              <div className="w-14 h-14 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full overflow-hidden bg-[#F3ECE1] ring-2 ring-[#E6DDD0] ring-offset-2 ring-offset-[#FAF6F0] group-hover:ring-[#D4AF37] shadow-card transition-all duration-300 ease-out group-hover:-translate-y-1">
+              <div className="w-[60px] h-[60px] sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-full overflow-hidden bg-[#F3ECE1] ring-2 ring-[#E6DDD0] ring-offset-2 ring-offset-[#FAF6F0] group-hover:ring-[#D4AF37] shadow-card transition-all duration-300 ease-out group-hover:-translate-y-1">
                 <img
                   src={resolvedImg}
                   alt={cleanName}
                   width={112}
                   height={112}
-                  loading="lazy"
+                  loading="eager"
                   decoding="async"
                   onError={(e) => {
                     const img = e.currentTarget;
                     if (!img.dataset.fallbackApplied) {
                       img.dataset.fallbackApplied = '1';
-                      img.src = '/images/products/royal-mix.webp';
+                      img.src =
+                        CATEGORY_FALLBACK_IMAGES[cat.id] ||
+                        '/images/products/royal-mix.webp';
                     }
                   }}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
                 />
               </div>
 
-              <h3 className="font-cairo font-extrabold text-xs sm:text-sm text-[#231710] group-hover:text-[#9A6836] leading-snug line-clamp-2 transition-colors">
-                {cleanName}
-              </h3>
+              <div className="space-y-0.5">
+                <h3 className="font-cairo font-extrabold text-xs sm:text-sm text-[#231710] group-hover:text-[#9A6836] leading-snug line-clamp-2 transition-colors">
+                  {cleanName}
+                </h3>
+                {itemCount > 0 && (
+                  <span className="hidden sm:inline-block text-[11px] font-cairo font-bold text-[#7A6859] tabular-nums">
+                    {itemCount} صنف
+                  </span>
+                )}
+              </div>
             </Link>
           );
         })}
