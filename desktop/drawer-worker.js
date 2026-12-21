@@ -46,18 +46,19 @@ function isNonEscPosPrinterName(name) {
 
 // IMPORTANT: Keep all ESC p (1B 70 m t1 t2) timing bytes strictly <= 0x78 (< 127) with t2 >= t1!
 // Many Xprinter / Rongta / Zywell STM32 firmwares parse t1/t2 as signed int8_t and silently drop 0xFA / 0xFF!
+// Never prepend ESC @ (1B 40) before ESC p — hardware reset ticks the head/relay and can abort the solenoid kick.
 const DRAWER_PROFILES = {
   standard: {
     label: 'قياسي ESC/POS (60ms — Pin 2 + Pin 5)',
-    hexBytes: '1B,40,1B,70,00,1E,78,1B,70,01,1E,78',
+    hexBytes: '1B,70,00,1E,78,1B,70,01,1E,78',
   },
   strong_100ms: {
     label: 'نبضة شاملة قوية 120ms (XPrinter / Rongta / Epson — Pin 2+5 + RealTime)',
-    hexBytes: '1B,40,1B,70,00,3C,78,1B,70,01,3C,78,10,14,01,00,04,10,14,01,01,04',
+    hexBytes: '1B,70,00,3C,78,1B,70,01,3C,78,10,14,01,00,04,10,14,01,01,04',
   },
   max_200ms: {
     label: 'نبضة قصوى شاملة 200ms (ESC/POS + ASCII + RealTime + Star)',
-    hexBytes: '1B,40,1B,70,00,64,78,1B,70,01,64,78,1B,70,30,3C,78,1B,70,31,3C,78,10,14,01,00,08,07',
+    hexBytes: '1B,70,00,64,78,1B,70,01,64,78,1B,70,30,3C,78,1B,70,31,3C,78,10,14,01,00,08,07',
   },
   driver_blank_job: {
     label: 'عبر تعريف ويندوز مباشرة (للطابعات غير الداعمة لـ RAW)',

@@ -88,8 +88,6 @@ export function usePosCheckout({
   isOnline,
   onMarkOffline,
   getPosAuthHeaders,
-  fetchPosData,
-  refreshStore,
   showToast,
   playCashierBeep,
   logPosException,
@@ -443,8 +441,8 @@ export function usePosCheckout({
           `تم إصدار الفاتورة ${data.order.orderNumber} بنجاح`,
           `الإجمالي: ${data.order.total} ${currency} • الباقي للعميل: ${data.order.changeDue || 0} ${currency}`
         );
-        void fetchPosData();
-        void refreshStore({ force: true });
+        // broadcastLiveSync('sale') already notifies both StoreContext (deduped slim refresh) and usePosSessionAndSync (fetchPosData)
+        // — avoiding 4 duplicate overlapping API refreshes on low-end Cashier PCs!
         broadcastLiveSync('sale');
         return { ok: true };
       } catch {

@@ -330,7 +330,16 @@ async function printThermalEscPosRaw({
 
   const encoded = await renderHtmlToEscPosBytes({ html, paperWidthMm, cutPaper });
   const kickBuf = kickDrawer ? getDrawerKickBuffer(drawerProfile) : Buffer.alloc(0);
-  const finalBytes = kickBuf.length > 0 ? Buffer.concat([kickBuf, encoded.bytes]) : encoded.bytes;
+  // Place kickBuf AFTER the leading ESC @ (1B 40) reset (never before it!) so hardware reset
+  // cannot abort the solenoid pulse mid-kick while still popping the drawer immediately on print start.
+  const hasLeadingReset =
+    encoded.bytes.length >= 2 && encoded.bytes[0] === 0x1b && encoded.bytes[1] === 0x40;
+  const finalBytes =
+    kickBuf.length > 0
+      ? hasLeadingReset
+        ? Buffer.concat([encoded.bytes.subarray(0, 2), kickBuf, encoded.bytes.subarray(2)])
+        : Buffer.concat([encoded.bytes, kickBuf])
+      : encoded.bytes;
   const tmpFile = path.join(
     os.tmpdir(),
     `hafsa-escpos-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.bin`

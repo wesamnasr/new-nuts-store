@@ -2,7 +2,7 @@
  * PostgreSQL Relational Hydration & Atomic Optimistic/Pool Transaction Executor (`src/infra/db/hydration.ts`)
  */
 
-import { neon, type NeonQueryFunctionInTransaction } from '@neondatabase/serverless';
+import { createSqlClient, type UnifiedTransactionBuilder } from './pg-driver';
 import type { DatabaseSchema } from '@/core/domain/types';
 import {
   getSharedNeonPool,
@@ -26,7 +26,7 @@ export async function hydrateDatabaseFromRelationalTables(
   seedFallbackFn: () => DatabaseSchema
 ): Promise<{ db: DatabaseSchema; version: number; migrated?: boolean }> {
   return withPostgresRetry('hydrateDatabaseFromRelationalTables', async () => {
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
 
     let configRows: Record<string, any>[];
     try {
@@ -159,10 +159,10 @@ export async function syncAllRelationalTablesHttp(
   previousDb?: DatabaseSchema
 ): Promise<void> {
   await withPostgresRetry('syncAllRelationalTablesHttp', async () => {
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
     const stmts = buildRelationalSyncStatements(db, nextVersion, expectedVersion, previousDb);
     try {
-      await sql.transaction((txn: NeonQueryFunctionInTransaction<false, false>) =>
+      await sql.transaction((txn: UnifiedTransactionBuilder) =>
         stmts.map((s) => txn.query(s.text, s.values))
       );
       markSchemaReadyFlag();
@@ -171,7 +171,7 @@ export async function syncAllRelationalTablesHttp(
         resetSchemaReadyFlag();
         await ensurePostgresSchema();
         const fullStmts = buildRelationalSyncStatements(db, nextVersion, expectedVersion);
-        await sql.transaction((txn: NeonQueryFunctionInTransaction<false, false>) =>
+        await sql.transaction((txn: UnifiedTransactionBuilder) =>
           fullStmts.map((s) => txn.query(s.text, s.values))
         );
         return;
@@ -325,7 +325,7 @@ export async function executeAtomicPostgresTransaction<T>(
   }
 
   // Serverless Default: HTTP Atomic Transaction with optimistic `store_config.version` guard
-  const sql = neon(pgUrl);
+  const sql = createSqlClient(pgUrl);
   const MAX_OPTIMISTIC_ATTEMPTS = 6;
   for (let attempt = 1; attempt <= MAX_OPTIMISTIC_ATTEMPTS; attempt++) {
     const hydrated = await hydrateDatabaseFromRelationalTables(pgUrl, normalizeFn, seedFallbackFn);

@@ -6,7 +6,6 @@
  * - Computes exact `TrialBalance`, `IncomeStatement`, and `BalanceSheet` with 100% penny parity.
  */
 
-import { neon } from '@neondatabase/serverless';
 import type {
   JournalEntry,
   StoreSettings,
@@ -14,7 +13,7 @@ import type {
   SupplyInvoice,
   TreasuryTransaction,
 } from '@/core/domain/types';
-import { getDbAsync, getPostgresUrl, withPostgresRetry } from '@/infra/db';
+import { createSqlClient, getDbAsync, getPostgresUrl, withPostgresRetry } from '@/infra/db';
 import { CHART_OF_ACCOUNTS, COA_BY_CODE, getAccountNameAr } from '@/lib/accounting-coa';
 import { isTimestampInCairoDateRange } from '@/lib/cairo-time';
 import type { FinancialDateRangeFilter } from '@/lib/financials';
@@ -258,7 +257,7 @@ export async function queryAccountingReportDirect(params: {
 
   return withPostgresRetry('queryAccountingReportDirect', async () => {
     const configSlice = await ensureConfigRowExists(pgUrl);
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
     const bounds = resolveCairoDateRangeBounds(params.dateFilter);
 
     const conditions: string[] = [];
@@ -392,7 +391,7 @@ export async function queryTreasuryDirect(): Promise<{
 
   return withPostgresRetry('queryTreasuryDirect', async () => {
     const configSlice = await ensureConfigRowExists(pgUrl);
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
     const [txRows, spRows, supRows] = await sql.transaction((txn) => [
       txn.query(`SELECT payload FROM treasury_transactions ORDER BY created_at DESC`),
       txn.query(`SELECT payload FROM supplier_payments ORDER BY created_at DESC`),

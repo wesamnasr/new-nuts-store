@@ -161,11 +161,12 @@ export default function AdminProductsTable({
             const cleanBc = normalizeBarcodeScanInput(prod.barcode || '');
             const extraBarcodesCount = getProductExtraBarcodesCount(prod);
             const unitMode = isUnitProduct(prod);
-            const w1000 = prod.weights.find((w) => w.weightGrams === 1000 || w.grams === 1000);
+            const safeWeights = Array.isArray(prod.weights) ? prod.weights : [];
+            const w1000 = safeWeights.find((w) => w.weightGrams === 1000 || w.grams === 1000);
             const basePrice =
               typeof prod.pricePerKg === 'number' && prod.pricePerKg > 0
                 ? prod.pricePerKg
-                : w1000?.price || prod.weights[0]?.price || 0;
+                : w1000?.price || safeWeights[0]?.price || 0;
             const stockQty = prod.stockKg ?? 0;
             const stockUnit = getProductStockUnitLabel(prod);
             const isOut = !prod.inStock || stockQty <= 0;
@@ -249,7 +250,7 @@ export default function AdminProductsTable({
                     {basePrice} {currencySymbol}
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    {unitMode ? `للـ ${stockUnit}` : `للكيلو (${prod.weights.length} أوزان)`}
+                    {unitMode ? `للـ ${stockUnit}` : `للكيلو (${safeWeights.length} أوزان)`}
                   </div>
                 </td>
 

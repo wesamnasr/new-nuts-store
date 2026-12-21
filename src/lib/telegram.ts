@@ -47,6 +47,13 @@ export async function sendRawTelegramMessage(
   htmlText?: string | null,
   timeoutMs = 5000
 ): Promise<TelegramNotificationResult> {
+  if (process.env.HAFSA_DESKTOP_HUB === '1' || process.env.HAFSA_LOCAL_DB_ONLY === '1') {
+    return {
+      success: false,
+      skipped: true,
+      error: 'Standalone Desktop Local Mode — outbound Telegram webhooks disabled',
+    };
+  }
   const cleanToken = (token || '').trim();
   const cleanChatId = (chatId || '').trim();
   const cleanText = (htmlText || '').trim();

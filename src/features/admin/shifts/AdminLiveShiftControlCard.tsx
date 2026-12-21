@@ -14,6 +14,7 @@ import {
 import type { PosShift } from '@/types/store';
 import { readStoredAdminToken, recheckAdminSessionOn401 } from '@/features/admin/admin-offline.helpers';
 import { broadcastLiveSync } from '@/lib/live-sync';
+import { triggerDesktopShiftCloseVaultBackup } from '@/lib/offline-data-cache';
 import {
   defaultShiftPeriodByHour,
   FLOAT_QUICK_PRESETS,
@@ -176,6 +177,7 @@ export default function AdminLiveShiftControlCard({
         return;
       }
       broadcastLiveSync('shift');
+      triggerDesktopShiftCloseVaultBackup();
       await onRefreshStore?.({ force: true });
       setPanelMode('idle');
       if (data.closedShift && onSelectShiftForZReport) {

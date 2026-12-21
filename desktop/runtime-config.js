@@ -23,19 +23,21 @@ function createDesktopRuntimeHelpers({ app, bundledSeedDbPath }) {
     const defaults = {
       mode: 'local_hub',
       remoteUrl: DEFAULT_CLOUD_URL,
-      startRoute: '/admin?tab=overview',
+      startRoute: '/pos',
       printerName: '',
       printEngine: 'auto',
       drawerProfile: 'strong_100ms',
       localDbOnly: true,
-      openAtLogin: false,
+      openAtLogin: true,
+      minimizeToTray: true,
       autoBackupEnabled: true,
       backupDir: '',
       backupSecret: '',
       lastAutoBackupAt: '',
       lastAutoBackupStatus: '',
       updateManifestUrl: '',
-      autoCheckUpdates: true,
+      autoCheckUpdates: false,
+      standaloneLocalOnly: true,
       lastAppVersion: '',
     };
     try {
@@ -156,8 +158,8 @@ function checkUrlReachable(targetUrl, timeoutMs = 4500, method = 'GET') {
 async function waitForServer(url, maxMs = 30000) {
   const started = Date.now();
   while (Date.now() - started < maxMs) {
-    if (await checkUrlReachable(url, 1200)) return true;
-    await new Promise((r) => setTimeout(r, 350));
+    if (await checkUrlReachable(url, 800)) return true;
+    await new Promise((r) => setTimeout(r, 120));
   }
   return false;
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import { getDbAsync } from '@/lib/db';
+import { queryStorefrontDirect } from '@/lib/relational-queries';
 import { sanitizePublicStoreData } from '@/lib/auth';
 import { SITE_URL } from '@/lib/seo';
 import {
@@ -9,7 +9,7 @@ import {
 } from '@/lib/storefront-order';
 import HomePageClient from '@/components/home/HomePageClient';
 
-export const revalidate = 60;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   alternates: {
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const db = await getDbAsync();
+  const db = await queryStorefrontDirect();
   const pub = sanitizePublicStoreData(db);
 
   const allCategories = pub.categories || [];

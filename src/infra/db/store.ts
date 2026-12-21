@@ -11,7 +11,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { neon } from '@neondatabase/serverless';
+import { createSqlClient } from './pg-driver';
 import type { DatabaseSchema } from '@/core/domain/types';
 import {
   getPostgresUrl,
@@ -29,6 +29,7 @@ import { ensurePostgresSchema, resetSchemaReadyFlag } from './schema';
 import { initialDatabase, normalizeDatabase } from './seed';
 import {
   isLocalSqliteModeEnabled,
+  peekLocalSqliteRevision,
   readLocalSqliteSnapshot,
   writeLocalSqliteSnapshot,
 } from './sqlite-local';
@@ -59,6 +60,15 @@ declare global {
   var __newNutsLocalSqliteRev: number | undefined;
   // eslint-disable-next-line no-var
   var __newNutsWriteMutex: Promise<void> | undefined;
+  // eslint-disable-next-line no-var
+  var __newNutsStorefrontCache: DatabaseSchema | undefined;
+  // eslint-disable-next-line no-var
+  var __newNutsStorefrontCacheTs: number | undefined;
+}
+
+function clearStorefrontReadCache(): void {
+  globalThis.__newNutsStorefrontCache = undefined;
+  globalThis.__newNutsStorefrontCacheTs = 0;
 }
 
 function readLocalFileWithMtimeCache(filePath: string): DatabaseSchema {
@@ -89,6 +99,17 @@ function ensureLocalSeedOrDevDbFile(): DatabaseSchema {
 
   // Local-First Desktop Hub SQLite WAL Engine (`HAFSA_LOCAL_SQLITE=1`)
   if (isLocalSqliteModeEnabled()) {
+    if (
+      globalThis.__newNutsLocalCleanSnapshot &&
+      typeof globalThis.__newNutsLocalSqliteRev === 'number'
+    ) {
+      const diskRev = peekLocalSqliteRevision();
+      if (diskRev !== null && diskRev === globalThis.__newNutsLocalSqliteRev) {
+        const cachedClone = structuredClone(globalThis.__newNutsLocalCleanSnapshot);
+        globalThis.__newNutsMemoryDb = cachedClone;
+        return cachedClone;
+      }
+    }
     const snap = readLocalSqliteSnapshot(
       normalizeDatabase,
       DB_PATH,
@@ -136,10 +157,14 @@ export function getDb(): DatabaseSchema {
   return ensureLocalSeedOrDevDbFile();
 }
 
-export function saveDb(data: DatabaseSchema, options?: { bumpRevision?: boolean; setRevision?: number }): void {
-  const normalized = normalizeDatabase(data);
+export function saveDb(
+  data: DatabaseSchema,
+  options?: { bumpRevision?: boolean; setRevision?: number; alreadyNormalized?: boolean }
+): void {
+  const normalized = options?.alreadyNormalized ? data : normalizeDatabase(data);
   globalThis.__newNutsMemoryDb = normalized;
   globalThis.__newNutsPgCacheTs = 0;
+  clearStorefrontReadCache();
 
   // Never mutate local seed JSON when connected to Cloud Postgres on Vercel
   if (process.env.VERCEL === '1' && getPostgresUrl()) {
@@ -258,13 +283,15 @@ async function persistDbUnlocked(data: DatabaseSchema): Promise<void> {
         'متغير DATABASE_URL غير مضبوط في بيئة الإنتاج — يُمنع الحفظ على ملف محلي في الإنتاج'
       );
     }
-    saveDb(normalized);
-    globalThis.__newNutsLastPersistedDb = structuredClone(normalized);
+    saveDb(normalized, { alreadyNormalized: true });
+    if (!isLocalSqliteModeEnabled()) {
+      globalThis.__newNutsLastPersistedDb = structuredClone(normalized);
+    }
     return;
   }
 
   await withPostgresRetry('persistDbUnlocked', async () => {
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
     let rows: Record<string, any>[];
     try {
       rows = await sql`SELECT version FROM store_config WHERE id = 'main' LIMIT 1`;
@@ -292,6 +319,7 @@ async function persistDbUnlocked(data: DatabaseSchema): Promise<void> {
     globalThis.__newNutsMemoryDb = clean;
     globalThis.__newNutsLastPersistedDb = structuredClone(normalized);
     globalThis.__newNutsPgCacheTs = Date.now();
+    clearStorefrontReadCache();
   });
 }
 
@@ -313,6 +341,7 @@ export async function withDbTransaction<T>(
   const txPromise = previousLock.catch(() => {}).then(async () => {
     const pgUrl = getPostgresUrl();
     globalThis.__newNutsPgCacheTs = 0;
+    clearStorefrontReadCache();
 
     if (!pgUrl && isStrictCloudProductionRuntime()) {
       throw new PostgresUnavailableError(

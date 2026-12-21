@@ -1,16 +1,6 @@
 /**
- * Durable Local-First SQLite WAL Storage Engine for Electron Desktop Hub
- * (`src/infra/db/sqlite-local.ts`)
- *
- * Governance (`AGENTS.md` §1 & §3):
- * - Activated ONLY on the Shop Desktop PC when `HAFSA_LOCAL_SQLITE=1` (never on Vercel Cloud).
- * - Uses Node v22 / Electron 45 built-in `node:sqlite` (`DatabaseSync`) with
- *   `PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;`
- *   so sudden power outages NEVER corrupt operational shop data.
- * - Falls back gracefully to atomic `.tmp + fsync + rename` JSON writes if `node:sqlite`
- *   is unavailable in an older Node runtime.
- * - Tracks monotonic `local_revision`, `sync_meta`, and `sync_quarantine` (Dead-Letter Queue)
- *   for the background Cloud Sync Engine (`desktop/sync-engine.js`).
+ * Durable Local-First SQLite WAL Storage Engine (`src/infra/db/sqlite-local.ts`)
+ * Uses Node v22 / Electron `node:sqlite` WAL (`HAFSA_LOCAL_SQLITE=1`) with O(1) revision caching.
  */
 
 import fs from 'fs';
@@ -166,7 +156,9 @@ function getOrOpenSqlite(dbPath: string): SqliteDatabaseLike | null {
   if (mod?.DatabaseSync) {
     try {
       const conn = new mod.DatabaseSync(dbPath);
-      conn.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;');
+      conn.exec(
+        'PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000; PRAGMA cache_size = -16000; PRAGMA temp_store = MEMORY;'
+      );
       conn.exec(LOCAL_SQLITE_DDL);
       globalThis.__hafsaLocalSqliteConn = conn;
       globalThis.__hafsaLocalSqlitePath = dbPath;
@@ -202,6 +194,27 @@ export function getLocalSqliteEngineInfo(): {
     engine: globalThis.__hafsaLocalSqliteEngine || 'atomic_wal_json',
     sqlitePath,
   };
+}
+
+export function getActiveLocalSqliteConnection(): SqliteDatabaseLike | null {
+  return getOrOpenSqlite(resolveLocalSqlitePath());
+}
+
+export function peekLocalSqliteRevision(): number | null {
+  const sqlitePath = resolveLocalSqlitePath();
+  const conn = getOrOpenSqlite(sqlitePath);
+  if (conn) {
+    const row = conn.prepare("SELECT revision FROM kv_snapshot WHERE id = 'main'").get();
+    return row && row.revision !== undefined ? Number(row.revision) || 0 : null;
+  }
+  const metaPath = getFallbackMetaPath(sqlitePath);
+  if (fs.existsSync(metaPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as { localRevision?: number };
+      return typeof parsed?.localRevision === 'number' ? parsed.localRevision : null;
+    } catch {}
+  }
+  return null;
 }
 
 function getFallbackMetaPath(sqlitePath: string): string {

@@ -91,15 +91,13 @@
         }
       ],
       "showOnline": true,
-      "showInPos": true,
+      "showInPos": false,
       "inStock": true,
       "featured": false,
       "isSuperVipItem": false,
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 26,
-      "barcode": "200026",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 225,
       "badge": "طازج",
@@ -108,7 +106,80 @@
       "warehouseStock": {
         "wh-pos": 15,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
+    },
+    {
+      "id": "prod-mix-01-luxury-nuts",
+      "slug": "hafsa-luxury-mixed-nuts",
+      "name": "مكسرات مشكلة",
+      "subtitle": "توليفة فاخرة متوازنة من الكاجو واللوز والفستق وعين الجمل",
+      "categoryId": "cat-luxury-nuts",
+      "subCategoryName": "مكسرات مشكلة",
+      "subCategory": "مكسرات مشكلة",
+      "description": "خلطة محمصة حفصة الفاخرة المكونة من الكاجو المحمص واللوز والفستق وعين الجمل بنسب متوازنة وتحميص يومي طازج.",
+      "image": "/images/products/real-2026/mix-01-luxury-mixed-nuts.webp",
+      "gallery": [],
+      "origin": "محمصة حفصة",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 575,
+      "proteinPer100g": "18 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 750,
+      "costPerKg": 660,
+      "lastPurchaseCostPerKg": 660,
+      "packagingCost": 10,
+      "stockKg": 10,
+      "warehouseStocks": {
+        "wh-pos": 10
+      },
+      "roastOptions": [
+        "محمص مملح",
+        "بدون ملح (صحي)"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 94
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 188
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 375
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 750
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": true,
+      "isSuperVipItem": true,
+      "rating": 5,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 17,
+      "barcode": "200017",
+      "lastRestockedAt": "2026-12-10T00:00:00.000Z",
+      "badge": "خلطة حفصة",
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-02",
@@ -126,7 +197,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 820,
+      "pricePerKg": 740,
       "costPerKg": 615,
       "packagingCost": 10,
       "stockKg": 22.4,
@@ -142,32 +213,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 103,
-          "originalPrice": 113
+          "price": 93
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 205,
-          "originalPrice": 225
+          "price": 185
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 410,
-          "originalPrice": 450
+          "price": 370
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 820,
-          "originalPrice": 900
+          "price": 740
         }
       ],
       "showOnline": true,
@@ -188,7 +255,8 @@
       "warehouseStock": {
         "wh-pos": 22.4,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-03",
@@ -206,7 +274,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 840,
+      "pricePerKg": 750,
       "costPerKg": 630,
       "packagingCost": 10,
       "stockKg": 5.3,
@@ -222,32 +290,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 105,
-          "originalPrice": 116
+          "price": 94
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 210,
-          "originalPrice": 231
+          "price": 188
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 420,
-          "originalPrice": 463
+          "price": 375
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 840,
-          "originalPrice": 925
+          "price": 750
         }
       ],
       "showOnline": true,
@@ -268,7 +332,8 @@
       "warehouseStock": {
         "wh-pos": 5.3,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-04",
@@ -331,15 +396,13 @@
         }
       ],
       "showOnline": true,
-      "showInPos": true,
+      "showInPos": false,
       "inStock": true,
       "featured": false,
       "isSuperVipItem": false,
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 29,
-      "barcode": "200029",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 225,
       "badge": "تحميص اليوم",
@@ -348,7 +411,8 @@
       "warehouseStock": {
         "wh-pos": 14.4,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-05",
@@ -411,15 +475,13 @@
         }
       ],
       "showOnline": true,
-      "showInPos": true,
+      "showInPos": false,
       "inStock": true,
       "featured": false,
       "isSuperVipItem": false,
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 31,
-      "barcode": "200031",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 210,
       "badge": "مدخن",
@@ -428,7 +490,8 @@
       "warehouseStock": {
         "wh-pos": 4.4,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-06",
@@ -462,32 +525,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 23,
-          "originalPrice": 25
+          "price": 23
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 45,
-          "originalPrice": 50
+          "price": 45
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 90,
-          "originalPrice": 100
+          "price": 90
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 180,
-          "originalPrice": 200
+          "price": 180
         }
       ],
       "showOnline": true,
@@ -498,8 +557,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 36,
-      "barcode": "200036",
+      "pluCode": 35,
+      "barcode": "200035",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 135,
       "badge": "بلدي فاخر",
@@ -508,7 +567,8 @@
       "warehouseStock": {
         "wh-pos": 4.4,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-07",
@@ -526,7 +586,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 800,
+      "pricePerKg": 740,
       "costPerKg": 615,
       "packagingCost": 10,
       "stockKg": 4.9,
@@ -542,32 +602,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 100,
-          "originalPrice": 110
+          "price": 93
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 200,
-          "originalPrice": 220
+          "price": 185
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 400,
-          "originalPrice": 440
+          "price": 370
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 800,
-          "originalPrice": 880
+          "price": 740
         }
       ],
       "showOnline": true,
@@ -588,7 +644,8 @@
       "warehouseStock": {
         "wh-pos": 4.9,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-08",
@@ -606,7 +663,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 820,
+      "pricePerKg": 750,
       "costPerKg": 630,
       "packagingCost": 10,
       "stockKg": 5.3,
@@ -622,32 +679,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 103,
-          "originalPrice": 113
+          "price": 94
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 205,
-          "originalPrice": 225
+          "price": 188
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 410,
-          "originalPrice": 450
+          "price": 375
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 820,
-          "originalPrice": 900
+          "price": 750
         }
       ],
       "showOnline": true,
@@ -668,7 +721,8 @@
       "warehouseStock": {
         "wh-pos": 5.3,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-09",
@@ -686,7 +740,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 280,
+      "pricePerKg": 250,
       "costPerKg": 200,
       "packagingCost": 10,
       "stockKg": 16.5,
@@ -702,32 +756,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 35,
-          "originalPrice": 39
+          "price": 31
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 70,
-          "originalPrice": 78
+          "price": 63
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 140,
-          "originalPrice": 155
+          "price": 125
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 280,
-          "originalPrice": 310
+          "price": 250
         }
       ],
       "showOnline": true,
@@ -738,8 +788,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 30,
-      "barcode": "200030",
+      "pluCode": 29,
+      "barcode": "200029",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 200,
       "badge": "الأكثر مبيعاً",
@@ -748,7 +798,8 @@
       "warehouseStock": {
         "wh-pos": 16.5,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-10",
@@ -782,32 +833,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 38,
-          "originalPrice": 41
+          "price": 38
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 75,
-          "originalPrice": 83
+          "price": 75
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 150,
-          "originalPrice": 165
+          "price": 150
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 300,
-          "originalPrice": 330
+          "price": 300
         }
       ],
       "showOnline": true,
@@ -818,8 +865,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 32,
-      "barcode": "200032",
+      "pluCode": 30,
+      "barcode": "200030",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 210,
       "badge": "طازج",
@@ -828,7 +875,8 @@
       "warehouseStock": {
         "wh-pos": 22.2,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-11",
@@ -846,7 +894,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 800,
+      "pricePerKg": 640,
       "costPerKg": 540,
       "packagingCost": 10,
       "stockKg": 2,
@@ -862,32 +910,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 100,
-          "originalPrice": 110
+          "price": 80
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 200,
-          "originalPrice": 220
+          "price": 160
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 400,
-          "originalPrice": 440
+          "price": 320
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 800,
-          "originalPrice": 880
+          "price": 640
         }
       ],
       "showOnline": true,
@@ -898,8 +942,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 16,
-      "barcode": "200016",
+      "pluCode": 14,
+      "barcode": "200014",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 540,
       "badge": "ملكي",
@@ -908,7 +952,8 @@
       "warehouseStock": {
         "wh-pos": 2,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-12",
@@ -926,7 +971,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 1280,
+      "pricePerKg": 1085,
       "costPerKg": 985,
       "packagingCost": 10,
       "stockKg": 15.3,
@@ -942,32 +987,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 160,
-          "originalPrice": 176
+          "price": 136
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 320,
-          "originalPrice": 353
+          "price": 271
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 640,
-          "originalPrice": 705
+          "price": 543
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 1280,
-          "originalPrice": 1410
+          "price": 1085
         }
       ],
       "showOnline": true,
@@ -978,8 +1019,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 13,
-      "barcode": "200013",
+      "pluCode": 12,
+      "barcode": "200012",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 985,
       "badge": "نكهات خاصة",
@@ -988,7 +1029,8 @@
       "warehouseStock": {
         "wh-pos": 15.3,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-13",
@@ -1006,7 +1048,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 1300,
+      "pricePerKg": 1100,
       "costPerKg": 995,
       "packagingCost": 10,
       "stockKg": 5.3,
@@ -1022,32 +1064,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 163,
-          "originalPrice": 179
+          "price": 138
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 325,
-          "originalPrice": 358
+          "price": 275
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 650,
-          "originalPrice": 715
+          "price": 550
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 1300,
-          "originalPrice": 1430
+          "price": 1100
         }
       ],
       "showOnline": true,
@@ -1058,8 +1096,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 14,
-      "barcode": "200014",
+      "pluCode": 13,
+      "barcode": "200013",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 995,
       "badge": "فاخر",
@@ -1068,7 +1106,8 @@
       "warehouseStock": {
         "wh-pos": 5.3,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-14",
@@ -1102,32 +1141,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 50,
-          "originalPrice": 55
+          "price": 50
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 100,
-          "originalPrice": 110
+          "price": 100
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 200,
-          "originalPrice": 220
+          "price": 200
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 400,
-          "originalPrice": 440
+          "price": 400
         }
       ],
       "showOnline": true,
@@ -1138,8 +1173,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 33,
-      "barcode": "200033",
+      "pluCode": 31,
+      "barcode": "200031",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 310,
       "badge": "نخب أول",
@@ -1148,7 +1183,8 @@
       "warehouseStock": {
         "wh-pos": 5.25,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-15",
@@ -1166,7 +1202,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 200,
+      "pricePerKg": 180,
       "costPerKg": 145,
       "packagingCost": 10,
       "stockKg": 23.1,
@@ -1182,32 +1218,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 25,
-          "originalPrice": 28
+          "price": 23
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 50,
-          "originalPrice": 55
+          "price": 45
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 100,
-          "originalPrice": 110
+          "price": 90
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 200,
-          "originalPrice": 220
+          "price": 180
         }
       ],
       "showOnline": true,
@@ -1218,8 +1250,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 34,
-      "barcode": "200034",
+      "pluCode": 32,
+      "barcode": "200032",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 145,
       "badge": "طازج يومياً",
@@ -1228,7 +1260,8 @@
       "warehouseStock": {
         "wh-pos": 23.1,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-16",
@@ -1246,7 +1279,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 580,
+      "pricePerKg": 500,
       "costPerKg": 440,
       "packagingCost": 10,
       "stockKg": 10,
@@ -1262,32 +1295,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 73,
-          "originalPrice": 80
+          "price": 63
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 145,
-          "originalPrice": 160
+          "price": 125
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 290,
-          "originalPrice": 320
+          "price": 250
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 580,
-          "originalPrice": 640
+          "price": 500
         }
       ],
       "showOnline": true,
@@ -1298,8 +1327,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 17,
-      "barcode": "200017",
+      "pluCode": 15,
+      "barcode": "200015",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 440,
       "badge": "نخب أول",
@@ -1308,7 +1337,8 @@
       "warehouseStock": {
         "wh-pos": 10,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-17",
@@ -1326,7 +1356,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 1140,
+      "pricePerKg": 975,
       "costPerKg": 875,
       "packagingCost": 10,
       "stockKg": 10,
@@ -1342,32 +1372,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 143,
-          "originalPrice": 157
+          "price": 122
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 285,
-          "originalPrice": 314
+          "price": 244
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 570,
-          "originalPrice": 628
+          "price": 488
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 1140,
-          "originalPrice": 1255
+          "price": 975
         }
       ],
       "showOnline": true,
@@ -1378,8 +1404,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 18,
-      "barcode": "200018",
+      "pluCode": 16,
+      "barcode": "200016",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 875,
       "badge": "نخب أول",
@@ -1388,7 +1414,8 @@
       "warehouseStock": {
         "wh-pos": 10,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-18",
@@ -1420,32 +1447,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 128,
-          "originalPrice": 140
+          "price": 128
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 255,
-          "originalPrice": 280
+          "price": 255
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 510,
-          "originalPrice": 560
+          "price": 510
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 1020,
-          "originalPrice": 1120
+          "price": 1020
         }
       ],
       "showOnline": true,
@@ -1456,8 +1479,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 42,
-      "barcode": "200042",
+      "pluCode": 40,
+      "barcode": "200040",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 786.6,
       "badge": "دارك فاخر",
@@ -1469,12 +1492,13 @@
       "warehouseStock": {
         "wh-pos": 6,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-19",
       "slug": "b2-fancy-milk-chocolate",
-      "name": "شوكولاتة فانسي حليب",
+      "name": "شوكولاتة فانسي مشكل",
       "subtitle": "شوكولاتة فانسي بالحليب سادة للضيافة (شامل ضريبة 14%)",
       "categoryId": "cat-choco-candy",
       "subCategoryName": "شوكولاتة ضيافة",
@@ -1501,32 +1525,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 93,
-          "originalPrice": 102
+          "price": 92
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 185,
-          "originalPrice": 204
+          "price": 185
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 370,
-          "originalPrice": 408
+          "price": 370
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 740,
-          "originalPrice": 815
+          "price": 740
         }
       ],
       "showOnline": true,
@@ -1537,8 +1557,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 43,
-      "barcode": "200043",
+      "pluCode": 41,
+      "barcode": "200041",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 564.3,
       "badge": "كلاسيك",
@@ -1550,7 +1570,8 @@
       "warehouseStock": {
         "wh-pos": 6,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-20",
@@ -1611,15 +1632,13 @@
         }
       ],
       "showOnline": true,
-      "showInPos": true,
+      "showInPos": false,
       "inStock": true,
       "featured": false,
       "isSuperVipItem": false,
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 44,
-      "barcode": "200044",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 564.3,
       "badge": "كريمة غنية",
@@ -1631,7 +1650,8 @@
       "warehouseStock": {
         "wh-pos": 6,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-21",
@@ -1663,32 +1683,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 175,
-          "originalPrice": 193
+          "price": 175
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 350,
-          "originalPrice": 385
+          "price": 350
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 700,
-          "originalPrice": 770
+          "price": 700
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 1400,
-          "originalPrice": 1540
+          "price": 1400
         }
       ],
       "showOnline": true,
@@ -1699,8 +1715,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 45,
-      "barcode": "200045",
+      "pluCode": 44,
+      "barcode": "200044",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 1105.8,
       "badge": "VIP روشر",
@@ -1712,7 +1728,8 @@
       "warehouseStock": {
         "wh-pos": 5,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-22",
@@ -1744,32 +1761,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 98,
-          "originalPrice": 108
+          "price": 98
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 195,
-          "originalPrice": 215
+          "price": 195
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 390,
-          "originalPrice": 430
+          "price": 390
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 780,
-          "originalPrice": 860
+          "price": 780
         }
       ],
       "showOnline": true,
@@ -1780,8 +1793,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 46,
-      "barcode": "200046",
+      "pluCode": 43,
+      "barcode": "200043",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 604.2,
       "badge": "لعشاق القهوة",
@@ -1793,7 +1806,8 @@
       "warehouseStock": {
         "wh-pos": 6,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-23",
@@ -1854,15 +1868,13 @@
         }
       ],
       "showOnline": true,
-      "showInPos": true,
+      "showInPos": false,
       "inStock": true,
       "featured": false,
       "isSuperVipItem": false,
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 47,
-      "barcode": "200047",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 564.3,
       "badge": "لاكتيه",
@@ -1874,7 +1886,8 @@
       "warehouseStock": {
         "wh-pos": 6,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-24",
@@ -1906,32 +1919,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 95,
-          "originalPrice": 104
+          "price": 95
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 190,
-          "originalPrice": 209
+          "price": 190
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 380,
-          "originalPrice": 418
+          "price": 380
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 760,
-          "originalPrice": 835
+          "price": 760
         }
       ],
       "showOnline": true,
@@ -1942,8 +1951,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 48,
-      "barcode": "200048",
+      "pluCode": 42,
+      "barcode": "200042",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 581.4,
       "badge": "مقرمش",
@@ -1955,7 +1964,8 @@
       "warehouseStock": {
         "wh-pos": 5,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-25",
@@ -1987,32 +1997,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 48,
-          "originalPrice": 53
+          "price": 48
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 95,
-          "originalPrice": 105
+          "price": 95
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 190,
-          "originalPrice": 210
+          "price": 190
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 380,
-          "originalPrice": 420
+          "price": 380
         }
       ],
       "showOnline": true,
@@ -2023,8 +2029,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 49,
-      "barcode": "200049",
+      "pluCode": 47,
+      "barcode": "200047",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 0,
       "badge": "عرض هدية",
@@ -2036,7 +2042,8 @@
       "warehouseStock": {
         "wh-pos": 3,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-26",
@@ -2068,32 +2075,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 15,
-          "originalPrice": 16
+          "price": 15
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 30,
-          "originalPrice": 33
+          "price": 30
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 60,
-          "originalPrice": 65
+          "price": 60
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 120,
-          "originalPrice": 130
+          "price": 120
         }
       ],
       "showOnline": true,
@@ -2104,8 +2107,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 41,
-      "barcode": "200041",
+      "pluCode": 39,
+      "barcode": "200039",
       "lastRestockedAt": "2026-12-04T10:00:00.000Z",
       "lastPurchaseCostPerKg": 55.92,
       "badge": "توفير عائلي",
@@ -2114,7 +2117,8 @@
       "warehouseStock": {
         "wh-pos": 44,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-cof-01",
@@ -2188,7 +2192,10 @@
       "warehouseStock": {
         "wh-pos": 8.65,
         "wh-main": 0
-      }
+      },
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-cof-02",
@@ -2260,7 +2267,10 @@
       "warehouseStock": {
         "wh-pos": 0,
         "wh-main": 0
-      }
+      },
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-cof-03",
@@ -2334,7 +2344,10 @@
       "warehouseStock": {
         "wh-pos": 8.7,
         "wh-main": 0
-      }
+      },
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-cof-04",
@@ -2406,7 +2419,10 @@
       "warehouseStock": {
         "wh-pos": 0,
         "wh-main": 0
-      }
+      },
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-cof-05",
@@ -2480,7 +2496,10 @@
       "warehouseStock": {
         "wh-pos": 8.7,
         "wh-main": 0
-      }
+      },
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-cof-06",
@@ -2552,7 +2571,10 @@
       "warehouseStock": {
         "wh-pos": 0,
         "wh-main": 0
-      }
+      },
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-cof-07",
@@ -2624,7 +2646,10 @@
       "warehouseStock": {
         "wh-pos": 0,
         "wh-main": 0
-      }
+      },
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-s5",
@@ -2685,15 +2710,13 @@
         }
       ],
       "showOnline": true,
-      "showInPos": true,
+      "showInPos": false,
       "inStock": true,
       "featured": true,
       "isSuperVipItem": true,
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 12,
-      "barcode": "200012",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 530,
       "badge": "جامبو A1",
@@ -2702,7 +2725,8 @@
       "warehouseStock": {
         "wh-pos": 5,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-s6",
@@ -2763,15 +2787,13 @@
         }
       ],
       "showOnline": true,
-      "showInPos": true,
+      "showInPos": false,
       "inStock": true,
       "featured": true,
       "isSuperVipItem": true,
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 15,
-      "barcode": "200015",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 980,
       "badge": "ملكي جامبو",
@@ -2780,7 +2802,8 @@
       "warehouseStock": {
         "wh-pos": 5,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-36",
@@ -2798,7 +2821,7 @@
       "caloriesPer100g": 490,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 185,
+      "pricePerKg": 170,
       "costPerKg": 135,
       "packagingCost": 6,
       "stockKg": 10,
@@ -2814,29 +2837,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 23
+          "price": 21
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 46
+          "price": 43
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 92
+          "price": 85
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 185,
-          "originalPrice": 207
+          "price": 170
         }
       ],
       "showOnline": true,
@@ -2847,8 +2869,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 37,
-      "barcode": "200037",
+      "pluCode": 36,
+      "barcode": "200036",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 135,
       "badge": "الأكثر مبيعاً",
@@ -2857,7 +2879,8 @@
       "warehouseStock": {
         "wh-pos": 10,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-s7",
@@ -2875,7 +2898,7 @@
       "caloriesPer100g": 520,
       "proteinPer100g": "19 جم",
       "sellingMode": "weight",
-      "pricePerKg": 310,
+      "pricePerKg": 300,
       "costPerKg": 225,
       "packagingCost": 10,
       "stockKg": 15,
@@ -2892,29 +2915,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 39
+          "price": 38
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 78
+          "price": 75
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 155
+          "price": 150
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 310,
-          "originalPrice": 350
+          "price": 300
         }
       ],
       "showOnline": true,
@@ -2934,12 +2956,13 @@
       "warehouseStock": {
         "wh-pos": 15,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-34",
       "slug": "alhariri-roasted-corn-ketchup",
-      "name": "ذرة محمصة بالكاتشب",
+      "name": "ذرة بالكاتشب",
       "subtitle": "ذرة مقرمشة محمصة بنكهة الكاتشب اللذيذة",
       "categoryId": "cat-snacks",
       "subCategoryName": "ذرة ومقرمشات",
@@ -2968,7 +2991,7 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 22
+          "price": 23
         },
         {
           "id": "w-250",
@@ -3000,8 +3023,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 39,
-      "barcode": "200039",
+      "pluCode": 38,
+      "barcode": "200038",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 127,
       "badge": "مقرمش",
@@ -3013,7 +3036,8 @@
       "warehouseStock": {
         "wh-pos": 2,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-35",
@@ -3079,8 +3103,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 38,
-      "barcode": "200038",
+      "pluCode": 37,
+      "barcode": "200037",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 111,
       "badge": "سحب يومي",
@@ -3089,7 +3113,8 @@
       "warehouseStock": {
         "wh-pos": 2.5,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-s2",
@@ -3107,7 +3132,7 @@
       "caloriesPer100g": 490,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 260,
+      "pricePerKg": 220,
       "costPerKg": 185,
       "packagingCost": 6,
       "stockKg": 0,
@@ -3123,28 +3148,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 32
+          "price": 28
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 65
+          "price": 55
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 130
+          "price": 110
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 260
+          "price": 220
         }
       ],
       "showOnline": true,
@@ -3155,8 +3180,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 35,
-      "barcode": "200035",
+      "pluCode": 34,
+      "barcode": "200034",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 185,
       "badge": "بنكهات مقرمشة",
@@ -3165,7 +3190,8 @@
       "warehouseStock": {
         "wh-pos": 0,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-s3",
@@ -3183,7 +3209,7 @@
       "caloriesPer100g": 490,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 360,
+      "pricePerKg": 350,
       "costPerKg": 270,
       "packagingCost": 10,
       "stockKg": 12.5,
@@ -3199,29 +3225,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 45
+          "price": 44
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 90
+          "price": 88
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 180
+          "price": 175
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 360,
-          "originalPrice": 410
+          "price": 350
         }
       ],
       "showOnline": true,
@@ -3242,7 +3267,8 @@
       "warehouseStock": {
         "wh-pos": 12.5,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-s4",
@@ -3302,15 +3328,13 @@
         }
       ],
       "showOnline": true,
-      "showInPos": true,
+      "showInPos": false,
       "inStock": true,
       "featured": false,
       "isSuperVipItem": false,
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 40,
-      "barcode": "200040",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 200,
       "qrCodeValue": "200040",
@@ -3318,12 +3342,13 @@
       "warehouseStock": {
         "wh-pos": 9.1,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-h1",
       "slug": "hafsa-sidr-honey-500g",
-      "name": "عسل سدر جبلي 500 جم",
+      "name": "عسل سدر 500 جم",
       "subtitle": "برطمان زجاجي مختوم بملصق وشريط أمان محمصة حفصة",
       "categoryId": "cat-honey-spices",
       "subCategoryName": "عسل نحل حفصة",
@@ -3366,25 +3391,23 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 19,
-      "barcode": "2000019010005",
+      "pluCode": 18,
+      "barcode": "290018",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 384,
       "badge": "ملكي مختوم",
-      "additionalBarcodes": [
-        "290019"
-      ],
       "qrCodeValue": "2000019010005",
       "qrStoreUrl": "https://hafsahnuts.com/product/hafsa-sidr-honey-500g",
       "warehouseStock": {
         "wh-pos": 10,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-h1-1kg",
       "slug": "hafsa-sidr-honey-1kg",
-      "name": "عسل سدر جبلي 1 كجم",
+      "name": "عسل سدر 1 كجم",
       "subtitle": "برطمان زجاجي عائلي مختوم بملصق وشريط أمان محمصة حفصة — 1 كجم",
       "categoryId": "cat-honey-spices",
       "subCategoryName": "عسل نحل حفصة",
@@ -3427,20 +3450,18 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 60,
-      "barcode": "290063",
+      "pluCode": 19,
+      "barcode": "290019",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 768,
       "badge": "ملكي عائلي",
-      "additionalBarcodes": [
-        "290060"
-      ],
       "qrCodeValue": "290063",
       "qrStoreUrl": "https://hafsahnuts.com/product/hafsa-sidr-honey-1kg",
       "warehouseStock": {
         "wh-pos": 0,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-h2",
@@ -3489,19 +3510,17 @@
       "reviewsCount": 0,
       "reviews": [],
       "pluCode": 20,
-      "barcode": "2000020010001",
+      "barcode": "290020",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 99,
       "badge": "طبيعي 100%",
-      "additionalBarcodes": [
-        "290020"
-      ],
       "qrCodeValue": "2000020010001",
       "qrStoreUrl": "https://hafsahnuts.com/product/hafsa-citrus-honey-500g",
       "warehouseStock": {
         "wh-pos": 10,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-h2-1kg",
@@ -3549,25 +3568,23 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 61,
-      "barcode": "290064",
+      "pluCode": 21,
+      "barcode": "290021",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 198,
       "badge": "عائلي 100%",
-      "additionalBarcodes": [
-        "290061"
-      ],
       "qrCodeValue": "290064",
       "qrStoreUrl": "https://hafsahnuts.com/product/hafsa-citrus-honey-1kg",
       "warehouseStock": {
         "wh-pos": 0,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-h3",
       "slug": "hafsa-black-seed-honey-1kg",
-      "name": "عسل حبة البركة 1 كجم",
+      "name": "عسل حبة بركة 1 كجم",
       "subtitle": "عسل حبة البركة الغامق للمناعة — برطمان عائلي 1 كجم",
       "categoryId": "cat-honey-spices",
       "subCategoryName": "عسل نحل حفصة",
@@ -3610,25 +3627,23 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 21,
-      "barcode": "2000021010000",
+      "pluCode": 23,
+      "barcode": "290023",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 238,
       "badge": "حجم عائلي",
-      "additionalBarcodes": [
-        "290021"
-      ],
       "qrCodeValue": "2000021010000",
       "qrStoreUrl": "https://hafsahnuts.com/product/hafsa-black-seed-honey-1kg",
       "warehouseStock": {
         "wh-pos": 3,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-h4",
       "slug": "hafsa-black-seed-honey-500g",
-      "name": "عسل حبة البركة 500 جم",
+      "name": "عسل حبة بركة 500 جم",
       "subtitle": "عسل حبة البركة الغامق للمناعة — برطمان 500 جم",
       "categoryId": "cat-honey-spices",
       "subCategoryName": "عسل نحل حفصة",
@@ -3679,7 +3694,8 @@
       "warehouseStock": {
         "wh-pos": 4,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-h5",
@@ -3727,8 +3743,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 23,
-      "barcode": "290023",
+      "pluCode": 25,
+      "barcode": "290025",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 193,
       "badge": "عائلي اقتصادي",
@@ -3737,7 +3753,8 @@
       "warehouseStock": {
         "wh-pos": 3,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-h6",
@@ -3784,18 +3801,16 @@
       "reviewsCount": 0,
       "reviews": [],
       "pluCode": 24,
-      "barcode": "2000024010007",
+      "barcode": "290024",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 96.5,
-      "additionalBarcodes": [
-        "290024"
-      ],
       "qrCodeValue": "2000024010007",
       "qrStoreUrl": "https://hafsahnuts.com/product/hafsa-clover-honey-500g",
       "warehouseStock": {
         "wh-pos": 4,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-s1",
@@ -3850,8 +3865,7 @@
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 180,
-          "originalPrice": 205
+          "price": 180
         }
       ],
       "showOnline": true,
@@ -3862,8 +3876,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 25,
-      "barcode": "200025",
+      "pluCode": 26,
+      "barcode": "200026",
       "lastRestockedAt": "2026-11-29T11:24:00.000Z",
       "lastPurchaseCostPerKg": 130,
       "badge": "مصري فاخر",
@@ -3872,7 +3886,8 @@
       "warehouseStock": {
         "wh-pos": 10,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-03a",
@@ -4099,6 +4114,148 @@
       }
     },
     {
+      "id": "prod-mix-03-assorted-marshmallow",
+      "slug": "hafsa-assorted-marshmallow-weight",
+      "name": "مشكل مارشميلو",
+      "subtitle": "تشكيلة مارشميلو فواكه وضفائر ورولز محشوة",
+      "categoryId": "cat-candy-jelly",
+      "subCategoryName": "كاندي وجيلي",
+      "subCategory": "كاندي وجيلي",
+      "description": "تشكيلة مارشميلو طرية وملونة بأشكال الضفائر والرولز المحشوة والمكعبات تُعبأ طازجة بالوزن.",
+      "image": "/images/products/real-2026/mix-03-assorted-marshmallow-bulk.webp",
+      "gallery": [],
+      "origin": "مستورد فاخر",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 325,
+      "proteinPer100g": "2 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 265,
+      "costPerKg": 215,
+      "lastPurchaseCostPerKg": 215,
+      "packagingCost": 8,
+      "stockKg": 10,
+      "warehouseStocks": {
+        "wh-pos": 10
+      },
+      "roastOptions": [
+        "طازج بالوزن"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 33
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 66
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 133
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 265
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": true,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 54,
+      "barcode": "200054",
+      "lastRestockedAt": "2026-12-10T00:00:00.000Z",
+      "badge": "تشكيلة جديدة",
+      "updatedAt": "2026-12-11T14:09:20.555Z"
+    },
+    {
+      "id": "prod-mix-02-assorted-jelly",
+      "slug": "hafsa-assorted-jelly-weight",
+      "name": "مشكل جيلي",
+      "subtitle": "تشكيلة جيلي فواكه وكولا ودببة وحلقات مشكلة",
+      "categoryId": "cat-candy-jelly",
+      "subCategoryName": "كاندي وجيلي",
+      "subCategory": "كاندي وجيلي",
+      "description": "تشكيلة متنوعة من أجود أصناف الجيلي المستورد بنكهات الفواكه والكولا والدببة تُعبأ طازجة بالوزن.",
+      "image": "/images/products/real-2026/mix-02-assorted-jelly-bulk.webp",
+      "gallery": [],
+      "origin": "مستورد فاخر",
+      "nutritionalHighlight": "تعبئة طازجة بالوزن بدقة الميزان الإلكتروني في محمصة حفصة",
+      "caloriesPer100g": 340,
+      "proteinPer100g": "5 جم",
+      "sellingMode": "weight",
+      "pricePerKg": 275,
+      "costPerKg": 188,
+      "lastPurchaseCostPerKg": 188,
+      "packagingCost": 8,
+      "stockKg": 10,
+      "warehouseStocks": {
+        "wh-pos": 10
+      },
+      "roastOptions": [
+        "طازج بالوزن"
+      ],
+      "weights": [
+        {
+          "id": "w-125",
+          "label": "ثمن 125 جم",
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 34
+        },
+        {
+          "id": "w-250",
+          "label": "ربع 250 جم",
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 69
+        },
+        {
+          "id": "w-500",
+          "label": "نصف 500 جم",
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 138
+        },
+        {
+          "id": "w-1000",
+          "label": "كيلو 1000 جم",
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 275
+        }
+      ],
+      "showOnline": true,
+      "showInPos": true,
+      "inStock": true,
+      "featured": true,
+      "isSuperVipItem": false,
+      "rating": 4.9,
+      "reviewsCount": 0,
+      "reviews": [],
+      "pluCode": 53,
+      "barcode": "200053",
+      "lastRestockedAt": "2026-12-10T00:00:00.000Z",
+      "badge": "الأكثر طلباً",
+      "updatedAt": "2026-12-11T14:09:20.555Z"
+    },
+    {
       "id": "prod-hf-17",
       "slug": "4d-fruit-juice-gummy-wrapped",
       "name": "جيلي فواكه 4D مغلف",
@@ -4156,15 +4313,13 @@
         }
       ],
       "showOnline": true,
-      "showInPos": true,
+      "showInPos": false,
       "inStock": true,
       "featured": true,
       "isSuperVipItem": false,
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 55,
-      "barcode": "200055",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 230,
       "badge": "ترند 4D",
@@ -4176,7 +4331,8 @@
       "warehouseStock": {
         "wh-pos": 1,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-21",
@@ -4232,7 +4388,8 @@
       "warehouseStock": {
         "wh-pos": 5,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-24",
@@ -4406,15 +4563,13 @@
         }
       ],
       "showOnline": true,
-      "showInPos": true,
+      "showInPos": false,
       "inStock": true,
       "featured": true,
       "isSuperVipItem": false,
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 56,
-      "barcode": "200056",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 210,
       "badge": "الأكثر مبيعاً",
@@ -4426,7 +4581,8 @@
       "warehouseStock": {
         "wh-pos": 5,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-30",
@@ -4444,7 +4600,7 @@
       "caloriesPer100g": 490,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 380,
+      "pricePerKg": 320,
       "costPerKg": 260,
       "packagingCost": 8,
       "stockKg": 2.6,
@@ -4460,29 +4616,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 48
+          "price": 40
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 95
+          "price": 80
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 190
+          "price": 160
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 380,
-          "originalPrice": 426
+          "price": 320
         }
       ],
       "showOnline": true,
@@ -4493,8 +4648,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 50,
-      "barcode": "200050",
+      "pluCode": 48,
+      "barcode": "200048",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 260,
       "badge": "للمناسبات",
@@ -4503,7 +4658,8 @@
       "warehouseStock": {
         "wh-pos": 2.6,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-32",
@@ -4521,7 +4677,7 @@
       "caloriesPer100g": 490,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 180,
+      "pricePerKg": 150,
       "costPerKg": 100,
       "packagingCost": 8,
       "stockKg": 4,
@@ -4537,29 +4693,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 22
+          "price": 19
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 45
+          "price": 38
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 90
+          "price": 75
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 180,
-          "originalPrice": 202
+          "price": 150
         }
       ],
       "showOnline": true,
@@ -4570,8 +4725,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 53,
-      "barcode": "200053",
+      "pluCode": 51,
+      "barcode": "200051",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 100,
       "badge": "طعم رائع",
@@ -4583,7 +4738,8 @@
       "warehouseStock": {
         "wh-pos": 4,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-01",
@@ -5363,7 +5519,7 @@
       "caloriesPer100g": 490,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 190,
+      "pricePerKg": 170,
       "costPerKg": 120,
       "packagingCost": 8,
       "stockKg": 4,
@@ -5379,28 +5535,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 24
+          "price": 21
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 48
+          "price": 43
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 95
+          "price": 85
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 190
+          "price": 170
         }
       ],
       "showOnline": true,
@@ -5411,8 +5567,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 52,
-      "barcode": "200052",
+      "pluCode": 50,
+      "barcode": "200050",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 120,
       "badge": "بالوزن",
@@ -5421,7 +5577,8 @@
       "warehouseStock": {
         "wh-pos": 4,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-14",
@@ -5697,15 +5854,13 @@
         }
       ],
       "showOnline": true,
-      "showInPos": true,
+      "showInPos": false,
       "inStock": true,
       "featured": false,
       "isSuperVipItem": false,
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 57,
-      "barcode": "200057",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 175,
       "badge": "تركي",
@@ -5717,7 +5872,8 @@
       "warehouseStock": {
         "wh-pos": 1,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-20",
@@ -5776,15 +5932,13 @@
         }
       ],
       "showOnline": true,
-      "showInPos": true,
+      "showInPos": false,
       "inStock": true,
       "featured": false,
       "isSuperVipItem": false,
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 58,
-      "barcode": "200058",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 210,
       "additionalBarcodes": [
@@ -5795,7 +5949,8 @@
       "warehouseStock": {
         "wh-pos": 1,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-22",
@@ -6072,15 +6227,13 @@
         }
       ],
       "showOnline": true,
-      "showInPos": true,
+      "showInPos": false,
       "inStock": true,
       "featured": false,
       "isSuperVipItem": false,
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 59,
-      "barcode": "200059",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 185,
       "badge": "خالي جلوتين",
@@ -6092,7 +6245,8 @@
       "warehouseStock": {
         "wh-pos": 2,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-31",
@@ -6110,7 +6264,7 @@
       "caloriesPer100g": 490,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 230,
+      "pricePerKg": 200,
       "costPerKg": 160,
       "packagingCost": 8,
       "stockKg": 1.85,
@@ -6126,28 +6280,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 29
+          "price": 25
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 58
+          "price": 50
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 115
+          "price": 100
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 230
+          "price": 200
         }
       ],
       "showOnline": true,
@@ -6158,8 +6312,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 51,
-      "barcode": "200051",
+      "pluCode": 49,
+      "barcode": "200049",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 160,
       "qrCodeValue": "200051",
@@ -6167,7 +6321,8 @@
       "warehouseStock": {
         "wh-pos": 1.85,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-hf-33",
@@ -6185,7 +6340,7 @@
       "caloriesPer100g": 490,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 160,
+      "pricePerKg": 100,
       "costPerKg": 80,
       "packagingCost": 8,
       "stockKg": 5,
@@ -6201,28 +6356,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 20
+          "price": 13
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 40
+          "price": 25
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 80
+          "price": 50
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 160
+          "price": 100
         }
       ],
       "showOnline": true,
@@ -6233,8 +6388,8 @@
       "rating": 4.9,
       "reviewsCount": 0,
       "reviews": [],
-      "pluCode": 54,
-      "barcode": "200054",
+      "pluCode": 52,
+      "barcode": "200052",
       "lastRestockedAt": "2026-11-26T21:32:00.000Z",
       "lastPurchaseCostPerKg": 80,
       "qrCodeValue": "200054",
@@ -6242,7 +6397,8 @@
       "warehouseStock": {
         "wh-pos": 5,
         "wh-main": 0
-      }
+      },
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-cof-raw-01",
@@ -6462,7 +6618,7 @@
     },
     {
       "id": "prod-sup-1796481604235-uos6",
-      "name": "شوكولاتة إيليت بندق",
+      "name": "شوكولاتة إيليت",
       "slug": "90-6222000921435",
       "image": "/images/products/real-2026/sup-elit-hazelnut.webp",
       "origin": "الفرع الرئيسي",
@@ -6470,36 +6626,36 @@
       "barcode": "6222000921435",
       "gallery": [],
       "inStock": true,
-      "pluCode": 101,
+      "pluCode": 45,
       "stockKg": 6,
       "weights": [
         {
           "id": "w-125",
-          "grams": 125,
           "label": "ثمن 125 جم",
-          "price": 31,
-          "weightGrams": 125
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 31
         },
         {
           "id": "w-250",
-          "grams": 250,
           "label": "ربع 250 جم",
-          "price": 63,
-          "weightGrams": 250
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 63
         },
         {
           "id": "w-500",
-          "grams": 500,
           "label": "نصف 500 جم",
-          "price": 125,
-          "weightGrams": 500
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 125
         },
         {
           "id": "w-1000",
-          "grams": 1000,
           "label": "كيلو 1000 جم",
-          "price": 250,
-          "weightGrams": 1000
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 250
         }
       ],
       "featured": false,
@@ -6529,7 +6685,12 @@
       "warehouseStock": {
         "wh-pos": 6,
         "wh-main": 0
-      }
+      },
+      "additionalBarcodes": [
+        "200045"
+      ],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-sup-1796481604238-2ukg",
@@ -6541,7 +6702,6 @@
       "barcode": "6222000921442",
       "gallery": [],
       "inStock": true,
-      "pluCode": 102,
       "stockKg": 6,
       "weights": [
         {
@@ -6576,7 +6736,7 @@
       "featured": false,
       "subtitle": "شكولاتة ايليت بالكريمة",
       "costPerKg": 190,
-      "showInPos": true,
+      "showInPos": false,
       "categoryId": "cat-choco-candy",
       "pricePerKg": 250,
       "showOnline": true,
@@ -6600,7 +6760,9 @@
       "warehouseStock": {
         "wh-pos": 6,
         "wh-main": 0
-      }
+      },
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-sup-1796481604239-kj0j",
@@ -6610,36 +6772,36 @@
       "origin": "الفرع الرئيسي",
       "rating": 5,
       "inStock": true,
-      "pluCode": 62,
+      "pluCode": 55,
       "stockKg": 10,
       "weights": [
         {
           "id": "w-125",
-          "grams": 125,
           "label": "ثمن 125 جم",
-          "price": 23,
-          "weightGrams": 125
+          "weightGrams": 125,
+          "grams": 125,
+          "price": 23
         },
         {
           "id": "w-250",
-          "grams": 250,
           "label": "ربع 250 جم",
-          "price": 46,
-          "weightGrams": 250
+          "weightGrams": 250,
+          "grams": 250,
+          "price": 46
         },
         {
           "id": "w-500",
-          "grams": 500,
           "label": "نصف 500 جم",
-          "price": 93,
-          "weightGrams": 500
+          "weightGrams": 500,
+          "grams": 500,
+          "price": 93
         },
         {
           "id": "w-1000",
-          "grams": 1000,
           "label": "كيلو 1000 جم",
-          "price": 185,
-          "weightGrams": 1000
+          "weightGrams": 1000,
+          "grams": 1000,
+          "price": 185
         }
       ],
       "featured": false,
@@ -6664,26 +6826,29 @@
       },
       "nutritionalHighlight": "جودة مضمونة",
       "lastPurchaseCostPerKg": 137,
-      "barcode": "200062",
+      "barcode": "200055",
       "qrCodeValue": "200062",
       "qrStoreUrl": "https://hafsahnuts.com/product/بونبوني-سولا-604239",
       "warehouseStock": {
         "wh-pos": 10,
         "wh-main": 0
-      }
+      },
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-b2-15-smk",
       "slug": "prod-b2-15-smk-891014",
       "barcode": "6224001891014",
-      "pluCode": 103,
+      "pluCode": 33,
       "name": "لب سوري مدخن",
       "subtitle": "لب سوري محمص بنكهة التدخين الفاخرة",
       "categoryId": "cat-snacks",
       "image": "/images/products/real-2026/b2-15-smk-smoked-sunflower.webp",
       "sellingMode": "weight",
       "unitLabel": "كجم",
-      "pricePerKg": 220,
+      "pricePerKg": 200,
       "costPerKg": 155,
       "weights": [
         {
@@ -6691,28 +6856,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 28
+          "price": 25
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 55
+          "price": 50
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 110
+          "price": 100
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 220
+          "price": 200
         }
       ],
       "description": "لب سوري محمص بنكهة التدخين الفاخرة",
@@ -6729,7 +6894,14 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "additionalBarcodes": [
+        "200033"
+      ],
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-ez2-01",
@@ -6768,7 +6940,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-02",
@@ -6807,7 +6982,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-03",
@@ -6846,7 +7024,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-04",
@@ -6885,7 +7066,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-05",
@@ -6924,7 +7108,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-06",
@@ -6963,7 +7150,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-07",
@@ -7002,7 +7192,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-08",
@@ -7041,7 +7234,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-09",
@@ -7080,13 +7276,15 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-10",
       "slug": "prod-ez2-10-891113",
       "barcode": "6224001891113",
-      "pluCode": 104,
       "name": "جيلي بيبيتو مشكل",
       "subtitle": "تشكيلة جيلي بيبيتو تركي فاخر بالفواكه",
       "categoryId": "cat-candy-jelly",
@@ -7135,17 +7333,20 @@
         "wh-main": 0
       },
       "lowStockThresholdKg": 1,
-      "showInPos": true,
+      "showInPos": false,
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-ez2-11",
       "slug": "prod-ez2-11-891120",
       "barcode": "6224001891120",
-      "pluCode": 105,
       "name": "جيلي كوا جي فواكه",
       "subtitle": "أكياس جيلي فواكه مستوردة طازجة",
       "categoryId": "cat-candy-jelly",
@@ -7194,17 +7395,20 @@
         "wh-main": 0
       },
       "lowStockThresholdKg": 1,
-      "showInPos": true,
+      "showInPos": false,
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-ez2-12",
       "slug": "prod-ez2-12-891137",
       "barcode": "6224001891137",
-      "pluCode": 106,
       "name": "جيلي ماريو مشكل",
       "subtitle": "كاندي وجيلي ماريو أشكال وفواكه مشكلة",
       "categoryId": "cat-candy-jelly",
@@ -7253,17 +7457,20 @@
         "wh-main": 0
       },
       "lowStockThresholdKg": 1,
-      "showInPos": true,
+      "showInPos": false,
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-ez2-13",
       "slug": "prod-ez2-13-891144",
       "barcode": "6224001891144",
-      "pluCode": 107,
       "name": "جيلي أصابع سفن ستيك",
       "subtitle": "أصابع جيلي سفن ستيك الملونة بالفواكه",
       "categoryId": "cat-candy-jelly",
@@ -7312,17 +7519,20 @@
         "wh-main": 0
       },
       "lowStockThresholdKg": 1,
-      "showInPos": true,
+      "showInPos": false,
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-ez2-14",
       "slug": "prod-ez2-14-891151",
       "barcode": "6224001891151",
-      "pluCode": 108,
       "name": "جيلي سويتو فواكه",
       "subtitle": "جيلي سويتو فاخر بنكهات الفواكه الطبيعية",
       "categoryId": "cat-candy-jelly",
@@ -7371,11 +7581,15 @@
         "wh-main": 0
       },
       "lowStockThresholdKg": 1,
-      "showInPos": true,
+      "showInPos": false,
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-ez2-15",
@@ -7414,7 +7628,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-16",
@@ -7453,7 +7670,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-17",
@@ -7492,7 +7712,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-18",
@@ -7531,7 +7754,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-19",
@@ -7570,7 +7796,11 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-ez2-20",
@@ -7609,7 +7839,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-21",
@@ -7648,7 +7881,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-22",
@@ -7687,7 +7923,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-23",
@@ -7726,7 +7965,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-ez2-24",
@@ -7765,7 +8007,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-krm-5057",
@@ -7804,7 +8049,10 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-krm-5046",
@@ -7843,7 +8091,11 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-krm-5051",
@@ -7882,13 +8134,16 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-krm-5032",
       "slug": "prod-krm-5032-891298",
       "barcode": "6224001891298",
-      "pluCode": 109,
+      "pluCode": 46,
       "name": "شوكولاتة رولانا محشوة",
       "subtitle": "شوكولاتة رولانا محشوة ناعمة تباع بالوزن",
       "categoryId": "cat-choco-candy",
@@ -7941,7 +8196,14 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "additionalBarcodes": [
+        "200046"
+      ],
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     },
     {
       "id": "prod-krm-5054",
@@ -7980,13 +8242,15 @@
       "showOnline": true,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": []
     },
     {
       "id": "prod-krm-5034",
       "slug": "prod-krm-5034-891311",
       "barcode": "6224001891311",
-      "pluCode": 110,
       "name": "أكياس تغليف شفافة",
       "subtitle": "أكياس تغليف شفافة عالية الجودة للتعبئة",
       "categoryId": "cat-snacks",
@@ -8035,11 +8299,15 @@
         "wh-main": 0
       },
       "lowStockThresholdKg": 1,
-      "showInPos": true,
+      "showInPos": false,
       "showOnline": false,
       "rating": 5,
       "reviewsCount": 0,
-      "packagingCost": 5
+      "packagingCost": 5,
+      "roastOptions": [],
+      "gallery": [],
+      "reviews": [],
+      "updatedAt": "2026-12-11T14:09:20.555Z"
     }
   ],
   "settings": {
@@ -8176,11 +8444,11 @@
     },
     "supportPhone": "01107677672",
     "workingHours": "يومياً من 9 صباحاً حتى 2 بعد منتصف الليل (والموقع يعمل 24 ساعة)",
-    "adminUsername": "admin",
+    "adminUsername": "wesam",
     "googleMapsUrl": "https://maps.google.com/?q=28.5036,30.8004",
     "tiktokPixelId": "",
     "whatsappNumber": "201107677672",
-    "cashierUsername": "cash",
+    "cashierUsername": "mostafa",
     "instapayAddress": "hafsa.roastery@instapay",
     "announcementText": "محمصة حفصة ببني مزار (أمام مسجد الزراعيين) • توصيل فوري 30 دقيقة للبندر ودورتين للقرى • 5% كاش باك VIP",
     "supplierUsername": "sup",
@@ -8250,7 +8518,10 @@
     "maxCashierExpenseWithoutPin": 100,
     "governoratesFreeShippingThreshold": 650,
     "allowOutOfStockSale": true,
-    "honey1kgSeededV1": true
+    "honey1kgSeededV1": true,
+    "mixedWeightAssortmentSeededV1": true,
+    "scaleSequentialRenumberV232": true,
+    "settingsUpdatedAt": "2026-12-11T14:09:20.555Z"
   },
   "posShifts": [],
   "categories": [
@@ -10685,84 +10956,64 @@
   ],
   "staffAccounts": [
     {
-      "id": "staff-primary-super_admin",
-      "username": "admin",
-      "passwordHash": "scrypt$97a412aadac4073128c222d90452b40e$6f7d427c8ef5fc3b6a7fabbcb7205045123abf504d6207be993cedd8e437806ceab55c3c63031a96afe90fa450dc2f73a720fc6be369fdae63ab61de72f79475",
-      "role": "super_admin",
-      "displayName": "إدارة النظام (المدير العام)",
-      "active": true,
-      "isPrimary": true,
-      "requiresPasswordChange": false,
-      "createdAt": "2026-12-04T20:27:29.066Z",
-      "updatedAt": "2026-12-04T20:27:29.066Z",
-      "lastLoginAt": "2026-12-04T22:06:36.002Z",
-      "isImmutableSuperAdmin": false
-    },
-    {
       "id": "staff-immutable-wesam",
       "username": "wesam",
-      "passwordHash": "scrypt$642061112cd1a45a7affcaaea9ad8ce9$8c0147bdaad86b5ace17b1232d10445d1dd92a7388b3e28fefa93c92203aeeca029216a01a9cbc8c5f9fa0fdee2e18049bf4e37a46e5eb1d4d677b0fa42a0007",
+      "passwordHash": "scrypt$c293e258fd9adb17358d703235d55f55$f14f14719a714267a7ffc828a4214ad9d2c3b72af5fe2c75bc56249c3a13ff96aefe8c9d35c4cfc4898a0dca06c8f627ae503d85433f7f2280df0b6d8013253d",
       "role": "super_admin",
-      "displayName": "وسام (أدمن مطلق)",
+      "displayName": "وسام",
+      "active": true,
+      "isPrimary": true,
+      "requiresPasswordChange": false,
+      "createdAt": "2026-12-11T11:08:46.717Z",
+      "updatedAt": "2026-12-11T11:08:46.717Z"
+    },
+    {
+      "id": "staff-gm-ahmed",
+      "username": "ahmed",
+      "passwordHash": "scrypt$3620da10349248d926118dc2afbb9b90$525af06af2b242b0084028a5cd45b8224e04cd3fbf88ca7fe7bea43757f4720be5c237201e05c9ad19b3fb5fce84fff6db9dff0210f25c77efda5d655702f870",
+      "role": "admin",
+      "displayName": "أستاذ أحمد",
       "active": true,
       "isPrimary": false,
-      "isImmutableSuperAdmin": false,
       "requiresPasswordChange": false,
-      "notes": "حساب أدمن مطلق محصّن — لا يمكن تقليل صلاحياته أو تعطيله أو حذفه",
-      "createdAt": "2026-12-04T20:27:29.066Z",
-      "updatedAt": "2026-12-04T20:27:29.066Z"
+      "createdAt": "2026-12-11T11:08:46.717Z",
+      "updatedAt": "2026-12-11T11:08:46.717Z"
     },
     {
-      "id": "staff-primary-accountant",
-      "username": "acc",
-      "passwordHash": "scrypt$41a99bc664c56ceb372521ae9787ad81$df841b3da7815a0cd2779cd559813db40dac8fb82f58c50ad094e0a68e60b8dd22e5cbb5932f111b609386ed1efe5337914fa1a7f45a1ce5efcdda2f8ec49ebd",
-      "role": "accountant",
-      "displayName": "المحاسب المالي الرئيسي",
+      "id": "staff-gm-khalil",
+      "username": "khalil",
+      "passwordHash": "scrypt$8fc3ace2a640472fe78ef17b09f05a4d$efd755fae5c2fc5473e994cf1ccb88eccc9652009209bdc72dbd23c43b3645f0d2a31ca221ea9b103f0a75739507b15b6c99dcba98b07f49e1a49f14a2add469",
+      "role": "admin",
+      "displayName": "خليل",
       "active": true,
-      "isPrimary": true,
+      "isPrimary": false,
       "requiresPasswordChange": false,
-      "createdAt": "2026-12-04T20:27:29.066Z",
-      "updatedAt": "2026-12-04T20:27:29.066Z",
-      "isImmutableSuperAdmin": false
+      "createdAt": "2026-12-11T11:08:46.717Z",
+      "updatedAt": "2026-12-11T11:08:46.717Z"
     },
     {
-      "id": "staff-primary-cashier",
-      "username": "cash",
-      "passwordHash": "scrypt$c4907330312bbc479a27d3fb06fdb480$859b8d10719f88bd929bbed6ebfde9f292c78f21f3f7e0c56d819adb417d08114f4ed5d4dda6887104e161eeb653d50868b8322b9adb1899e96acb121496191c",
+      "id": "staff-pos-mostafa",
+      "username": "mostafa",
+      "passwordHash": "scrypt$0c7d8619c6d4ac68a3614325519caafd$266712a4526afe17a9ca090e1491a635da4eb20d3c461e60512ffa2163f5144a2c64f140f5b521ade9b4fe7694a0f9bc4d6756983aa927214320d37ed0e86c94",
       "role": "cashier",
-      "displayName": "كاشير نقطة البيع (أساسي)",
+      "displayName": "مصطفى",
       "active": true,
       "isPrimary": true,
       "requiresPasswordChange": false,
-      "createdAt": "2026-12-04T20:27:29.066Z",
-      "updatedAt": "2026-12-04T20:27:29.066Z",
-      "isImmutableSuperAdmin": false
+      "createdAt": "2026-12-11T11:08:46.717Z",
+      "updatedAt": "2026-12-11T11:08:46.717Z"
     },
     {
-      "id": "staff-primary-supplier",
-      "username": "sup",
-      "passwordHash": "scrypt$776f3bbfa13c5de0460780a239bd6f2d$59329f51ab6d3f270b1cef7dd5106de5d8786df3f889be20849b0e87adf8591c32508ae1de72b2006df8678ec010e9e789a2b73701be29f16257f1c6c7944632",
-      "role": "supplier",
-      "displayName": "مسؤول التوريد والمخزون الرئيسي",
+      "id": "staff-pos-mohamed",
+      "username": "mohamed",
+      "passwordHash": "scrypt$721be16681f1c73f20668118acb3dba5$173e0fbb98c73fdec92abf4b3aec070d99663fadbddef07279143973d4c2f2b4f2edb5a2f8ccb02d63d53188b17da7393133afdffdd6a7d217a1244245af0b38",
+      "role": "cashier",
+      "displayName": "محمد",
       "active": true,
-      "isPrimary": true,
+      "isPrimary": false,
       "requiresPasswordChange": false,
-      "createdAt": "2026-12-04T20:27:29.066Z",
-      "updatedAt": "2026-12-04T20:27:29.066Z",
-      "isImmutableSuperAdmin": false
-    },
-    {
-      "id": "staff-primary-delivery_rider",
-      "username": "rider",
-      "passwordHash": "scrypt$d261a10f76ea62e437a62c5d47a7d310$4c428ed048ce71ed534f83a6061f2e0f312c329bf8722260e0e05b02d44c0adeede77a77a3c001f2381230b9b61339d3c3905b0cfbd7536ff1109ee00294b211",
-      "role": "delivery_rider",
-      "displayName": "مندوب التوصيل الرئيسي",
-      "active": true,
-      "isPrimary": true,
-      "requiresPasswordChange": false,
-      "createdAt": "2026-12-04T20:27:29.066Z",
-      "updatedAt": "2026-12-04T20:27:29.066Z",
-      "isImmutableSuperAdmin": false
+      "createdAt": "2026-12-11T11:08:46.717Z",
+      "updatedAt": "2026-12-11T11:08:46.717Z"
     }
   ],
   "posReturns": [],

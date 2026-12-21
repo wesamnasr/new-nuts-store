@@ -1267,4 +1267,34 @@ table.sr-table tr:last-child td {
   background-color: #f1f5f9;
 }
 
+/* ==========================================================================
+   DESKTOP LITE HARDWARE MODE & LAZY POS CARD PAINTING (Old Cashier PC Turbo)
+   ========================================================================== */
+.pos-product-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 235px;
+}
+
+.pos-product-card-compact {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 115px;
+}
+
+html[data-desktop-lite="true"] *,
+html[data-desktop-lite="true"] *::before,
+html[data-desktop-lite="true"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-desktop-lite="true"] .animate-pulse {
+  animation: none !important;
+}
+
+html[data-desktop-lite="true"] .pos-product-card img {
+  transition: none !important;
+  transform: none !important;
+}
+
+
 

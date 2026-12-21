@@ -32,11 +32,15 @@ export default function SystemHealthView({ dbHealth, staffCount }: SystemHealthV
                 dbHealth?.connected !== false ? 'bg-emerald-600' : 'bg-rose-600'
               }`}
             />
-            {dbHealth?.engine === 'neon_postgres'
-              ? 'قاعدة بيانات سحابية متصلة'
-              : dbHealth?.engine === 'sqlite_local_wal'
-                ? 'قاعدة بيانات محلية مؤمّنة (SQLite WAL)'
-                : 'تخزين محلي مؤمّن'}
+            {dbHealth?.engine === 'supabase_postgres'
+              ? 'قاعدة بيانات سحابية متصلة (Supabase)'
+              : dbHealth?.engine === 'standard_postgres'
+                ? 'قاعدة بيانات بوستجريس متصلة'
+                : dbHealth?.engine === 'neon_postgres'
+                  ? 'قاعدة بيانات سحابية متصلة (Neon)'
+                  : dbHealth?.engine === 'sqlite_local_wal'
+                    ? 'قاعدة بيانات محلية مؤمّنة (SQLite WAL)'
+                    : 'تخزين محلي مؤمّن'}
           </span>
         </div>
 

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getDbAsync } from '@/lib/db';
+import { queryStoreSettingsDirect } from '@/lib/relational-queries';
 import pkg from '../../../../package.json';
 
 export const dynamic = 'force-dynamic';
@@ -23,8 +23,7 @@ export async function HEAD() {
  */
 export async function GET() {
   try {
-    const db = await getDbAsync();
-    const s = db.settings;
+    const s = await queryStoreSettingsDirect();
 
     const version =
       (s?.desktopUpdateVersion || '').trim() ||
@@ -62,7 +61,7 @@ export async function GET() {
       },
       {
         headers: {
-          'Cache-Control': 'no-store, max-age=0',
+          'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
         },
       }
     );

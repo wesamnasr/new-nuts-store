@@ -191,8 +191,14 @@ export function createPosShiftHandlers(p: CreatePosShiftHandlersParams) {
         await p.fetchPosData();
         void p.refreshStore({ force: true });
         broadcastLiveSync('shift');
+        if (typeof window !== 'undefined') {
+          const bridge = (window as unknown as { mizanDesktop?: { runBackupNow?: (reason?: string) => Promise<unknown> } }).mizanDesktop;
+          void bridge?.runBackupNow?.('shift_close')?.finally(() => {
+            window.dispatchEvent(new CustomEvent('hafsa:desktop-backup-updated'));
+          });
+        }
         p.onShiftClosedZReport(data.closedShift || targetShift);
-        p.showToast('تم تقفيل الوردية وتوريد الحصيلة للخزينة وإصدار تقرير الإقفال');
+        p.showToast('تم تقفيل الوردية وتوريد الحصيلة للخزينة وحفظ نسخة احتياطية كاملة');
         return true;
       }
       p.showToast('تعذر تقفيل الوردية', data.error);
@@ -308,8 +314,14 @@ export function createPosShiftHandlers(p: CreatePosShiftHandlersParams) {
       await p.fetchPosData();
       void p.refreshStore({ force: true });
       broadcastLiveSync('shift');
+      if (typeof window !== 'undefined') {
+        const bridge = (window as unknown as { mizanDesktop?: { runBackupNow?: (reason?: string) => Promise<unknown> } }).mizanDesktop;
+        void bridge?.runBackupNow?.('shift_close')?.finally(() => {
+          window.dispatchEvent(new CustomEvent('hafsa:desktop-backup-updated'));
+        });
+      }
       if (data.closedShift) p.onShiftClosedZReport(data.closedShift);
-      p.showToast('تم تقفيل الوردية السابقة وتوريد الخزينة وفتح ورديتك الجديدة بنجاح');
+      p.showToast('تم تقفيل الوردية السابقة وتوريد الخزينة وحفظ نسخة احتياطية وفتح ورديتك الجديدة');
       return { ok: true };
     } catch {
       p.onMarkOffline();

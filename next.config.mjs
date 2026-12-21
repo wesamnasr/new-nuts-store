@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  ...(process.env.HAFSA_DESKTOP_STANDALONE === '1' ? { output: 'standalone' } : {}),
+  serverExternalPackages: ['pg', 'pg-native'],
   images: {
     remotePatterns: [
       {

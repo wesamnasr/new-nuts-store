@@ -139,6 +139,7 @@ import {
 import {
   ensureFreshDesktopLaunchSession,
   isAppOfflineNow,
+  isDesktopLocalHubRuntime,
   isLikelyOfflineError,
   markNetworkConnectivityState,
   OFFLINE_MIRROR_KEYS,
@@ -379,7 +380,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           localStorage.getItem('admin_token') ||
           localStorage.getItem('nuts_admin_session')
       );
-      if (hasStaffSession) {
+      if (hasStaffSession && !isDesktopLocalHubRuntime()) {
         void writeOfflineCache(
           OFFLINE_MIRROR_KEYS.STAFF_STORE,
           sanitizeStoreSnapshotForOfflineCache(data)
@@ -411,8 +412,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       } catch {}
     }
 
-    const reqKey = savedToken ? `staff:${savedToken.slice(-16)}` : 'public';
-    if (!force && inFlightRefreshRef.current && inFlightRefreshRef.current.key === reqKey) {
+    const pathnameNow = typeof window !== 'undefined' ? window.location.pathname || '' : '';
+    const viewParam =
+      savedToken && (pathnameNow === '/pos' || pathnameNow.startsWith('/pos/'))
+        ? 'pos_catalog'
+        : savedToken && (pathnameNow === '/admin' || pathnameNow.startsWith('/admin/'))
+          ? 'admin_slim'
+          : '';
+    const reqKey = savedToken ? `staff:${viewParam}:${savedToken.slice(-16)}` : 'public';
+    if (inFlightRefreshRef.current && inFlightRefreshRef.current.key === reqKey) {
       return inFlightRefreshRef.current.promise;
     }
 
@@ -426,7 +434,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           headers['x-admin-token'] = savedToken;
         }
         const bustCache = hasStaffToken || force;
-        const url = bustCache ? `/api/store?_t=${Date.now()}` : '/api/store';
+        const qsParts: string[] = [];
+        if (viewParam) qsParts.push(`view=${viewParam}`);
+        if (bustCache) qsParts.push(`_t=${Date.now()}`);
+        const url = qsParts.length > 0 ? `/api/store?${qsParts.join('&')}` : '/api/store';
         const res = await fetch(url, {
           cache: bustCache ? 'no-store' : 'default',
           headers,
@@ -485,7 +496,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
     }
           setThemeOverrideState(null);
-          if (typeof window !== 'undefined') {
+          if (typeof window !== 'undefined' && !isDesktopLocalHubRuntime()) {
             if (hasStaffToken && !isPublicFallback) {
               void writeOfflineCache(
                 OFFLINE_MIRROR_KEYS.STAFF_STORE,
@@ -526,38 +537,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let hydratedStaffMirror = false;
-    try {
-      const hasStaffSession = Boolean(
-        sessionStorage.getItem('admin_token') ||
-          sessionStorage.getItem('hafsa_pos_token_v1') ||
-          localStorage.getItem('admin_token') ||
-          localStorage.getItem('nuts_admin_session')
-      );
-      if (hasStaffSession) {
-        hydratedStaffMirror = true;
-        void readOfflineCache<DatabaseSchema>(OFFLINE_MIRROR_KEYS.STAFF_STORE).then((mirrored) => {
-          if (mirrored?.products?.length) {
-            setStoreData((prev) => {
-              if (!prev) return mirrored;
-              // Prefer full staff mirror over stripped public cache if orders/shifts are missing
-              if (!prev.orders?.length && mirrored.orders?.length) return mirrored;
-              return prev;
-            });
-            setLoading(false);
-          }
-        });
-      }
-      const cachedPublic =
-        sessionStorage.getItem(PUBLIC_STORE_CACHE_KEY) ||
-        localStorage.getItem(PUBLIC_STORE_CACHE_KEY);
-      if (cachedPublic) {
-        const parsedCache = JSON.parse(cachedPublic) as DatabaseSchema;
-        if (parsedCache?.products?.length) {
-          setStoreData((prev) => prev || parsedCache);
-          if (!hydratedStaffMirror) setLoading(false);
+    const isLocalDesktop = isDesktopLocalHubRuntime();
+    if (!isLocalDesktop) {
+      try {
+        const hasStaffSession = Boolean(
+          sessionStorage.getItem('admin_token') ||
+            sessionStorage.getItem('hafsa_pos_token_v1') ||
+            localStorage.getItem('admin_token') ||
+            localStorage.getItem('nuts_admin_session')
+        );
+        if (hasStaffSession) {
+          hydratedStaffMirror = true;
+          void readOfflineCache<DatabaseSchema>(OFFLINE_MIRROR_KEYS.STAFF_STORE).then((mirrored) => {
+            if (mirrored?.products?.length) {
+              setStoreData((prev) => {
+                if (!prev) return mirrored;
+                // Prefer full staff mirror over stripped public cache if orders/shifts are missing
+                if (!prev.orders?.length && mirrored.orders?.length) return mirrored;
+                return prev;
+              });
+              setLoading(false);
+            }
+          });
         }
-      }
-    } catch {}
+        const cachedPublic =
+          sessionStorage.getItem(PUBLIC_STORE_CACHE_KEY) ||
+          localStorage.getItem(PUBLIC_STORE_CACHE_KEY);
+        if (cachedPublic) {
+          const parsedCache = JSON.parse(cachedPublic) as DatabaseSchema;
+          if (parsedCache?.products?.length) {
+            setStoreData((prev) => prev || parsedCache);
+            if (!hydratedStaffMirror) setLoading(false);
+          }
+        }
+      } catch {}
+    }
     refreshStore();
     try {
       sessionStorage.removeItem(THEME_OVERRIDE_KEY);
@@ -587,13 +601,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!isAppOfflineNow()) void refreshStore({ force: true });
     });
     const handleWindowFocus = () => {
-      if (isAppOfflineNow()) return;
+      if (isDesktopLocalHubRuntime() || isAppOfflineNow()) return;
       if (Date.now() - lastFetchTimeRef.current > FOCUS_FETCH_COOLDOWN_MS) {
         void refreshStore({ force: true });
       }
     };
     const handleVisibilityChange = () => {
-      if (isAppOfflineNow()) return;
+      if (isDesktopLocalHubRuntime() || isAppOfflineNow()) return;
       if (
         document.visibilityState === 'visible' &&
         Date.now() - lastFetchTimeRef.current > FOCUS_FETCH_COOLDOWN_MS

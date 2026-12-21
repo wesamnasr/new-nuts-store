@@ -6,7 +6,7 @@
  * - Executes row-level `SELECT ... FOR UPDATE` in deterministic product ID order to prevent deadlocks.
  */
 
-import { neon } from '@neondatabase/serverless';
+import { createSqlClient } from './pg-driver';
 import type {
   DatabaseSchema,
   JournalEntry,
@@ -48,7 +48,7 @@ export async function allocateDocumentNumber(
   if (pgUrl) {
     const val = await withPostgresRetry(`allocateDocumentNumber(${sequenceName})`, async () => {
       await ensurePostgresSchema();
-      const sql = neon(pgUrl);
+      const sql = createSqlClient(pgUrl);
       const rows = await sql.query(`SELECT nextval('${sequenceName}')::bigint AS val`);
       return Number((rows as unknown as Array<{ val: string | number }>)?.[0]?.val);
     });

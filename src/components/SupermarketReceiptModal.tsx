@@ -19,6 +19,7 @@ import {
   openCashDrawerDirect,
   printReceiptElementEscPos,
 } from '@/lib/escpos-printer';
+import { triggerDesktopCashDrawerAutoOpen } from '@/lib/desktop-cash-drawer';
 import { isBrowserNetworkOffline } from '@/lib/offline-data-cache';
 
 export interface StickerPreviewData {
@@ -90,31 +91,18 @@ export default function SupermarketReceiptModal({
     typeof window !== 'undefined' &&
     Boolean((window as unknown as { mizanDesktop?: { isDesktop?: boolean } }).mizanDesktop?.isDesktop);
 
-  // UX Constitution: Auto-open Cash Drawer ONLY on Cash / Split-with-Cash invoices & Cash returns
-  // NEVER auto-open for Visa, InstaPay, Vodafone Cash, Credit, VIP Wallet, Z-Reports, or Stickers.
-  const isCashOrder = Boolean(
-    effectiveMode === 'receipt' &&
-      order &&
-      (order.paymentMethod === 'cod' ||
-        (order.paymentMethod as string) === 'cash' ||
-        (order.paymentMethod === 'split' &&
-          Array.isArray(order.paymentSplits) &&
-          order.paymentSplits.some(
-            (s) => (s.method === 'cod' || (s.method as string) === 'cash') && Number(s.amount) > 0
-          )))
+  // Auto-open Cash Drawer on ANY fresh invoice, return, or expense voucher (regardless of payment method).
+  // NEVER auto-open when reprinting an archived receipt or printing Z-Reports, Stickers, or Barista Prep Tickets.
+  const isFreshDrawerDocument = Boolean(
+    (effectiveMode === 'receipt' && order) ||
+      (effectiveMode === 'return' && returnRecord) ||
+      (effectiveMode === 'expense' && expenseRecord)
   );
-  const isCashReturn = Boolean(
-    effectiveMode === 'return' &&
-      (returnRecord?.refundMethod === 'cash' ||
-        (returnRecord?.refundMethod as string) === 'cash_drawer')
-  );
-  const isCashExpense = Boolean(effectiveMode === 'expense' && expenseRecord);
-  // Never auto-open drawer when reprinting an archived receipt or printing a Barista Prep Ticket!
   const shouldAutoKickDrawer =
     !isReprint &&
     effectiveMode !== 'prep_ticket' &&
     settings?.autoOpenCashDrawer !== false &&
-    (isCashOrder || isCashReturn || isCashExpense);
+    isFreshDrawerDocument;
 
   const receiptConfig = getResolvedReceiptConfig(settings);
   const configuredPaperWidthMm = receiptConfig.paperWidthMm;
@@ -240,7 +228,7 @@ export default function SupermarketReceiptModal({
       setSilentPrintFailed(false);
       setEscPosStatus(
         res.drawerKicked
-          ? 'تمت الطباعة الحرارية الصامتة وفتح درج النقدية (كاش) بنجاح'
+          ? 'تمت الطباعة الحرارية الصامتة وفتح درج النقدية بنجاح'
           : 'تمت الطباعة الحرارية الصامتة مباشرة عبر نسخة الديسك توب'
       );
       if (shouldCloseAfterPrint) {
@@ -352,6 +340,20 @@ export default function SupermarketReceiptModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mounted, order, sticker, shift, returnRecord, expenseRecord, onClose]);
+
+  // Even when auto-print is disabled (preview mode), kick the cash drawer immediately once
+  // for every newly issued invoice, return, or expense so the cashier never waits to click Print.
+  useEffect(() => {
+    if (
+      mounted &&
+      !autoPrintOnMount &&
+      shouldAutoKickDrawer &&
+      !hasAutoKickedDrawerRef.current
+    ) {
+      hasAutoKickedDrawerRef.current = true;
+      triggerDesktopCashDrawerAutoOpen(settings?.autoOpenCashDrawer !== false);
+    }
+  }, [mounted, autoPrintOnMount, shouldAutoKickDrawer, settings?.autoOpenCashDrawer]);
 
   useEffect(() => {
     if (

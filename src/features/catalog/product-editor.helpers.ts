@@ -257,6 +257,11 @@ export function finalizeProductFromEditor(editingProduct: Product): Product {
     new Set((editingProduct.proofImages || []).map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean))
   );
 
+  const safeRoastOptions = Array.isArray(editingProduct.roastOptions)
+    ? editingProduct.roastOptions
+    : [];
+  const safeSlug = typeof editingProduct.slug === 'string' ? editingProduct.slug.trim() : '';
+
   return sanitizeProductBarcodes({
     ...editingProduct,
     image: cleanPrimaryImg || '/images/products/royal-mix.jpg',
@@ -272,8 +277,8 @@ export function finalizeProductFromEditor(editingProduct: Product): Product {
     ...(isUnit
       ? { unitLabel: resolvedUnitLabel, unitPrice: resolvedUnitPrice, unitCost: resolvedUnitCost, pricePerKg: resolvedUnitPrice, costPerKg: resolvedUnitCost }
       : { pricePerKg: derivedWeightPricePerKg, costPerKg: derivedWeightCostPerKg }),
-    slug: editingProduct.slug.trim() || `${editingProduct.name.trim().toLowerCase().replace(/\s+/g, '-')}-${Date.now().toString().slice(-4)}`,
-    roastOptions: isUnit ? editingProduct.roastOptions : editingProduct.roastOptions.length > 0 ? editingProduct.roastOptions : ['محمص مملح'],
+    slug: safeSlug || `${(editingProduct.name || '').trim().toLowerCase().replace(/\s+/g, '-')}-${Date.now().toString().slice(-4)}`,
+    roastOptions: isUnit ? safeRoastOptions : safeRoastOptions.length > 0 ? safeRoastOptions : ['محمص مملح'],
     weights: isUnit ? normalizedUnitWeights : cleanedWeights.length > 0 ? cleanedWeights : [{ id: 'w-250', label: '250 جم', weightGrams: 250, price: 180 }],
     stockKg: typeof editingProduct.stockKg === 'number' && !isNaN(editingProduct.stockKg) ? editingProduct.stockKg : 50,
     showOnline: editingProduct.showOnline !== false,

@@ -8,6 +8,11 @@
  */
 
 import { Pool } from '@neondatabase/serverless';
+import {
+  getSharedStandardPgPool,
+  isNeonPostgresUrl,
+  type UnifiedPgPool,
+} from './pg-driver';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -45,9 +50,12 @@ export function isTransientPostgresNetworkError(err: unknown): boolean {
   return (
     code === '57P01' ||
     code === '57P03' ||
+    code === '08000' ||
+    code === '08003' ||
     code === '08006' ||
     code === '08001' ||
     code === 'ECONNRESET' ||
+    code === 'EPIPE' ||
     code === 'ETIMEDOUT' ||
     msg.includes('fetch failed') ||
     msg.includes('network') ||
@@ -121,9 +129,12 @@ export async function withPostgresRetry<T>(
   }
 }
 
-export function getSharedNeonPool(pgUrl: string): Pool {
+export function getSharedNeonPool(pgUrl: string): UnifiedPgPool {
+  if (!isNeonPostgresUrl(pgUrl)) {
+    return getSharedStandardPgPool(pgUrl) as unknown as UnifiedPgPool;
+  }
   if (globalThis.__newNutsPgPool && globalThis.__newNutsPgPoolUrl === pgUrl) {
-    return globalThis.__newNutsPgPool;
+    return globalThis.__newNutsPgPool as unknown as UnifiedPgPool;
   }
   if (globalThis.__newNutsPgPool) {
     globalThis.__newNutsPgPool.end().catch(() => {});
@@ -139,8 +150,10 @@ export function getSharedNeonPool(pgUrl: string): Pool {
   });
   globalThis.__newNutsPgPool = pool;
   globalThis.__newNutsPgPoolUrl = pgUrl;
-  return pool;
+  return pool as unknown as UnifiedPgPool;
 }
+
+export const getSharedPgPool = getSharedNeonPool;
 
 export function parseJsonPayload<T>(raw: unknown): T {
   if (typeof raw === 'string') return JSON.parse(raw) as T;

@@ -189,15 +189,18 @@ export default function AdminProductPricingEditor({
         </label>
         <div className="flex flex-wrap gap-2">
           {ALL_ROAST_OPTIONS.map((roast) => {
-            const checked = editingProduct.roastOptions.includes(roast);
+            const currentRoasts = Array.isArray(editingProduct.roastOptions)
+              ? editingProduct.roastOptions
+              : [];
+            const checked = currentRoasts.includes(roast);
             return (
               <button
                 key={roast}
                 type="button"
                 onClick={() => {
                   const next = checked
-                    ? editingProduct.roastOptions.filter((r) => r !== roast)
-                    : [...editingProduct.roastOptions, roast];
+                    ? currentRoasts.filter((r) => r !== roast)
+                    : [...currentRoasts, roast];
                   onChange({ ...editingProduct, roastOptions: next });
                 }}
                 className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition cursor-pointer ${

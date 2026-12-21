@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import { getDbAsync } from '@/lib/db';
+import { queryStorefrontDirect } from '@/lib/relational-queries';
 import { sanitizePublicStoreData } from '@/lib/auth';
 import {
   sortCategoriesForStorefront,
@@ -8,7 +8,7 @@ import {
 } from '@/lib/storefront-order';
 import ShopCatalogClient from '@/features/storefront/ShopCatalogClient';
 
-export const revalidate = 60;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: 'المتجر وجميع الأصناف | محمصة حفصة للبن والمكسرات',
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ShopPage() {
-  const db = await getDbAsync();
+  const db = await queryStorefrontDirect();
   const pub = sanitizePublicStoreData(db);
 
   const allCategories = pub.categories || [];

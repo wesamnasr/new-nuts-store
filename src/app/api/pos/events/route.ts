@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { getDbAsync } from '@/lib/db';
 import { verifyAdminRequest } from '@/lib/auth';
-import { computeLiveEventsSnapshot } from '@/core/queries/live-events.query';
+import { queryLiveEventsDirect } from '@/core/queries/live-events.query';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -45,6 +45,8 @@ export async function GET(request: NextRequest) {
     async start(controller) {
       let lastPendingOnlineId = '';
       let lastOrdersSignature = '';
+      let lastDbVersion: number | null = null;
+      let lastPendingOnlineCount = 0;
 
       const sendRaw = (chunk: string) => {
         if (closed) return;
@@ -59,13 +61,19 @@ export async function GET(request: NextRequest) {
         sendRaw(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
       };
 
-      sendRaw('retry: 5000\n\n');
+      sendRaw('retry: 10000\n\n');
 
       const pollOnce = async () => {
         if (closed) return;
         try {
-          const liveDb = await getDbAsync();
-          const snap = computeLiveEventsSnapshot(liveDb);
+          const direct = await queryLiveEventsDirect(lastDbVersion);
+          if (direct.version !== null) lastDbVersion = direct.version;
+          if (direct.unchanged || !direct.snapshot) {
+            sendEvent('heartbeat', { ts: Date.now(), pendingOnlineCount: lastPendingOnlineCount });
+            return;
+          }
+          const snap = direct.snapshot;
+          lastPendingOnlineCount = snap.pendingOnlineCount;
           const newestId = snap.newestPending?.id || '';
 
           if (!lastOrdersSignature) {
@@ -106,7 +114,7 @@ export async function GET(request: NextRequest) {
       await pollOnce();
       intervalId = setInterval(() => {
         void pollOnce();
-      }, 5000);
+      }, 15000);
 
       maxLifetimeTimer = setTimeout(() => {
         cleanup();

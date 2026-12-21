@@ -4,7 +4,6 @@
  * Strictly enforces No-Silent-Fallback when `DATABASE_URL` is configured (`AGENTS.md` §1).
  */
 
-import { neon } from '@neondatabase/serverless';
 import type {
   Category,
   Coupon,
@@ -14,6 +13,7 @@ import type {
   VipMember,
 } from '@/core/domain/types';
 import {
+  createSqlClient,
   getDbAsync,
   getPostgresUrl,
   parseJsonPayload,
@@ -31,8 +31,47 @@ import { upgradeLegacyProductName } from '@/lib/product-name-upgrades';
 import { getResolvedBarcodeLabelConfig } from '@/lib/barcode-label-config';
 import { ensureConfigRowExists, mapPayloadRows } from './shared';
 
+const STOREFRONT_PG_CACHE_TTL_MS = 30_000;
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __newNutsStorefrontCache: DatabaseSchema | undefined;
+  // eslint-disable-next-line no-var
+  var __newNutsStorefrontCacheTs: number | undefined;
+  // eslint-disable-next-line no-var
+  var __newNutsStorefrontInFlight: Promise<DatabaseSchema> | undefined;
+}
+
+export function invalidateStorefrontQueryCache(): void {
+  globalThis.__newNutsStorefrontCache = undefined;
+  globalThis.__newNutsStorefrontCacheTs = 0;
+}
+
 /**
- * Public Storefront Catalog Query (loads ONLY `store_config` + `categories` + `products` + active `coupons`).
+ * Lightweight Settings-Only Direct Query (reads ONLY the single `store_config` row — zero 22-table hydration).
+ */
+export async function queryStoreSettingsDirect(): Promise<StoreSettings | undefined> {
+  const pgUrl = getPostgresUrl();
+  if (!pgUrl) {
+    const db = await getDbAsync();
+    return db.settings;
+  }
+
+  if (
+    globalThis.__newNutsStorefrontCache &&
+    globalThis.__newNutsStorefrontCacheTs &&
+    Date.now() - globalThis.__newNutsStorefrontCacheTs < STOREFRONT_PG_CACHE_TTL_MS
+  ) {
+    return globalThis.__newNutsStorefrontCache.settings;
+  }
+
+  const configSlice = await ensureConfigRowExists(pgUrl);
+  return configSlice.settings;
+}
+
+/**
+ * Public Storefront Catalog Query (loads ONLY `store_config` + `categories` + `products` + active `coupons`)
+ * with 30s write-invalidated in-memory cache + in-flight deduplication to prevent redundant Neon wake-ups.
  */
 export async function queryStorefrontDirect(): Promise<DatabaseSchema> {
   const pgUrl = getPostgresUrl();
@@ -40,9 +79,22 @@ export async function queryStorefrontDirect(): Promise<DatabaseSchema> {
     return getDbAsync();
   }
 
-  return withPostgresRetry('queryStorefrontDirect', async () => {
+  if (
+    globalThis.__newNutsStorefrontCache &&
+    globalThis.__newNutsStorefrontCacheTs &&
+    Date.now() - globalThis.__newNutsStorefrontCacheTs < STOREFRONT_PG_CACHE_TTL_MS
+  ) {
+    return structuredClone(globalThis.__newNutsStorefrontCache);
+  }
+
+  if (globalThis.__newNutsStorefrontInFlight) {
+    const shared = await globalThis.__newNutsStorefrontInFlight;
+    return structuredClone(shared);
+  }
+
+  const inFlight = withPostgresRetry('queryStorefrontDirect', async () => {
     const configSlice = await ensureConfigRowExists(pgUrl);
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
     const [catRows, prodRows, couponRows] = await sql.transaction((txn) => [
       txn.query(`SELECT payload FROM categories ORDER BY sort_order ASC`),
       txn.query(`SELECT payload FROM products ORDER BY id ASC`),
@@ -61,7 +113,7 @@ export async function queryStorefrontDirect(): Promise<DatabaseSchema> {
         }
       : configSlice.settings;
 
-    return {
+    const snapshot: DatabaseSchema = {
       ...configSlice,
       settings: normalizedSettings,
       categories: mapPayloadRows<Category>(catRows).map((c) => ({
@@ -87,7 +139,18 @@ export async function queryStorefrontDirect(): Promise<DatabaseSchema> {
       roastingBatches: [],
       auditLogs: [],
     };
+    globalThis.__newNutsStorefrontCache = structuredClone(snapshot);
+    globalThis.__newNutsStorefrontCacheTs = Date.now();
+    return snapshot;
   });
+
+  globalThis.__newNutsStorefrontInFlight = inFlight;
+  try {
+    const res = await inFlight;
+    return structuredClone(res);
+  } finally {
+    globalThis.__newNutsStorefrontInFlight = undefined;
+  }
 }
 
 /**
@@ -106,7 +169,7 @@ export async function queryVipMemberDirect(normalizedPhone: string): Promise<{
 
   return withPostgresRetry('queryVipMemberDirect', async () => {
     const configSlice = await ensureConfigRowExists(pgUrl);
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
     const rows = await sql`SELECT payload FROM vip_members WHERE phone = ${normalizedPhone} LIMIT 1`;
     const member =
       Array.isArray(rows) && rows.length > 0 && rows[0]?.payload

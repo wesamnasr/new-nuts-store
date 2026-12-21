@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Barcode, Download, FileSpreadsheet, Package, Plus, Scale, ShoppingBag, TrendingUp, Upload } from 'lucide-react';
+import { Barcode, Download, FileSpreadsheet, ListOrdered, Package, Plus, Scale, ShoppingBag, TrendingUp, Upload } from 'lucide-react';
 import StatCard from '@/components/ui/StatCard';
 import ExportMenu from '@/components/ui/ExportMenu';
 import FilterToolbar from '@/components/ui/FilterToolbar';
@@ -13,6 +13,7 @@ import {
   downloadScaleUploadXlsx,
   formatCanonicalScaleBarcode,
 } from '@/lib/scale-plu';
+import { renumberScaleProductsByCategory } from '@/lib/scale-renumber';
 import { downloadCatalogExportWorkbook, downloadCatalogImportTemplate } from '@/modules/catalog/catalog-template';
 import { updateUrlQueryParams } from '@/lib/url-sync';
 import { ALL_ROAST_OPTIONS } from '@/features/admin/admin.constants';
@@ -117,15 +118,15 @@ export default function AdminProductsTab({
       if (productStockFilter === 'low' && (!p.inStock || (p.stockKg ?? 50) <= 0 || (p.stockKg ?? 50) > 5)) return false;
       if (productChannelFilter === 'pos' && p.showInPos === false) return false;
       if (productChannelFilter === 'pos_hidden' && p.showInPos !== false) return false;
-      if (productRoastFilter !== 'all' && !p.roastOptions.includes(productRoastFilter as RoastOption)) return false;
+      if (productRoastFilter !== 'all' && !(p.roastOptions || []).includes(productRoastFilter as RoastOption)) return false;
       if (productSearch.trim()) {
         const q = productSearch.trim().toLowerCase();
         return (
-          p.name.toLowerCase().includes(q) ||
-          p.subtitle.toLowerCase().includes(q) ||
-          p.origin.toLowerCase().includes(q) ||
+          (p.name || '').toLowerCase().includes(q) ||
+          (p.subtitle || '').toLowerCase().includes(q) ||
+          (p.origin || '').toLowerCase().includes(q) ||
           (p.badge || '').toLowerCase().includes(q) ||
-          p.slug.toLowerCase().includes(q) ||
+          (p.slug || '').toLowerCase().includes(q) ||
           productMatchesBarcodeQuery(p, productSearch)
         );
       }
@@ -218,6 +219,13 @@ export default function AdminProductsTab({
   const handleDeleteProduct = async (prodId: string) => {
     await updateStorePayload({ products: products.filter((p) => p.id !== prodId) }, 'تم حذف المنتج من الكتالوج');
   };
+  const handleRenumberScale = async () => {
+    const { products: renumbered, assignedCount } = renumberScaleProductsByCategory(products);
+    if (assignedCount <= 0) return;
+    const confirmed = window.confirm(`إعادة ترقيم أصناف الميزان من 1 إلى ${assignedCount} بالترتيب حسب الأقسام؟\n\nملاحظة: بعد الترقيم اضغط «ملف إكسيل الميزان» لرفع الترقيم الجديد على الميزان.`);
+    if (!confirmed) return;
+    await updateStorePayload({ products: renumbered }, `تم إعادة ترقيم ${assignedCount} صنف على الميزان من 1 إلى ${assignedCount} حسب الأقسام — حمّل ملف إكسيل الميزان لرفعه`);
+  };
 
   const resetAllFilters = () => {
     onProductSearchChange('');
@@ -287,11 +295,7 @@ export default function AdminProductsTab({
               type="button"
               onClick={async () => {
                 const count = await downloadScaleUploadXlsx(products);
-                if (count > 0) {
-                  showToast(
-                    `تم حفظ ملف رفع الميزان جاهزاً (${count} صنف — ٦ أعمدة بدون عناوين)`
-                  );
-                }
+                if (count > 0) showToast(`تم حفظ ملف رفع الميزان جاهزاً (${count} صنف — ٦ أعمدة بدون عناوين)`);
               }}
               className="min-h-[40px] bg-[#D4AF37] hover:bg-[#c49f2e] text-[#231710] text-xs font-extrabold px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-xs transition cursor-pointer"
               title="تحميل ملف إكسيل الميزان الجاهز للرفع المباشر على برنامج الميزان (٦ أعمدة بدون عناوين)"
@@ -299,6 +303,12 @@ export default function AdminProductsTab({
               <Scale className="w-4 h-4 text-[#231710]" />
               <span>ملف إكسيل الميزان</span>
             </button>
+            {isFullAdmin && (
+              <button type="button" disabled={saving} onClick={handleRenumberScale} className="min-h-[40px] bg-white hover:bg-[#FAF6F0] border border-[#D4AF37] text-[#231710] text-xs font-extrabold px-3 py-2 rounded-xl flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50" title="إعادة ترقيم أصناف الميزان بالتسلسل (1، 2، 3...) حسب الأقسام وتوحيد باركود النظام والميزان">
+                <ListOrdered className="w-4 h-4 text-[#9A6836]" />
+                <span>إعادة ترقيم الميزان</span>
+              </button>
+            )}
             <ExportMenu
               label="تصدير / تمبلت ▾"
               items={[

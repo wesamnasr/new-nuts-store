@@ -11,4 +11,6 @@ stress_*.mjs
 .env*
 .neon
 dist-desktop/
+.desktop-stage/
 exports/
+.tmp-hafsa-test-*/

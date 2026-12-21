@@ -88,7 +88,11 @@ async function main() {
   let removedCount = 0;
 
   for (const entry of entries) {
-    if (keepNames.has(entry.name)) continue;
+    if (
+      keepNames.has(entry.name) ||
+      entry.name.endsWith('-offline.bat') ||
+      entry.name.endsWith('-offline.js')
+    ) continue;
     const target = path.join(DIST_DIR, entry.name);
     try {
       fs.rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 });
@@ -102,6 +106,13 @@ async function main() {
   const { sha256: verifiedHash } = await computeFileHashes(installerPath);
   if (verifiedHash !== sha256) {
     throw new Error('SHA-256 verification mismatch after writing checksum file');
+  }
+
+  const stagedDir = path.join(ROOT, '.desktop-stage');
+  if (fs.existsSync(stagedDir)) {
+    try {
+      fs.rmSync(stagedDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 });
+    } catch {}
   }
 
   console.log(`[finalize-release] Cleaned ${removedCount} obsolete artifact(s) from dist-desktop/`);

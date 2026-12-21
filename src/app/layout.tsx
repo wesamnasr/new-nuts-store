@@ -3,16 +3,14 @@ import { Cairo, Tajawal } from 'next/font/google';
 import './globals.css';
 import { StoreProvider } from '@/context/StoreContext';
 import ThemeController from '@/components/ThemeController';
-import Navbar from '@/components/Navbar';
-import CartDrawer from '@/components/CartDrawer';
-import FloatingWhatsApp from '@/components/FloatingWhatsApp';
-import StickyCartBar from '@/components/StickyCartBar';
-import MobileBottomNav from '@/components/MobileBottomNav';
 import MarketingPixels from '@/components/MarketingPixels';
 import DesktopStatusBar from '@/components/desktop/DesktopStatusBar';
 import OfflineStatusBanner from '@/components/OfflineStatusBanner';
 import RouteScrollManager from '@/components/RouteScrollManager';
-import Footer from '@/components/Footer';
+import {
+  StorefrontFooterAndDrawersGate,
+  StorefrontHeaderGate,
+} from '@/components/StorefrontChromeGate';
 import {
   BRAND_NAME_AR,
   BRAND_NAME_EN,
@@ -155,6 +153,13 @@ export default function RootLayout({
                   var p = window.location.pathname || '';
                   var isCustomerDisplay = p === '/pos/customer-display' || p.indexOf('/pos/customer-display/') === 0;
                   if (
+                    navigator &&
+                    typeof navigator.userAgent === 'string' &&
+                    navigator.userAgent.indexOf('Electron') !== -1
+                  ) {
+                    document.documentElement.setAttribute('data-desktop-lite', 'true');
+                  }
+                  if (
                     !isCustomerDisplay && (
                       p === '/admin' || p.indexOf('/admin/') === 0 ||
                       p === '/pos' || p.indexOf('/pos/') === 0 ||
@@ -227,13 +232,9 @@ export default function RootLayout({
           <ThemeController />
           <DesktopStatusBar />
           <OfflineStatusBanner />
-          <Navbar />
+          <StorefrontHeaderGate />
           <main className="flex-1 min-w-0 w-full">{children}</main>
-          <CartDrawer />
-          <StickyCartBar />
-          <MobileBottomNav />
-          <FloatingWhatsApp />
-          <Footer />
+          <StorefrontFooterAndDrawersGate />
         </StoreProvider>
       </body>
     </html>

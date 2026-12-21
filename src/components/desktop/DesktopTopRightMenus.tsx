@@ -89,7 +89,6 @@ export default function DesktopTopRightMenus({
   }>({});
   const [updateInfo, setUpdateInfo] = useState<DesktopUpdatePayload | null>(null);
   const [updateProgress, setUpdateProgress] = useState<number | null>(null);
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -155,26 +154,6 @@ export default function DesktopTopRightMenus({
       if (next) void refreshDesktopState();
       return next;
     });
-  };
-
-  const handleCheckUpdates = async () => {
-    setOpenMenu(null);
-    setCheckingUpdate(true);
-    try {
-      const res = await bridge.checkForUpdates?.();
-      if (!res?.ok) {
-        notify('تعذر فحص التحديثات', res?.error || 'تأكد من اتصال الإنترنت');
-        return;
-      }
-      if (res.updateAvailable) {
-        setUpdateInfo(res);
-        notify(`يتوفر تحديث جديد v${res.latestVersion}`, res.releaseNotes || 'اضغط على زر التحديث للتثبيت');
-      } else {
-        notify('البرنامج محدّث لأحدث إصدار', `الإصدار الحالي v${res.currentVersion || cfg.appVersion || '1.2.0'}`);
-      }
-    } finally {
-      setCheckingUpdate(false);
-    }
   };
 
   const handleInstallUpdate = async () => {
@@ -409,22 +388,16 @@ export default function DesktopTopRightMenus({
             </div>
 
             <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900">
-              ✓ وضع العمل المحلي المستقل نشط — المزامنة تتم بأمر يدوي مباشر فقط
+              ✓ وضع العمل المحلي المستقل بدون سحابة نشط
             </div>
             <button
               type="button"
-              onClick={async () => {
-                setOpenMenu(null);
-                const res = await (bridge.reconnectCloud?.() ?? bridge.switchConnectionMode?.('remote'));
-                if (res && !res.ok) {
-                  notify('تعذر إتمام المزامنة اليدوية', res.error || 'تأكد من اتصال الإنترنت ثم أعد المحاولة');
-                } else {
-                  notify('تمت المزامنة اليدوية مع السحابة بنجاح', 'تم سحب تحديثات الموقع ورفع عمليات المحل');
-                }
-              }}
-              className="w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-slate-100 font-bold text-slate-800 cursor-pointer flex items-center gap-1.5"
+              disabled
+              aria-disabled="true"
+              title="المزامنة السحابية متوقفة مؤقتاً — النظام يعمل محلياً بالكامل"
+              className="w-full text-right px-2.5 py-1.5 rounded-lg bg-slate-50 font-bold text-slate-400 opacity-45 cursor-not-allowed flex items-center gap-1.5"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-emerald-700" />
+              <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
               <span>تنفيذ مزامنة يدوية مع السحابة الآن</span>
             </button>
 
@@ -434,15 +407,16 @@ export default function DesktopTopRightMenus({
                 onClick={async () => {
                   setOpenMenu(null);
                   const res = await bridge.runBackupNow?.();
+                  window.dispatchEvent(new CustomEvent('hafsa:desktop-backup-updated'));
                   notify(
-                    res?.ok ? 'تم حفظ النسخة الاحتياطية المحلية بنجاح' : 'تعذر أخذ النسخة الاحتياطية',
-                    res?.ok ? `${res.totalFiles || 1}/30 نسخة محفوظة` : res?.error
+                    res?.ok ? 'تم حفظ النسخة الاحتياطية المحلية الكاملة بنجاح' : 'تعذر أخذ النسخة الاحتياطية',
+                    res?.ok ? `${res.totalFiles || 1}/30 نسخة محفوظة على الجهاز` : res?.error
                   );
                 }}
                 className="w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-slate-100 font-bold text-slate-800 flex items-center gap-1.5 cursor-pointer"
               >
-                <HardDrive className="w-3.5 h-3.5 text-slate-500" />
-                <span>أخذ نسخة احتياطية محلية الآن</span>
+                <HardDrive className="w-3.5 h-3.5 text-emerald-700" />
+                <span>أخذ نسخة احتياطية محلية شاملة الآن</span>
               </button>
               <button
                 type="button"
@@ -457,12 +431,13 @@ export default function DesktopTopRightMenus({
               </button>
               <button
                 type="button"
-                disabled={checkingUpdate}
-                onClick={handleCheckUpdates}
-                className="w-full text-right px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 font-bold text-blue-900 flex items-center gap-1.5 cursor-pointer"
+                disabled
+                aria-disabled="true"
+                title="التحديثات الأونلاين متوقفة في الوضع المحلي المستقل"
+                className="w-full text-right px-2.5 py-1.5 rounded-lg bg-slate-50 font-bold text-slate-400 opacity-45 cursor-not-allowed flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>{checkingUpdate ? 'جاري الفحص...' : 'التحقق من التحديثات الأونلاين الآن'}</span>
+                <span>التحقق من التحديثات الأونلاين الآن</span>
               </button>
               <button
                 type="button"

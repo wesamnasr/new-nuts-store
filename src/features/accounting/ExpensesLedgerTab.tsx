@@ -12,6 +12,7 @@ import type {
 import { type DateRangePreset, generateExpensesLedgerCsv } from '@/lib/financials';
 import { TREASURY_ACCOUNT_META } from '@/lib/treasury';
 import { broadcastLiveSync } from '@/lib/live-sync';
+import { triggerDesktopCashDrawerAutoOpen } from '@/lib/desktop-cash-drawer';
 import {
   isAppOfflineNow,
   isLikelyOfflineError,
@@ -159,6 +160,9 @@ export default function ExpensesLedgerTab({
           body: payload as Record<string, unknown>,
           label: expenseModalMode === 'edit' ? 'تعديل مصروف' : 'تسجيل مصروف محاسبي',
         });
+        if (expenseModalMode !== 'edit') {
+          triggerDesktopCashDrawerAutoOpen();
+        }
       }
       setExpenseModalMode(null);
       setEditingExpenseTarget(null);
@@ -195,6 +199,9 @@ export default function ExpensesLedgerTab({
         });
         void onRefreshStore?.({ force: true });
         broadcastLiveSync('expense');
+        if (expenseModalMode !== 'edit') {
+          triggerDesktopCashDrawerAutoOpen();
+        }
       }
     } catch (err) {
       if (isLikelyOfflineError(err)) {
@@ -247,6 +254,9 @@ export default function ExpensesLedgerTab({
         setExpFeedback({ type: 'success', text: data.message || 'تم حذف المصروف ورد المبلغ للحساب' });
         void onRefreshStore?.({ force: true });
         broadcastLiveSync('expense');
+        if (expenseModalMode !== 'edit') {
+          triggerDesktopCashDrawerAutoOpen();
+        }
       }
     } catch (err) {
       if (isLikelyOfflineError(err)) {

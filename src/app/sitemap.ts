@@ -1,16 +1,17 @@
 import type { MetadataRoute } from 'next';
-import { getDbAsync, initialDatabase } from '@/lib/db';
+import { initialDatabase } from '@/lib/db';
+import { queryStorefrontDirect } from '@/lib/relational-queries';
 import { getSafeImageUrl } from '@/lib/defaults';
 import { SITE_URL, toAbsoluteUrl } from '@/lib/seo';
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
 
   let db = initialDatabase;
   try {
-    db = await getDbAsync();
+    db = await queryStorefrontDirect();
   } catch {
     db = initialDatabase;
   }

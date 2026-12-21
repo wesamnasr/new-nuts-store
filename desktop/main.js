@@ -2,19 +2,28 @@ const crypto = require('crypto');
 const { app, BrowserWindow, dialog, Menu, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { execFile, spawn } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 const { warmupDrawerWorker, shutdownDrawerWorker } = require('./printer');
-const { runLocalBackupNow } = require('./backup-manager');
-const { checkForDesktopUpdate } = require('./updater');
+const { runLocalBackupNow, runDirectSqliteVaultBackupSync } = require('./backup-manager');
 const { LocalOfflinePosStore } = require('./local-sqlite-store');
 const { registerDesktopIpcHandlers } = require('./ipc-handlers');
-const { createDesktopSyncEngine } = require('./sync-engine');
 const {
   DEFAULT_CLOUD_URL,
   createDesktopRuntimeHelpers,
   checkUrlReachable,
   waitForServer,
 } = require('./runtime-config');
+const {
+  applyLightweightChromiumFlags,
+  restoreAndFocusMainWindow,
+  createDesktopTrayManager,
+  buildMainSyncEngine,
+  checkDesktopUpdateWithEvents,
+  createSplashBrowserWindow,
+  createHardwareWizardBrowserWindow,
+} = require('./tray-lifecycle');
+
+applyLightweightChromiumFlags(app);
 
 const LOCAL_PORT = Number(process.env.MIZAN_DESKTOP_PORT || 3456);
 const LOCAL_IPC_SECRET = crypto.randomBytes(24).toString('hex');
@@ -48,6 +57,9 @@ let activeConnectionKind = 'local_hub';
 let lastUpdateInfo = null;
 let offlinePosStore = null;
 let desktopSyncEngine = null;
+let trayManager = null;
+let isExplicitQuitting = false;
+let shutdownCompleted = false;
 
 function getOfflinePosStore() {
   if (!offlinePosStore) {
@@ -69,56 +81,36 @@ const sendSyncEvent = (payload) => sendWindowEvent('mizan:sync-event', payload);
 
 function getDesktopSyncEngine() {
   if (!desktopSyncEngine) {
-    desktopSyncEngine = createDesktopSyncEngine({
+    desktopSyncEngine = buildMainSyncEngine({
+      app,
+      defaultCloudUrl: DEFAULT_CLOUD_URL,
+      readConfig,
+      saveConfig,
       getLocalBaseUrl: () => activeBaseUrl,
       getLocalIpcSecret: () => LOCAL_IPC_SECRET,
-      getCloudBaseUrl: () => (readConfig().remoteUrl || DEFAULT_CLOUD_URL).trim().replace(/\/+$/, ''),
-      getSyncSecret: () => (readConfig().backupSecret || '').trim(),
-      saveSyncSecret: (secret, cloudUrl) => {
-        const cur = readConfig();
-        saveConfig({
-          ...cur,
-          backupSecret: String(secret || '').trim(),
-          ...(cloudUrl ? { remoteUrl: String(cloudUrl).trim().replace(/\/+$/, '') } : {}),
-        });
-      },
-      getAppVersion: () => app.getVersion(),
-      onSyncEvent: (ev) => {
-        sendSyncEvent(ev);
-        if (ev.type === 'offline' || ev.type === 'sync_completed' || ev.type === 'bootstrap_completed') {
-          sendConnectionEvent({
-            type: ev.type,
-            activeConnectionKind,
-            activeBaseUrl,
-            cloudReachable: Boolean(ev.state?.cloudReachable),
-          });
-        }
-      },
+      sendSyncEvent,
+      sendConnectionEvent,
+      getActiveState: () => ({ activeConnectionKind, activeBaseUrl }),
     });
   }
   return desktopSyncEngine;
 }
 
 async function runDesktopUpdateCheck(silent = true) {
-  const cfg = readConfig();
-  const baseCloud = (cfg.remoteUrl || DEFAULT_CLOUD_URL).trim().replace(/\/+$/, '');
-  const manifestUrl = (cfg.updateManifestUrl || '').trim() || `${baseCloud}/api/desktop-update`;
-  const res = await checkForDesktopUpdate({
-    currentVersion: app.getVersion(),
-    manifestUrl,
+  const res = await checkDesktopUpdateWithEvents({
+    app,
+    defaultCloudUrl: DEFAULT_CLOUD_URL,
+    readConfig,
+    sendUpdateEvent,
+    silent,
   });
   lastUpdateInfo = res;
-  if (res.ok && res.updateAvailable) {
-    sendUpdateEvent({ type: 'available', ...res });
-  } else if (!silent) {
-    sendUpdateEvent({ type: res.ok ? 'up-to-date' : 'error', ...res });
-  }
   return res;
 }
 
-async function triggerLocalAutoBackup(force = false) {
+async function triggerLocalAutoBackup(force = false, reason = 'auto') {
   const cfg = readConfig();
-  if (!force && !cfg.autoBackupEnabled) {
+  if (!force && cfg.autoBackupEnabled === false) {
     return { ok: false, skippedDisabled: true };
   }
   const backupDir = resolveBackupDir(cfg);
@@ -130,35 +122,45 @@ async function triggerLocalAutoBackup(force = false) {
     localDbPath: PERSISTENT_SQLITE_PATH,
     localIpcSecret: LOCAL_IPC_SECRET,
     force,
+    reason,
   });
   const nextStatus = res.ok
     ? res.skippedAlreadyDoneToday
       ? 'تم أخذ نسخة اليوم بالفعل'
-      : `تم حفظ النسخة بنجاح (${res.totalFiles}/30)`
+      : `تم حفظ النسخة الشاملة بنجاح (${res.totalFiles}/30)`
     : res.error || 'تعذر أخذ النسخة الاحتياطية';
   saveConfig({
     ...readConfig(),
     ...(res.ok && res.savedAt ? { lastAutoBackupAt: res.savedAt } : {}),
     lastAutoBackupStatus: nextStatus,
   });
+  if (res.ok) {
+    sendConnectionEvent({
+      type: 'backup_completed',
+      activeConnectionKind,
+      activeBaseUrl,
+      cloudReachable: false,
+    });
+  }
   return res;
 }
 
 function startBackupScheduler() {
   if (backupBootTimer) clearTimeout(backupBootTimer);
   if (backupTimer) clearInterval(backupTimer);
+  // Automatic boot vault backup 4 seconds after window opens (non-blocking)
   backupBootTimer = setTimeout(() => {
-    triggerLocalAutoBackup(false).catch(() => {});
-  }, 15000);
+    triggerLocalAutoBackup(false, 'boot').catch(() => {});
+  }, 4000);
   backupTimer = setInterval(() => {
-    triggerLocalAutoBackup(false).catch(() => {});
+    triggerLocalAutoBackup(false, 'auto').catch(() => {});
   }, 6 * 60 * 60 * 1000);
 }
 
 function startAutoUpdateChecker() {
   if (updateCheckTimer) clearTimeout(updateCheckTimer);
   const cfg = readConfig();
-  if (cfg.autoCheckUpdates === false) return;
+  if (cfg.standaloneLocalOnly !== false || cfg.autoCheckUpdates !== true) return;
   updateCheckTimer = setTimeout(() => {
     runDesktopUpdateCheck(true).catch(() => {});
   }, 12000);
@@ -166,12 +168,21 @@ function startAutoUpdateChecker() {
 
 async function ensureLocalServer() {
   const persistentDbPath = ensurePersistentLocalDb();
+  const cfg = readConfig();
   const localUrl = `http://127.0.0.1:${LOCAL_PORT}`;
-  if (await checkUrlReachable(`${localUrl}/pos`, 1200)) {
+  if (await checkUrlReachable(`${localUrl}/api/health`, 700)) {
     return localUrl;
   }
 
+  const standaloneRootJs = path.join(APP_ROOT, 'server.js');
+  const standaloneNestedJs = path.join(APP_ROOT, '.next', 'standalone', 'server.js');
   const nextBin = path.join(APP_ROOT, 'node_modules', 'next', 'dist', 'bin', 'next');
+  const serverSpawnArgs = fs.existsSync(standaloneRootJs)
+    ? { args: [standaloneRootJs], cwd: APP_ROOT }
+    : fs.existsSync(standaloneNestedJs)
+      ? { args: [standaloneNestedJs], cwd: path.dirname(standaloneNestedJs) }
+      : { args: [nextBin, 'start', '-p', String(LOCAL_PORT), '-H', '127.0.0.1'], cwd: APP_ROOT };
+
   const env = {
     ...process.env,
     NODE_ENV: 'production',
@@ -179,16 +190,19 @@ async function ensureLocalServer() {
     HOSTNAME: '127.0.0.1',
     HAFSA_DB_PATH: persistentDbPath,
     HAFSA_SQLITE_PATH: PERSISTENT_SQLITE_PATH,
+    HAFSA_BACKUP_DIR: resolveBackupDir(cfg),
+    HAFSA_PERSISTENT_UPLOADS_DIR: path.join(PERSISTENT_DATA_DIR, 'uploads'),
     HAFSA_LOCAL_DB_ONLY: '1',
     HAFSA_LOCAL_SQLITE: '1',
     HAFSA_LOCAL_IPC_SECRET: LOCAL_IPC_SECRET,
     HAFSA_DESKTOP_HUB: '1',
+    NEXT_TELEMETRY_DISABLED: '1',
     ADMIN_SESSION_SECRET: LAUNCH_SIGNING_SECRET,
   };
 
   let stderrTail = '';
-  serverProcess = spawn(process.execPath, [nextBin, 'start', '-p', String(LOCAL_PORT), '-H', '127.0.0.1'], {
-    cwd: APP_ROOT,
+  serverProcess = spawn(process.execPath, serverSpawnArgs.args, {
+    cwd: serverSpawnArgs.cwd,
     env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
     stdio: ['ignore', 'ignore', 'pipe'],
     windowsHide: true,
@@ -200,7 +214,7 @@ async function ensureLocalServer() {
     });
   }
 
-  const ready = await waitForServer(`${localUrl}/pos`, 35000);
+  const ready = await waitForServer(`${localUrl}/api/health`, 35000);
   if (!ready) {
     const details = stderrTail.trim() ? `\n\nتفاصيل:\n${stderrTail.trim()}` : '';
     throw new Error(`تعذر تشغيل خادم النظام المحلي — تأكد من تنفيذ npm run build أولاً.${details}`);
@@ -220,17 +234,7 @@ async function resolveTargetBaseUrl() {
 }
 
 function createSplashWindow() {
-  splashWindow = new BrowserWindow({
-    width: 480,
-    height: 320,
-    frame: false,
-    resizable: false,
-    center: true,
-    alwaysOnTop: true,
-    icon: fs.existsSync(APP_ICON) ? APP_ICON : undefined,
-    backgroundColor: '#231710',
-  });
-  splashWindow.loadFile(path.join(__dirname, 'splash.html'));
+  splashWindow = createSplashBrowserWindow(APP_ICON);
 }
 
 function openHardwareWizardWindow() {
@@ -238,28 +242,11 @@ function openHardwareWizardWindow() {
     wizardWindow.focus();
     return;
   }
-  wizardWindow = new BrowserWindow({
-    width: 820,
-    height: 820,
-    minWidth: 660,
-    minHeight: 640,
-    parent: mainWindow || undefined,
-    modal: false,
-    center: true,
-    icon: fs.existsSync(APP_ICON) ? APP_ICON : undefined,
-    title: 'معالج اختبار وتوصيل أجهزة الكاشير والتحديثات — محمصة حفصة',
-    backgroundColor: '#FAF6F0',
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      additionalArguments: [`--hafsa-launch-id=${LAUNCH_SESSION_ID}`],
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-  });
-  wizardWindow.loadFile(path.join(__dirname, 'hardware-wizard.html'));
-  wizardWindow.on('closed', () => {
-    wizardWindow = null;
+  wizardWindow = createHardwareWizardBrowserWindow({
+    parent: mainWindow,
+    iconPath: APP_ICON,
+    launchSessionId: LAUNCH_SESSION_ID,
+    onClosed: () => { wizardWindow = null; },
   });
 }
 
@@ -271,21 +258,14 @@ function navigateTo(baseUrl, routePath) {
 
 async function reconnectToCloud() {
   const engine = getDesktopSyncEngine();
-  const syncRes = await engine.runSyncCycle({ forcePush: true, reason: 'manual_reconnect' });
+  const r = await engine.runSyncCycle({ forcePush: true, reason: 'manual_reconnect' });
   return {
-    ok: Boolean(syncRes.ok),
-    offline: Boolean(syncRes.offline),
-    unpaired: Boolean(syncRes.unpaired),
-    activeBaseUrl,
-    activeConnectionKind,
-    syncState: syncRes.state || engine.getState(),
-    error: syncRes.error || (syncRes.offline ? 'لا يوجد اتصال بالإنترنت حالياً — كل عملياتك محفوظة بأمان محلياً وستُزامَن تلقائياً فور عودة النت.' : undefined),
+    ok: Boolean(r.ok), offline: Boolean(r.offline), unpaired: Boolean(r.unpaired),
+    activeBaseUrl, activeConnectionKind, syncState: r.state || engine.getState(),
+    error: r.error || (r.offline ? 'لا يوجد اتصال بالإنترنت حالياً — كل عملياتك محفوظة محلياً.' : undefined),
   };
 }
-
-async function switchConnectionMode() {
-  return reconnectToCloud();
-}
+const switchConnectionMode = () => reconnectToCloud();
 
 async function clearDesktopAuthCookies() {
   try {
@@ -381,81 +361,133 @@ async function createMainWindow() {
 
   await clearDesktopAuthCookies();
   const initialRoute =
-    cfg.startRoute && cfg.startRoute !== '/' ? cfg.startRoute : '/admin?tab=overview';
+    cfg.startRoute && cfg.startRoute !== '/' ? cfg.startRoute : '/pos';
   await mainWindow.loadURL(`${activeBaseUrl}${initialRoute}`);
   splashWindow?.close();
   splashWindow = null;
   mainWindow.maximize();
   mainWindow.show();
 
+  mainWindow.on('close', (ev) => {
+    if (!isExplicitQuitting && readConfig().minimizeToTray !== false) {
+      ev.preventDefault();
+      mainWindow.hide();
+      triggerLocalAutoBackup(false, 'shift_close').catch(() => {});
+    }
+  });
+
+  trayManager = createDesktopTrayManager({
+    app,
+    iconPath: APP_ICON,
+    getMainWindow: () => mainWindow,
+    navigateToPos: () => navigateTo(activeBaseUrl, '/pos'),
+    onRunBackupNow: () => triggerLocalAutoBackup(true, 'manual').catch(() => {}),
+    onExplicitQuit: () => {
+      isExplicitQuitting = true;
+      killChildServer();
+      app.quit();
+    },
+  });
+  trayManager.ensureTray();
+
   warmupDrawerWorker();
   startBackupScheduler();
-  startAutoUpdateChecker();
-  getDesktopSyncEngine().start();
+  if (cfg.standaloneLocalOnly === false) {
+    startAutoUpdateChecker();
+    getDesktopSyncEngine().start();
+  }
 }
 
-app.whenReady().then(() => {
-  createMainWindow();
-  registerDesktopIpcHandlers({
-    app,
-    PUBLIC_ROOT,
-    PERSISTENT_DB_PATH: PERSISTENT_SQLITE_PATH,
-    getMainWindow: () => mainWindow,
-    getWizardWindow: () => wizardWindow,
-    getActiveBaseUrl: () => activeBaseUrl,
-    setActiveBaseUrl: (next) => {
-      activeBaseUrl = next;
-    },
-    getActiveConnectionKind: () => activeConnectionKind,
-    getLastUpdateInfo: () => lastUpdateInfo,
-    getOfflinePosStore,
-    getDesktopSyncEngine,
-    readConfig,
-    saveConfig,
-    resolveBackupDir,
-    applyAutoLaunch,
-    resolveTargetBaseUrl,
-    navigateTo,
-    switchConnectionMode,
-    reconnectToCloud,
-    openHardwareWizardWindow,
-    triggerLocalAutoBackup,
-    runDesktopUpdateCheck,
-    sendUpdateEvent,
-    killChildServer,
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    restoreAndFocusMainWindow(() => mainWindow);
   });
-});
+
+  app.whenReady().then(() => {
+    createMainWindow();
+    registerDesktopIpcHandlers({
+      app,
+      PUBLIC_ROOT,
+      PERSISTENT_DB_PATH: PERSISTENT_SQLITE_PATH,
+      getMainWindow: () => mainWindow,
+      getWizardWindow: () => wizardWindow,
+      getActiveBaseUrl: () => activeBaseUrl,
+      setActiveBaseUrl: (next) => {
+        activeBaseUrl = next;
+      },
+      getActiveConnectionKind: () => activeConnectionKind,
+      getLastUpdateInfo: () => lastUpdateInfo,
+      getOfflinePosStore,
+      getDesktopSyncEngine,
+      readConfig,
+      saveConfig,
+      resolveBackupDir,
+      applyAutoLaunch,
+      resolveTargetBaseUrl,
+      navigateTo,
+      switchConnectionMode,
+      reconnectToCloud,
+      openHardwareWizardWindow,
+      triggerLocalAutoBackup,
+      runDesktopUpdateCheck,
+      sendUpdateEvent,
+      killChildServer: () => {
+        isExplicitQuitting = true;
+        killChildServer();
+      },
+    });
+  });
+}
 
 function killChildServer() {
+  if (shutdownCompleted) return;
+  shutdownCompleted = true;
   desktopSyncEngine?.stop();
-  if (backupBootTimer) {
-    clearTimeout(backupBootTimer);
-    backupBootTimer = null;
-  }
-  if (backupTimer) {
-    clearInterval(backupTimer);
-    backupTimer = null;
-  }
-  if (updateCheckTimer) {
-    clearTimeout(updateCheckTimer);
-    updateCheckTimer = null;
-  }
+  if (backupBootTimer) { clearTimeout(backupBootTimer); backupBootTimer = null; }
+  if (backupTimer) { clearInterval(backupTimer); backupTimer = null; }
+  if (updateCheckTimer) { clearTimeout(updateCheckTimer); updateCheckTimer = null; }
+  trayManager?.destroyTray();
   shutdownDrawerWorker();
   if (serverProcess && !serverProcess.killed) {
     const pid = serverProcess.pid;
     try {
       if (process.platform === 'win32' && pid) {
-        execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {});
+        try { execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 2500 }); } catch {}
       } else {
         serverProcess.kill();
       }
     } catch {}
     serverProcess = null;
   }
+  try {
+    const cfg = readConfig();
+    if (cfg.autoBackupEnabled !== false) {
+      const res = runDirectSqliteVaultBackupSync({
+        backupDir: resolveBackupDir(cfg),
+        localDbPath: PERSISTENT_SQLITE_PATH,
+        reason: 'shutdown',
+      });
+      if (res?.ok) {
+        saveConfig({
+          ...cfg,
+          lastAutoBackupAt: new Date().toISOString(),
+          lastAutoBackupStatus: `نسخة إغلاق كاملة محفوظة (${res.vaultTotalFiles || 1}/30)`,
+        });
+      }
+    }
+  } catch {}
 }
 
-app.on('before-quit', killChildServer);
-app.on('window-all-closed', () => {
+app.on('before-quit', () => {
+  isExplicitQuitting = true;
   killChildServer();
-  if (process.platform !== 'darwin') app.quit();
+});
+app.on('window-all-closed', () => {
+  if (isExplicitQuitting || readConfig().minimizeToTray === false) {
+    killChildServer();
+    if (process.platform !== 'darwin') app.quit();
+  }
 });

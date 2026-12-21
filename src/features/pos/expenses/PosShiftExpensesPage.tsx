@@ -12,6 +12,7 @@ import {
   formatMoneyEgp,
   QUICK_EXPENSE_PRESETS,
 } from '@/features/pos/shift-drawer/shift-drawer.helpers';
+import { triggerDesktopCashDrawerAutoOpen } from '@/lib/desktop-cash-drawer';
 
 const DEFAULT_CATEGORIES: Array<{ key: string; label: string }> = [
   { key: 'packaging', label: 'أكياس وعلب وتغليف' },
@@ -103,6 +104,9 @@ export default function PosShiftExpensesPage({
     setNotes('');
     if (shouldPrint && created) {
       onPrintExpenseVoucher(created);
+    } else {
+      // Open cash drawer automatically even when saving an expense without printing
+      triggerDesktopCashDrawerAutoOpen();
     }
   };
 

@@ -428,7 +428,7 @@ export default function StorefrontProductsTab({
                   </button>
 
                   <Link
-                    href={`/product/${p.slug}`}
+                    href={`/product/${encodeURIComponent(p.slug || p.id)}`}
                     target="_blank"
                     className="p-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200"
                     title="فتح صفحة المنتج"

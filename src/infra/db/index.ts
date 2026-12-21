@@ -1,3 +1,4 @@
+export * from './pg-driver';
 export * from './client';
 export * from './schema';
 export * from './seed';

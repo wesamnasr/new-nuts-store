@@ -309,6 +309,17 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
       prod.showInPos = prod.showInPos !== false;
       prod.stockKg = typeof prod.stockKg === 'number' ? prod.stockKg : 50;
       prod.packagingCost = typeof prod.packagingCost === 'number' ? prod.packagingCost : 5;
+      if (!Array.isArray(prod.roastOptions)) prod.roastOptions = [];
+      if (!Array.isArray(prod.gallery)) prod.gallery = [];
+      if (!Array.isArray(prod.reviews)) prod.reviews = [];
+      if (typeof prod.description !== 'string') prod.description = prod.name || '';
+      if (typeof prod.subtitle !== 'string') prod.subtitle = '';
+      if (typeof prod.origin !== 'string') prod.origin = 'محمصة حفصة';
+      if (typeof prod.slug !== 'string' || !prod.slug.trim()) prod.slug = prod.id;
+      if (typeof prod.rating !== 'number' || !Number.isFinite(prod.rating)) prod.rating = 5;
+      if (typeof prod.reviewsCount !== 'number' || !Number.isFinite(prod.reviewsCount)) {
+        prod.reviewsCount = prod.reviews.length;
+      }
       if (typeof prod.inStock !== 'boolean') {
         prod.inStock = prod.stockKg > 0;
       }

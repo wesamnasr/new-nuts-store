@@ -1,10 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import {
-  AlertTriangle,
-  Cloud,
   CloudOff,
   HardDrive,
   Printer,
@@ -114,7 +112,6 @@ export default function DesktopStatusBar() {
   const [syncingNow, setSyncingNow] = useState(false);
   const [showSyncCenter, setShowSyncCenter] = useState(false);
   const [showActivation, setShowActivation] = useState(false);
-  const activationPromptedRef = useRef(false);
   const [syncState, setSyncState] = useState<DesktopSyncStateSnapshot | null>(null);
   const [status, setStatus] = useState<{
     connectionKind?: string;
@@ -127,21 +124,16 @@ export default function DesktopStatusBar() {
 
   const refreshStatus = useCallback(async (api: DesktopBridgeSnapshot) => {
     try {
-      const [cfg, syncRes] = await Promise.all([api.getConfig?.(), api.sync?.getStatus?.()]);
-      const nextSync = syncRes?.state || cfg?.syncState || null;
-      if (nextSync) {
-        setSyncState(nextSync);
-        if (!nextSync.bootstrapCompleted && !nextSync.paired && !activationPromptedRef.current) {
-          activationPromptedRef.current = true;
-          setShowActivation(true);
-        }
+      const cfg = await api.getConfig?.();
+      if (cfg?.syncState) {
+        setSyncState(cfg.syncState);
       }
       if (cfg) {
         setStatus({
           connectionKind: cfg.activeConnectionKind || 'local_hub',
           cloudUrl: cfg.remoteUrl || 'https://hafsahnuts.com',
           printerName: cfg.printerName || '',
-          appVersion: cfg.appVersion || '2.0.0',
+          appVersion: cfg.appVersion || '2.2.0',
           backupCount: cfg.backupStatus?.totalFiles ?? 0,
           backupMax: cfg.backupStatus?.maxFiles ?? 30,
         });
@@ -216,10 +208,12 @@ export default function DesktopStatusBar() {
       }
     });
 
+    const onBackupUpdated = () => void refreshStatus(api);
     window.addEventListener(OFFLINE_OUTBOX_CHANGED_EVENT, onOutboxChanged);
     window.addEventListener(CONNECTIVITY_CHANGED_EVENT, onConnChanged);
+    window.addEventListener('hafsa:desktop-backup-updated', onBackupUpdated);
 
-    // Calm 3-minute safety status refresh
+    // Calm 3-minute local IPC status refresh (zero network/cloud calls)
     const timer = window.setInterval(() => {
       if (!document.hidden) void refreshStatus(api);
     }, HYBRID_SYNC_CONFIG.OFFLINE_UPLOAD_SAFETY_MS);
@@ -227,6 +221,7 @@ export default function DesktopStatusBar() {
     return () => {
       window.removeEventListener(OFFLINE_OUTBOX_CHANGED_EVENT, onOutboxChanged);
       window.removeEventListener(CONNECTIVITY_CHANGED_EVENT, onConnChanged);
+      window.removeEventListener('hafsa:desktop-backup-updated', onBackupUpdated);
       unsubConn?.();
       unsubSync?.();
       unsubLiveMutations?.();
@@ -235,11 +230,6 @@ export default function DesktopStatusBar() {
   }, [refreshStatus, refreshStore, showToast]);
 
   if (!bridge || pathname?.startsWith('/storefront-preview')) return null;
-
-  const isPaired = Boolean(syncState?.paired);
-  const isCloudReachable = Boolean(syncState?.cloudReachable);
-  const pendingRevisions = syncState?.pendingRevisions ?? 0;
-  const quarantineCount = syncState?.quarantine?.length ?? 0;
 
   const handleManualSyncNow = async (forcePush = true) => {
     if (!bridge.sync?.syncNow) return;
@@ -329,55 +319,26 @@ export default function DesktopStatusBar() {
             <span>محلي فائق</span>
           </span>
 
-          {isPaired ? (
-            <button
-              type="button"
-              disabled={syncingNow}
-              onClick={() => void handleManualSyncNow(true)}
-              title="تنفيذ أمر مزامنة مباشر الآن (سحب التحديثات وطلبات المتجر ثم رفع عمليات المحل)"
-              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#D4AF37] hover:bg-[#c49f2e] text-[#231710] font-extrabold transition disabled:opacity-60 cursor-pointer"
-            >
-              <RefreshCw className={`w-3 h-3 ${syncingNow ? 'animate-spin' : ''}`} />
-              <span>{syncingNow ? 'جاري المزامنة...' : 'مزامنة الآن'}</span>
-            </button>
-          ) : null}
+          <button
+            type="button"
+            disabled
+            aria-disabled="true"
+            title="المزامنة السحابية متوقفة مؤقتاً — النظام يعمل محلياً بالكامل بسرعة فائقة وبدون إنترنت"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-800/70 text-slate-400 border border-slate-700/60 font-bold opacity-45 cursor-not-allowed"
+          >
+            <RefreshCw className="w-3 h-3" />
+            <span>مزامنة الآن</span>
+          </button>
 
           <button
             type="button"
-            onClick={() => setShowSyncCenter(true)}
-            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-bold transition cursor-pointer ${
-              quarantineCount > 0
-                ? 'bg-red-500/25 text-red-100 border border-red-400/50 hover:bg-red-500/35'
-                : !isPaired
-                  ? 'bg-[#D4AF37] text-[#231710] hover:bg-[#c49f2e]'
-                  : pendingRevisions > 0
-                    ? 'bg-amber-500/20 text-amber-200 border border-amber-400/40 hover:bg-amber-500/30'
-                    : isCloudReachable
-                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25'
-                      : 'bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700'
-            }`}
-            title="اضغط لفتح مركز المزامنة اليدوية ومراقبة طلبات الأونلاين"
+            disabled
+            aria-disabled="true"
+            title="الربط السحابي متوقف مؤقتاً — كافة البيانات محفوظة محلياً بأمان كامل"
+            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-800/70 text-slate-400 border border-slate-700/60 font-bold opacity-45 cursor-not-allowed"
           >
-            {syncingNow ? (
-              <RefreshCw className="w-3 h-3 animate-spin" />
-            ) : quarantineCount > 0 ? (
-              <AlertTriangle className="w-3 h-3" />
-            ) : isPaired && isCloudReachable ? (
-              <Cloud className="w-3 h-3" />
-            ) : (
-              <CloudOff className="w-3 h-3" />
-            )}
-            <span>
-              {quarantineCount > 0
-                ? `مراجعة مزامنة (${quarantineCount})`
-                : !isPaired
-                  ? 'ربط بالسحابة'
-                  : syncingNow
-                    ? 'تفاصيل المزامنة'
-                    : pendingRevisions > 0
-                      ? `بانتظار أمر مزامنة (${pendingRevisions})`
-                      : 'مزامنة يدوية'}
-            </span>
+            <CloudOff className="w-3 h-3" />
+            <span>ربط بالسحابة</span>
           </button>
 
           <button

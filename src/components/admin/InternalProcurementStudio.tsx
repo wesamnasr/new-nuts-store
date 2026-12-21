@@ -26,6 +26,7 @@ import {
 import { useStore } from '@/context/StoreContext';
 import { isAppOfflineNow, isLikelyOfflineError, markNetworkConnectivityState } from '@/lib/offline-data-cache';
 import { enqueueAdminOfflineMutation } from '@/lib/admin-offline-outbox';
+import { triggerDesktopCashDrawerAutoOpen } from '@/lib/desktop-cash-drawer';
 import { getProductStockUnitLabel, isUnitProduct } from '@/lib/pricing';
 import ShortagePurchaseOrderPanel from '@/features/procurement/ShortagePurchaseOrderPanel';
 import SuppliersDirectoryPanel from '@/features/procurement/SuppliersDirectoryPanel';
@@ -388,6 +389,7 @@ export default function InternalProcurementStudio({
         type: 'success',
         text: 'تم حفظ فاتورة التوريد محلياً (أوفلاين) — سيتم رفعها واعتمادها تلقائياً فور عودة الاتصال',
       });
+      triggerDesktopCashDrawerAutoOpen();
       resetDraftForm();
     };
     try {
@@ -422,6 +424,7 @@ export default function InternalProcurementStudio({
         type: 'success',
         text: `${data.message || 'تم تسجيل فاتورة التوريد بنجاح'}${hikeWarn}`,
       });
+      triggerDesktopCashDrawerAutoOpen();
       resetDraftForm();
       onCreated();
       onSuppliersUpdated?.();

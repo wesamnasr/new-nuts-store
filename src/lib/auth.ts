@@ -814,5 +814,46 @@ export function sanitizeStoreDataForRole(
   };
 }
 
+/**
+ * Projects a role-sanitized database snapshot into a lightweight operational payload
+ * for POS (`pos_catalog`) or Admin (`admin_slim`), omitting heavy historical ledgers
+ * (`auditLogs`, `journalEntries`, `stockMovements`) that dedicated tabs fetch on demand.
+ */
+export function projectStoreDataForOperationalView(
+  sanitized: DatabaseSchema,
+  viewMode?: string | null
+): DatabaseSchema {
+  if (viewMode === 'pos_catalog') {
+    return {
+      ...sanitized,
+      orders: [],
+      posShifts: [],
+      posExpenses: [],
+      posReturns: [],
+      supplyInvoices: [],
+      supplierPayments: [],
+      supplyReturns: [],
+      treasuryTransactions: [],
+      inventoryAdjustments: [],
+      warehouseTransfers: [],
+      roastingBatches: [],
+      stockMovements: [],
+      inventoryBatches: [],
+      journalEntries: [],
+      auditLogs: [],
+    };
+  }
+  if (viewMode === 'admin_slim') {
+    return {
+      ...sanitized,
+      stockMovements: [],
+      inventoryBatches: [],
+      journalEntries: [],
+      auditLogs: [],
+    };
+  }
+  return sanitized;
+}
+
 // Re-export CSV utilities from dedicated client-safe shared module
 export { generateOrdersCsv, escapeCsvField } from '@/lib/csv';

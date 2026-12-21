@@ -2,8 +2,8 @@
  * Shared Relational Query Helpers & Cairo Date Range SQL Bounds (`src/core/queries/shared.ts`)
  */
 
-import { neon } from '@neondatabase/serverless';
 import {
+  createSqlClient,
   ensurePostgresSchema,
   extractStoreConfigSlice,
   getDbAsync,
@@ -21,7 +21,7 @@ import {
 
 export async function ensureConfigRowExists(pgUrl: string): Promise<StoreConfigSlice> {
   return withPostgresRetry('ensureConfigRowExists', async () => {
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
     try {
       const rows = await sql`SELECT config FROM store_config WHERE id = 'main' LIMIT 1`;
       if (Array.isArray(rows) && rows.length > 0 && rows[0]?.config) {

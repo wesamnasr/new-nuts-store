@@ -58,10 +58,13 @@ export default function MarketingPixels() {
   ).trim();
 
   const staffRoute = isStaffPath(pathname);
+  const isDesktopApp =
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as { mizanDesktop?: { isDesktop?: boolean } }).mizanDesktop?.isDesktop);
 
   // 1. Initialize Meta Pixel once
   useEffect(() => {
-    if (staffRoute || typeof window === 'undefined') return;
+    if (staffRoute || isDesktopApp || typeof window === 'undefined') return;
     if (!isValidMetaPixelId(metaPixelId)) return;
     if (initializedMetaIdRef.current === metaPixelId) return;
 
@@ -98,11 +101,11 @@ export default function MarketingPixels() {
     } catch {
       // Ignore pixel init errors in restricted browsers
     }
-  }, [metaPixelId, staffRoute, pathname]);
+  }, [metaPixelId, staffRoute, isDesktopApp, pathname]);
 
   // 2. Initialize TikTok Pixel once
   useEffect(() => {
-    if (staffRoute || typeof window === 'undefined') return;
+    if (staffRoute || isDesktopApp || typeof window === 'undefined') return;
     if (!isValidTiktokPixelId(tiktokPixelId)) return;
     if (initializedTiktokIdRef.current === tiktokPixelId) return;
 
@@ -159,11 +162,11 @@ export default function MarketingPixels() {
     } catch {
       // Ignore TikTok pixel init errors
     }
-  }, [tiktokPixelId, staffRoute]);
+  }, [tiktokPixelId, staffRoute, isDesktopApp]);
 
   // 3. Track PageView on client-side SPA navigations
   useEffect(() => {
-    if (staffRoute || typeof window === 'undefined') return;
+    if (staffRoute || isDesktopApp || typeof window === 'undefined') return;
     if (!pathname || lastTrackedPathRef.current === pathname) return;
     lastTrackedPathRef.current = pathname;
 
@@ -178,7 +181,7 @@ export default function MarketingPixels() {
     } catch {
       // Ignore SPA pixel tracking errors
     }
-  }, [pathname, staffRoute]);
+  }, [pathname, staffRoute, isDesktopApp]);
 
   return null;
 }

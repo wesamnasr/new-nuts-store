@@ -233,12 +233,12 @@
 
   <!-- 3. Cloud / Local Connection & Startup Settings -->
   <div class="card tab-panel" id="panel-cloud">
-    <h2>٣. إعدادات الربط السحابي وبداية التشغيل على جهاز العميل</h2>
+    <h2>٣. إعدادات التشغيل المحلي المستقل وبداية التشغيل</h2>
     <div class="grid-2">
       <div>
-        <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">وضع الاتصال:</label>
-        <select id="modeSelect" style="width:100%;min-width:0;">
-          <option value="remote">السحابي المباشر (hafsahnuts.com + عمل أوفلاين تلقائي حتى ٣٠ يوماً ومزامنة فورية)</option>
+        <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">وضع التشغيل:</label>
+        <select id="modeSelect" style="width:100%;min-width:0;" disabled>
+          <option value="local_hub">محلي مستقل ١٠٠٪ على جهاز المحل (بدون إنترنت أو سحابة)</option>
         </select>
       </div>
       <div>
@@ -249,13 +249,17 @@
         </select>
       </div>
     </div>
-    <div style="margin-top: 8px;">
-      <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">رابط السيرفر السحابي:</label>
-      <input id="remoteUrlInput" type="text" dir="ltr" style="width:100%;" placeholder="https://hafsahnuts.com" />
+    <div style="margin-top: 8px; opacity: 0.45;">
+      <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">رابط السيرفر السحابي (متوقف مؤقتاً في الوضع المحلي):</label>
+      <input id="remoteUrlInput" type="text" dir="ltr" style="width:100%;" placeholder="https://hafsahnuts.com" disabled />
     </div>
     <label class="check-row">
       <input type="checkbox" id="openAtLoginCheck" />
       <span>تشغيل برنامج محمصة حفصة تلقائياً عند فتح الويندوز</span>
+    </label>
+    <label class="check-row">
+      <input type="checkbox" id="minimizeToTrayCheck" checked />
+      <span>إبقاء البرنامج جاهزاً في شريط المهام بجانب الساعة عند إغلاق النافذة لفتح فوري طوال اليوم</span>
     </label>
     <div class="row" style="margin-top: 12px; justify-content: flex-end;">
       <button class="btn-green" id="btnSaveConfig">حفظ وتطبيق الإعدادات الآن</button>
@@ -279,45 +283,43 @@
       </div>
     </div>
     <div style="margin-top: 10px;">
-      <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">
-        رمز النسخ الاحتياطي (يُنسخ مرة واحدة من لوحة المدير ← الإعدادات ← النسخ الاحتياطي):
-      </label>
       <div class="row">
         <input
           id="backupSecretInput"
           type="password"
           dir="ltr"
-          style="flex:1;"
-          placeholder="الصق رمز HFSB-... هنا ثم اضغط حفظ وتطبيق"
+          style="flex:1; opacity: 0.45;"
+          disabled
+          placeholder="رمز المزامنة السحابية متوقف — النسخ المحلي الشامل يعمل تلقائياً بدون رمز"
         />
-        <button class="btn-primary" id="btnRunBackupNow">أخذ نسخة محلية الآن</button>
+        <button class="btn-primary" id="btnRunBackupNow">أخذ نسخة شاملة الآن</button>
       </div>
     </div>
     <div id="backupStatusBox" class="status info" style="display:block;">جاري قراءة حالة النسخ الاحتياطي المحلي...</div>
     <p class="hint">
-      النسخ الاحتياطي يُحفظ محلياً فقط على قرص هذا الجهاز (منزوع كلمات المرور، ولا يُرسل عبر تليجرام)، دون فتح أي صلاحيات مالية لحساب الكاشير.
+      يتم حفظ نسخة قاعدة البيانات الكاملة (شاملة الحسابات والفواتير والورديات والأصناف) تلقائياً على القرص عند فتح البرنامج، وعند إغلاق كل وردية، وعند إغلاق البرنامج.
     </p>
   </div>
 
   <!-- 5. Online Auto-Updater & Persistent Data Protection -->
   <div class="card tab-panel" id="panel-updates">
-    <h2>٥. التحديثات الأونلاين وحماية البيانات (لا تُمسح البيانات عند التحديث أبداً)</h2>
+    <h2>٥. معلومات الإصدار ومسار قاعدة البيانات المحمية</h2>
     <div class="row" style="margin-bottom: 8px;">
-      <span style="font-size:12px;font-weight:800;">الإصدار الحالي: <span id="appVersionBadge">1.2.0</span></span>
-      <button class="btn-primary" id="btnCheckUpdates">التحقق من وجود تحديثات أونلاين الآن</button>
+      <span style="font-size:12px;font-weight:800;">الإصدار الحالي: <span id="appVersionBadge">2.2.0</span></span>
+      <button class="btn-primary" id="btnCheckUpdates" disabled style="opacity:0.45;cursor:not-allowed;" title="الفحص الأونلاين متوقف في الوضع المحلي المستقل">التحقق من وجود تحديثات أونلاين الآن</button>
       <button class="btn-green" id="btnInstallUpdate" style="display:none;">تحميل وتثبيت التحديث الجديد</button>
     </div>
     <div style="margin-top: 6px;">
       <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">مسار قاعدة البيانات الدائم المحمي من المسح عند التحديث:</label>
       <input id="persistentDbPathInput" type="text" dir="ltr" readonly style="width:100%;font-size:11px;" />
     </div>
-    <div style="margin-top: 8px;">
-      <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">رابط فحص التحديثات المخصص (اختياري — اتركه فارغاً للفحص التلقائي من hafsahnuts.com أو ضع رابط GitHub Releases API):</label>
-      <input id="updateManifestInput" type="text" dir="ltr" style="width:100%;" placeholder="https://hafsahnuts.com/api/desktop-update" />
+    <div style="margin-top: 8px; opacity: 0.45;">
+      <label style="font-size:11px;font-weight:700;display:block;margin-bottom:4px;">رابط فحص التحديثات الأونلاين (متوقف مؤقتاً):</label>
+      <input id="updateManifestInput" type="text" dir="ltr" style="width:100%;" placeholder="https://hafsahnuts.com/api/desktop-update" disabled />
     </div>
-    <label class="check-row">
-      <input type="checkbox" id="autoCheckUpdatesCheck" checked />
-      <span>فحص التحديثات الأونلاين تلقائياً في الخلفية عند كل فتح للبرنامج</span>
+    <label class="check-row" style="opacity: 0.45;">
+      <input type="checkbox" id="autoCheckUpdatesCheck" disabled />
+      <span>فحص التحديثات الأونلاين تلقائياً في الخلفية</span>
     </label>
     <div id="updateStatusBox" class="status"></div>
   </div>
@@ -344,6 +346,7 @@
     const startRouteSelect = document.getElementById('startRouteSelect');
     const remoteUrlInput = document.getElementById('remoteUrlInput');
     const openAtLoginCheck = document.getElementById('openAtLoginCheck');
+    const minimizeToTrayCheck = document.getElementById('minimizeToTrayCheck');
     const autoBackupCheck = document.getElementById('autoBackupCheck');
     const backupDirInput = document.getElementById('backupDirInput');
     const backupSecretInput = document.getElementById('backupSecretInput');
@@ -365,14 +368,14 @@
 
     function renderBackupSummary(cfg) {
       const st = cfg.backupStatus || {};
-      const secretState = cfg.backupSecretConfigured ? 'الرمز مضبوط ✓' : 'الرمز غير مضبوط بعد';
+      const vaultCount = st.vaultTotalFiles ?? st.totalFiles ?? 0;
       const lastStr = st.latestDate
         ? new Date(st.latestDate).toLocaleString('ar-EG') + ` (${st.latestSizeKb || 0} KB)`
-        : 'لا توجد نسخ محفوظة بعد';
+        : 'سيتم الحفظ تلقائياً';
       showStatus(
         backupStatusBox,
-        cfg.backupSecretConfigured || st.totalFiles > 0 ? 'ok' : 'info',
-        `${secretState} • المحفوظ: ${st.totalFiles || 0} / ${st.maxFiles || 30} نسخة • آخر نسخة: ${lastStr}`
+        vaultCount > 0 || st.totalFiles > 0 ? 'ok' : 'info',
+        `نسخ الخزنة الشاملة المحفوظة: ${vaultCount} / ${st.maxFiles || 30} نسخة • آخر نسخة: ${lastStr}`
       );
     }
 
@@ -387,27 +390,22 @@
         if (cfg.printerName === p.name) opt.selected = true;
         printerSelect.appendChild(opt);
       });
-      modeSelect.value = 'remote';
+      modeSelect.value = 'local_hub';
       startRouteSelect.value = cfg.startRoute === '/pos' ? '/pos' : '/admin?tab=overview';
       remoteUrlInput.value = cfg.remoteUrl || 'https://hafsahnuts.com';
       const printEngineSelect = document.getElementById('printEngineSelect');
       if (printEngineSelect) printEngineSelect.value = cfg.printEngine || 'auto';
       drawerProfileSelect.value = cfg.drawerProfile || 'strong_100ms';
-      openAtLoginCheck.checked = Boolean(cfg.openAtLogin);
+      openAtLoginCheck.checked = cfg.openAtLogin !== false;
+      if (minimizeToTrayCheck) minimizeToTrayCheck.checked = cfg.minimizeToTray !== false;
       autoBackupCheck.checked = cfg.autoBackupEnabled !== false;
       backupDirInput.value = cfg.backupDir || '';
-      appVersionBadge.textContent = 'v' + (cfg.appVersion || '1.2.0');
+      appVersionBadge.textContent = 'v' + (cfg.appVersion || '2.2.0');
       persistentDbPathInput.value = cfg.persistentDbPath || '';
       updateManifestInput.value = cfg.updateManifestUrl || '';
-      autoCheckUpdatesCheck.checked = cfg.autoCheckUpdates !== false;
-      backupSecretInput.placeholder = cfg.backupSecretConfigured
-        ? 'تم حفظ رمز النسخ الاحتياطي ✓ (اتركه فارغاً للإبقاء عليه أو الصق رمزاً جديداً للتغيير)'
-        : 'الصق رمز HFSB-... هنا ثم اضغط حفظ وتطبيق';
+      autoCheckUpdatesCheck.checked = false;
       renderBackupSummary(cfg);
-      connBadge.textContent =
-        cfg.activeConnectionKind === 'remote'
-          ? 'متصل بالسحابة: ' + (cfg.activeBaseUrl || 'hafsahnuts.com')
-          : 'أوفلاين طارئ (سيعود للسحابة تلقائياً)';
+      connBadge.textContent = 'وضع محلي مستقل فائق السرعة (بدون سحابة)';
     }
 
     document.getElementById('btnChooseBackupDir').addEventListener('click', async () => {
@@ -621,6 +619,7 @@
         printEngine: document.getElementById('printEngineSelect')?.value || 'auto',
         drawerProfile: drawerProfileSelect.value,
         openAtLogin: openAtLoginCheck.checked,
+        minimizeToTray: minimizeToTrayCheck ? minimizeToTrayCheck.checked : true,
         autoBackupEnabled: autoBackupCheck.checked,
         updateManifestUrl: updateManifestInput.value.trim(),
         autoCheckUpdates: autoCheckUpdatesCheck.checked,

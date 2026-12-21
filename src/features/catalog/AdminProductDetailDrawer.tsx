@@ -47,11 +47,13 @@ export default function AdminProductDetailDrawer({
   );
   const dUnit = isUnitProduct(detailProd);
   const dStockUnit = getProductStockUnitLabel(detailProd);
+  const dWeights = Array.isArray(detailProd.weights) ? detailProd.weights : [];
+  const dRoastOptions = Array.isArray(detailProd.roastOptions) ? detailProd.roastOptions : [];
   const dRetail = dUnit
-    ? detailProd.unitPrice ?? detailProd.weights[0]?.price ?? detailProd.pricePerKg ?? 0
+    ? detailProd.unitPrice ?? dWeights[0]?.price ?? detailProd.pricePerKg ?? 0
     : typeof detailProd.pricePerKg === 'number' && detailProd.pricePerKg > 0
       ? detailProd.pricePerKg
-      : detailProd.weights[0]?.price || 0;
+      : dWeights[0]?.price || 0;
   const storedRawCost = dUnit
     ? detailProd.unitCost ?? detailProd.costPerKg
     : detailProd.costPerKg;
@@ -155,7 +157,7 @@ export default function AdminProductDetailDrawer({
         <div className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-2">
           <div className="font-bold text-slate-900">الأوزان والأسعار</div>
           <div className="grid grid-cols-2 gap-1.5">
-            {detailProd.weights.map((w) => (
+            {dWeights.map((w) => (
               <div
                 key={w.id}
                 className="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200"
@@ -195,11 +197,11 @@ export default function AdminProductDetailDrawer({
         )}
 
         {/* Roast Options */}
-        {detailProd.roastOptions.length > 0 && (
+        {dRoastOptions.length > 0 && (
           <div className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-2">
             <div className="font-bold text-slate-900">خيارات التحميص / التحضير</div>
             <div className="flex flex-wrap gap-1.5">
-              {detailProd.roastOptions.map((r) => (
+              {dRoastOptions.map((r) => (
                 <span key={r} className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 font-bold text-slate-700">
                   {r}
                 </span>
@@ -250,7 +252,7 @@ export default function AdminProductDetailDrawer({
             </button>
           )}
           <Link
-            href={`/product/${detailProd.slug}`}
+            href={`/product/${encodeURIComponent(detailProd.slug || detailProd.id)}`}
             target="_blank"
             className="min-h-[40px] px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl font-bold flex items-center gap-1"
           >

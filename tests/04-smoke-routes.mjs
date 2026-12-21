@@ -305,7 +305,7 @@ try {
       inlineReceiptImages,
     } = printerMod;
 
-    // Cash-only positive cases
+    // Positive cases: ANY fresh invoice (all payment methods), return, expense, or purchase/supply invoice opens the drawer
     assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'receipt', paymentMethod: 'cod', isReprint: false }), true);
     assert.equal(
       shouldAllowCashDrawerKick({
@@ -316,37 +316,33 @@ try {
       }),
       true
     );
+    for (const method of ['card', 'vodafone_cash', 'instapay', 'credit', 'vip_wallet']) {
+      assert.equal(
+        shouldAllowCashDrawerKick({ openDrawer: true, mode: 'receipt', paymentMethod: method }),
+        true,
+        `Drawer must auto-kick on fresh invoice issued via ${method}`
+      );
+    }
     assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'return', refundMethod: 'cash' }), true);
     assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'return', refundMethod: 'cash_drawer' }), true);
     assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'expense' }), true);
+    assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'supply' }), true);
 
-    // Every ESC p / DLE DC4 drawer pulse byte MUST stay <= 0x78 (< 128) so signed-int8 STM32 firmwares never drop pulses
+    // Every ESC p / DLE DC4 drawer pulse byte MUST stay <= 0x78 (< 128) and MUST NOT prepend ESC @ (1B 40) reset
     for (const [pKey, pDef] of Object.entries(printerMod.DRAWER_PROFILES)) {
       if (!pDef.hexBytes) continue;
+      assert.equal(
+        pDef.hexBytes.startsWith('1B,40'),
+        false,
+        `Drawer profile ${pKey} must not prepend ESC @ reset before ESC p kick`
+      );
       for (const hex of pDef.hexBytes.split(',')) {
         const val = parseInt(hex.trim(), 16);
         assert.ok(val < 0x80, `Drawer profile ${pKey} byte 0x${hex} must be < 0x80 for signed-char firmware safety`);
       }
     }
 
-    // Non-cash / Reprint / Non-receipt MUST NEVER kick drawer
-    for (const nonCash of ['card', 'vodafone_cash', 'instapay', 'credit', 'vip_wallet']) {
-      assert.equal(
-        shouldAllowCashDrawerKick({ openDrawer: true, mode: 'receipt', paymentMethod: nonCash }),
-        false,
-        `Drawer MUST NOT auto-kick for ${nonCash}`
-      );
-    }
-    assert.equal(
-      shouldAllowCashDrawerKick({
-        openDrawer: true,
-        mode: 'receipt',
-        paymentMethod: 'split',
-        paymentSplits: [{ method: 'card', amount: 100 }, { method: 'instapay', amount: 50 }],
-      }),
-      false,
-      'Split without cash portion must NOT kick drawer'
-    );
+    // Reprints & non-financial printouts (Z-report / Sticker / Barista Prep) MUST NEVER auto-kick drawer
     assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'receipt', paymentMethod: 'cod', isReprint: true }), false);
     assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'zreport', paymentMethod: 'cod' }), false);
     assert.equal(shouldAllowCashDrawerKick({ openDrawer: true, mode: 'sticker', paymentMethod: 'cod' }), false);
@@ -1064,11 +1060,13 @@ try {
       },
     ];
     assert.ok(freshDb.products.length >= 2, 'Catalog must have at least 2 products');
-    const targetOrig = structuredClone(freshDb.products[0]);
+    const targetIdx = freshDb.products.findIndex((p) => p.showInPos !== false && p.sellingMode !== 'unit');
+    assert.ok(targetIdx >= 0, 'Catalog must have at least one POS-visible weight product');
+    const targetOrig = structuredClone(freshDb.products[targetIdx]);
     targetOrig.stockKg = Math.max(10, Number(targetOrig.stockKg || 0));
     targetOrig.inStock = true;
-    freshDb.products[0] = targetOrig;
-    const otherProd = freshDb.products[1];
+    freshDb.products[targetIdx] = targetOrig;
+    const otherProd = freshDb.products.find((p, i) => i !== targetIdx && p.showInPos !== false);
     dbStore.saveDb(freshDb);
 
     const primaryCode = '6223001110001';
@@ -1354,7 +1352,7 @@ try {
         accountant: ['overview', 'accounting_portal', 'cashier_portal', 'orders', 'products'],
       },
     };
-    const testProd = freshDb.products.find((p) => Number(p.stockKg || 0) >= 2 && Array.isArray(p.weights) && p.weights.length > 0);
+    const testProd = freshDb.products.find((p) => p.showInPos !== false && Number(p.stockKg || 0) >= 2 && Array.isArray(p.weights) && p.weights.length > 0);
     assert.ok(testProd, 'Seed DB must have an in-stock product');
     testProd.stockKg = Math.max(10, Number(testProd.stockKg || 0));
     testProd.inStock = true;
@@ -2370,7 +2368,7 @@ try {
 
     const shopPageSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/app/shop/page.tsx'), 'utf8');
     assert.equal(shopPageSrc.includes("'use client'"), false, '/shop page.tsx must be an SSR Server Component');
-    assert.ok(shopPageSrc.includes('ShopCatalogClient') && shopPageSrc.includes('getDbAsync'), '/shop page.tsx must hydrate ShopCatalogClient on the server');
+    assert.ok(shopPageSrc.includes('ShopCatalogClient') && shopPageSrc.includes('queryStorefrontDirect'), '/shop page.tsx must hydrate ShopCatalogClient on the server via queryStorefrontDirect');
 
     const storeCtxSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/context/StoreContext.tsx'), 'utf8');
     assert.ok(storeCtxSrc.includes('/api/vip?phone='), 'StoreContext must fetch public VIP balance via /api/vip?phone=');
@@ -2928,7 +2926,7 @@ try {
     );
     assert.equal(openShiftRes.status, 200, 'Opening shift for actor tracking test must succeed');
 
-    const prod = db.products.find((p) => p.inStock && (p.weights?.length || 0) > 0);
+    const prod = db.products.find((p) => p.showInPos !== false && p.inStock && (p.weights?.length || 0) > 0);
     assert.ok(prod, 'Test product must exist');
     const w = prod.weights[0];
 
@@ -4286,7 +4284,7 @@ try {
     const scanCashew5 = pricingMod.parseScaleBarcode(`20${pad5(cashewProd.pluCode)}002501`, seedDb.products);
     assert.equal(scanCashew5?.product.id, 'prod-b2-02', 'U-POS 5-digit Cashew weight sticker must map to prod-b2-02');
     assert.equal(scanCashew5?.weightGrams, 250);
-    assert.equal(scanCashew5?.calc.unitPrice, 205);
+    assert.equal(scanCashew5?.calc.unitPrice, Math.round(cashewProd.pricePerKg * 0.25));
 
     const scanLegacyUncollided4 = pricingMod.parseScaleBarcode(`20${pad4(cashewProd.pluCode)}0025008`, seedDb.products);
     assert.equal(scanLegacyUncollided4?.product.id, 'prod-b2-02', 'Uncollided legacy 4-digit PLU 8 sticker must still resolve to prod-b2-02');
@@ -4524,13 +4522,17 @@ try {
     assert.equal(scanPlu30_500?.product.pluCode, 30, 'PLU 30 at 500g must resolve to PLU 30 (not PLU 3)');
     assert.equal(scanPlu30_500?.weightGrams, 500);
 
-    const scanChickpeas40_500 = pricingMod.parseScaleBarcode('2000040005004', seedDb.products);
-    assert.equal(scanChickpeas40_500?.product.id, 'prod-hf-s4', 'PLU 40 at 500g must resolve strictly to Chickpeas (prod-hf-s4)');
-    assert.equal(scanChickpeas40_500?.weightGrams, 500);
+    const scanPlu40_500 = pricingMod.parseScaleBarcode('2000040005004', seedDb.products);
+    assert.equal(scanPlu40_500?.product.pluCode, 40, 'PLU 40 at 500g must resolve to PLU 40 (not PLU 4)');
+    assert.equal(scanPlu40_500?.weightGrams, 500);
 
-    const scanChickpeas40_1000 = pricingMod.parseScaleBarcode('2000040010000', seedDb.products);
-    assert.equal(scanChickpeas40_1000?.product.id, 'prod-hf-s4', 'PLU 40 at 1000g must resolve strictly to Chickpeas (prod-hf-s4)');
-    assert.equal(scanChickpeas40_1000?.weightGrams, 1000);
+    const scanPlu43_500 = pricingMod.parseScaleBarcode('2000043005001', seedDb.products);
+    assert.equal(scanPlu43_500?.product.id, 'prod-b2-22', 'PLU 43 at 500g must resolve strictly to Fancy Coffee Chocolate (prod-b2-22)');
+    assert.equal(scanPlu43_500?.weightGrams, 500);
+
+    const scanPlu43_1000 = pricingMod.parseScaleBarcode('2000043010007', seedDb.products);
+    assert.equal(scanPlu43_1000?.product.id, 'prod-b2-22', 'PLU 43 at 1000g must resolve strictly to Fancy Coffee Chocolate (prod-b2-22)');
+    assert.equal(scanPlu43_1000?.weightGrams, 1000);
 
     const scanPlu50_500 = pricingMod.parseScaleBarcode('2000050005003', seedDb.products);
     assert.equal(scanPlu50_500?.product.pluCode, 50, 'PLU 50 at 500g must resolve to PLU 50 (not PLU 5)');
@@ -4623,8 +4625,8 @@ try {
     assert.equal(afterDb.orders[0].id, 'live-order-today-1');
 
     const syncedChickpeas = afterDb.products.find((p) => p.id === 'prod-hf-s4');
-    assert.equal(syncedChickpeas.pluCode, 40, 'Chickpeas must be synced to PLU 40');
-    assert.equal(syncedChickpeas.barcode, '200040');
+    assert.equal(syncedChickpeas.pluCode, undefined, 'Hidden chickpeas must no longer hold legacy colliding PLU 17');
+    assert.equal(syncedChickpeas.showInPos, false);
     assert.equal(syncedChickpeas.stockKg, 8.6, 'Live reduced stock on Chickpeas (8.6 kg) must be preserved');
 
     const syncedT3 = afterDb.products.find((p) => p.id === 'prod-hf-01');
@@ -5374,20 +5376,44 @@ try {
       ];
       dbStore.saveDb(testDb);
 
-      // 1. Canonical 6-column NO-HEADER rows include all 64 weight items (20 / 90) + all 8 scale-linked piece items (29 / 365)
+      // 1. Canonical 6-column NO-HEADER rows include all 47 weight items (20 / 90) + all 8 scale-linked piece items (29 / 365) = contiguous 1..55
+      const renumberMod = h.loadSrc('lib/scale-renumber.ts');
       const rows = scalePlu.buildScaleUploadRows(testDb.products);
-      assert.ok(rows.length >= 72, `Expected >= 72 scale rows (64 weight + 8 piece), got ${rows.length}`);
+      assert.equal(rows.length, 55, `Expected exact 55 sequential scale rows (47 weight + 8 honey), got ${rows.length}`);
       assert.equal(rows[0].length, 6, 'Scale row must have strictly 6 columns');
       assert.equal(typeof rows[0][0], 'number', 'Row 1 Col A must be numeric PLU (ZERO header row!)');
       assert.equal(rows[0][0], 1, 'First row must start at PLU 1');
       assert.equal(rows[0][1], 1, 'Col B (LFCode) must match PLU 1');
       assert.equal(rows[0][4], 20, 'Weight PLU 1 must use prefix 20');
       assert.equal(rows[0][5], 90, 'Weight PLU 1 must use 90-day shelf life');
+      assert.equal(rows[rows.length - 1][0], 55, 'Last row must end cleanly at PLU 55 with zero gaps');
 
-      const honey19 = rows.find((r) => r[0] === 19);
-      assert.ok(honey19, 'Honey PLU 19 (unit with pluCode=19) must be included in unified scale upload file');
-      assert.equal(honey19[4], 29, 'Unit PLU 19 must use piece prefix 29');
-      assert.equal(honey19[5], 365, 'Unit PLU 19 must use 365-day shelf life');
+      const honey18 = rows.find((r) => r[0] === 18);
+      assert.ok(honey18, 'Honey Sidr 500g PLU 18 (unit with pluCode=18) must be included in unified scale upload file');
+      assert.equal(honey18[4], 29, 'Unit PLU 18 must use piece prefix 29');
+      assert.equal(honey18[5], 365, 'Unit PLU 18 must use 365-day shelf life');
+      assert.equal(
+        rows.some((r) => String(r[2]).includes('أكياس تغليف')),
+        false,
+        'Internal packaging bags (prod-krm-5034) must be excluded from scale upload file'
+      );
+
+      // Verify category-grouped sequential renumbering repairs gapped/legacy catalogs deterministically
+      const gappedLegacy = testDb.products.map((p) =>
+        p.id === 'prod-krm-5034'
+          ? { ...p, showInPos: true, pluCode: 110, barcode: '200110' }
+          : p.id === 'prod-mix-01-luxury-nuts'
+            ? { ...p, pluCode: 111, barcode: '200111' }
+            : p
+      );
+      const renumberedResult = renumberMod.renumberScaleProductsByCategory(gappedLegacy);
+      assert.equal(renumberedResult.assignedCount, 55, 'Renumbering must assign exactly 55 contiguous PLUs');
+      const renumberedMixNuts = renumberedResult.products.find((p) => p.id === 'prod-mix-01-luxury-nuts');
+      assert.equal(renumberedMixNuts.pluCode, 17, 'Mixed Luxury Nuts must group at end of Luxury Nuts (PLU 17)');
+      assert.equal(renumberedMixNuts.barcode, '200017');
+      const renumberedBags = renumberedResult.products.find((p) => p.id === 'prod-krm-5034');
+      assert.equal(renumberedBags.showInPos, false);
+      assert.equal(renumberedBags.pluCode, undefined);
 
       // Zero duplicate PLUs across entire file
       const pluSet = new Set(rows.map((r) => r[0]));
@@ -5402,13 +5428,15 @@ try {
       assert.equal(String(parsedXlsx.rows[0][4]), '20');
 
       // 2b. Multi-chunk (>55 KB XML / 300+ items) CompressionStream stress check (guards against Chromium TransformStream backpressure deadlock)
+      const stressTemplate = testDb.products.find((p) => p.showInPos !== false && p.sellingMode !== 'unit');
       const largeCatalog = [
         ...testDb.products,
         ...Array.from({ length: 240 }, (_, idx) => ({
-          ...testDb.products[0],
+          ...stressTemplate,
           id: `prod-stress-${idx + 1}`,
           slug: `stress-scale-item-${idx + 1}`,
           name: `صنف اختبار ضغط الميزان رقم ${idx + 1}`,
+          showInPos: true,
           pluCode: undefined,
           barcode: undefined,
           additionalBarcodes: undefined,
@@ -5419,15 +5447,15 @@ try {
       const parsedLarge = await excelReader.parseSpreadsheetFileBuffer(largeXlsxBytes);
       assert.equal(parsedLarge.rows.length, rows.length + 240, '300+ item multi-chunk DEFLATE .xlsx must compress and parse without backpressure deadlock');
 
-      // 3. Adding a new weight product WITHOUT typing pluCode or barcode auto-assigns first free PLU (63) & barcode "200063"
+      // 3. Adding a new weight product WITHOUT typing pluCode or barcode auto-assigns first free PLU (56) & barcode "200056"
       const draft = editorHelpers.createBlankProductDraft(testDb.categories, testDb.products);
-      assert.equal(draft.pluCode, 63, 'First free PLU slot after 1..62 must be 63 without shifting 101..110');
-      assert.equal(draft.barcode, '200063', 'Blank draft barcode must default to matching scale barcode 200063');
+      assert.equal(draft.pluCode, 56, 'First free PLU slot after contiguous 1..55 must be 56');
+      assert.equal(draft.barcode, '200056', 'Blank draft barcode must default to matching scale barcode 200056');
 
       const uncodedNewWeightProd = {
         ...draft,
-        id: 'prod-auto-scale-63',
-        slug: 'pistachio-halabi-new-63',
+        id: 'prod-auto-scale-56',
+        slug: 'pistachio-halabi-new-56',
         name: 'فستق حلبي طازج',
         pricePerKg: 1350,
         weights: pricingLib.generateWeightsFromKiloPrice(1350),
@@ -5454,18 +5482,18 @@ try {
       );
       assert.equal(putRes.status, 200);
 
-      const savedProd = dbStore.getDb().products.find((p) => p.id === 'prod-auto-scale-63');
-      assert.equal(savedProd.pluCode, 63, 'Backend catalog sync must auto-assign PLU 63 to uncoded weight product');
-      assert.equal(savedProd.barcode, '200063', 'Backend catalog sync must auto-assign scale barcode 200063');
+      const savedProd = dbStore.getDb().products.find((p) => p.id === 'prod-auto-scale-56');
+      assert.equal(savedProd.pluCode, 56, 'Backend catalog sync must auto-assign PLU 56 to uncoded weight product');
+      assert.equal(savedProd.barcode, '200056', 'Backend catalog sync must auto-assign scale barcode 200056');
 
       // New product immediately appears in Scale Upload rows & API download, and POS scanner matches its printed scale ticket!
       const updatedRows = scalePlu.buildScaleUploadRows(dbStore.getDb().products);
-      const newRow = updatedRows.find((r) => r[0] === 63);
-      assert.deepEqual(newRow, [63, 63, 'فستق حلبي طازج', 1350, 20, 90]);
+      const newRow = updatedRows.find((r) => r[0] === 56);
+      assert.deepEqual(newRow, [56, 56, 'فستق حلبي طازج', 1350, 20, 90]);
 
       const ticket500g = pricingLib.calculatePosItemByGrams(savedProd, 500, 0).barcodeLabel;
       const scanned = pricingLib.parseScaleBarcode(ticket500g, dbStore.getDb().products);
-      assert.equal(scanned?.product.id, 'prod-auto-scale-63', 'Printed scale EAN-13 ticket must scan directly to the new product');
+      assert.equal(scanned?.product.id, 'prod-auto-scale-56', 'Printed scale EAN-13 ticket must scan directly to the new product');
       assert.equal(scanned?.weightGrams, 500);
       assert.equal(scanned?.calc.unitPrice, 675);
 
@@ -5479,6 +5507,257 @@ try {
         (apiRes.headers.get('content-type') || '').includes('spreadsheetml.sheet'),
         'GET /api/admin/scale-plu must serve .xlsx by default'
       );
+    }
+  );
+
+  await h.runCheck(
+    'SMK-35: Standalone Desktop Local Engine — O(1) SQLite Revision Cache, Zero Outbound Cloud Calls & Full Vault Backups (Boot / Shift Close / Shutdown)',
+    async () => {
+      const os = await import('node:os');
+      const { createRequire } = await import('node:module');
+      const req = createRequire(import.meta.url);
+      const sqliteLocal = h.loadSrc('infra/db/sqlite-local.ts');
+      const vaultBackup = h.loadSrc('infra/db/sqlite-vault-backup.ts');
+      const dbStore = h.loadSrc('infra/db/store.ts');
+      const telegramMod = h.loadSrc('lib/telegram.ts');
+      const metaCapiMod = h.loadSrc('lib/meta-capi.ts');
+      const backupManager = req(path.join(h.ROOT_DIR, 'desktop/backup-manager.js'));
+
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hafsa-standalone-v220-'));
+      const sqliteFile = path.join(tmpRoot, 'hafsa-local.sqlite');
+      const backupDir = path.join(tmpRoot, 'backups');
+
+      const prevSqliteFlag = process.env.HAFSA_LOCAL_SQLITE;
+      const prevSqlitePath = process.env.HAFSA_SQLITE_PATH;
+      const prevBackupDir = process.env.HAFSA_BACKUP_DIR;
+      const prevDesktopHub = process.env.HAFSA_DESKTOP_HUB;
+      const prevLocalOnly = process.env.HAFSA_LOCAL_DB_ONLY;
+
+      try {
+        process.env.HAFSA_LOCAL_SQLITE = '1';
+        process.env.HAFSA_SQLITE_PATH = sqliteFile;
+        process.env.HAFSA_BACKUP_DIR = backupDir;
+        process.env.HAFSA_DESKTOP_HUB = '1';
+        process.env.HAFSA_LOCAL_DB_ONLY = '1';
+        globalThis.__newNutsLocalCleanSnapshot = undefined;
+        globalThis.__newNutsLocalSqliteRev = undefined;
+
+        const customDb = structuredClone(seedDb);
+        customDb.settings.storeName = 'محمصة حفصة محلي فائق';
+        dbStore.saveDb(customDb, { setRevision: 7 });
+
+        assert.equal(sqliteLocal.peekLocalSqliteRevision(), 7, 'peekLocalSqliteRevision must read O(1) integer revision');
+        const fastRead = dbStore.getDb();
+        assert.equal(fastRead.settings.storeName, 'محمصة حفصة محلي فائق');
+        assert.equal(globalThis.__newNutsLocalSqliteRev, 7);
+
+        // Outbound Telegram & Meta CAPI must short-circuit with zero network attempt on Desktop Hub
+        const tgRes = await telegramMod.sendRawTelegramMessage('123456789:ABCDEF1234567890_validtoken', '999', 'test');
+        assert.equal(tgRes.skipped, true, 'Telegram must be skipped in standalone Desktop mode');
+        const capiRes = await metaCapiMod.sendMetaCapiPurchase(
+          { ...customDb.settings, metaPixelId: '123456789012', metaCapiAccessToken: 'EAA_test' },
+          { id: 'o1', orderNumber: '101', total: 250, items: [], customerName: 'عميل', customerPhone: '01000000000' }
+        );
+        assert.equal(capiRes.skipped, true, 'Meta CAPI must be skipped in standalone Desktop mode');
+
+        // Full SQLite Vault Backup on Shift Close & Shutdown preserves staff password hashes & catalog
+        const shiftVault = vaultBackup.createLocalSqliteVaultBackup('shift_close', backupDir);
+        assert.equal(shiftVault.ok, true);
+        assert.ok(fs.existsSync(shiftVault.vaultPath), 'Shift close vault .sqlite file must exist');
+        assert.ok(fs.existsSync(shiftVault.latestPath), 'hafsa-vault-LATEST.sqlite must exist');
+
+        sqliteLocal.closeLocalSqliteConnection();
+        const shutdownVault = backupManager.runDirectSqliteVaultBackupSync({
+          backupDir,
+          localDbPath: sqliteFile,
+          reason: 'shutdown',
+        });
+        assert.equal(shutdownVault.ok, true);
+        assert.ok(shutdownVault.vaultTotalFiles >= 2, 'Both shift_close and shutdown vault snapshots must be retained');
+      } finally {
+        sqliteLocal.closeLocalSqliteConnection();
+        globalThis.__newNutsLocalCleanSnapshot = undefined;
+        globalThis.__newNutsLocalSqliteRev = undefined;
+        if (prevSqliteFlag === undefined) delete process.env.HAFSA_LOCAL_SQLITE; else process.env.HAFSA_LOCAL_SQLITE = prevSqliteFlag;
+        if (prevSqlitePath === undefined) delete process.env.HAFSA_SQLITE_PATH; else process.env.HAFSA_SQLITE_PATH = prevSqlitePath;
+        if (prevBackupDir === undefined) delete process.env.HAFSA_BACKUP_DIR; else process.env.HAFSA_BACKUP_DIR = prevBackupDir;
+        if (prevDesktopHub === undefined) delete process.env.HAFSA_DESKTOP_HUB; else process.env.HAFSA_DESKTOP_HUB = prevDesktopHub;
+        if (prevLocalOnly === undefined) delete process.env.HAFSA_LOCAL_DB_ONLY; else process.env.HAFSA_LOCAL_DB_ONLY = prevLocalOnly;
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
+    }
+  );
+
+  await h.runCheck(
+    'SMK-36: Product Detail Page (/product/[slug]) & Admin Detail Drawer Null-Safety Across All 130 Products + Desktop Live Render Guard',
+    async () => {
+      const seedMod = h.loadSrc('infra/db/seed.ts');
+      const slugsMod = h.loadSrc('lib/slugs.ts');
+      const pricingMod = h.loadSrc('lib/pricing.ts');
+
+      // 1. Every canonical product in data/store-db.json must have safe arrays/strings and resolve cleanly by slug
+      for (const prod of seedDb.products) {
+        assert.ok(Array.isArray(prod.roastOptions), `${prod.id} must have array roastOptions`);
+        assert.ok(Array.isArray(prod.gallery), `${prod.id} must have array gallery`);
+        assert.ok(Array.isArray(prod.reviews), `${prod.id} must have array reviews`);
+        assert.ok(typeof prod.slug === 'string' && prod.slug.trim().length > 0, `${prod.id} must have non-empty slug`);
+        assert.ok(typeof prod.description === 'string', `${prod.id} must have string description`);
+        assert.ok(pricingMod.getResolvedProductWeights(prod).length > 0, `${prod.id} must resolve at least 1 weight/unit variant`);
+        const resolved = slugsMod.resolveProductBySlug(prod.slug, seedDb);
+        assert.equal(resolved?.id, prod.id, `resolveProductBySlug(${prod.slug}) must resolve back to ${prod.id}`);
+      }
+
+      // 2. normalizeDatabase must repair legacy/malformed products missing roastOptions/gallery/reviews/description/slug/rating
+      const brokenClone = structuredClone(seedDb);
+      brokenClone.products[0] = {
+        ...brokenClone.products[0],
+        id: 'prod-legacy-malformed-test',
+        slug: '',
+        roastOptions: undefined,
+        gallery: undefined,
+        reviews: undefined,
+        description: undefined,
+        subtitle: undefined,
+        origin: undefined,
+        rating: undefined,
+      };
+      const repaired = seedMod.normalizeDatabase(brokenClone);
+      const fixedProd = repaired.products.find((p) => p.id === 'prod-legacy-malformed-test');
+      assert.ok(Array.isArray(fixedProd.roastOptions), 'normalizeDatabase must coerce undefined roastOptions to []');
+      assert.ok(Array.isArray(fixedProd.gallery), 'normalizeDatabase must coerce undefined gallery to []');
+      assert.ok(Array.isArray(fixedProd.reviews), 'normalizeDatabase must coerce undefined reviews to []');
+      assert.equal(fixedProd.slug, 'prod-legacy-malformed-test', 'normalizeDatabase must default empty slug to product id');
+      assert.equal(typeof fixedProd.description, 'string');
+      assert.equal(fixedProd.rating, 5);
+
+      // 3. Guard against unsafe .roastOptions access in AdminProductDetailDrawer & desktop live SSR in /product/[slug]/page.tsx
+      const drawerSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/catalog/AdminProductDetailDrawer.tsx'), 'utf8');
+      assert.equal(drawerSrc.includes('detailProd.roastOptions.length'), false, 'AdminProductDetailDrawer must never access detailProd.roastOptions.length unsafely');
+      const productPageSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/app/product/[slug]/page.tsx'), 'utf8');
+      assert.ok(productPageSrc.includes('HAFSA_DESKTOP_STANDALONE'), '/product/[slug] must skip static pre-rendering for Desktop standalone builds');
+      assert.ok(productPageSrc.includes('noStore()'), '/product/[slug] must render live SQLite data via noStore() on Desktop Hub');
+      assert.ok(fs.existsSync(path.join(h.ROOT_DIR, 'src/app/product/[slug]/error.tsx')), '/product/[slug] must have a clean Arabic error boundary');
+    }
+  );
+
+  await h.runCheck(
+    'SMK-37: Cloud Postgres Compute & Egress Protection — Direct Storefront Queries, 6h ISR, Settings-Only Manifest & O(1) Version-Gated SSE',
+    async () => {
+      const readSrc = (rel) => fs.readFileSync(path.join(h.ROOT_DIR, rel), 'utf8');
+
+      // 1. Public Storefront pages & sitemap must NEVER hydrate all 22 tables via getDbAsync() or revalidate every 60s
+      for (const rel of [
+        'src/app/page.tsx',
+        'src/app/shop/page.tsx',
+        'src/app/product/[slug]/page.tsx',
+        'src/app/sitemap.ts',
+      ]) {
+        const src = readSrc(rel);
+        assert.ok(src.includes('queryStorefrontDirect'), `${rel} must use lightweight queryStorefrontDirect()`);
+        assert.equal(src.includes('getDbAsync'), false, `${rel} must not call full 22-table getDbAsync()`);
+        assert.equal(/export const revalidate\s*=\s*60\b/.test(src), false, `${rel} must not use 60s ISR revalidation`);
+      }
+
+      // 2. Public reviews & desktop-update must use lightweight queries (never full 22-table hydration on GET)
+      const reviewsSrc = readSrc('src/app/api/reviews/route.ts');
+      assert.ok(reviewsSrc.includes('queryStorefrontDirect'), 'GET /api/reviews must use queryStorefrontDirect()');
+      assert.ok(reviewsSrc.includes("revalidatePath('/product/[slug]', 'page')"), 'POST /api/reviews must revalidate product pages');
+
+      const updateSrc = readSrc('src/app/api/desktop-update/route.ts');
+      assert.ok(updateSrc.includes('queryStoreSettingsDirect'), 'GET /api/desktop-update must read only store_config via queryStoreSettingsDirect()');
+      assert.equal(updateSrc.includes('getDbAsync'), false, 'GET /api/desktop-update must not hydrate all 22 tables');
+
+      // 3. SSE /api/pos/events must use O(1) store_config.version gating (never full getDbAsync inside pollOnce)
+      const sseSrc = readSrc('src/app/api/pos/events/route.ts');
+      assert.ok(sseSrc.includes('queryLiveEventsDirect'), 'GET /api/pos/events must use O(1) queryLiveEventsDirect()');
+      const pollIdx = sseSrc.indexOf('const pollOnce');
+      assert.ok(pollIdx !== -1 && !sseSrc.slice(pollIdx).includes('getDbAsync'), 'SSE pollOnce loop must never call full getDbAsync()');
+
+      // 4. Runtime check: queryStoreSettingsDirect & queryLiveEventsDirect work cleanly on local DB
+      const catQueries = h.loadSrc('core/queries/catalog.queries.ts');
+      const liveQueries = h.loadSrc('core/queries/live-events.query.ts');
+      const settings = await catQueries.queryStoreSettingsDirect();
+      assert.ok(settings && typeof settings.storeName === 'string', 'queryStoreSettingsDirect must return store settings');
+      const liveRes = await liveQueries.queryLiveEventsDirect(null);
+      assert.ok(liveRes && liveRes.snapshot && typeof liveRes.snapshot.signature === 'string', 'queryLiveEventsDirect must return snapshot');
+    }
+  );
+
+  await h.runCheck(
+    'SMK-38: Multi-Provider PostgreSQL Driver (Supabase Pooler :6543, VPS/Standard PG & Neon) + Keep-Alive Health Cron',
+    async () => {
+      const pgDriver = h.loadSrc('infra/db/pg-driver.ts');
+
+      // 1. Auto-detect Supabase (Transaction/Session Pooler & Direct), VPS/Standard PG & Neon accurately
+      assert.equal(
+        pgDriver.detectPostgresProvider('postgresql://postgres.abc:pass@aws-0-eu-central-1.pooler.supabase.com:6543/postgres?pgbouncer=true'),
+        'supabase',
+        'Supabase pooler URL must resolve to supabase provider'
+      );
+      assert.equal(
+        pgDriver.detectPostgresProvider('postgresql://postgres:pass@db.abcdef.supabase.co:5432/postgres'),
+        'supabase',
+        'Supabase direct URL must resolve to supabase provider'
+      );
+      assert.equal(
+        pgDriver.detectPostgresProvider('postgresql://hafsa:pass@157.90.10.20:5432/hafsa_db'),
+        'standard_pg',
+        'VPS IP Postgres URL must resolve to standard_pg provider'
+      );
+      assert.equal(
+        pgDriver.detectPostgresProvider('postgresql://user:pass@ep-cool-123-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require'),
+        'neon',
+        'Neon URL must preserve neon provider'
+      );
+
+      // 2. Pool config strips pgbouncer/sslmode, enforces Serverless-safe SSL for Supabase/remote, disables SSL for localhost
+      const supaCfg = pgDriver.buildStandardPgPoolConfig(
+        'postgresql://postgres.abc:pass@aws-0-eu-central-1.pooler.supabase.com:6543/postgres?pgbouncer=true&sslmode=require'
+      );
+      assert.equal(supaCfg.connectionString.includes('pgbouncer='), false, 'pgbouncer param must be stripped for node-postgres');
+      assert.equal(supaCfg.connectionString.includes('sslmode='), false, 'sslmode param must be stripped so explicit ssl option governs');
+      assert.deepEqual(supaCfg.ssl, { rejectUnauthorized: false }, 'Supabase pooler must use TLS without self-signed chain failure');
+      assert.equal(supaCfg.allowExitOnIdle, true, 'Serverless pool must enable allowExitOnIdle');
+
+      const localCfg = pgDriver.buildStandardPgPoolConfig('postgresql://postgres:pass@127.0.0.1:5432/hafsa');
+      assert.equal(localCfg.ssl, false, 'Localhost Postgres must not force SSL');
+
+      const vpsNoSslCfg = pgDriver.buildStandardPgPoolConfig('postgresql://postgres:pass@157.90.10.20:5432/hafsa?sslmode=disable');
+      assert.equal(vpsNoSslCfg.ssl, false, 'Explicit sslmode=disable must disable SSL on VPS');
+
+      // 3. Zero direct @neondatabase/serverless imports left outside pg-driver.ts & client.ts
+      for (const rel of [
+        'src/infra/db/schema.ts',
+        'src/infra/db/hydration.ts',
+        'src/infra/db/store.ts',
+        'src/infra/db/transaction.ts',
+        'src/core/queries/shared.ts',
+        'src/core/queries/catalog.queries.ts',
+        'src/core/queries/orders.queries.ts',
+        'src/core/queries/accounting.queries.ts',
+        'src/core/queries/inventory.queries.ts',
+        'src/core/queries/live-events.query.ts',
+      ]) {
+        const src = fs.readFileSync(path.join(h.ROOT_DIR, rel), 'utf8');
+        assert.equal(src.includes('@neondatabase/serverless'), false, `${rel} must use unified createSqlClient instead of @neondatabase/serverless directly`);
+        assert.ok(src.includes('createSqlClient'), `${rel} must call createSqlClient`);
+      }
+
+      // 4. Vercel keep-alive cron + Next.js serverExternalPackages + /api/health?db=1 route
+      const vercelCfg = JSON.parse(fs.readFileSync(path.join(h.ROOT_DIR, 'vercel.json'), 'utf8'));
+      assert.ok(
+        Array.isArray(vercelCfg.crons) && vercelCfg.crons.some((c) => c.path === '/api/health?db=1'),
+        'vercel.json must configure /api/health?db=1 cron to prevent Supabase Free 7-day auto-pause'
+      );
+      const nextCfgSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'next.config.mjs'), 'utf8');
+      assert.ok(nextCfgSrc.includes("serverExternalPackages: ['pg', 'pg-native']"), 'next.config.mjs must externalize pg & pg-native');
+
+      const healthRoute = h.loadSrc('app/api/health/route.ts');
+      const healthRes = await healthRoute.GET(new NextRequest('http://localhost:3000/api/health?db=1'));
+      assert.equal(healthRes.status, 200);
+      const healthBody = await healthRes.json();
+      assert.equal(healthBody.ok, true);
+      assert.equal(healthBody.dbConnected, true);
     }
   );
 } finally {

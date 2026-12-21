@@ -223,7 +223,9 @@ function registerDesktopIpcHandlers(ctx) {
     };
   });
 
-  ipcMain.handle('mizan:run-backup-now', async () => triggerLocalAutoBackup(true));
+  ipcMain.handle('mizan:run-backup-now', async (_event, reason) =>
+    triggerLocalAutoBackup(true, typeof reason === 'string' && reason ? reason : 'manual')
+  );
 
   ipcMain.handle('mizan:choose-backup-dir', async () => {
     const res = await dialog.showOpenDialog(getWizardWindow() || getMainWindow() || undefined, {

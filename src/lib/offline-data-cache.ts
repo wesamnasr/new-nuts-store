@@ -231,6 +231,16 @@ export function isDesktopLocalHubRuntime(): boolean {
   return host === '127.0.0.1' || host === 'localhost';
 }
 
+export function triggerDesktopShiftCloseVaultBackup(): void {
+  if (typeof window === 'undefined') return;
+  const bridge = (
+    window as unknown as { mizanDesktop?: { runBackupNow?: (reason?: string) => Promise<unknown> } }
+  ).mizanDesktop;
+  void bridge?.runBackupNow?.('shift_close')?.finally(() => {
+    window.dispatchEvent(new CustomEvent('hafsa:desktop-backup-updated'));
+  });
+}
+
 /** Hub-aware replacement for `!navigator.onLine` (always false on the Desktop Local Hub). */
 export function isBrowserNetworkOffline(): boolean {
   if (typeof navigator === 'undefined' || isDesktopLocalHubRuntime()) return false;
@@ -336,7 +346,9 @@ export async function prefetchAdminOfflineMirrorOnce(
   token: string,
   role: string
 ): Promise<void> {
-  if (typeof window === 'undefined' || !token || isAppOfflineNow()) return;
+  // On Standalone Desktop Local Hub (`127.0.0.1:3456` backed by local SQLite WAL),
+  // the local server never drops offline — skip 7 redundant full-history fetches & IndexedDB writes!
+  if (typeof window === 'undefined' || !token || isDesktopLocalHubRuntime() || isAppOfflineNow()) return;
   const sig = `${role}:${token.slice(-16)}`;
   if (prefetchedForToken === sig) return;
   prefetchedForToken = sig;

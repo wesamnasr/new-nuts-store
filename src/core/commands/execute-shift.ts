@@ -6,6 +6,7 @@
  */
 
 import { sendStoreTelegramAlert } from '@/lib/telegram';
+import { createLocalSqliteVaultBackup } from '@/infra/db/sqlite-vault-backup';
 import {
   CommandActor,
   executeAtomicCommand,
@@ -122,6 +123,12 @@ export async function executeShift(command: ShiftCommand): Promise<any> {
       }
     );
 
+    try {
+      createLocalSqliteVaultBackup('shift_close');
+    } catch (e) {
+      console.warn('Shift handover local vault backup skipped:', e);
+    }
+
     sendStoreTelegramAlert(txOut.settingsSnapshot, 'z_report', txOut.closedShiftSnapshot).catch(
       (e: any) => console.error('Telegram Z-Report error:', e)
     );
@@ -135,6 +142,12 @@ export async function executeShift(command: ShiftCommand): Promise<any> {
     { lockCheck: { contextLabel: 'تقفيل وردية الكاشير وتوريد الخزينة' } },
     (db) => runCloseShiftInTx(db, actor, body)
   );
+
+  try {
+    createLocalSqliteVaultBackup('shift_close');
+  } catch (e) {
+    console.warn('Shift close local vault backup skipped:', e);
+  }
 
   sendStoreTelegramAlert(txOut.settingsSnapshot, 'z_report', txOut.closedShiftSnapshot).catch(
     (e: any) => console.error('Telegram Z-Report error:', e)

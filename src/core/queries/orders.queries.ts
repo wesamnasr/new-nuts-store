@@ -4,7 +4,6 @@
  * Queries unlimited historical rows in PostgreSQL with zero in-memory caps and zero silent JSON fallbacks.
  */
 
-import { neon } from '@neondatabase/serverless';
 import type {
   AuditLogEntry,
   Category,
@@ -26,7 +25,7 @@ import type {
   TreasuryTransaction,
   VipMember,
 } from '@/core/domain/types';
-import { getDbAsync, getPostgresUrl, withPostgresRetry } from '@/infra/db';
+import { createSqlClient, getDbAsync, getPostgresUrl, withPostgresRetry } from '@/infra/db';
 import { toCairoDateSlug } from '@/lib/cairo-time';
 import { ensureConfigRowExists, mapPayloadRows } from './shared';
 
@@ -100,7 +99,7 @@ export async function queryOrdersDirect(filter: OrdersQueryFilter = {}): Promise
 
   return withPostgresRetry('queryOrdersDirect', async () => {
     await ensureConfigRowExists(pgUrl);
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
     const conditions: string[] = [];
     const params: unknown[] = [];
 
@@ -208,7 +207,7 @@ export async function queryAuditLogsDirect(filter: AuditLogsQueryFilter = {}): P
 
   return withPostgresRetry('queryAuditLogsDirect', async () => {
     await ensureConfigRowExists(pgUrl);
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
     const conditions: string[] = [];
     const params: unknown[] = [];
 
@@ -261,7 +260,7 @@ export async function queryFullBackupSnapshotDirect(): Promise<DatabaseSchema> {
 
   return withPostgresRetry('queryFullBackupSnapshotDirect', async () => {
     const configSlice = await ensureConfigRowExists(pgUrl);
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
     const rows = await sql.transaction((txn) => [
       txn.query(`SELECT payload FROM staff_accounts ORDER BY is_primary DESC, created_at ASC`),
       txn.query(`SELECT payload FROM categories ORDER BY sort_order ASC`),

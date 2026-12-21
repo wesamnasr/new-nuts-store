@@ -27,7 +27,7 @@ import {
 } from '@/lib/offline-data-cache';
 
 interface DbHealthInfo {
-  engine: 'neon_postgres' | 'local_json';
+  engine: 'neon_postgres' | 'supabase_postgres' | 'standard_postgres' | 'local_json';
   connected: boolean;
   version?: number;
   tables: string[];
@@ -390,7 +390,9 @@ export default function StaffAccountsManager({
                       : 'bg-red-50 text-red-800 border-red-200'
                   }`}
                 >
-                  {dbHealth?.engine === 'neon_postgres'
+                  {dbHealth?.engine === 'neon_postgres' ||
+                  dbHealth?.engine === 'supabase_postgres' ||
+                  dbHealth?.engine === 'standard_postgres'
                     ? 'قاعدة بيانات سحابية متصلة'
                     : 'تخزين محلي مؤمّن'}
                 </span>

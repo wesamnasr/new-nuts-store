@@ -51,24 +51,8 @@ function shouldAllowCashDrawerKick(payload) {
   if (!payload || payload.openDrawer !== true || payload.isReprint === true) return false;
   const mode = typeof payload.mode === 'string' ? payload.mode.trim().toLowerCase() : 'receipt';
   if (mode === 'sticker' || mode === 'zreport' || mode === 'prep_ticket') return false;
-  if (mode === 'expense') return true;
-  if (mode === 'return') {
-    const rm = String(payload.refundMethod || '').trim().toLowerCase();
-    return rm === 'cash' || rm === 'cod' || rm === 'cash_drawer';
-  }
-  if (payload.paymentMethod !== undefined && payload.paymentMethod !== null) {
-    const method = String(payload.paymentMethod).trim().toLowerCase();
-    if (method === 'cod' || method === 'cash') return true;
-    if (method === 'split') {
-      const splits = Array.isArray(payload.paymentSplits) ? payload.paymentSplits : [];
-      return splits.some((s) => {
-        const m = String(s?.method || '').trim().toLowerCase();
-        return (m === 'cod' || m === 'cash') && Number(s?.amount) > 0;
-      });
-    }
-    return false;
-  }
-  return mode === 'receipt';
+  // Auto-open cash drawer on ANY fresh invoice, return, expense, or supply/purchase invoice
+  return mode === 'receipt' || mode === 'return' || mode === 'expense' || mode === 'supply';
 }
 
 function guessMimeType(filePath) {

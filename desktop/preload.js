@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('mizanDesktop', {
   saveTextFile: (payload) => ipcRenderer.invoke('mizan:save-text-file', payload),
   saveBinaryFile: (payload) => ipcRenderer.invoke('mizan:save-binary-file', payload),
   getBackupStatus: () => ipcRenderer.invoke('mizan:get-backup-status'),
-  runBackupNow: () => ipcRenderer.invoke('mizan:run-backup-now'),
+  runBackupNow: (reason) => ipcRenderer.invoke('mizan:run-backup-now', reason),
   chooseBackupDir: () => ipcRenderer.invoke('mizan:choose-backup-dir'),
   openBackupDir: () => ipcRenderer.invoke('mizan:open-backup-dir'),
   // Online Auto-Updater & Persistent Data Info

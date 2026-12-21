@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDbAsync, withDbTransaction } from '@/lib/db';
+import { revalidatePath } from 'next/cache';
+import { withDbTransaction } from '@/lib/db';
+import { queryStorefrontDirect } from '@/lib/relational-queries';
 import { ProductReview, ReviewSubmissionResponse } from '@/types/store';
 import { validateReviewInput, recalculateProductRating } from '@/lib/reviews';
 import { checkMemoryRateLimit, getTrustedClientIp } from '@/lib/security';
@@ -11,20 +13,16 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const productId = searchParams.get('productId');
 
-    const db = await getDbAsync();
+    const db = await queryStorefrontDirect();
     if (productId) {
       const product = db.products.find((p) => p.id === productId);
       if (!product) {
-        return NextResponse.json(
-          { error: 'المنتج غير موجود' },
-          { status: 404 }
-        );
+        return NextResponse.json({ error: 'المنتج غير موجود' }, { status: 404 });
       }
-      return NextResponse.json({
-        reviews: product.reviews || [],
-        rating: product.rating,
-        reviewsCount: product.reviewsCount,
-      });
+      return NextResponse.json(
+        { reviews: product.reviews || [], rating: product.rating, reviewsCount: product.reviewsCount },
+        { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } }
+      );
     }
 
     const sanitizedProducts = db.products.map((p) => {
@@ -35,7 +33,10 @@ export async function GET(request: NextRequest) {
       return copy;
     });
 
-    return NextResponse.json({ products: sanitizedProducts });
+    return NextResponse.json(
+      { products: sanitizedProducts },
+      { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } }
+    );
   } catch {
     return NextResponse.json(
       { error: 'حدث خطأ أثناء جلب التقييمات' },
@@ -80,10 +81,7 @@ export async function POST(request: NextRequest) {
     return await withDbTransaction(async (db) => {
       const product = db.products.find((p) => p.id === productId);
       if (!product) {
-        return NextResponse.json<ReviewSubmissionResponse>(
-          { success: false, error: 'معرف المنتج غير صالح' },
-          { status: 400 }
-        );
+        return NextResponse.json<ReviewSubmissionResponse>({ success: false, error: 'معرف المنتج غير صالح' }, { status: 400 });
       }
 
       const isVerifiedBuyer =
@@ -121,24 +119,19 @@ export async function POST(request: NextRequest) {
       product.reviews.unshift(newReview);
       product.rating = newRating;
       product.reviewsCount = newCount;
+      if (process.env.HAFSA_DESKTOP_HUB !== '1') {
+        try { revalidatePath('/product/[slug]', 'page'); } catch {}
+      }
 
       return NextResponse.json<ReviewSubmissionResponse>(
-        {
-          success: true,
-          review: newReview,
-          rating: newRating,
-          reviewsCount: newCount,
-        },
+        { success: true, review: newReview, rating: newRating, reviewsCount: newCount },
         { status: 201 }
       );
     });
   } catch (error: any) {
     console.error('Error processing review submission:', error);
     return NextResponse.json<ReviewSubmissionResponse>(
-      {
-        success: false,
-        error: 'حدث خطأ غير متوقع أثناء معالجة التقييم',
-      },
+      { success: false, error: 'حدث خطأ غير متوقع أثناء معالجة التقييم' },
       { status: 500 }
     );
   }

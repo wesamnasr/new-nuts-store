@@ -5,6 +5,7 @@ import { queryStorefrontDirect } from '@/lib/relational-queries';
 import {
   generateAdminToken,
   normalizeAdminRole,
+  projectStoreDataForOperationalView,
   verifyAdminRequest,
   sanitizePublicStoreData,
   sanitizeStoreDataForRole,
@@ -30,7 +31,14 @@ export async function GET(request: NextRequest) {
     const db = await getDbAsync();
     const auth = verifyAdminRequest(request);
     if (auth.isAuthenticated && auth.role) {
-      return NextResponse.json(sanitizeStoreDataForRole(db, auth.role), {
+      const viewMode = (() => {
+        try { return new URL(request.url).searchParams.get('view'); } catch { return null; }
+      })();
+      const projected = projectStoreDataForOperationalView(
+        sanitizeStoreDataForRole(db, auth.role),
+        viewMode
+      );
+      return NextResponse.json(projected, {
         headers: {
           'Cache-Control': 'private, no-store, max-age=0',
           Vary: 'Authorization, x-admin-token, Cookie',
@@ -43,7 +51,7 @@ export async function GET(request: NextRequest) {
   const publicDb = await queryStorefrontDirect();
   return NextResponse.json(sanitizePublicStoreData(publicDb), {
     headers: {
-      'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=300',
+      'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600',
       Vary: 'Authorization, x-admin-token, Cookie',
       'x-hafsa-projection': 'public',
     },
@@ -97,12 +105,14 @@ export async function PUT(request: NextRequest) {
 
     const result = await executeStockOps({ mode: 'store_config_update', actor, body });
 
-    try {
-      revalidatePath('/', 'layout');
-      revalidatePath('/shop');
-      revalidatePath('/product/[slug]', 'page');
-    } catch {
-      // Ignore revalidate errors outside Next request lifecycle
+    if (process.env.HAFSA_DESKTOP_HUB !== '1') {
+      try {
+        revalidatePath('/', 'layout');
+        revalidatePath('/shop');
+        revalidatePath('/product/[slug]', 'page');
+      } catch {
+        // Ignore revalidate errors outside Next request lifecycle
+      }
     }
 
     const response = NextResponse.json(result.payload, { status: result.status });

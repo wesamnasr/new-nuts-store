@@ -1,6 +1,6 @@
 {
   "name": "hafsa-roastery",
-  "version": "2.1.1",
+  "version": "2.3.3",
   "private": true,
   "main": "desktop/main.js",
   "scripts": {
@@ -10,17 +10,19 @@
     "lint": "next lint",
     "test": "node tests/run-all.mjs",
     "desktop:dev": "electron desktop/main.js",
-    "desktop:build": "npm run build && electron-builder --config desktop/electron-builder.json --win && node desktop/finalize-release.mjs"
+    "desktop:build": "node desktop/prepare-standalone.mjs --build && electron-builder --config desktop/electron-builder.json --win && node desktop/finalize-release.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
     "lucide-react": "^0.460.0",
     "next": "15.5.28",
+    "pg": "^8.23.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "autoprefixer": "^10.4.20",

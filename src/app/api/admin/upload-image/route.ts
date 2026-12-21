@@ -29,8 +29,29 @@ async function persistUploadedImage(
   mime: string,
   fallbackDataUrl: string
 ): Promise<string> {
-  // 1. Optional Vercel Blob direct REST upload (zero extra npm dependencies required)
-  const blobToken = process.env.BLOB_READ_WRITE_TOKEN?.trim();
+  const isLocalDesktop =
+    process.env.HAFSA_DESKTOP_HUB === '1' || process.env.HAFSA_LOCAL_DB_ONLY === '1';
+
+  // 0. Desktop Standalone Persistent Storage (`%APPDATA%/hafsa-roastery/data/uploads`) — survives .exe updates & zero internet
+  if (isLocalDesktop) {
+    const persistentUploadsDir =
+      process.env.HAFSA_PERSISTENT_UPLOADS_DIR?.trim() ||
+      (process.env.HAFSA_DB_PATH
+        ? path.join(path.dirname(process.env.HAFSA_DB_PATH.trim()), 'uploads')
+        : path.join(process.cwd(), 'data', 'uploads'));
+    try {
+      if (!fs.existsSync(persistentUploadsDir)) {
+        fs.mkdirSync(persistentUploadsDir, { recursive: true });
+      }
+      fs.writeFileSync(path.join(persistentUploadsDir, filename), buffer);
+      return `/api/uploads/${filename}`;
+    } catch {
+      // Fall through to local public/uploads or compact dataUrl
+    }
+  }
+
+  // 1. Optional Vercel Blob direct REST upload (zero extra npm dependencies required — Cloud only)
+  const blobToken = isLocalDesktop ? '' : process.env.BLOB_READ_WRITE_TOKEN?.trim();
   if (blobToken) {
     try {
       const blobRes = await fetch(`https://blob.vercel-storage.com/products/${filename}`, {

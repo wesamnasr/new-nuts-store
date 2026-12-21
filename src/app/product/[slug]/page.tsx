@@ -1,6 +1,7 @@
 import { Metadata } from 'next';
+import { unstable_noStore as noStore } from 'next/cache';
 import { notFound } from 'next/navigation';
-import { getDbAsync } from '@/lib/db';
+import { queryStorefrontDirect } from '@/lib/relational-queries';
 import { getOgSafeImageUrl, getSafeImageUrl } from '@/lib/defaults';
 import { getResolvedProductWeights } from '@/lib/pricing';
 import { resolveProductBySlug, getRelatedProducts } from '@/lib/slugs';
@@ -14,13 +15,18 @@ interface ProductPageProps {
 }
 
 export const dynamicParams = true;
-export const revalidate = 60;
+export const revalidate = 21600;
 
 /**
  * Generate Static Params for build-time pre-rendering on the single canonical /product/[slug] route
  */
 export async function generateStaticParams() {
-  const db = await getDbAsync();
+  // Desktop Local-First builds run directly against live local SQLite on read-only Program Files:
+  // skip static pre-rendering so newly created products & live price edits render fresh without EACCES ISR writes.
+  if (process.env.HAFSA_DESKTOP_STANDALONE === '1') {
+    return [];
+  }
+  const db = await queryStorefrontDirect();
   const products = (db.products || []).filter((p) => p && p.showOnline !== false);
   return products.map((p) => ({
     slug: p.slug || p.id,
@@ -33,8 +39,11 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: ProductPageProps): Promise<Metadata> {
+  if (process.env.HAFSA_DESKTOP_HUB === '1') {
+    noStore();
+  }
   const { slug } = await params;
-  const db = await getDbAsync();
+  const db = await queryStorefrontDirect();
   const storeName = db.settings?.storeName || 'محمصة حفصة للبن والمكسرات';
   const currency = db.settings?.currencySymbol || 'ج.م';
   const product = resolveProductBySlug(slug, db);
@@ -49,9 +58,12 @@ export async function generateMetadata({
 
   const title = `${product.name} | ${storeName} — بني مزار`;
   const resolvedMetaWeights = getResolvedProductWeights(product);
-  const minPrice = Math.min(...resolvedMetaWeights.map((w) => w.price));
+  const metaPrices = resolvedMetaWeights.map((w) => Number(w.price) || 0).filter((v) => v > 0);
+  const minPrice = metaPrices.length > 0 ? Math.min(...metaPrices) : Number(product.pricePerKg || product.unitPrice || 0);
   const canonicalUrl = `${SITE_URL}/product/${product.slug || product.id}`;
-  const description = `${product.name} - ${product.subtitle}. ${product.description.slice(
+  const safeSubtitle = typeof product.subtitle === 'string' && product.subtitle.trim() ? ` - ${product.subtitle.trim()}` : '';
+  const safeDesc = typeof product.description === 'string' ? product.description : product.name || '';
+  const description = `${product.name}${safeSubtitle}. ${safeDesc.slice(
     0,
     120
   )}... السعر يبدأ من ${minPrice} ${currency} • محمصة حفصة بني مزار (أمام مسجد ومجمع الزراعيين، المنيا) — توصيل فوري وشحن لجميع محافظات مصر.`;
@@ -100,19 +112,24 @@ export async function generateMetadata({
 }
 
 export default async function ProductDetailPage({ params }: ProductPageProps) {
+  if (process.env.HAFSA_DESKTOP_HUB === '1') {
+    noStore();
+  }
   const { slug } = await params;
-  const db = await getDbAsync();
+  const db = await queryStorefrontDirect();
   const product = resolveProductBySlug(slug, db);
 
   if (!product) {
     notFound();
   }
 
-  const category = db.categories.find((c) => c.id === product.categoryId);
+  const category = (db.categories || []).find((c) => c.id === product.categoryId);
   const relatedProducts = getRelatedProducts(product, 4, db);
   const resolvedOfferWeights = getResolvedProductWeights(product);
-  const minPrice = Math.min(...resolvedOfferWeights.map((w) => w.price));
-  const maxPrice = Math.max(...resolvedOfferWeights.map((w) => w.price));
+  const offerPrices = resolvedOfferWeights.map((w) => Number(w.price) || 0).filter((v) => v > 0);
+  const fallbackOfferPrice = Number(product.pricePerKg || product.unitPrice || 0);
+  const minPrice = offerPrices.length > 0 ? Math.min(...offerPrices) : fallbackOfferPrice;
+  const maxPrice = offerPrices.length > 0 ? Math.max(...offerPrices) : fallbackOfferPrice;
   const writtenReviews = Array.isArray(product.reviews) ? product.reviews : [];
   const computedReviewAvg =
     writtenReviews.length > 0
@@ -121,7 +138,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
             writtenReviews.length) *
             10
         ) / 10
-      : product.rating;
+      : Number(product.rating) || 5;
   const productUrl = `${SITE_URL}/product/${product.slug || product.id}`;
   const productImages = [
     toAbsoluteUrl(getSafeImageUrl(product.image)),

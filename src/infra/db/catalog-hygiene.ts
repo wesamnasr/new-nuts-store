@@ -1,4 +1,8 @@
 import type { DatabaseSchema } from '@/core/domain/types';
+import {
+  ensureMixedWeightAssortmentSeededOnce,
+  ensureScaleSequentialRenumberV232Once,
+} from './catalog-mixed-assortment';
 
 /**
  * Non-destructive operational catalog & staff hygiene (`src/infra/db/catalog-hygiene.ts`):
@@ -144,6 +148,9 @@ export function applyOperationalCatalogAndStaffHygiene(parsed: DatabaseSchema): 
       (parsed.settings as unknown as Record<string, unknown>).honey1kgSeededV1 = true;
     }
   }
+
+  ensureMixedWeightAssortmentSeededOnce(parsed);
+  ensureScaleSequentialRenumberV232Once(parsed);
 
   for (const prod of products) {
     if (

@@ -6,7 +6,6 @@
  * - Queries full date-filtered Stock Card summaries, movements, and active FEFO batches directly from SQL.
  */
 
-import { neon } from '@neondatabase/serverless';
 import type {
   InventoryAdjustment,
   InventoryBatchRecord,
@@ -17,6 +16,7 @@ import type {
   StoreSettings,
 } from '@/core/domain/types';
 import {
+  createSqlClient,
   getDbAsync,
   getPostgresUrl,
   parseJsonPayload,
@@ -114,7 +114,7 @@ export async function queryStockCardDirect(params: {
 
   return withPostgresRetry('queryStockCardDirect', async () => {
     const configSlice = await ensureConfigRowExists(pgUrl);
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
 
     const conditions: string[] = [];
     const queryParams: unknown[] = [];
@@ -259,7 +259,7 @@ export async function queryInventoryAndVelocityDirect(): Promise<{
 
   return withPostgresRetry('queryInventoryAndVelocityDirect', async () => {
     const configSlice = await ensureConfigRowExists(pgUrl);
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
     const [prodRows, adjRows, rstRows, ord7dRows] = await sql.transaction((txn) => [
       txn.query(`SELECT payload FROM products ORDER BY id ASC`),
       txn.query(`SELECT payload FROM inventory_adjustments ORDER BY created_at DESC`),

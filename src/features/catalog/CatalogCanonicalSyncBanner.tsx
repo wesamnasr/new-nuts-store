@@ -30,7 +30,7 @@ export default function CatalogCanonicalSyncBanner({
     const missingCoffee = !byId.has('prod-cof-01') || !byId.has('prod-cof-07');
     const missingCats = !catIds.has('cat-coffee-espresso') || !catIds.has('cat-candy-jelly');
     const chickpeas = byId.get('prod-hf-s4');
-    const chickpeasOutdatedPlu = Boolean(chickpeas && chickpeas.pluCode !== 40);
+    const chickpeasOutdatedPlu = Boolean(chickpeas && chickpeas.pluCode === 17);
     const luxuryT3 = byId.get('prod-hf-01');
     const unitHasCollidingPlu = Boolean(luxuryT3 && typeof luxuryT3.pluCode === 'number');
     const oosDisabled = settings?.allowOutOfStockSale !== true;

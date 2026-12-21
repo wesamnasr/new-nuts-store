@@ -1,4 +1,10 @@
 {
   "regions": ["fra1"],
-  "installCommand": "ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm install"
+  "installCommand": "ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm install",
+  "crons": [
+    {
+      "path": "/api/health?db=1",
+      "schedule": "0 8 */3 * *"
+    }
+  ]
 }

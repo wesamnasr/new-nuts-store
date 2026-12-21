@@ -13,6 +13,10 @@ import {
   updateLocalSyncMeta,
 } from '@/infra/db/sqlite-local';
 import {
+  createLocalSqliteVaultBackup,
+  type VaultBackupReason,
+} from '@/infra/db/sqlite-vault-backup';
+import {
   applyCloudPullToLocalDb,
   buildDesktopPushPayload,
   buildRedactedLocalBackupPayload,
@@ -51,6 +55,28 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(buildRedactedLocalBackupPayload(db), {
       headers: { 'Cache-Control': 'no-store, max-age=0' },
     });
+  }
+
+  if (action === 'full_vault_backup') {
+    const rawReason = url.searchParams.get('reason') || 'auto';
+    const reason: VaultBackupReason =
+      rawReason === 'boot' ||
+      rawReason === 'shift_close' ||
+      rawReason === 'shutdown' ||
+      rawReason === 'manual'
+        ? rawReason
+        : 'auto';
+    const explicitDir = url.searchParams.get('dir') || undefined;
+    const db = await getDbAsync();
+    const vault = createLocalSqliteVaultBackup(reason, explicitDir);
+    return NextResponse.json(
+      {
+        ok: true,
+        vault,
+        redactedBackup: buildRedactedLocalBackupPayload(db),
+      },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    );
   }
 
   const meta = readLocalSyncMeta();

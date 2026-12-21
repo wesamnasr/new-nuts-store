@@ -150,7 +150,37 @@ export default function PosDirectSalesPage({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sellingTypeFilter, setSellingTypeFilter] = useState<SellingTypeFilter>('all');
   const [activeWeightMode, setActiveWeightMode] = useState<ActiveWeightModeId>('250');
-  const [showThumbnails, setShowThumbnails] = useState<boolean>(true);
+  const [showThumbnails, setShowThumbnails] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = window.localStorage.getItem('hafsa_pos_show_thumbnails_v1');
+      if (saved === '0') return false;
+      if (saved === '1') return true;
+    } catch {}
+    return true;
+  });
+
+  const toggleShowThumbnails = () => {
+    setShowThumbnails((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('hafsa_pos_show_thumbnails_v1', next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  };
+
+  const productIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    products.forEach((p, idx) => map.set(p.id, idx));
+    return map;
+  }, [products]);
+
+  const categoryByIdMap = useMemo(() => {
+    const map = new Map<string, Category>();
+    categories.forEach((c) => map.set(c.id, c));
+    return map;
+  }, [categories]);
 
   // Per-product remembered roast (when customized)
   const [cardRoasts, setCardRoasts] = useState<Record<string, string>>({});
@@ -616,18 +646,24 @@ export default function PosDirectSalesPage({
           {isProductsMode && (
             <button
               type="button"
-              onClick={() => setShowThumbnails((v) => !v)}
-              title={showThumbnails ? 'إخفاء الصور للوضع النصي السريع' : 'إظهار صور المنتجات الكبيرة'}
-              className={`min-h-[38px] px-2.5 rounded-lg border text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 transition ${
+              onClick={toggleShowThumbnails}
+              title={showThumbnails ? 'تفعيل الوضع السريع بدون صور للأجهزة الضعيفة' : 'إظهار صور المنتجات'}
+              className={`min-h-[38px] px-2.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition ${
                 showThumbnails
                   ? 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                   : 'bg-slate-900 text-white border-slate-900'
               }`}
             >
               {showThumbnails ? (
-                <ImageOff className="w-3.5 h-3.5 text-slate-600" />
+                <>
+                  <ImageOff className="w-3.5 h-3.5 text-slate-600" />
+                  <span className="hidden xl:inline">وضع خفيف بدون صور</span>
+                </>
               ) : (
-                <ImageIcon className="w-3.5 h-3.5 text-white" />
+                <>
+                  <ImageIcon className="w-3.5 h-3.5 text-white" />
+                  <span className="hidden xl:inline">إظهار الصور</span>
+                </>
               )}
             </button>
           )}
@@ -779,7 +815,7 @@ export default function PosDirectSalesPage({
           }`}
         >
           {filteredProducts.map((prod) => {
-            const prodIdx = Math.max(0, products.findIndex((p) => p.id === prod.id));
+            const prodIdx = productIndexMap.get(prod.id) ?? 0;
             const unitMode = isUnitProduct(prod);
             const dualPieceMode = hasDualPieceSale(prod);
             const dualPiecePrice = dualPieceMode ? getCalculatedPiecePrice(prod) : 0;
@@ -796,13 +832,13 @@ export default function PosDirectSalesPage({
                 ? calculatePosItemByGrams(prod, activeWeightObj.grams, prodIdx)
                 : null;
 
-            const matchedCat = categories.find((c) => c.id === prod.categoryId);
+            const matchedCat = prod.categoryId ? categoryByIdMap.get(prod.categoryId) : undefined;
             const cardAccent = getCategoryAccentColor(prod.categoryId, matchedCat?.name);
 
             return (
               <div
                 key={prod.id}
-                className={`group/card rounded-xl border overflow-hidden flex flex-col justify-between transition ${
+                className={`${showThumbnails ? 'pos-product-card' : 'pos-product-card-compact'} group/card rounded-xl border overflow-hidden flex flex-col justify-between transition ${
                   isBlockedOutOfStock
                     ? 'bg-rose-50/40 border-rose-200 opacity-75'
                     : isOutOfStock || isLowStock
@@ -817,6 +853,7 @@ export default function PosDirectSalesPage({
                       src={getSafeImageUrl(prod.image)}
                       alt={prod.name}
                       loading="lazy"
+                      decoding="async"
                       className={`w-full h-full object-cover transition-transform duration-300 group-hover/card:scale-105 ${
                         isBlockedOutOfStock ? 'grayscale opacity-80' : ''
                       }`}

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '@/context/StoreContext';
 import { isAudioMuted, playOrderAlertChime, toggleAudioMuted } from '@/lib/audio-chime';
 import { usePosRealtimeSse } from '@/lib/use-pos-realtime-sse';
-import { isAppOfflineNow } from '@/lib/offline-data-cache';
+import { isAppOfflineNow, isDesktopLocalHubRuntime } from '@/lib/offline-data-cache';
 import { HYBRID_SYNC_CONFIG, getAdminOfflineOutbox } from '@/lib/admin-offline-outbox';
 import { mergeSupplyInvoicesWithOfflineOutbox } from '@/lib/admin-offline-projection';
 import { updateOrderStatusOnlineOrOffline } from '@/features/admin/admin-offline.helpers';
@@ -137,9 +137,11 @@ export default function AdminDashboardPage() {
     prevAdminOrdersCountRef.current = unfulfilled.length;
   }, [orders, session.isAuthenticated, showToast]);
 
-  // Real-time SSE stream for immediate updates across orders, returns, supply, stocktake & GL
+  const isLocalDesktop = isDesktopLocalHubRuntime();
+
+  // Real-time SSE stream for immediate updates on Cloud Web (disabled on standalone Desktop Local Hub)
   usePosRealtimeSse({
-    enabled: session.isAuthenticated && !isRapidBarcodeModalOpen,
+    enabled: !isLocalDesktop && session.isAuthenticated && !isRapidBarcodeModalOpen,
     onOrderEvent: () => {
       void refreshStore({ force: true });
       if (session.adminToken) {
@@ -149,16 +151,16 @@ export default function AdminDashboardPage() {
     },
   });
 
-  // Hybrid Smart Sync: 3-minute calm background fallback (SSE handles real-time events online; paused offline/hidden)
+  // Hybrid Smart Sync: 3-minute calm background fallback on Cloud Web (disabled on standalone Desktop Local Hub)
   useEffect(() => {
-    if (!session.isAuthenticated || isRapidBarcodeModalOpen) return;
+    if (isLocalDesktop || !session.isAuthenticated || isRapidBarcodeModalOpen) return;
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       if (isAppOfflineNow()) return;
       void refreshStore();
     }, HYBRID_SYNC_CONFIG.ONLINE_FALLBACK_POLL_MS);
     return () => clearInterval(interval);
-  }, [session.isAuthenticated, isRapidBarcodeModalOpen, refreshStore]);
+  }, [isLocalDesktop, session.isAuthenticated, isRapidBarcodeModalOpen, refreshStore]);
 
   // RBAC guard on activeTab
   useEffect(() => {

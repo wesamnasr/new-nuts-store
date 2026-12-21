@@ -9,7 +9,13 @@ import type {
 } from '@/types/store';
 
 export interface DbHealthInfo {
-  engine: 'neon_postgres' | 'sqlite_local_wal' | 'local_seed_dev' | 'local_json';
+  engine:
+    | 'neon_postgres'
+    | 'supabase_postgres'
+    | 'standard_postgres'
+    | 'sqlite_local_wal'
+    | 'local_seed_dev'
+    | 'local_json';
   connected: boolean;
   version?: number;
   tables: string[];

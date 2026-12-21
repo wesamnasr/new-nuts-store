@@ -41,6 +41,13 @@ export async function sendMetaCapiPurchase(
   order: Order,
   ctx: MetaCapiContext = {}
 ): Promise<MetaCapiResult> {
+  if (process.env.HAFSA_DESKTOP_HUB === '1' || process.env.HAFSA_LOCAL_DB_ONLY === '1') {
+    return {
+      success: false,
+      skipped: true,
+      error: 'Standalone Desktop Local Mode — outbound Meta CAPI disabled',
+    };
+  }
   const pixelId = (
     settings?.metaPixelId ||
     process.env.NEXT_PUBLIC_META_PIXEL_ID ||

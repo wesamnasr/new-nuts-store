@@ -5,7 +5,7 @@
  * bundled directly in TypeScript so Vercel Serverless Functions never hit missing-file `ENOENT`.
  */
 
-import { neon } from '@neondatabase/serverless';
+import { createSqlClient, detectPostgresProvider } from './pg-driver';
 import { getDirectPostgresUrl, getPostgresUrl, withPostgresRetry } from './client';
 
 export const CURRENT_SCHEMA_MIGRATION = '0001_initial_schema';
@@ -399,7 +399,7 @@ export async function ensurePostgresSchema(overrideUrl?: string): Promise<void> 
   if (!ddlUrl) return;
 
   const initTask = withPostgresRetry('ensurePostgresSchema', async () => {
-    const sql = neon(ddlUrl);
+    const sql = createSqlClient(ddlUrl);
     await sql.transaction((txn) => SCHEMA_DDL_STATEMENTS.map((stmt) => txn.query(stmt)));
     globalThis.__newNutsRelationalSchemaReady = true;
   });
@@ -413,13 +413,20 @@ export async function ensurePostgresSchema(overrideUrl?: string): Promise<void> 
 }
 
 export interface PostgresRelationalHealth {
-  engine: 'neon_postgres' | 'local_seed_dev';
+  engine: 'neon_postgres' | 'supabase_postgres' | 'standard_postgres' | 'local_seed_dev';
   architecture: 'direct_relational' | 'local_seed_dev';
   connected: boolean;
   version?: number;
   migrationVersion?: string;
   tables: readonly string[];
   counts?: Record<string, number>;
+}
+
+function resolveHealthEngine(pgUrl: string): PostgresRelationalHealth['engine'] {
+  const provider = detectPostgresProvider(pgUrl);
+  if (provider === 'supabase') return 'supabase_postgres';
+  if (provider === 'standard_pg') return 'standard_postgres';
+  return 'neon_postgres';
 }
 
 export async function inspectPostgresRelationalHealth(): Promise<PostgresRelationalHealth> {
@@ -436,7 +443,7 @@ export async function inspectPostgresRelationalHealth(): Promise<PostgresRelatio
 
   try {
     await ensurePostgresSchema();
-    const sql = neon(pgUrl);
+    const sql = createSqlClient(pgUrl);
     const rows = await sql`
       SELECT
         (SELECT version FROM store_config WHERE id = 'main' LIMIT 1) AS state_version,
@@ -457,7 +464,7 @@ export async function inspectPostgresRelationalHealth(): Promise<PostgresRelatio
     `;
     const r = rows?.[0] || {};
     return {
-      engine: 'neon_postgres',
+      engine: resolveHealthEngine(pgUrl),
       architecture: 'direct_relational',
       connected: true,
       version: Number(r.state_version) || 1,
@@ -482,7 +489,7 @@ export async function inspectPostgresRelationalHealth(): Promise<PostgresRelatio
   } catch (err) {
     console.error('Postgres health check error:', err);
     return {
-      engine: 'neon_postgres',
+      engine: resolveHealthEngine(pgUrl),
       architecture: 'direct_relational',
       connected: false,
       tables: RELATIONAL_TABLES,

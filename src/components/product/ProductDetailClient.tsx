@@ -98,7 +98,7 @@ export default function ProductDetailClient({
     initialProduct.reviews || []
   );
   const [averageRating, setAverageRating] = useState<number>(
-    initialProduct.rating
+    Number(initialProduct.rating) || 5
   );
   const [reviewsCount, setReviewsCount] = useState<number>(
     (initialProduct.reviews || []).length
@@ -189,7 +189,7 @@ export default function ProductDetailClient({
 
     const rParam = params.get('roast');
     if (rParam) {
-      const matchedR = product.roastOptions.find((r) => r === rParam);
+      const matchedR = (product.roastOptions || []).find((r) => r === rParam);
       if (matchedR) setSelectedRoast(matchedR);
     }
 
@@ -513,7 +513,7 @@ export default function ProductDetailClient({
                   >
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
                     <span>
-                      اطلب الآن — الدفع عند الاستلام • {selectedWeight.price * quantity} {currency}
+                      اطلب الآن — الدفع عند الاستلام • {(selectedWeight?.price ?? 0) * quantity} {currency}
                     </span>
                   </button>
                 </div>
@@ -826,10 +826,10 @@ export default function ProductDetailClient({
           <div className="flex items-center justify-between gap-2.5 max-w-lg mx-auto">
             <div className="min-w-0">
               <div className="text-xs font-bold text-[#5C493C] truncate">
-                {selectedWeight.label} × {quantity}
+                {selectedWeight?.label || ''} × {quantity}
               </div>
               <div className="font-cairo text-sm font-black text-[#231710] tabular-nums">
-                {selectedWeight.price * quantity} {currency}
+                {(selectedWeight?.price ?? 0) * quantity} {currency}
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
