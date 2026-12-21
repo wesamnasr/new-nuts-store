@@ -1296,5 +1296,30 @@ html[data-desktop-lite="true"] .pos-product-card img {
   transform: none !important;
 }
 
+/* Smooth GPU-composited sub-pixel hero motion (eliminates integer-pixel zoompan jitter) */
+@keyframes heroCinematicGlide {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.055) translate3d(0, 0, 0);
+  }
+}
+
+.hero-cinematic-glide {
+  animation: heroCinematicGlide 5.8s linear forwards;
+  will-change: transform;
+  backface-visibility: hidden;
+  transform-origin: center center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-cinematic-glide {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
+
 
 

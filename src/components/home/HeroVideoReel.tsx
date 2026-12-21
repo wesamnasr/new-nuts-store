@@ -17,30 +17,42 @@ export const DEFAULT_HERO_REEL_CLIPS: HeroReelClip[] = [
     label: 'مكسرات محمّصة',
     videoSrc: '/videos/hero/01-nuts.mp4',
     posterSrc: '/images/products/royal-mix.webp',
-    durationSec: 4,
+    durationSec: 5.5,
   },
   {
     id: 'coffee',
     label: 'بن طازج',
     videoSrc: '/videos/hero/02-coffee.mp4',
     posterSrc: '/images/products/espresso-beans.webp',
-    durationSec: 4,
+    durationSec: 5.5,
   },
   {
     id: 'honey',
     label: 'عسل طبيعي',
     videoSrc: '/videos/hero/03-honey.mp4',
     posterSrc: '/images/products/sidr-honey.webp',
-    durationSec: 4,
+    durationSec: 5.5,
   },
   {
     id: 'boxes',
     label: 'بوكسات السهرة',
     videoSrc: '/videos/hero/04-boxes.mp4',
     posterSrc: '/images/products/gift-box.webp',
-    durationSec: 4,
+    durationSec: 5.5,
   },
 ];
+
+/**
+ * Legacy low-bitrate ffmpeg zoompan MP4s suffer from integer-pixel trembling/shake.
+ * Render their full-resolution studio WebP photos with 60fps GPU sub-pixel glide instead,
+ * while keeping full native <video> playback ready whenever genuine custom HD clips are configured.
+ */
+const LEGACY_SHAKY_ZOOMPAN_CLIPS = new Set([
+  '/videos/hero/01-nuts.mp4',
+  '/videos/hero/02-coffee.mp4',
+  '/videos/hero/03-honey.mp4',
+  '/videos/hero/04-boxes.mp4',
+]);
 
 interface HeroVideoReelProps {
   clips?: HeroReelClip[];
@@ -49,8 +61,8 @@ interface HeroVideoReelProps {
 }
 
 /**
- * Sequential auto-playing cinematic video reel for the Hero backdrop
- * with an interactive segmented Royal Gold progress rail.
+ * Sequential luxury hero showcase with 60fps GPU-composited HD studio dissolves
+ * (zero zoompan shake) + automatic native <video> playback for custom HD footage.
  */
 export default function HeroVideoReel({
   clips = DEFAULT_HERO_REEL_CLIPS,
@@ -59,107 +71,135 @@ export default function HeroVideoReel({
 }: HeroVideoReelProps) {
   const safeClips = clips.length > 0 ? clips : DEFAULT_HERO_REEL_CLIPS;
   const [activeIdx, setActiveIdx] = useState(0);
-  const [progress, setProgress] = useState(0);
+  const [prevIdx, setPrevIdx] = useState<number | null>(null);
   const [isPaused, setIsPaused] = useState(false);
-  const [videoReady, setVideoReady] = useState(false);
+  const [videoReadyId, setVideoReadyId] = useState<string | null>(null);
   const [failedVideos, setFailedVideos] = useState<Record<string, boolean>>({});
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const activeBarRef = useRef<HTMLSpanElement | null>(null);
+  const elapsedBeforePauseRef = useRef<number>(0);
 
   const activeClip = safeClips[activeIdx] || safeClips[0];
-  const isCurrentVideoFailed = Boolean(failedVideos[activeClip.id]);
+  const isLegacyZoompanClip =
+    !activeClip.videoSrc || LEGACY_SHAKY_ZOOMPAN_CLIPS.has(activeClip.videoSrc.trim());
+  const useNativeVideo = !isLegacyZoompanClip && !failedVideos[activeClip.id];
 
   const advanceToNext = useCallback(() => {
-    setProgress(0);
-    setVideoReady(false);
-    setActiveIdx((prev) => (prev + 1) % safeClips.length);
+    elapsedBeforePauseRef.current = 0;
+    if (activeBarRef.current) {
+      activeBarRef.current.style.width = '0%';
+    }
+    setActiveIdx((prev) => {
+      setPrevIdx(prev);
+      return (prev + 1) % safeClips.length;
+    });
   }, [safeClips.length]);
 
   useEffect(() => {
     const el = videoRef.current;
-    if (!el || isCurrentVideoFailed) return;
+    if (!el || !useNativeVideo) return;
     if (isPaused) {
       el.pause();
       return;
     }
     el.currentTime = 0;
-    const applyCalmPlaybackRate = () => {
-      // Smooth slow-motion glide for short 4s clips; native 1x for longer 6-8s HD clips
-      el.playbackRate = Number.isFinite(el.duration) && el.duration > 0 && el.duration <= 4.5 ? 0.8 : 1;
-    };
-    applyCalmPlaybackRate();
+    el.playbackRate = 1;
     const playPromise = el.play();
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {
-        // Fallback timer handles progress if browser blocks autoplay
+        // Fallback rAF progress loop handles slide timing if browser blocks autoplay
       });
     }
-  }, [activeIdx, isPaused, isCurrentVideoFailed]);
+  }, [activeIdx, isPaused, useNativeVideo]);
 
-  // Smooth progress fallback timer (keeps sequential rail moving even on low-power mode)
+  // 60fps rAF progress updater via direct DOM ref (zero React re-render jitter!)
   useEffect(() => {
     if (isPaused) return;
-    const durationMs = Math.max(2500, (activeClip.durationSec || 4) * 1000);
-    const startTs = Date.now();
-    const intervalId = window.setInterval(() => {
+    const configuredSec = activeClip.durationSec || 5.5;
+    const slideDurationMs = Math.max(
+      4500,
+      (isLegacyZoompanClip ? Math.max(configuredSec, 5.5) : configuredSec) * 1000
+    );
+    const startTs = performance.now() - elapsedBeforePauseRef.current;
+    let rafId = 0;
+
+    const tick = (now: number) => {
       const el = videoRef.current;
       if (
         el &&
-        !isCurrentVideoFailed &&
+        useNativeVideo &&
         !el.paused &&
         Number.isFinite(el.duration) &&
         el.duration > 0
       ) {
-        setProgress(Math.min(100, (el.currentTime / el.duration) * 100));
+        const pct = Math.min(100, (el.currentTime / el.duration) * 100);
+        if (activeBarRef.current) {
+          activeBarRef.current.style.width = `${pct}%`;
+        }
+        rafId = window.requestAnimationFrame(tick);
         return;
       }
-      const elapsed = Date.now() - startTs;
-      const pct = Math.min(100, (elapsed / durationMs) * 100);
-      setProgress(pct);
-      if (elapsed >= durationMs) {
-        advanceToNext();
+
+      const elapsed = now - startTs;
+      elapsedBeforePauseRef.current = elapsed;
+      const pct = Math.min(100, (elapsed / slideDurationMs) * 100);
+      if (activeBarRef.current) {
+        activeBarRef.current.style.width = `${pct}%`;
       }
-    }, 60);
-
-    return () => window.clearInterval(intervalId);
-  }, [activeIdx, activeClip.durationSec, isPaused, isCurrentVideoFailed, advanceToNext]);
-
-  // Client-only prefetch for next clip (avoids React 19 SSR <link> hoisting hydration mismatch #418)
-  useEffect(() => {
-    if (safeClips.length <= 1) return;
-    const nextHref = safeClips[(activeIdx + 1) % safeClips.length]?.videoSrc;
-    if (!nextHref) return;
-    const linkEl = document.createElement('link');
-    linkEl.rel = 'prefetch';
-    linkEl.as = 'video';
-    linkEl.href = nextHref;
-    document.head.appendChild(linkEl);
-    return () => {
-      linkEl.remove();
+      if (elapsed >= slideDurationMs) {
+        advanceToNext();
+        return;
+      }
+      rafId = window.requestAnimationFrame(tick);
     };
-  }, [activeIdx, safeClips]);
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeIdx, activeClip.durationSec, isLegacyZoompanClip, isPaused, useNativeVideo, advanceToNext]);
 
   const handleSelectClip = (idx: number) => {
-    setVideoReady(false);
+    if (idx === activeIdx) return;
+    elapsedBeforePauseRef.current = 0;
+    if (activeBarRef.current) {
+      activeBarRef.current.style.width = '0%';
+    }
+    setPrevIdx(activeIdx);
     setActiveIdx(idx);
-    setProgress(0);
   };
 
   return (
     <>
-      {/* Poster Base Layer (instant first paint / crisp fallback while video buffers) */}
-      <img
-        src={activeClip.posterSrc || fallbackPoster}
-        alt={altText}
-        width={960}
-        height={600}
-        loading="eager"
-        fetchPriority="high"
-        decoding="async"
-        className="absolute inset-0 w-full h-full object-cover object-center contrast-[1.04] saturate-[1.06] transition-opacity duration-500"
-      />
+      {/* Stacked Full-Resolution Studio Slides with Silky 700ms Dissolve + 60fps Sub-Pixel GPU Glide */}
+      {safeClips.map((clip, idx) => {
+        const isActive = idx === activeIdx;
+        const isOutgoing = idx === prevIdx && !isActive;
+        const poster = clip.posterSrc || fallbackPoster;
+        return (
+          <img
+            key={clip.id}
+            src={poster}
+            alt={`${altText} — ${clip.label}`}
+            width={960}
+            height={600}
+            loading={idx === 0 ? 'eager' : 'lazy'}
+            fetchPriority={idx === 0 ? 'high' : 'auto'}
+            decoding="async"
+            style={{
+              animationPlayState: isPaused ? 'paused' : 'running',
+            }}
+            className={`absolute inset-0 w-full h-full object-cover object-center contrast-[1.03] saturate-[1.06] transition-opacity duration-700 ease-in-out ${
+              isActive
+                ? 'opacity-100 z-[2] hero-cinematic-glide'
+                : isOutgoing
+                  ? 'opacity-0 z-[1] scale-[1.055] pointer-events-none'
+                  : 'opacity-0 z-0 scale-100 pointer-events-none'
+            }`}
+          />
+        );
+      })}
 
-      {/* Sequential Auto-Playing Video Layer (smooth crossfade + calm cinematic grading) */}
-      {!isCurrentVideoFailed && (
+      {/* Native HD Video Layer (activates automatically when genuine custom HD video clips are uploaded) */}
+      {useNativeVideo && (
         <video
           key={activeClip.id}
           ref={videoRef}
@@ -169,38 +209,34 @@ export default function HeroVideoReel({
           muted
           playsInline
           preload="metadata"
-          onLoadedMetadata={(e) => {
-            const v = e.currentTarget;
-            v.playbackRate = Number.isFinite(v.duration) && v.duration > 0 && v.duration <= 4.5 ? 0.8 : 1;
-          }}
-          onLoadedData={() => setVideoReady(true)}
+          onLoadedData={() => setVideoReadyId(activeClip.id)}
           onEnded={advanceToNext}
           onError={() =>
             setFailedVideos((prev) => ({ ...prev, [activeClip.id]: true }))
           }
-          className={`absolute inset-0 w-full h-full object-cover object-center brightness-[0.96] contrast-[1.06] saturate-[1.08] transition-opacity duration-500 ${
-            videoReady ? 'opacity-100' : 'opacity-0'
+          className={`absolute inset-0 z-[3] w-full h-full object-cover object-center transition-opacity duration-500 ${
+            videoReadyId === activeClip.id ? 'opacity-100' : 'opacity-0'
           }`}
         />
       )}
 
-      {/* Subtle Bottom Rail Contrast Scrim Only (keeps products vibrant & appetizing) */}
-      <div className="absolute inset-x-0 bottom-0 h-20 sm:h-24 bg-gradient-to-t from-[#120A06]/90 via-[#120A06]/45 to-transparent pointer-events-none" />
+      {/* Subtle Bottom Rail Contrast Scrim Only (keeps products razor-sharp & appetizing) */}
+      <div className="absolute inset-x-0 bottom-0 z-10 h-20 sm:h-24 bg-gradient-to-t from-[#120A06]/90 via-[#120A06]/40 to-transparent pointer-events-none" />
 
-      {/* Mobile Active Clip Pill (top-right — keeps bottom rail super clean on small screens) */}
-      <div className="sm:hidden absolute top-2.5 right-2.5 z-20 inline-flex items-center gap-1.5 bg-[#231710]/80 backdrop-blur-md border border-white/15 rounded-full px-2.5 py-1 pointer-events-none">
+      {/* Mobile Active Clip Pill */}
+      <div className="sm:hidden absolute top-2.5 right-2.5 z-20 inline-flex items-center gap-1.5 bg-[#231710]/85 backdrop-blur-md border border-white/15 rounded-full px-2.5 py-1 pointer-events-none">
         <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37]" />
         <span className="font-cairo text-[10px] font-extrabold text-[#FAF6F0]">
           {activeClip.label}
         </span>
       </div>
 
-      {/* Sequential Video Timeline Rail (خط الفيديو المتتابع) */}
+      {/* Interactive Segmented Royal Gold Timeline Rail */}
       <div className="absolute bottom-2.5 sm:bottom-3.5 inset-x-3 sm:inset-x-5 z-20 flex items-center gap-2 sm:gap-2.5">
         <button
           type="button"
           onClick={() => setIsPaused((p) => !p)}
-          aria-label={isPaused ? 'تشغيل الفيديو' : 'إيقاف الفيديو مؤقتاً'}
+          aria-label={isPaused ? 'تشغيل العرض' : 'إيقاف العرض مؤقتاً'}
           className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#231710]/85 hover:bg-[#231710] border border-[#D4AF37]/50 text-[#F4D393] flex items-center justify-center shrink-0 transition cursor-pointer"
         >
           {isPaused ? (
@@ -214,7 +250,6 @@ export default function HeroVideoReel({
           {safeClips.map((clip, idx) => {
             const isPast = idx < activeIdx;
             const isCurrent = idx === activeIdx;
-            const fillWidth = isPast ? 100 : isCurrent ? progress : 0;
             return (
               <button
                 key={clip.id}
@@ -225,8 +260,9 @@ export default function HeroVideoReel({
               >
                 <span className="w-full h-1 sm:h-1.5 rounded-full bg-white/30 overflow-hidden block">
                   <span
-                    style={{ width: `${fillWidth}%` }}
-                    className="h-full bg-[#D4AF37] rounded-full block transition-[width] duration-75 ease-linear"
+                    ref={isCurrent ? activeBarRef : undefined}
+                    style={{ width: isPast ? '100%' : '0%' }}
+                    className="h-full bg-[#D4AF37] rounded-full block"
                   />
                 </span>
                 <span
