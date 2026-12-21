@@ -162,7 +162,7 @@ function ShopCatalogContent({
           );
           if (!hasDiscount) return false;
         } else if (quickFilter === 'in_stock') {
-          if (!p.inStock || (p.stockKg ?? 1) <= 0) return false;
+          if (!allowOutOfStockSale && (!p.inStock || (p.stockKg ?? 1) <= 0)) return false;
         } else if (quickFilter === 'under_150') {
           const minPrice = p.weights?.length
             ? Math.min(...p.weights.map((w) => w.price))

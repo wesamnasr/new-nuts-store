@@ -187,10 +187,9 @@ function getWithinCategoryMerchandizingRank(
 /**
  * Sorts products cleanly for `/shop` and per-category listings:
  * 1. Department order (Nuts -> Coffee -> Seeds -> Honey -> Fine Chocolate -> Candy)
- * 2. In-stock products first WITHIN each department (never interleaves departments!)
- * 3. Commercial family/flagship rank within each department
- * 4. Higher-value items before small impulse pieces within the exact same sub-tier
- * 5. Featured flag & original order for ties
+ * 2. Commercial family/flagship rank within each department (all online products stay ranked regardless of stock count)
+ * 3. Higher-value items before small impulse pieces within the exact same sub-tier
+ * 4. Featured flag & original order for ties
  */
 export function sortProductsForStorefront(
   products: Product[],
@@ -212,7 +211,6 @@ export function sortProductsForStorefront(
         product,
         index,
         catPriority,
-        inStockRank: product.inStock === false ? 1 : 0,
         withinRank,
         price: getEffectiveDisplayPrice(product),
         featuredRank: product.featured ? 0 : 1,
@@ -221,7 +219,6 @@ export function sortProductsForStorefront(
     .sort(
       (a, b) =>
         a.catPriority - b.catPriority ||
-        a.inStockRank - b.inStockRank ||
         a.withinRank - b.withinRank ||
         b.price - a.price ||
         a.featuredRank - b.featuredRank ||
@@ -240,9 +237,7 @@ export function pickHomepageBestSellers(
   categories?: Category[],
   limit = 8
 ): Product[] {
-  const sorted = sortProductsForStorefront(products, categories);
-  const inStock = sorted.filter((p) => p.inStock !== false);
-  const pool = inStock.length >= limit ? inStock : sorted;
+  const pool = sortProductsForStorefront(products, categories);
 
   const quotas: Array<{ catId: string; count: number }> = [
     { catId: 'cat-luxury-nuts', count: 3 },

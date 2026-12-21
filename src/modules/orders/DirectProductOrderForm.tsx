@@ -187,10 +187,15 @@ export default function DirectProductOrderForm({
     }
   }, []);
 
-  // Pick one clean complementary in-stock product as an optional 1-click bump
+  const allowBackorder = settings?.allowOutOfStockSale !== false;
+
+  // Pick one clean complementary product as an optional 1-click bump
   const bumpCandidate = useMemo(() => {
     const candidate = relatedProducts.find(
-      (p) => p.id !== product.id && p.inStock && p.showOnline !== false
+      (p) =>
+        p.id !== product.id &&
+        (allowBackorder || p.inStock) &&
+        p.showOnline !== false
     );
     if (!candidate) return null;
     const weights = getResolvedProductWeights(candidate);
@@ -199,7 +204,7 @@ export default function DirectProductOrderForm({
       : weights.find((w) => (w.weightGrams || w.grams) === 250) || weights[0];
     if (!chosenWeight) return null;
     return { product: candidate, weight: chosenWeight };
-  }, [relatedProducts, product.id]);
+  }, [relatedProducts, product.id, allowBackorder]);
 
   // Pick one high-converting complementary product for the Thank-You screen (-15% with 0 extra shipping)
   const postUpsellCandidate = useMemo(() => {
@@ -210,7 +215,7 @@ export default function DirectProductOrderForm({
       (p) =>
         p.id !== product.id &&
         !orderedIds.has(p.id) &&
-        p.inStock &&
+        (allowBackorder || p.inStock) &&
         p.showOnline !== false
     );
     if (!candidate) return null;
@@ -221,7 +226,7 @@ export default function DirectProductOrderForm({
     if (!chosenWeight) return null;
     const upsellPrice = Math.max(1, Math.round(chosenWeight.price * 0.85));
     return { product: candidate, weight: chosenWeight, upsellPrice };
-  }, [completedOrder, relatedProducts, storeData?.products, product.id]);
+  }, [completedOrder, relatedProducts, storeData?.products, product.id, allowBackorder]);
 
   // Hydrate saved customer details for repeat one-click ordering
   useEffect(() => {

@@ -101,7 +101,8 @@ export function runOnlineUpsellInTx(
   }
 
   const prod = (db.products || []).find((p) => p.id === cleanProductId);
-  if (!prod || prod.inStock === false || prod.showOnline === false) {
+  const allowBackorder = db.settings?.allowOutOfStockSale !== false;
+  if (!prod || prod.showOnline === false || (!allowBackorder && prod.inStock === false)) {
     throw new CommandError('الصنف المختار غير متاح حالياً للطلب عبر الموقع', 400);
   }
 

@@ -64,15 +64,12 @@ export default function CategoryShowcaseStrips({
       );
       if (catProducts.length === 0) continue;
 
-      const inStockOnly = catProducts.filter((p) => p.inStock !== false);
-      const freshInStock = inStockOnly.filter((p) => !bestSellerIds.has(p.id));
+      const freshItems = catProducts.filter((p) => !bestSellerIds.has(p.id));
       // Avoid repeating cards already shown directly above in Best Sellers when enough variety exists
       const selected =
-        freshInStock.length >= 4
-          ? freshInStock.slice(0, 4)
-          : inStockOnly.length >= 4
-            ? inStockOnly.slice(0, 4)
-            : catProducts.slice(0, 4);
+        freshItems.length >= 4
+          ? freshItems.slice(0, 4)
+          : catProducts.slice(0, 4);
 
       result.push({
         id: cat.id,

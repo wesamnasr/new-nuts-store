@@ -125,12 +125,16 @@ export default function SpecialOffersAndBoxesSection({
             title={pageContent.flashDealsTitle || 'باقات التوفير العائلية'}
           />
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-5">
             {promotions.map((promo) => {
               const cleanBadge = stripUiEmojis(
                 promo.badge || promo.badgeText || 'باقة توفير'
               );
               const cleanTitle = stripUiEmojis(promo.title);
+              const cleanSummary = stripUiEmojis(
+                promo.bundleItemsSummary || promo.subtitle || ''
+              );
+              const promoImg = getSafeImageUrl(promo.image);
               const orig = promo.originalRetailPrice || promo.originalPrice;
               const pct =
                 orig && orig > promo.promoPrice
@@ -140,55 +144,83 @@ export default function SpecialOffersAndBoxesSection({
               return (
                 <div
                   key={promo.id}
-                  className="bg-[#FFFDF9] rounded-xl sm:rounded-card p-3.5 sm:p-6 border border-[#E6DDD0] hover:border-[#C88A4B] flex flex-col justify-between gap-3 sm:gap-5 shadow-card hover:shadow-card-hover hover:-translate-y-0.5 transition-all duration-300"
+                  className="group bg-[#FFFDF9] rounded-xl sm:rounded-card overflow-hidden border border-[#E6DDD0] hover:border-[#C88A4B] flex flex-col justify-between shadow-card hover:shadow-card-hover hover:-translate-y-0.5 transition-all duration-300"
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="bg-[#F3ECE1] text-[#9A6836] border border-[#E6DDD0] text-xs font-cairo font-extrabold px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full">
+                  {/* Visual Bundle Header Image + Floating Offer Badges */}
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F3ECE1]">
+                    <img
+                      src={promoImg}
+                      alt={cleanTitle}
+                      width={520}
+                      height={325}
+                      loading="lazy"
+                      decoding="async"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (!img.dataset.fallbackApplied) {
+                          img.dataset.fallbackApplied = '1';
+                          img.src = '/images/products/royal-mix.webp';
+                        }
+                      }}
+                      className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#1A110B]/55 to-transparent pointer-events-none" />
+                    <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-2 pointer-events-none">
+                      <span className="bg-[#231710]/85 backdrop-blur-md text-[#F4D393] border border-[#D4AF37]/40 text-[11px] sm:text-xs font-cairo font-extrabold px-2.5 sm:px-3 py-1 rounded-full shadow-sm">
                         {cleanBadge || 'عرض خاص'}
                       </span>
                       {pct ? (
                         <DiscountBadge percent={pct} />
                       ) : promo.isVipOnly ? (
-                        <span className="bg-[#FBF3E4] text-[#8C5828] border border-[#EBD8B8] text-xs font-cairo font-extrabold px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full">
+                        <span className="bg-[#FBF3E4] text-[#8C5828] border border-[#EBD8B8] text-xs font-cairo font-extrabold px-2.5 sm:px-3 py-1 rounded-full shadow-sm">
                           لأعضاء VIP
                         </span>
                       ) : null}
                     </div>
-                    <h3 className="font-cairo text-sm sm:text-lg font-extrabold text-[#231710]">
-                      {cleanTitle}
-                    </h3>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2.5 sm:pt-4 border-t border-[#EFE7DB]">
-                    <div className="tabular-nums">
-                      {orig && (
-                        <span className="text-xs text-[#7A6859] line-through block">
-                          {orig} {currency}
-                        </span>
+                  <div className="p-3.5 sm:p-5 flex-1 flex flex-col justify-between gap-3 sm:gap-4">
+                    <div className="space-y-1.5">
+                      <h3 className="font-cairo text-sm sm:text-lg font-extrabold text-[#231710] leading-snug">
+                        {cleanTitle}
+                      </h3>
+                      {cleanSummary && (
+                        <p className="text-xs text-[#5C493C] leading-relaxed line-clamp-2">
+                          {cleanSummary}
+                        </p>
                       )}
-                      <span className="font-cairo text-lg sm:text-xl font-black text-[#231710]">
-                        {promo.promoPrice}{' '}
-                        <span className="text-xs font-bold text-[#9A6836]">
-                          {currency}
-                        </span>
-                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        addFlashPromoToCart(
-                          promo.id,
-                          cleanTitle,
-                          promo.promoPrice,
-                          getSafeImageUrl(promo.image)
-                        )
-                      }
-                      className="min-h-[36px] sm:min-h-[46px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black text-xs sm:text-sm px-3.5 sm:px-4 py-1.5 sm:py-2.5 rounded-control flex items-center gap-1.5 transition-all duration-200 active:scale-[0.98] cursor-pointer shadow-subtle"
-                    >
-                      <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      <span>أضف للسلة</span>
-                    </button>
+
+                    <div className="flex items-center justify-between pt-2.5 sm:pt-3.5 border-t border-[#EFE7DB]">
+                      <div className="tabular-nums">
+                        {orig && (
+                          <span className="text-xs text-[#7A6859] line-through block">
+                            {orig} {currency}
+                          </span>
+                        )}
+                        <span className="font-cairo text-lg sm:text-xl font-black text-[#231710]">
+                          {promo.promoPrice}{' '}
+                          <span className="text-xs font-bold text-[#9A6836]">
+                            {currency}
+                          </span>
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          addFlashPromoToCart(
+                            promo.id,
+                            cleanTitle,
+                            promo.promoPrice,
+                            promoImg
+                          )
+                        }
+                        className="min-h-[38px] sm:min-h-[46px] bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-black text-xs sm:text-sm px-3.5 sm:px-4 py-1.5 sm:py-2.5 rounded-control flex items-center gap-1.5 transition-all duration-200 active:scale-[0.98] cursor-pointer shadow-subtle"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                        <span>أضف للسلة</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
