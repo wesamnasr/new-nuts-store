@@ -472,8 +472,10 @@ try {
       assert.ok(out.includes('برازيلي 70% + حبشي 30%'), 'Missing coffee blend spec');
       assert.ok(out.includes('تقسيم على كيسين'), 'Missing workerNotes');
       assert.ok(out.includes('صنف تحميص رقم 12'), 'Items were truncated before item 12!');
-      assert.ok(out.includes('https://wa.me/201012345678'), 'Missing direct customer WhatsApp link');
     }
+    assert.ok(tgHtml.includes('https://wa.me/201012345678'), 'Telegram HTML must include clickable customer WhatsApp link');
+    assert.equal(waText.includes('?tab=orders'), false, 'WhatsApp prep text must not expose raw admin URL query clutter');
+    assert.ok(waText.startsWith('\u200F'), 'WhatsApp prep text must lock lines to RTL with RLM');
 
     assert.deepEqual(
       formatter.parseRecipientList('12345, -100999\n12345؛ -100888', '-100999'),

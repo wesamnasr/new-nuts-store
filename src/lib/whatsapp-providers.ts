@@ -233,7 +233,7 @@ export async function sendViaGreenApi(
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chatId: target.jid, message: messageText }),
+        body: JSON.stringify({ chatId: target.jid, message: messageText, linkPreview: false }),
       },
       timeoutMs
     );
