@@ -22,14 +22,6 @@ import SettingsPaymentHardwarePanel, {
   type PaymentHardwareDraft,
 } from './SettingsPaymentHardwarePanel';
 import SettingsDesktopUpdatesPanel from './SettingsDesktopUpdatesPanel';
-import SettingsSecurityTelegramPanel, {
-  buildTelegramNotifyDraft,
-  type TelegramNotifyDraft,
-} from './SettingsSecurityTelegramPanel';
-import SettingsWhatsAppNotifyPanel, {
-  buildWhatsAppNotifyDraft,
-  type WhatsAppNotifyDraft,
-} from './SettingsWhatsAppNotifyPanel';
 import SettingsBackupPanel from './SettingsBackupPanel';
 import BarcodeLabelSettingsStudio from './BarcodeLabelSettingsStudio';
 
@@ -40,7 +32,6 @@ export type SettingsSubTab =
   | 'modules'
   | 'pos_tax'
   | 'desktop_updates'
-  | 'telegram'
   | 'backup';
 
 export const SETTINGS_SUBTAB_ITEMS: ReadonlyArray<{ id: SettingsSubTab; label: string }> = [
@@ -50,7 +41,6 @@ export const SETTINGS_SUBTAB_ITEMS: ReadonlyArray<{ id: SettingsSubTab; label: s
   { id: 'modules', label: 'موديولات النظام' },
   { id: 'pos_tax', label: 'الضرائب وأجهزة الكاشير' },
   { id: 'desktop_updates', label: 'تحديثات الديسكتوب' },
-  { id: 'telegram', label: 'إشعارات تلجرام وواتساب' },
   { id: 'backup', label: 'النسخ الاحتياطي وتصفير النظام' },
 ];
 
@@ -58,7 +48,6 @@ export function normalizeSettingsSubTab(raw: string | null | undefined): Setting
   if (raw === 'blueprint') return 'modules';
   if (raw === 'payment') return 'pos_tax';
   if (raw === 'barcode') return 'barcode_label';
-  if (raw === 'whatsapp' || raw === 'notifications') return 'telegram';
   if (
     raw === 'branch' ||
     raw === 'receipt' ||
@@ -66,7 +55,6 @@ export function normalizeSettingsSubTab(raw: string | null | undefined): Setting
     raw === 'modules' ||
     raw === 'pos_tax' ||
     raw === 'desktop_updates' ||
-    raw === 'telegram' ||
     raw === 'backup'
   ) {
     return raw;
@@ -132,13 +120,6 @@ export default function AdminSettingsTab({
   const [settingsSyncVersion, setSettingsSyncVersion] = useState<number>(0);
   const lastSettingsSigRef = useRef<string>(JSON.stringify(settings));
 
-  const [telegramDraft, setTelegramDraft] = useState<TelegramNotifyDraft>(() =>
-    buildTelegramNotifyDraft(settings)
-  );
-  const [whatsappDraft, setWhatsappDraft] = useState<WhatsAppNotifyDraft>(() =>
-    buildWhatsAppNotifyDraft(settings)
-  );
-
   useEffect(() => {
     const nextSig = JSON.stringify(settings);
     if (nextSig === lastSettingsSigRef.current) return;
@@ -153,8 +134,6 @@ export default function AdminSettingsTab({
     setDesktopUpdateUrlDraft(settings.desktopUpdateUrl || '');
     setDesktopUpdateNotesDraft(settings.desktopUpdateNotes || '');
     setDesktopUpdateSha256Draft(settings.desktopUpdateSha256 || '');
-    setTelegramDraft(buildTelegramNotifyDraft(settings));
-    setWhatsappDraft(buildWhatsAppNotifyDraft(settings));
   }, [settings]);
 
   const handleSubmitForm = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -210,26 +189,6 @@ export default function AdminSettingsTab({
           .trim()
           .toUpperCase()
           .replace(/[^A-Z0-9]/g, '') || 'NUT',
-      telegramBotToken: telegramDraft.botToken.trim(),
-      telegramChatId: telegramDraft.chatId.trim(),
-      telegramPrepGroupChatId: telegramDraft.prepGroupChatId.trim(),
-      telegramSendReceiptPhoto: telegramDraft.sendReceiptPhoto,
-      telegramNotificationsEnabled: telegramDraft.enabled,
-      telegramNotifyNewOrders: telegramDraft.notifyOrders,
-      telegramNotifySupplyInvoices: telegramDraft.notifySupply,
-      telegramNotifyZReport: telegramDraft.notifyZReport,
-      telegramNotifyLowStock: telegramDraft.notifyLowStock,
-      whatsappNotificationsEnabled: whatsappDraft.enabled,
-      whatsappNotifyNewOrders: whatsappDraft.notifyOrders,
-      whatsappNotificationProvider: whatsappDraft.provider,
-      whatsappNotifyRecipients: whatsappDraft.recipients.trim(),
-      whatsappPrepGroupId: whatsappDraft.prepGroupId.trim(),
-      whatsappApiKey: whatsappDraft.apiKey.trim(),
-      whatsappInstanceId: whatsappDraft.instanceId.trim(),
-      whatsappApiBaseUrl: whatsappDraft.apiBaseUrl.trim(),
-      whatsappMetaTemplateName: whatsappDraft.metaTemplateName.trim(),
-      whatsappMetaTemplateLang: whatsappDraft.metaTemplateLang.trim() || 'ar',
-      whatsappSendReceiptImage: whatsappDraft.sendReceiptImage,
       enableTax: paymentDraft.enableTax,
       taxRatePercent: parseNonNegNum(paymentDraft.taxRatePercent, settings.taxRatePercent ?? 14, 100),
       taxPricingMode: paymentDraft.taxPricingMode,
@@ -327,20 +286,6 @@ export default function AdminSettingsTab({
           onUrlChange={setDesktopUpdateUrlDraft}
           onNotesChange={setDesktopUpdateNotesDraft}
           onSha256Change={setDesktopUpdateSha256Draft}
-        />
-
-        <SettingsSecurityTelegramPanel
-          visible={settingsSubTab === 'telegram'}
-          draft={telegramDraft}
-          adminToken={adminToken}
-          onChangeDraft={(patch) => setTelegramDraft((prev) => ({ ...prev, ...patch }))}
-        />
-
-        <SettingsWhatsAppNotifyPanel
-          visible={settingsSubTab === 'telegram'}
-          draft={whatsappDraft}
-          adminToken={adminToken}
-          onChangeDraft={(patch) => setWhatsappDraft((prev) => ({ ...prev, ...patch }))}
         />
 
         <div className="pt-3 border-t border-[#E8E0D5] flex items-center justify-between gap-3 flex-wrap">

@@ -20,7 +20,6 @@ export const VALID_SETTINGS_SUBTABS: SettingsSubTab[] = [
   'modules',
   'pos_tax',
   'desktop_updates',
-  'telegram',
   'backup',
 ];
 

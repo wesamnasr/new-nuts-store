@@ -18,6 +18,7 @@ import {
 } from '@/lib/defaults';
 import { getResolvedBarcodeLabelConfig } from '@/lib/barcode-label-config';
 import { appendAuditLog } from '@/lib/audit-log';
+import { LOCKED_NOTIFICATION_SETTINGS_KEYS } from '@/lib/notification-config';
 import { CommandActor, CommandError } from './pipeline';
 import { applyPrimaryRoleCredentialsInTx } from './store-role-creds.helper';
 import {
@@ -371,6 +372,7 @@ export function runStoreConfigUpdateInTx(
     const SECRET_KEYS = [
       'adminPassword', 'supplierPassword', 'cashierPassword', 'accountantPassword',
       'riderPassword', 'customerPassword', 'managerPassword', 'promoPartnerPassword', 'wesamAdminPassword',
+      ...LOCKED_NOTIFICATION_SETTINGS_KEYS,
     ];
     const cleanIncomingSettings = { ...body.settings } as Record<string, unknown>;
     for (const k of SECRET_KEYS) delete cleanIncomingSettings[k];
@@ -398,7 +400,9 @@ export function runStoreConfigUpdateInTx(
       customRoles: incomingCustomRoles,
       settingsUpdatedAt: new Date().toISOString(),
     } as Record<string, unknown>;
-    for (const k of SECRET_KEYS.slice(0, 5)) delete nextSettings[k];
+    for (const k of [...SECRET_KEYS.slice(0, 5), ...LOCKED_NOTIFICATION_SETTINGS_KEYS]) {
+      delete nextSettings[k];
+    }
     db.settings = nextSettings as unknown as typeof db.settings;
 
     appendAuditLog(db, {

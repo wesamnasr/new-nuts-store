@@ -1,7 +1,10 @@
 /**
- * Multi-Provider Automated WhatsApp Order Notification Dispatcher (`src/lib/whatsapp-notify.ts`)
+ * Server-Locked Multi-Provider WhatsApp Order Notification Dispatcher (`src/lib/whatsapp-notify.ts`)
  *
- * High-level orchestrator delegating transport delivery to `src/lib/whatsapp-providers.ts`.
+ * Security Invariant:
+ * Reads provider credentials, instance IDs, API tokens, and target phone/group IDs
+ * EXCLUSIVELY from server environment variables via `resolveWhatsAppRuntimeConfig()`.
+ * Mutable `db.settings` is used strictly for public display metadata (storeName, currencySymbol).
  */
 
 import type {
@@ -11,12 +14,15 @@ import type {
   WhatsAppNotificationProvider,
 } from '@/types/store';
 import {
-  formatCairoDateTime,
   formatOrderPrepText,
   formatOrderReceiptCaption,
   formatUpsellUpdateText,
   parseRecipientList,
 } from '@/core/domain/order-notification-formatter';
+import {
+  resolveWhatsAppRuntimeConfig,
+  type WhatsAppRuntimeConfig,
+} from '@/lib/notification-config';
 import {
   isSafeOutboundGatewayUrl,
   normalizeWhatsAppRecipient,
@@ -49,31 +55,15 @@ export interface WhatsAppSendOptions {
   manualDispatch?: boolean;
 }
 
-const VALID_PROVIDERS: ReadonlySet<WhatsAppNotificationProvider> = new Set([
-  'callmebot',
-  'green_api',
-  'ultramsg',
-  'evolution_api',
-  'meta_cloud',
-  'custom_webhook',
-]);
-
-export function resolveWhatsAppProvider(raw?: string | null): WhatsAppNotificationProvider {
-  if (raw && VALID_PROVIDERS.has(raw as WhatsAppNotificationProvider)) {
-    return raw as WhatsAppNotificationProvider;
-  }
-  return 'callmebot';
-}
-
 function isDesktopOutboundDisabled(bypass?: boolean): boolean {
   if (bypass) return false;
   return process.env.HAFSA_DESKTOP_HUB === '1' || process.env.HAFSA_LOCAL_DB_ONLY === '1';
 }
 
 async function dispatchToRecipients(params: {
-  provider: WhatsAppNotificationProvider;
+  config: WhatsAppRuntimeConfig;
   recipients: string[];
-  settings: StoreSettings;
+  displaySettings?: StoreSettings;
   messageText: string;
   order?: Order;
   receiptImage?: string;
@@ -82,9 +72,9 @@ async function dispatchToRecipients(params: {
   timeoutMs: number;
 }): Promise<WhatsAppNotificationResult> {
   const {
-    provider,
+    config,
     recipients,
-    settings,
+    displaySettings,
     messageText,
     order,
     receiptImage,
@@ -95,15 +85,15 @@ async function dispatchToRecipients(params: {
 
   const recipientResults = await Promise.all(
     recipients.map((recipient) => {
-      switch (provider) {
+      switch (config.provider) {
         case 'callmebot':
-          return sendViaCallMeBot(recipient, settings.whatsappApiKey || '', messageText, timeoutMs);
+          return sendViaCallMeBot(recipient, config.apiKey, messageText, timeoutMs);
         case 'green_api':
           return sendViaGreenApi(
             recipient,
-            settings.whatsappInstanceId || '',
-            settings.whatsappApiKey || '',
-            settings.whatsappApiBaseUrl,
+            config.instanceId,
+            config.apiKey,
+            config.apiBaseUrl,
             messageText,
             receiptImage,
             receiptCaption,
@@ -112,8 +102,8 @@ async function dispatchToRecipients(params: {
         case 'ultramsg':
           return sendViaUltraMsg(
             recipient,
-            settings.whatsappInstanceId || '',
-            settings.whatsappApiKey || '',
+            config.instanceId,
+            config.apiKey,
             messageText,
             receiptImage,
             receiptCaption,
@@ -122,9 +112,9 @@ async function dispatchToRecipients(params: {
         case 'evolution_api':
           return sendViaEvolutionApi(
             recipient,
-            settings.whatsappApiBaseUrl,
-            settings.whatsappInstanceId || '',
-            settings.whatsappApiKey || '',
+            config.apiBaseUrl,
+            config.instanceId,
+            config.apiKey,
             messageText,
             receiptImage,
             receiptCaption,
@@ -133,20 +123,20 @@ async function dispatchToRecipients(params: {
         case 'meta_cloud':
           return sendViaMetaCloud(
             recipient,
-            settings.whatsappInstanceId || '',
-            settings.whatsappApiKey || '',
+            config.instanceId,
+            config.apiKey,
             messageText,
-            useMetaTemplate ? settings.whatsappMetaTemplateName : undefined,
-            settings.whatsappMetaTemplateLang,
+            useMetaTemplate ? config.metaTemplateName : undefined,
+            config.metaTemplateLang,
             order,
-            settings,
+            displaySettings,
             timeoutMs
           );
         default:
           return Promise.resolve<WhatsAppRecipientResult>({
             recipient,
             success: false,
-            error: `بوابة غير مدعومة: ${provider}`,
+            error: `بوابة غير مدعومة: ${config.provider}`,
           });
       }
     })
@@ -156,7 +146,7 @@ async function dispatchToRecipients(params: {
   const failedCount = recipientResults.length - sentCount;
   return {
     success: sentCount > 0,
-    provider,
+    provider: config.provider,
     sentCount,
     failedCount,
     recipientResults,
@@ -166,6 +156,7 @@ async function dispatchToRecipients(params: {
 
 /**
  * High-level dispatcher for automated (or manually resent) WhatsApp Order Alerts.
+ * Uses strictly server-locked Vercel environment configuration.
  */
 export async function sendStoreWhatsAppAlert(
   settings: StoreSettings | undefined | null,
@@ -173,9 +164,6 @@ export async function sendStoreWhatsAppAlert(
   data: any,
   options: WhatsAppSendOptions = {}
 ): Promise<WhatsAppNotificationResult> {
-  if (!settings) {
-    return { success: false, skipped: true, error: 'No store settings provided' };
-  }
   if (isDesktopOutboundDisabled(options.bypassDesktopGuard)) {
     return {
       success: false,
@@ -183,18 +171,20 @@ export async function sendStoreWhatsAppAlert(
       error: 'Standalone Desktop Local Mode — outbound WhatsApp notifications disabled',
     };
   }
-  if (!settings.whatsappNotificationsEnabled && !options.manualDispatch) {
+
+  const config = resolveWhatsAppRuntimeConfig();
+  if (!config.enabled && !options.manualDispatch) {
     return {
       success: false,
       skipped: true,
-      error: 'WhatsApp notifications disabled in store settings',
+      error: 'WhatsApp notifications disabled in server environment',
     };
   }
-  if (settings.whatsappNotifyNewOrders === false && !options.manualDispatch) {
+  if (!config.notifyNewOrders && !options.manualDispatch) {
     return { success: false, skipped: true, error: 'New order WhatsApp notifications disabled' };
   }
 
-  const provider = resolveWhatsAppProvider(settings.whatsappNotificationProvider);
+  const displaySettings = settings || undefined;
   const timeoutMs = options.timeoutMs ?? 8000;
 
   let messageText = '';
@@ -205,10 +195,10 @@ export async function sendStoreWhatsAppAlert(
   if (eventType === 'new_order') {
     orderObj = data as Order;
     if (!orderObj) return { success: false, skipped: true, error: 'Missing order payload' };
-    messageText = formatOrderPrepText(orderObj, settings);
-    if (orderObj.paymentReceiptImage && settings.whatsappSendReceiptImage !== false) {
+    messageText = formatOrderPrepText(orderObj, displaySettings);
+    if (orderObj.paymentReceiptImage && config.sendReceiptImage) {
       receiptImage = orderObj.paymentReceiptImage;
-      receiptCaption = formatOrderReceiptCaption(orderObj, settings);
+      receiptCaption = formatOrderReceiptCaption(orderObj, displaySettings);
     }
   } else if (eventType === 'order_upsell') {
     const payload = data as { order: Order; addedItem: CartItem };
@@ -216,27 +206,24 @@ export async function sendStoreWhatsAppAlert(
       return { success: false, skipped: true, error: 'Missing upsell payload' };
     }
     orderObj = payload.order;
-    messageText = formatUpsellUpdateText(payload.order, payload.addedItem, settings);
+    messageText = formatUpsellUpdateText(payload.order, payload.addedItem, displaySettings);
   }
 
   if (!messageText) {
     return { success: false, skipped: true, error: 'Empty WhatsApp message' };
   }
 
-  const recipients = parseRecipientList(
-    settings.whatsappNotifyRecipients,
-    settings.whatsappPrepGroupId
-  );
+  const recipients = parseRecipientList(config.recipients, config.prepGroupId);
 
-  if (provider === 'custom_webhook') {
+  if (config.provider === 'custom_webhook') {
     const webhookRes = await sendViaCustomWebhook(
-      settings.whatsappApiBaseUrl,
-      settings.whatsappApiKey,
+      config.apiBaseUrl,
+      config.apiKey,
       {
         event: eventType,
-        storeName: settings.storeName || 'محمصة حفصة للبن والمكسرات',
+        storeName: displaySettings?.storeName || 'محمصة حفصة للبن والمكسرات',
         recipients,
-        prepGroupId: settings.whatsappPrepGroupId?.trim() || undefined,
+        prepGroupId: config.prepGroupId || undefined,
         text: messageText,
         order: orderObj
           ? {
@@ -271,7 +258,7 @@ export async function sendStoreWhatsAppAlert(
     );
     return {
       success: webhookRes.success,
-      provider,
+      provider: config.provider,
       sentCount: webhookRes.success ? 1 : 0,
       failedCount: webhookRes.success ? 0 : 1,
       recipientResults: [webhookRes],
@@ -283,87 +270,20 @@ export async function sendStoreWhatsAppAlert(
     return {
       success: false,
       skipped: true,
-      provider,
-      error: 'لم يتم إدخال رقم واتساب أو معرّف جروب التجهيز المستلم',
+      provider: config.provider,
+      error: 'WhatsApp recipients not configured in server environment',
     };
   }
 
   return dispatchToRecipients({
-    provider,
+    config,
     recipients,
-    settings,
+    displaySettings,
     messageText,
     order: orderObj,
     receiptImage,
     receiptCaption,
     useMetaTemplate: eventType === 'new_order',
     timeoutMs,
-  });
-}
-
-/**
- * Dispatches a live test notification using draft or saved WhatsApp gateway settings.
- */
-export async function sendTestWhatsAppNotification(
-  mergedSettings: StoreSettings,
-  actorLabel: string
-): Promise<WhatsAppNotificationResult> {
-  const storeName = mergedSettings.storeName || 'محمصة حفصة للبن والمكسرات';
-  const cityName = mergedSettings.cityName || 'الفرع الرئيسي';
-  const provider = resolveWhatsAppProvider(mergedSettings.whatsappNotificationProvider);
-  const testText = [
-    `🎉 *تجربة ربط إشعارات واتساب بنجاح!*`,
-    '━━━━━━━━━━━━━━━━━━━━',
-    `🏪 *المتجر:* ${storeName} — ${cityName}`,
-    `👑 *المرسل:* ${actorLabel}`,
-    `⚡ *بوابة الإرسال:* ${provider}`,
-    `📦 *الحالة:* جاهز لاستقبال تفاصيل الطلبات الأونلاين فوراً للتحويل والتجهيز`,
-    `⏰ *التوقيت:* ${formatCairoDateTime()}`,
-  ].join('\n');
-
-  const recipients = parseRecipientList(
-    mergedSettings.whatsappNotifyRecipients,
-    mergedSettings.whatsappPrepGroupId
-  );
-
-  if (provider === 'custom_webhook') {
-    const res = await sendViaCustomWebhook(
-      mergedSettings.whatsappApiBaseUrl,
-      mergedSettings.whatsappApiKey,
-      {
-        event: 'test_notification',
-        storeName,
-        recipients,
-        prepGroupId: mergedSettings.whatsappPrepGroupId?.trim() || undefined,
-        text: testText,
-        sentAt: new Date().toISOString(),
-      },
-      9000
-    );
-    return {
-      success: res.success,
-      provider,
-      sentCount: res.success ? 1 : 0,
-      failedCount: res.success ? 0 : 1,
-      recipientResults: [res],
-      error: res.error,
-    };
-  }
-
-  if (recipients.length === 0) {
-    return {
-      success: false,
-      provider,
-      error: 'يرجى إدخال رقم واتساب المستلم أو معرّف الجروب أولاً.',
-    };
-  }
-
-  return dispatchToRecipients({
-    provider,
-    recipients,
-    settings: mergedSettings,
-    messageText: testText,
-    useMetaTemplate: false,
-    timeoutMs: 9000,
   });
 }

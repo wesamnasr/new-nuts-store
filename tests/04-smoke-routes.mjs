@@ -2846,7 +2846,9 @@ try {
     const settingsTabSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/settings/AdminSettingsTab.tsx'), 'utf8');
     const branchPanelSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/settings/SettingsBranchAndBlueprintPanel.tsx'), 'utf8');
     const paymentPanelSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/settings/SettingsPaymentHardwarePanel.tsx'), 'utf8');
-    const secPanelSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/settings/SettingsSecurityTelegramPanel.tsx'), 'utf8');
+    const notifyCfgSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/lib/notification-config.ts'), 'utf8');
+    const tgTestSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/app/api/admin/telegram-test/route.ts'), 'utf8');
+    const waTestSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/app/api/admin/whatsapp-test/route.ts'), 'utf8');
     const desktopUpdSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/settings/SettingsDesktopUpdatesPanel.tsx'), 'utf8');
     const backupPanelSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/settings/SettingsBackupPanel.tsx'), 'utf8');
     const themeTabSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/storefront/cms/StorefrontThemeTab.tsx'), 'utf8');
@@ -2868,8 +2870,11 @@ try {
     assert.equal(localDelivSrc.includes('function parseNonNegNum'), false, 'parseNonNegNum must not be duplicated in StorefrontLocalDeliveryTab');
     assert.equal(checkoutPaySrc.includes('function parseNonNegNum'), false, 'parseNonNegNum must not be duplicated in StorefrontCheckoutPaymentTab');
     assert.ok(formGuardsSrc.includes('export function parseNonNegNum') && formGuardsSrc.includes('export function sanitizeDecimalInput'), 'Single shared parseNonNegNum & sanitizeDecimalInput must live in src/lib/form-guards.ts');
-    assert.equal(secPanelSrc.includes('querySelector'), false, 'Telegram test button must use controlled React state instead of DOM querySelector');
-    assert.ok(secPanelSrc.includes('TELEGRAM_SETUP_STEPS') && secPanelSrc.includes('@BotFather'), 'Telegram tab must provide step-by-step Arabic setup instructions');
+    assert.equal(settingsTabSrc.includes("id: 'telegram'"), false, 'Sensitive Telegram/WhatsApp notification settings must be hidden from Admin UI');
+    assert.equal(settingsTabSrc.includes('telegramBotToken'), false, 'AdminSettingsTab must never render or submit notification secrets');
+    assert.ok(notifyCfgSrc.includes('LOCKED_NOTIFICATION_SETTINGS_KEYS') && notifyCfgSrc.includes('process.env.TELEGRAM_BOT_TOKEN') && notifyCfgSrc.includes('process.env.WHATSAPP_API_KEY'), 'Notification credentials must resolve strictly from server env vars');
+    assert.ok(tgTestSrc.includes('403') && waTestSrc.includes('403'), 'Locked Telegram/WhatsApp test endpoints must reject client credential overrides with 403');
+    assert.ok(storeUpdateSrc.includes('LOCKED_NOTIFICATION_SETTINGS_KEYS'), 'store-update.helper must block and purge locked notification keys from DB settings');
     const cmsDraftsSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/features/storefront/cms/useStorefrontCmsDrafts.ts'), 'utf8');
     const cmsWorkspaceSrc = fs.readFileSync(path.join(h.ROOT_DIR, 'src/components/admin/StorefrontCmsWorkspace.tsx'), 'utf8');
     assert.ok(themeTabSrc.includes('handleBorderRadiusDraft') && themeTabSrc.includes('onSave') && themeTabSrc.includes('onReset'), 'Border radius toggle in StorefrontThemeTab must update draft with explicit save/reset');

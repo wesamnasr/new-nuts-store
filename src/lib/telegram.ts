@@ -27,6 +27,7 @@ import {
   parseRecipientList,
   splitMessageIntoChunks,
 } from '@/core/domain/order-notification-formatter';
+import { resolveTelegramRuntimeConfig } from '@/lib/notification-config';
 
 export interface TelegramNotificationResult {
   success: boolean;
@@ -425,61 +426,59 @@ export async function sendStoreTelegramAlert(
   data: any,
   options: TelegramSendOptions = {}
 ): Promise<TelegramNotificationResult> {
-  if (!settings) {
-    return { success: false, skipped: true, error: 'No store settings provided' };
-  }
+  const tgConfig = resolveTelegramRuntimeConfig();
 
-  if (!settings.telegramNotificationsEnabled && !options.manualDispatch) {
+  if (!tgConfig.enabled && !options.manualDispatch) {
     return {
       success: false,
       skipped: true,
-      error: 'Telegram notifications disabled in store settings',
+      error: 'Telegram notifications disabled in server environment',
     };
   }
 
-  const token = settings.telegramBotToken;
+  const token = tgConfig.botToken;
   const isOrderEvent = eventType === 'new_order' || eventType === 'order_upsell';
 
   // Orders & upsells go to Admin chat(s) AND optional Team Preparation Group;
   // financial/stock/Z-report alerts strictly stay in Admin chat(s) only.
   const targetChatIds = isOrderEvent
-    ? parseRecipientList(settings.telegramChatId, settings.telegramPrepGroupChatId)
-    : parseRecipientList(settings.telegramChatId);
+    ? parseRecipientList(tgConfig.chatId, tgConfig.prepGroupChatId)
+    : parseRecipientList(tgConfig.chatId);
 
   if (!token || targetChatIds.length === 0) {
     return {
       success: false,
       skipped: true,
-      error: 'Telegram bot token or chat ID is missing',
+      error: 'Telegram bot token or chat ID is not configured in server environment',
     };
   }
 
-  // Check event-specific granular toggles (default to true if not explicitly false)
-  if (isOrderEvent && settings.telegramNotifyNewOrders === false && !options.manualDispatch) {
+  if (isOrderEvent && !tgConfig.notifyNewOrders && !options.manualDispatch) {
     return { success: false, skipped: true, error: 'New order Telegram notifications disabled' };
   }
-  if (eventType === 'supply_invoice' && settings.telegramNotifySupplyInvoices === false) {
+  if (eventType === 'supply_invoice' && !tgConfig.notifySupplyInvoices) {
     return {
       success: false,
       skipped: true,
       error: 'Supply invoice Telegram notifications disabled',
     };
   }
-  if (eventType === 'z_report' && settings.telegramNotifyZReport === false) {
+  if (eventType === 'z_report' && !tgConfig.notifyZReport) {
     return { success: false, skipped: true, error: 'Z-Report Telegram notifications disabled' };
   }
-  if (eventType === 'low_stock' && settings.telegramNotifyLowStock === false) {
+  if (eventType === 'low_stock' && !tgConfig.notifyLowStock) {
     return { success: false, skipped: true, error: 'Low stock Telegram notifications disabled' };
   }
 
+  const displaySettings = settings || undefined;
   let messageHtml = '';
   let orderForPhoto: Order | null = null;
 
   try {
     if (eventType === 'new_order') {
       const order = data as Order;
-      messageHtml = formatOrderTelegramMessage(order, settings);
-      if (order?.paymentReceiptImage && settings.telegramSendReceiptPhoto !== false) {
+      messageHtml = formatOrderTelegramMessage(order, displaySettings);
+      if (order?.paymentReceiptImage && tgConfig.sendReceiptPhoto) {
         orderForPhoto = order;
       }
     } else if (eventType === 'order_upsell') {
@@ -487,11 +486,11 @@ export async function sendStoreTelegramAlert(
       if (!payload?.order || !payload?.addedItem) {
         return { success: false, skipped: true, error: 'Invalid upsell payload' };
       }
-      messageHtml = formatUpsellUpdateTelegramHtml(payload.order, payload.addedItem, settings);
+      messageHtml = formatUpsellUpdateTelegramHtml(payload.order, payload.addedItem, displaySettings);
     } else if (eventType === 'supply_invoice') {
-      messageHtml = formatSupplyInvoiceTelegramMessage(data as SupplyInvoice, settings);
+      messageHtml = formatSupplyInvoiceTelegramMessage(data as SupplyInvoice, displaySettings);
     } else if (eventType === 'z_report') {
-      messageHtml = formatShiftZReportTelegramMessage(data as PosShift, settings);
+      messageHtml = formatShiftZReportTelegramMessage(data as PosShift, displaySettings);
     } else if (eventType === 'low_stock') {
       const payload = Array.isArray(data)
         ? { items: data as LowStockAlertItem[], sourceLabel: undefined }
@@ -499,11 +498,15 @@ export async function sendStoreTelegramAlert(
       if (!Array.isArray(payload?.items) || payload.items.length === 0) {
         return { success: false, skipped: true, error: 'No low-stock items to notify' };
       }
-      messageHtml = formatLowStockTelegramMessage(payload.items, payload.sourceLabel, settings);
+      messageHtml = formatLowStockTelegramMessage(
+        payload.items,
+        payload.sourceLabel,
+        displaySettings
+      );
     } else if (eventType === 'inventory_adjustment') {
       messageHtml = formatInventoryAdjustmentTelegramMessage(
         data as InventoryAdjustment,
-        settings
+        displaySettings
       );
     }
   } catch (err: any) {
@@ -525,11 +528,11 @@ export async function sendStoreTelegramAlert(
           token,
           targetChatId,
           orderForPhoto.paymentReceiptImage,
-          formatOrderReceiptCaption(orderForPhoto, settings),
+          formatOrderReceiptCaption(orderForPhoto, displaySettings),
           9000,
           options
         ).catch((photoErr) =>
-          console.error(`Telegram receipt photo failed for ${targetChatId}:`, photoErr)
+          console.error('Telegram receipt photo delivery error:', photoErr)
         );
       }
       return {

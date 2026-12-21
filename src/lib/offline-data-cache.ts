@@ -11,6 +11,7 @@
  */
 
 import type { DatabaseSchema, Product, StockMovementRecord } from '@/types/store';
+import { LOCKED_NOTIFICATION_SETTINGS_KEYS } from '@/lib/notification-config';
 
 const IDB_NAME = 'hafsa_offline_mirror_v1';
 const IDB_STORE = 'snapshots';
@@ -45,8 +46,7 @@ const SECRET_SETTINGS_KEYS = [
   'managerPin',
   'desktopBackupSecret',
   'metaCapiAccessToken',
-  'telegramBotToken',
-  'whatsappApiKey',
+  ...LOCKED_NOTIFICATION_SETTINGS_KEYS,
 ];
 
 let softOfflineFlag = false;

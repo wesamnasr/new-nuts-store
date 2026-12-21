@@ -5,6 +5,7 @@ import { queryFullBackupSnapshotDirect } from '@/lib/relational-queries';
 import { verifyAdminRequest } from '@/lib/auth';
 import { appendAuditLog } from '@/lib/audit-log';
 import { stripPrototypePollutionKeys } from '@/lib/security';
+import { stripNotificationSettings } from '@/lib/notification-config';
 import { DatabaseSchema, StoreSettings } from '@/types/store';
 
 export const dynamic = 'force-dynamic';
@@ -70,16 +71,16 @@ export async function GET(request: NextRequest) {
     });
 
     const latestDb = await queryFullBackupSnapshotDirect();
-    const safeSettings = { ...latestDb.settings };
+    const safeSettings = stripNotificationSettings({
+      ...latestDb.settings,
+    } as unknown as Record<string, unknown>) as unknown as StoreSettings;
     delete safeSettings.adminPassword;
     delete safeSettings.supplierPassword;
     delete safeSettings.cashierPassword;
     delete safeSettings.accountantPassword;
     delete safeSettings.riderPassword;
-    delete (safeSettings as Record<string, unknown>).customerPassword;
+    delete (safeSettings as unknown as Record<string, unknown>).customerPassword;
     delete safeSettings.managerPin;
-    delete safeSettings.telegramBotToken;
-    delete safeSettings.whatsappApiKey;
     delete safeSettings.desktopBackupSecret;
     delete safeSettings.metaCapiAccessToken;
 
@@ -268,22 +269,18 @@ export async function POST(request: NextRequest) {
       const safeAdminUsername =
         incomingSettings.adminUsername?.trim() || existingSettings.adminUsername || 'admin';
 
-      const mergedSettings: StoreSettings = {
+      const mergedSettings = stripNotificationSettings({
         ...existingSettings,
         ...incomingSettings,
         adminUsername: safeAdminUsername,
         managerPin: incomingSettings.managerPin?.trim() || existingSettings.managerPin,
-        telegramBotToken:
-          incomingSettings.telegramBotToken?.trim() || existingSettings.telegramBotToken,
-        whatsappApiKey:
-          incomingSettings.whatsappApiKey?.trim() || existingSettings.whatsappApiKey,
         desktopBackupSecret:
           incomingSettings.desktopBackupSecret?.trim() || existingSettings.desktopBackupSecret,
         metaCapiAccessToken:
           incomingSettings.metaCapiAccessToken?.trim() || existingSettings.metaCapiAccessToken,
         deletedSyncIds: incomingSettings.deletedSyncIds || {},
         lastTransactionsResetAt: incomingSettings.lastTransactionsResetAt || '',
-      };
+      } as unknown as Record<string, unknown>) as unknown as StoreSettings;
       delete mergedSettings.adminPassword;
       delete mergedSettings.supplierPassword;
       delete mergedSettings.cashierPassword;

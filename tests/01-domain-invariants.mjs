@@ -520,6 +520,27 @@ try {
     assert.equal(stripped.whatsappApiBaseUrl, undefined);
     assert.equal(stripped.whatsappNotifyRecipients, undefined);
     assert.equal(stripped.whatsappPrepGroupId, undefined);
+
+    const mockDbForRoleStrip = makeBaseDb();
+    mockDbForRoleStrip.settings = {
+      ...mockDbForRoleStrip.settings,
+      telegramBotToken: '123:secret',
+      telegramChatId: '111',
+      telegramPrepGroupChatId: '-100222',
+      whatsappApiKey: 'wa-secret-token',
+      whatsappInstanceId: 'inst-99',
+      whatsappApiBaseUrl: 'https://evo.example.com',
+      whatsappNotifyRecipients: '201107677672',
+      whatsappPrepGroupId: '120363@g.us',
+    };
+    for (const r of ['super_admin', 'admin', 'cashier', 'accountant', 'supplier', 'delivery_rider']) {
+      const proj = authLib.sanitizeStoreDataForRole(mockDbForRoleStrip, r);
+      assert.equal(proj.settings.telegramBotToken, undefined, `${r} must never receive telegramBotToken`);
+      assert.equal(proj.settings.telegramChatId, undefined, `${r} must never receive telegramChatId`);
+      assert.equal(proj.settings.whatsappApiKey, undefined, `${r} must never receive whatsappApiKey`);
+      assert.equal(proj.settings.whatsappInstanceId, undefined, `${r} must never receive whatsappInstanceId`);
+      assert.equal(proj.settings.whatsappPrepGroupId, undefined, `${r} must never receive whatsappPrepGroupId`);
+    }
   });
 } finally {
   h.finish();

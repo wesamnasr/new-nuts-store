@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic';
 /**
  * POST /api/admin/orders/notify
  * Manually dispatches or resends an existing order's full preparation notification
- * to configured Telegram and/or WhatsApp channels (owner + team prep group).
+ * to server-locked Telegram & WhatsApp channels WITHOUT exposing any credentials,
+ * chat IDs, phone numbers, or group IDs in the HTTP response.
  */
 export async function POST(request: NextRequest) {
   const db = await getDbAsync();
@@ -74,22 +75,22 @@ export async function POST(request: NextRequest) {
     if (telegramRes) {
       if (telegramRes.success) {
         anySuccess = true;
-        summaryParts.push(`تلجرام: تم الإرسال (${telegramRes.sentCount || 1} وجهة)`);
+        summaryParts.push('تلجرام: تم الإرسال بنجاح');
       } else if (!telegramRes.skipped) {
-        summaryParts.push(`تلجرام: فشل (${telegramRes.error || 'تحقق من الإعدادات'})`);
+        summaryParts.push('تلجرام: تعذر الإرسال');
       } else {
-        summaryParts.push('تلجرام: غير مضبوط');
+        summaryParts.push('تلجرام: غير مفعل على السيرفر');
       }
     }
 
     if (whatsappRes) {
       if (whatsappRes.success) {
         anySuccess = true;
-        summaryParts.push(`واتساب: تم الإرسال (${whatsappRes.sentCount || 1} وجهة)`);
+        summaryParts.push('واتساب: تم الإرسال بنجاح');
       } else if (!whatsappRes.skipped) {
-        summaryParts.push(`واتساب: فشل (${whatsappRes.error || 'تحقق من الإعدادات'})`);
+        summaryParts.push('واتساب: تعذر الإرسال');
       } else {
-        summaryParts.push('واتساب: غير مضبوط');
+        summaryParts.push('واتساب: غير مفعل على السيرفر');
       }
     }
 
@@ -98,9 +99,7 @@ export async function POST(request: NextRequest) {
         success: anySuccess,
         message: anySuccess
           ? `تم إرسال إشعار الطلب #${order.orderNumber} — ${summaryParts.join(' • ')}`
-          : `لم يتم إرسال الإشعار — ${summaryParts.join(' • ')} (فعّل إعدادات تلجرام أو واتساب أولاً من الإعدادات)`,
-        telegram: telegramRes,
-        whatsapp: whatsappRes,
+          : `تعذر إرسال الإشعار — ${summaryParts.join(' • ')}`,
       },
       { status: anySuccess ? 200 : 400 }
     );

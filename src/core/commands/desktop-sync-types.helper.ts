@@ -4,6 +4,7 @@
  */
 
 import crypto from 'crypto';
+import { LOCKED_NOTIFICATION_SETTINGS_KEYS } from '@/lib/notification-config';
 import type {
   DatabaseSchema,
   Order,
@@ -321,10 +322,9 @@ export function buildRedactedLocalBackupPayload(db: DatabaseSchema): Record<stri
     'riderPassword',
     'customerPassword',
     'managerPin',
-    'telegramBotToken',
-    'whatsappApiKey',
     'desktopBackupSecret',
     'metaCapiAccessToken',
+    ...LOCKED_NOTIFICATION_SETTINGS_KEYS,
   ]) {
     delete safeSettings[secretKey];
   }

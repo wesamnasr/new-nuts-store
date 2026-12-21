@@ -20,6 +20,7 @@ import {
   getServerSigningSecret,
   verifySameOriginCsrf,
 } from '@/lib/security';
+import { stripNotificationSettings } from '@/lib/notification-config';
 import {
   ALL_DASHBOARD_PERMISSIONS,
   DEFAULT_ROLE_PERMISSIONS,
@@ -488,7 +489,9 @@ export function verifyAdminRequest(
  * Remove all sensitive password fields from StoreSettings.
  */
 export function stripAllPasswords(settings: StoreSettings): StoreSettings {
-  const sanitizedSettings = { ...settings } as Record<string, unknown>;
+  const sanitizedSettings = stripNotificationSettings({
+    ...settings,
+  } as unknown as Record<string, unknown>);
   delete sanitizedSettings.adminUsername;
   delete sanitizedSettings.adminPassword;
   delete sanitizedSettings.supplierUsername;
@@ -504,14 +507,6 @@ export function stripAllPasswords(settings: StoreSettings): StoreSettings {
   delete sanitizedSettings.managerPassword;
   delete sanitizedSettings.managerPin;
   delete sanitizedSettings.promoPartnerPassword;
-  delete sanitizedSettings.telegramBotToken;
-  delete sanitizedSettings.telegramChatId;
-  delete sanitizedSettings.telegramPrepGroupChatId;
-  delete sanitizedSettings.whatsappApiKey;
-  delete sanitizedSettings.whatsappInstanceId;
-  delete sanitizedSettings.whatsappApiBaseUrl;
-  delete sanitizedSettings.whatsappNotifyRecipients;
-  delete sanitizedSettings.whatsappPrepGroupId;
   delete sanitizedSettings.desktopBackupSecret;
   delete sanitizedSettings.metaCapiAccessToken;
   delete sanitizedSettings.metaCapiTestEventCode;
@@ -616,8 +611,11 @@ export function sanitizeStoreDataForRole(
   const normalized = normalizeAdminRole(role);
 
   // Role 1a: Super Admin (مدير عام وأدمن) -> Full access including public staff directory
+  // (Server-locked Telegram/WhatsApp credentials are strictly hidden even from super_admin)
   if (normalized === 'super_admin') {
-    const cleanAdminSettings = { ...db.settings } as unknown as Record<string, unknown>;
+    const cleanAdminSettings = stripNotificationSettings({
+      ...db.settings,
+    } as unknown as Record<string, unknown>);
     for (const key of Object.keys(cleanAdminSettings)) {
       if (key.endsWith('Password')) {
         delete cleanAdminSettings[key];
@@ -634,7 +632,9 @@ export function sanitizeStoreDataForRole(
 
   // Role 1b: General Manager (مدير عام — without System Admin account/password control)
   if (normalized === 'admin') {
-    const cleanManagerSettings = { ...db.settings } as unknown as Record<string, unknown>;
+    const cleanManagerSettings = stripNotificationSettings({
+      ...db.settings,
+    } as unknown as Record<string, unknown>);
     for (const key of Object.keys(cleanManagerSettings)) {
       if (key.endsWith('Password')) {
         delete cleanManagerSettings[key];

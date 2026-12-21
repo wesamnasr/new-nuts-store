@@ -3,6 +3,8 @@ import { verifyAdminRequest, verifyPasswordConstantTime } from '@/lib/auth';
 import { getDbAsync, withDbTransaction } from '@/lib/db';
 import { DatabaseSchema } from '@/types/store';
 import { sendRawTelegramMessage, escapeTelegramHtml } from '@/lib/telegram';
+import { resolveTelegramRuntimeConfig } from '@/lib/notification-config';
+import { parseRecipientList } from '@/core/domain/order-notification-formatter';
 import { appendAuditLog } from '@/lib/audit-log';
 import { verifySameOriginCsrf } from '@/lib/security';
 
@@ -203,14 +205,12 @@ export async function POST(request: NextRequest) {
     const nowIso = new Date().toISOString();
     const adminDisplayName = auth.displayName || auth.username || 'المدير العام';
 
-    // 4. Instant Telegram Security Notification Dispatch
-    if (
-      outcome.settings?.telegramNotificationsEnabled &&
-      outcome.settings.telegramBotToken &&
-      outcome.settings.telegramChatId
-    ) {
-      const storeName = outcome.settings.storeName || 'محمصة حفصة للبن والمكسرات';
-      const cityName = outcome.settings.cityName || 'الفرع الرئيسي';
+    // 4. Instant Telegram Security Notification Dispatch (strictly from server env)
+    const tgCfg = resolveTelegramRuntimeConfig();
+    const adminChatIds = parseRecipientList(tgCfg.chatId);
+    if (tgCfg.enabled && tgCfg.botToken && adminChatIds.length > 0) {
+      const storeName = outcome.settings?.storeName || 'محمصة حفصة للبن والمكسرات';
+      const cityName = outcome.settings?.cityName || 'الفرع الرئيسي';
       const telegramHtml = `🛡️ <b>تنبيه أمني عاجل — تصفير العمليات وتجهيز الافتتاح</b>
 🏬 <b>المتجر:</b> ${escapeTelegramHtml(storeName)} — ${escapeTelegramHtml(cityName)}
 👤 <b>المنفذ:</b> ${escapeTelegramHtml(adminDisplayName)} (صلاحية: المدير العام)
@@ -225,12 +225,10 @@ export async function POST(request: NextRequest) {
 📦 <b>البيانات المحمية 100%:</b>
   • الكتالوج: <b>${outcome.preserved.productsCount}</b> منتج
   • حسابات الموظفين: <b>${outcome.preserved.staffAccountsCount}</b> حساب نشط
-⏰ <b>التوقيت:</b> ${new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`;
+⏰ <b>التوقيت:</b> ${new Date().toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' })}`;
 
-      sendRawTelegramMessage(
-        outcome.settings.telegramBotToken,
-        outcome.settings.telegramChatId,
-        telegramHtml
+      Promise.allSettled(
+        adminChatIds.map((cid) => sendRawTelegramMessage(tgCfg.botToken, cid, telegramHtml))
       ).catch((err) => console.error('Failed to dispatch reset alert to Telegram:', err));
     }
 
