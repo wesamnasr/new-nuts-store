@@ -6,11 +6,14 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  MessageCircle,
   PackageSearch,
   Printer,
   ShoppingBag,
 } from 'lucide-react';
 import type { Order, StoreSettings } from '@/types/store';
+import { useStore } from '@/context/StoreContext';
+import { formatWhatsAppPhone } from '@/lib/validation';
 import SupermarketReceiptModal from '@/components/SupermarketReceiptModal';
 
 interface CheckoutOrderSuccessViewProps {
@@ -27,12 +30,31 @@ interface CheckoutOrderSuccessViewProps {
 export default function CheckoutOrderSuccessView({
   completedOrder,
   settings,
+  storeName,
   currency,
   enableVipWallet,
   showReceiptModal,
   setShowReceiptModal,
 }: CheckoutOrderSuccessViewProps) {
+  const { trackPixelEvent } = useStore();
   const [copiedOrderNum, setCopiedOrderNum] = useState(false);
+
+  const waNumber = formatWhatsAppPhone(settings?.whatsappNumber);
+  const waItemsLines = (completedOrder.items || [])
+    .map(
+      (it) =>
+        `• ${it.productName} (${it.weightLabel}${it.roastOption ? ` - ${it.roastOption}` : ''}) × ${it.quantity}`
+    )
+    .join('\n');
+  const waConfirmText =
+    `تأكيد طلب من ${storeName}\n` +
+    `رقم الطلب: #${completedOrder.orderNumber}\n` +
+    `العميل: ${completedOrder.customerName}\n` +
+    `الموبايل: ${completedOrder.customerPhone}\n` +
+    `الأصناف:\n${waItemsLines}\n` +
+    `العنوان: ${completedOrder.governorate} — ${completedOrder.address}\n` +
+    `الإجمالي النهائي: ${completedOrder.total} ${currency}`;
+  const waConfirmUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(waConfirmText)}`;
 
   const handleCopyOrderNumber = async () => {
     try {
@@ -121,6 +143,24 @@ export default function CheckoutOrderSuccessView({
         </div>
 
         <div className="space-y-2.5 pt-1">
+          <a
+            href={waConfirmUrl}
+            target="_blank"
+            rel="noreferrer"
+            onClick={() =>
+              trackPixelEvent('Contact', {
+                source: 'checkout_success_whatsapp',
+                orderNumber: completedOrder.orderNumber,
+                value: completedOrder.total,
+                currency: 'EGP',
+              })
+            }
+            className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#2F5D46] hover:bg-[#274E3A] text-white font-cairo font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition shadow-subtle"
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span>تأكيد الطلب والمتابعة عبر واتساب</span>
+          </a>
+
           <Link
             href="/shop"
             className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition"

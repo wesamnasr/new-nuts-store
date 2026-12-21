@@ -106,6 +106,20 @@ export type PosOrderType =
   | 'phone_delivery'
   | 'whatsapp_online';
 
+export interface OrderAdAttribution {
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmContent?: string;
+  utmTerm?: string;
+  fbclid?: string;
+  gclid?: string;
+  ttclid?: string;
+  landingPath?: string;
+  referrerHost?: string;
+  capturedAt?: string;
+}
+
 export interface Order {
   id: string;
   orderNumber: string; // e.g. "NUT-1042" or "POS-1042"
@@ -143,6 +157,7 @@ export interface Order {
   deliveryMethod?: DeliveryMethodType;
   fulfillmentHub?: FulfillmentHub; // Automatic warehouse routing: bani_mazar vs cairo_october
   metaEventId?: string;            // Deduplication event_id shared between Meta Pixel & Conversions API
+  adAttribution?: OrderAdAttribution; // UTM & click-ID campaign attribution captured at landing
   upsellAdded?: boolean;           // True once a post-purchase 1-click upsell item was added
   villageName?: string;
   deliverySlot?: string;      // "دورة الساعة 2:00 ظهراً" | "دورة الساعة 8:00 مساءً"

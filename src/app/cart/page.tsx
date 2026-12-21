@@ -45,6 +45,7 @@ export default function CartPage() {
     removeFromCart,
     clearCart,
     storeData,
+    trackPixelEvent,
   } = useStore();
 
   const [couponInput, setCouponInput] = useState('');
@@ -437,6 +438,14 @@ export default function CartPage() {
                   href={buildWhatsAppOrderLink()}
                   target="_blank"
                   rel="noreferrer"
+                  onClick={() =>
+                    trackPixelEvent('Contact', {
+                      source: 'cart_page_whatsapp',
+                      value: netSubtotal,
+                      currency: 'EGP',
+                      num_items: cart.reduce((s, i) => s + i.quantity, 0),
+                    })
+                  }
                   className="w-full min-h-[46px] bg-[#2F5D46] hover:bg-[#274E3A] text-white font-cairo font-extrabold text-xs sm:text-sm rounded-control flex items-center justify-center gap-2 transition"
                 >
                   <MessageCircle className="w-4 h-4" />

@@ -338,6 +338,9 @@ export interface StoreSettings {
   address: string;
   workingHours: string;
   googleMapsUrl?: string;
+  facebookPageUrl?: string;
+  instagramUrl?: string;
+  tiktokUrl?: string;
   metaPixelId?: string;
   metaCapiAccessToken?: string;
   metaCapiTestEventCode?: string;

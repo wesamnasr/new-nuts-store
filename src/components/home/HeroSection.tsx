@@ -23,6 +23,7 @@ import {
   stripUiEmojis,
 } from '@/lib/defaults';
 import { getResolvedHeroReelClips } from '@/lib/dynamic-storefront';
+import { getFreeShippingThresholdForMethod } from '@/lib/egypt-shipping';
 import HeroVideoReel from '@/components/home/HeroVideoReel';
 
 export default function HeroSection({
@@ -105,6 +106,8 @@ export default function HeroSection({
 
   const currency = getCurrencySymbol(settings);
   const freeShippingThreshold = settings?.freeShippingThreshold || 300;
+  const govFreeThreshold = getFreeShippingThresholdForMethod('governorate_shipping', settings);
+  const cityName = settings?.cityName || 'بني مزار';
   const vipCashbackPct = settings?.vipCashbackPercent ?? 5;
 
   return (
@@ -160,7 +163,9 @@ export default function HeroSection({
                 <span>الدفع عند الاستلام</span>
               </span>
               <span className="text-[#D4AF37]/50">•</span>
-              <span>شحن مجاني فوق {freeShippingThreshold} {currency}</span>
+              <span>
+                شحن مجاني: {cityName} فوق {freeShippingThreshold} {currency} • المحافظات فوق {govFreeThreshold} {currency}
+              </span>
               {featureFlags.enableVipWallet && (
                 <>
                   <span className="text-[#D4AF37]/50">•</span>

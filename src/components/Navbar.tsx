@@ -36,6 +36,7 @@ export default function Navbar() {
     cartSubtotal,
     setIsCartOpen,
     activeVipMember,
+    trackPixelEvent,
   } = useStore();
   const pathname = usePathname();
   const router = useRouter();
@@ -636,6 +637,12 @@ export default function Navbar() {
               href={whatsappUrl}
               target="_blank"
               rel="noreferrer"
+              onClick={() =>
+                trackPixelEvent('Contact', {
+                  source: 'navbar_mobile_whatsapp',
+                  page: pathname || '/',
+                })
+              }
               className="w-full min-h-[48px] py-2.5 px-4 rounded-control bg-[#2F5D46] hover:bg-[#274E3A] text-white text-sm font-cairo font-extrabold flex items-center justify-center gap-2 transition"
             >
               <span>تواصل مباشر عبر واتساب</span>

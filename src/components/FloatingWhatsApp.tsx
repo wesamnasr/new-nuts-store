@@ -8,7 +8,7 @@ import { formatWhatsAppPhone } from '@/lib/validation';
 import { useIsProductLanding } from '@/lib/ad-mode';
 
 export default function FloatingWhatsApp() {
-  const { storeData, isCartOpen, cartCount } = useStore();
+  const { storeData, isCartOpen, cartCount, trackPixelEvent } = useStore();
   const pathname = usePathname();
   const isProductLanding = useIsProductLanding();
 
@@ -55,6 +55,12 @@ export default function FloatingWhatsApp() {
         href={whatsappUrl}
         target="_blank"
         rel="noreferrer"
+        onClick={() =>
+          trackPixelEvent('Contact', {
+            source: 'floating_whatsapp',
+            page: pathname || '/',
+          })
+        }
         aria-label={tooltipText}
         title={tooltipText}
         className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#2F5D46]/95 hover:bg-[#274E3A] text-[#FAF6F0] ring-2 ring-[#FAF6F0]/90 shadow-elevated flex items-center justify-center transition-transform duration-200 hover:scale-105 active:scale-95"

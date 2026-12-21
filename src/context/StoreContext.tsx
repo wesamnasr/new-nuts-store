@@ -323,15 +323,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         try {
           const w = window as any;
           const payload = typeof details === 'object' ? details : { details };
-          if (typeof w.fbq === 'function') {
+          const hasFbq = typeof w.fbq === 'function';
+          const hasTtq = typeof w.ttq?.track === 'function';
+          if (hasFbq) {
             if (options?.eventID) {
               w.fbq('track', eventName, payload, { eventID: options.eventID });
             } else {
               w.fbq('track', eventName, payload);
             }
           }
-          if (typeof w.ttq?.track === 'function') {
+          if (hasTtq) {
             w.ttq.track(eventName, payload);
+          }
+          // Buffer early events (e.g. ViewContent on direct ad landing) so MarketingPixels
+          // flushes them as soon as async DB pixel IDs finish initializing.
+          if (!hasFbq || !hasTtq) {
+            const queue: Array<{
+              eventName: string;
+              payload: Record<string, any>;
+              eventID?: string;
+              sentMeta: boolean;
+              sentTiktok: boolean;
+              ts: number;
+            }> = (w.__hafsaPendingPixelEvents = w.__hafsaPendingPixelEvents || []);
+            queue.push({
+              eventName,
+              payload,
+              eventID: options?.eventID,
+              sentMeta: hasFbq,
+              sentTiktok: hasTtq,
+              ts: Date.now(),
+            });
+            if (queue.length > 25) queue.splice(0, queue.length - 25);
           }
         } catch {}
       }

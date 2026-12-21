@@ -37,6 +37,7 @@ import {
 } from '@/lib/security';
 import type { LowStockAlertItem } from '@/lib/telegram';
 import { lookupIdempotencyKey } from '@/lib/pg-targeted-tx';
+import { sanitizeIncomingAdAttribution } from '@/lib/ad-attribution';
 import { CommandError, assertAccountingPeriodOpen } from './pipeline';
 import { verifyAndPriceOnlineItems } from './sale-online-pricing.helper';
 import { depleteOnlineOrderItemsInTx } from './sale-online-deplete.helper';
@@ -390,6 +391,7 @@ export function runOnlineCheckoutInTx(
     typeof body.metaEventId === 'string' && body.metaEventId.trim()
       ? body.metaEventId.trim().slice(0, 80)
       : `hfs-${orderNumber}-${Date.now()}`;
+  const cleanAdAttribution = sanitizeIncomingAdAttribution(body.adAttribution);
 
   const newOrder: Order = {
     id: cleanClientOrderId || `ord-${Date.now()}`,
@@ -403,6 +405,7 @@ export function runOnlineCheckoutInTx(
     deliveryMethod,
     fulfillmentHub,
     metaEventId,
+    ...(cleanAdAttribution ? { adAttribution: cleanAdAttribution } : {}),
     ...(cleanClientOrderId ? { clientIdempotencyKey: cleanClientOrderId } : {}),
     villageName: body.villageName ? String(body.villageName).trim().slice(0, 80) : undefined,
     deliveryBatchSlot: body.deliveryBatchSlot

@@ -21,6 +21,10 @@ import {
   resolveOrderFulfillmentHub,
 } from '@/lib/egypt-shipping';
 import { readBrowserCookie } from '@/components/MarketingPixels';
+import {
+  readSavedAdAttribution,
+  resolveMetaFbcValue,
+} from '@/lib/ad-attribution';
 
 export function useCheckoutState() {
   const {
@@ -162,9 +166,22 @@ export function useCheckoutState() {
 
   const [submitting, setSubmitting] = useState(false);
   const submittingOrderRef = useRef(false);
+  const initiatedCheckoutRef = useRef(false);
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initiatedCheckoutRef.current || cart.length === 0) return;
+    initiatedCheckoutRef.current = true;
+    trackPixelEvent('InitiateCheckout', {
+      value: Math.max(0, cartSubtotal - discountAmount),
+      currency: 'EGP',
+      content_ids: cart.map((i) => i.productId),
+      content_type: 'product',
+      num_items: cart.reduce((s, i) => s + i.quantity, 0),
+    });
+  }, [cart, cartSubtotal, discountAmount, trackPixelEvent]);
 
   useEffect(() => {
     const clean = customerPhone.replace(/\D/g, '');
@@ -402,8 +419,9 @@ export function useCheckoutState() {
               ? paymentReceiptImage || undefined
               : undefined,
           metaEventId,
+          adAttribution: readSavedAdAttribution() || undefined,
           fbp: readBrowserCookie('_fbp'),
-          fbc: readBrowserCookie('_fbc'),
+          fbc: resolveMetaFbcValue(readBrowserCookie('_fbc')),
           eventSourceUrl: typeof window !== 'undefined' ? window.location.href : undefined,
         }),
       });

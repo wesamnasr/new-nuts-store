@@ -20,10 +20,10 @@ import {
 import { sortCategoriesForStorefront } from '@/lib/storefront-order';
 import { formatWhatsAppPhone } from '@/lib/validation';
 import { useIsProductLanding } from '@/lib/ad-mode';
-import { resolveStoreGoogleMapsUrl } from '@/lib/seo';
+import { resolveStoreFacebookUrl, resolveStoreGoogleMapsUrl } from '@/lib/seo';
 
 export default function Footer() {
-  const { storeData, cartCount } = useStore();
+  const { storeData, cartCount, trackPixelEvent } = useStore();
   const pathname = usePathname();
   const isProductLanding = useIsProductLanding();
 
@@ -61,6 +61,13 @@ export default function Footer() {
   const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
     `مرحباً ${storeName}، أود الاستفسار عن الطلبات والمنتجات.`
   )}`;
+  const facebookPageUrl = resolveStoreFacebookUrl(settings?.facebookPageUrl);
+  const instagramUrl =
+    typeof settings?.instagramUrl === 'string' && /^https?:\/\//i.test(settings.instagramUrl.trim())
+      ? settings.instagramUrl.trim()
+      : '';
+  const trackFooterWhatsapp = (source: string) =>
+    trackPixelEvent('Contact', { source, page: pathname || '/' });
 
   const scrollToTop = () => {
     if (typeof window !== 'undefined') {
@@ -108,10 +115,19 @@ export default function Footer() {
               href={whatsappUrl}
               target="_blank"
               rel="noreferrer"
+              onClick={() => trackFooterWhatsapp('product_footer_whatsapp')}
               className="min-h-[36px] sm:min-h-[44px] inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-control bg-[#2F5D46] hover:bg-[#274E3A] text-white text-xs sm:text-sm font-cairo font-extrabold transition"
             >
               <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>واتساب</span>
+            </a>
+            <a
+              href={facebookPageUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="min-h-[36px] sm:min-h-[44px] inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-control bg-[#FFFDF9] hover:bg-[#FAF6F0] text-[#1877F2] border border-[#E6DDD0] text-xs sm:text-sm font-cairo font-bold transition"
+            >
+              <span>فيسبوك الرسمي</span>
             </a>
             <Link
               href="/shop"
@@ -124,6 +140,12 @@ export default function Footer() {
               className="min-h-[36px] sm:min-h-[44px] inline-flex items-center px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-control bg-[#FFFDF9] hover:bg-[#FAF6F0] text-[#5C493C] hover:text-[#231710] border border-[#E6DDD0] text-xs sm:text-sm font-cairo font-bold transition"
             >
               سياسة الاسترجاع
+            </Link>
+            <Link
+              href="/privacy-policy"
+              className="min-h-[36px] sm:min-h-[44px] inline-flex items-center px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-control bg-[#FFFDF9] hover:bg-[#FAF6F0] text-[#5C493C] hover:text-[#231710] border border-[#E6DDD0] text-xs sm:text-sm font-cairo font-bold transition"
+            >
+              سياسة الخصوصية
             </Link>
           </div>
           <div suppressHydrationWarning className="text-xs text-[#5C493C] pt-2 border-t border-[#E6DDD0]">
@@ -166,6 +188,7 @@ export default function Footer() {
               href={whatsappUrl}
               target="_blank"
               rel="noreferrer"
+              onClick={() => trackFooterWhatsapp('footer_mobile_whatsapp')}
               className="sm:hidden min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-[#231710] text-[#FAF6F0] text-xs font-cairo font-extrabold shrink-0"
             >
               <MessageCircle className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -205,16 +228,38 @@ export default function Footer() {
             </div>
           </div>
 
-          <div className="hidden sm:block pt-1">
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             <a
               href={whatsappUrl}
               target="_blank"
               rel="noreferrer"
-              className="min-h-[46px] inline-flex items-center gap-2 px-4 py-2.5 rounded-control bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] text-sm font-cairo font-extrabold transition shadow-subtle"
+              onClick={() => trackFooterWhatsapp('footer_desktop_whatsapp')}
+              className="hidden sm:inline-flex min-h-[44px] items-center gap-2 px-4 py-2 rounded-control bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] text-sm font-cairo font-extrabold transition shadow-subtle"
             >
               <MessageCircle className="w-4 h-4 text-[#D4AF37]" />
               <span>تواصل معنا عبر واتساب</span>
             </a>
+            <a
+              href={facebookPageUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="min-h-[36px] sm:min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-control bg-[#FFFDF9] hover:bg-[#FAF6F0] text-[#1877F2] border border-[#E6DDD0] text-xs sm:text-sm font-cairo font-extrabold transition"
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="w-4 h-4 shrink-0">
+                <path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.77-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.77l-.44 2.89h-2.33v6.99A10 10 0 0 0 22 12z" />
+              </svg>
+              <span>صفحتنا على فيسبوك</span>
+            </a>
+            {instagramUrl && (
+              <a
+                href={instagramUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="min-h-[36px] sm:min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-control bg-[#FFFDF9] hover:bg-[#FAF6F0] text-[#231710] border border-[#E6DDD0] text-xs sm:text-sm font-cairo font-bold transition"
+              >
+                <span>إنستجرام</span>
+              </a>
+            )}
           </div>
         </div>
 
@@ -289,6 +334,11 @@ export default function Footer() {
             <li>
               <Link href="/return-policy" className="hover:text-[#9A6836] transition">
                 سياسة الاسترجاع والاستبدال
+              </Link>
+            </li>
+            <li>
+              <Link href="/privacy-policy" className="hover:text-[#9A6836] transition">
+                سياسة الخصوصية وحماية البيانات
               </Link>
             </li>
             <li>

@@ -92,6 +92,14 @@ export default function SettingsBranchAndBlueprintPanel({
             <label className="block text-xs font-bold text-[#231710] mb-1.5">رابط موقع الفرع على خرائط جوجل</label>
             <input name="googleMapsUrl" dir="ltr" defaultValue={settings.googleMapsUrl || ''} placeholder="https://maps.google.com/?q=Cairo+Egypt" className="w-full bg-white border border-[#E8E0D5] rounded-xl px-3.5 py-2 text-sm font-mono text-[#231710] focus:outline-none focus:border-[#231710]" />
           </div>
+          <div>
+            <label className="block text-xs font-bold text-[#231710] mb-1.5">رابط صفحة فيسبوك الرسمية</label>
+            <input name="facebookPageUrl" dir="ltr" defaultValue={settings.facebookPageUrl || ''} placeholder="https://www.facebook.com/..." className="w-full bg-white border border-[#E8E0D5] rounded-xl px-3.5 py-2 text-sm font-mono text-[#231710] focus:outline-none focus:border-[#231710]" />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-[#231710] mb-1.5">رابط صفحة إنستجرام (اختياري)</label>
+            <input name="instagramUrl" dir="ltr" defaultValue={settings.instagramUrl || ''} placeholder="https://www.instagram.com/..." className="w-full bg-white border border-[#E8E0D5] rounded-xl px-3.5 py-2 text-sm font-mono text-[#231710] focus:outline-none focus:border-[#231710]" />
+          </div>
         </div>
 
         <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-[11px] text-slate-600">

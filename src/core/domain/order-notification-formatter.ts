@@ -12,6 +12,7 @@
 import type { CartItem, Order, StoreSettings } from './types';
 import { getFulfillmentHubLabel } from '@/lib/egypt-shipping';
 import { formatWhatsAppPhone } from '@/lib/validation';
+import { formatOrderAttributionLabel } from '@/lib/ad-attribution';
 
 export const CAIRO_TIMEZONE = 'Africa/Cairo';
 const RLM = '\u200F';
@@ -313,6 +314,10 @@ export function formatOrderPrepText(
     lines.push(rtl(`العنوان: ${order.address || cityName}`));
   }
   lines.push(rtl(`التجهيز من: ${hubLabel}`));
+  const attributionLabel = formatOrderAttributionLabel(order.adAttribution);
+  if (attributionLabel) {
+    lines.push(rtl(`مصدر الطلب: ${attributionLabel}`));
+  }
   if (order.notes?.trim()) {
     lines.push(rtl(`ملاحظات العميل: ${order.notes.trim()}`));
   }
@@ -465,6 +470,10 @@ export function formatOrderPrepTelegramHtml(
     lines.push(rtl(`العنوان: ${e(order.address || cityName)}`));
   }
   lines.push(rtl(`التجهيز من: ${e(hubLabel)}`));
+  const htmlAttributionLabel = formatOrderAttributionLabel(order.adAttribution);
+  if (htmlAttributionLabel) {
+    lines.push(rtl(`مصدر الطلب: <b>${e(htmlAttributionLabel)}</b>`));
+  }
   if (order.notes?.trim()) {
     lines.push(rtl(`ملاحظات العميل: <i>${e(order.notes.trim())}</i>`));
   }

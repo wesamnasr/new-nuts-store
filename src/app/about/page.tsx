@@ -16,7 +16,7 @@ import {
 import { useStore } from '@/context/StoreContext';
 import { getSafeImageUrl } from '@/lib/defaults';
 import { getResolvedAboutZones, getResolvedBranchMedia } from '@/lib/dynamic-storefront';
-import { STORE_GEO, resolveStoreGoogleMapsUrl } from '@/lib/seo';
+import { STORE_GEO, resolveStoreFacebookUrl, resolveStoreGoogleMapsUrl } from '@/lib/seo';
 import { formatWhatsAppPhone } from '@/lib/validation';
 
 function renderAboutZoneIcon(iconName: string) {
@@ -33,7 +33,7 @@ function renderAboutZoneIcon(iconName: string) {
 }
 
 export default function AboutPage() {
-  const { storeData } = useStore();
+  const { storeData, trackPixelEvent } = useStore();
   const settings = storeData?.settings;
   const storeName = settings?.storeName || 'محمصة حفصة للبن والمكسرات';
   const cityName = settings?.cityName || 'بني مزار';
@@ -43,6 +43,7 @@ export default function AboutPage() {
   const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
     `مرحباً ${storeName} (بني مزار)، أود الاستفسار عن موقع الفرع والطلبات.`
   )}`;
+  const facebookPageUrl = resolveStoreFacebookUrl(settings?.facebookPageUrl);
 
   return (
     <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-24 lg:pb-16">
@@ -148,10 +149,20 @@ export default function AboutPage() {
                 href={whatsappUrl}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => trackPixelEvent('Contact', { source: 'about_page_whatsapp' })}
                 className="bg-[#231710] hover:bg-[#362419] text-[#FAF6F0] font-cairo font-bold text-xs sm:text-sm px-5 py-3 rounded-xl inline-flex items-center gap-2 transition"
               >
                 <MessageCircle className="w-4 h-4 text-emerald-400" />
                 <span>تواصل عبر واتساب</span>
+              </a>
+              <a
+                href={facebookPageUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="bg-[#FFFDF9] hover:bg-[#F4EFE6] text-[#1877F2] border border-[#E8E0D5] font-cairo font-bold text-xs sm:text-sm px-5 py-3 rounded-xl inline-flex items-center gap-2 transition"
+              >
+                <span>صفحة فيسبوك الرسمية</span>
+                <ExternalLink className="w-3.5 h-3.5" />
               </a>
               <a
                 href={resolveStoreGoogleMapsUrl(settings?.googleMapsUrl)}

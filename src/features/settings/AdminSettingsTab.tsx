@@ -179,6 +179,8 @@ export default function AdminSettingsTab({
       address: getStr('address', settings.address, false),
       workingHours: getStr('workingHours', settings.workingHours, false),
       googleMapsUrl: getStr('googleMapsUrl', settings.googleMapsUrl || ''),
+      facebookPageUrl: getStr('facebookPageUrl', settings.facebookPageUrl || ''),
+      instagramUrl: getStr('instagramUrl', settings.instagramUrl || ''),
       featureFlags: {
         ...featureFlagsDraft,
         enableVillageBatches: getResolvedFeatureFlags(settings).enableVillageBatches,

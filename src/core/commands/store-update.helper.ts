@@ -247,7 +247,8 @@ export function runStoreConfigUpdateInTx(
       'storefrontCheckoutSuccessNote', 'freeShippingThreshold', 'governoratesFreeShippingThreshold',
       'cityName', 'bandarShippingCost', 'villagesShippingCost', 'minOrderVillages',
       'villageMinOrderAmount', 'bandarZones', 'villageZones', 'deliveryBatches',
-      'whatsappNumber', 'enableInstapay', 'instapayAddress', 'instapayAccount',
+      'whatsappNumber', 'facebookPageUrl', 'instagramUrl', 'tiktokUrl',
+      'enableInstapay', 'instapayAddress', 'instapayAccount',
       'enableVodafoneCash', 'vodafoneCashNumber',
     ] as const;
     const OFFERS_SETTINGS_KEYS = [

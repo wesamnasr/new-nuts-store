@@ -53,6 +53,7 @@ function TrackContent() {
     addCoffeeBlendToCart,
     addCustomBoxToCart,
     setIsCartOpen,
+    trackPixelEvent,
   } = useStore();
   const searchParams = useSearchParams();
   const initialQ = searchParams.get('q') || '';
@@ -322,6 +323,12 @@ function TrackContent() {
                         href={waSupportUrl}
                         target="_blank"
                         rel="noreferrer"
+                        onClick={() =>
+                          trackPixelEvent('Contact', {
+                            source: 'track_order_whatsapp',
+                            orderNumber: order.orderNumber,
+                          })
+                        }
                         className="min-h-[42px] bg-[#EEF5F0] hover:bg-[#D4E8DA] text-[#2F5D46] border border-[#D4E8DA] font-cairo font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />

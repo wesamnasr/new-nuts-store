@@ -11,6 +11,7 @@ import {
   getReturnRecordActor,
 } from '@/lib/actor-label';
 import { formatWhatsAppPhone } from '@/lib/validation';
+import { formatOrderAttributionLabel } from '@/lib/ad-attribution';
 import { formatOrderPrepText } from '@/core/domain/order-notification-formatter';
 
 interface AdminOrderDetailDrawerProps {
@@ -193,6 +194,15 @@ export default function AdminOrderDetailDrawer({
                 <strong className="text-[#231710] block mt-0.5">
                   {getOrderCreatorActor(order).formatted}
                 </strong>
+                {(() => {
+                  const attrLabel = formatOrderAttributionLabel(order.adAttribution);
+                  if (!attrLabel) return null;
+                  return (
+                    <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-900 text-[10px] font-bold">
+                      مصدر الطلب: {attrLabel}
+                    </span>
+                  );
+                })()}
               </div>
               {(() => {
                 const retOrCancel = getOrderReturnOrCancelActor(order);

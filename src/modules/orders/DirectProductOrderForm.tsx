@@ -58,6 +58,10 @@ import {
   resolveOrderFulfillmentHub,
 } from '@/lib/egypt-shipping';
 import { readBrowserCookie } from '@/components/MarketingPixels';
+import {
+  readSavedAdAttribution,
+  resolveMetaFbcValue,
+} from '@/lib/ad-attribution';
 
 interface DirectProductOrderFormProps {
   product: Product;
@@ -662,8 +666,9 @@ export default function DirectProductOrderForm({
               : undefined,
           items: orderItems,
           metaEventId,
+          adAttribution: readSavedAdAttribution() || undefined,
           fbp: readBrowserCookie('_fbp'),
-          fbc: readBrowserCookie('_fbc'),
+          fbc: resolveMetaFbcValue(readBrowserCookie('_fbc')),
           eventSourceUrl: typeof window !== 'undefined' ? window.location.href : undefined,
         }),
       });
@@ -909,6 +914,14 @@ export default function DirectProductOrderForm({
             href={waConfirmUrl}
             target="_blank"
             rel="noreferrer"
+            onClick={() =>
+              trackPixelEvent('Contact', {
+                source: 'direct_order_success_whatsapp',
+                orderNumber: completedOrder.orderNumber,
+                value: completedOrder.total,
+                currency: 'EGP',
+              })
+            }
             className="flex-1 min-h-[46px] py-2.5 px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-cairo font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"
           >
             <MessageCircle className="w-4 h-4" />
@@ -1547,6 +1560,15 @@ export default function DirectProductOrderForm({
             href={prefilledWhatsappOrderUrl}
             target="_blank"
             rel="noreferrer"
+            onClick={() =>
+              trackPixelEvent('Contact', {
+                source: 'product_direct_whatsapp',
+                content_name: product.name,
+                content_ids: [product.id],
+                value: finalTotal,
+                currency: 'EGP',
+              })
+            }
             className="w-full min-h-[46px] py-2.5 px-4 rounded-control bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition"
           >
             <MessageCircle className="w-4 h-4 text-[#2F5D46]" />

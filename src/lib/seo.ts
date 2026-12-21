@@ -8,6 +8,10 @@ export const BRAND_NAME_EN = 'Hafsa Roastery & Nuts';
 export const OFFICIAL_GOOGLE_MAPS_URL = 'https://maps.app.goo.gl/eiz2ZqdBg897rWbz9';
 export const OFFICIAL_GOOGLE_MAPS_EMBED_URL =
   'https://www.google.com/maps?q=28.498704,30.808511&hl=ar&z=17&output=embed';
+export const OFFICIAL_FACEBOOK_PAGE_URL =
+  'https://www.facebook.com/profile.php?id=61594484257737';
+export const OFFICIAL_MESSENGER_URL =
+  'https://www.facebook.com/messages/t/61594484257737/';
 
 export const STORE_GEO = {
   latitude: 28.498704,
@@ -31,6 +35,14 @@ export function resolveStoreGoogleMapsUrl(configuredUrl?: string | null): string
     raw.includes('Cairo+Egypt')
   ) {
     return OFFICIAL_GOOGLE_MAPS_URL;
+  }
+  return raw;
+}
+
+export function resolveStoreFacebookUrl(configuredUrl?: string | null): string {
+  const raw = typeof configuredUrl === 'string' ? configuredUrl.trim() : '';
+  if (!raw || !/^https?:\/\//i.test(raw)) {
+    return OFFICIAL_FACEBOOK_PAGE_URL;
   }
   return raw;
 }
@@ -268,7 +280,7 @@ export function buildRootJsonLdGraph() {
         currenciesAccepted: 'EGP',
         paymentAccepted: 'Cash, Vodafone Cash, InstaPay',
         hasMap: STORE_GEO.googleMapsUrl,
-        sameAs: [STORE_GEO.googleMapsUrl],
+        sameAs: [STORE_GEO.googleMapsUrl, OFFICIAL_FACEBOOK_PAGE_URL],
         address: {
           '@type': 'PostalAddress',
           streetAddress: STORE_GEO.streetAddressAr,

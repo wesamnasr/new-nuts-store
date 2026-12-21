@@ -52,6 +52,7 @@ export default function CartDrawer() {
     removeCoupon,
     discountAmount,
     storeData,
+    trackPixelEvent,
   } = useStore();
 
   const pathname = usePathname();
@@ -497,8 +498,8 @@ export default function CartDrawer() {
                       </div>
                     )}
                     <div>
-                      <strong className="text-[#231710]">شحن المحافظات:</strong> يبدأ من{' '}
-                      {getLowestGovernorateShippingFee(storeData?.shippingRates)} {currency} (مجاني فوق {govFreeThreshold} {currency})
+                      <strong className="text-[#231710]">شحن المحافظات:</strong> مراكز المنيا من{' '}
+                      {getLowestGovernorateShippingFee(storeData?.shippingRates)} {currency} • القاهرة والجيزة 50 {currency} (مجاني فوق {govFreeThreshold} {currency})
                     </div>
                   </div>
                   <button
@@ -596,6 +597,14 @@ export default function CartDrawer() {
                 })}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() =>
+                  trackPixelEvent('Contact', {
+                    source: 'cart_drawer_whatsapp',
+                    value: netSubtotal,
+                    currency: 'EGP',
+                    num_items: cart.reduce((s, i) => s + i.quantity, 0),
+                  })
+                }
                 className="w-full min-h-[40px] sm:min-h-[44px] bg-[#FFFDF9] hover:bg-[#F3ECE1] text-[#231710] border border-[#E6DDD0] py-2 px-3 rounded-control font-cairo font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition"
               >
                 <MessageCircle className="w-4 h-4 text-[#2F5D46]" />

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { useStore } from '@/context/StoreContext';
+import { captureAdAttributionFromLocation } from '@/lib/ad-attribution';
 
 const STAFF_PREFIXES = [
   '/admin',
@@ -62,6 +63,12 @@ export default function MarketingPixels() {
     typeof window !== 'undefined' &&
     Boolean((window as unknown as { mizanDesktop?: { isDesktop?: boolean } }).mizanDesktop?.isDesktop);
 
+  // 0. Capture UTM & click-ID attribution (fbclid / gclid / ttclid) on public storefront routes
+  useEffect(() => {
+    if (staffRoute || isDesktopApp || typeof window === 'undefined') return;
+    captureAdAttributionFromLocation();
+  }, [pathname, staffRoute, isDesktopApp]);
+
   // 1. Initialize Meta Pixel once
   useEffect(() => {
     if (staffRoute || isDesktopApp || typeof window === 'undefined') return;
@@ -98,6 +105,19 @@ export default function MarketingPixels() {
       w.fbq('track', 'PageView');
       initializedMetaIdRef.current = metaPixelId;
       lastTrackedPathRef.current = pathname || '/';
+
+      // Flush buffered events fired before async DB settings loaded (e.g. ViewContent on landing)
+      const pending = Array.isArray(w.__hafsaPendingPixelEvents) ? w.__hafsaPendingPixelEvents : [];
+      const cutoff = Date.now() - 60_000;
+      for (const item of pending) {
+        if (!item || item.sentMeta || item.ts < cutoff) continue;
+        item.sentMeta = true;
+        if (item.eventID) {
+          w.fbq('track', item.eventName, item.payload, { eventID: item.eventID });
+        } else {
+          w.fbq('track', item.eventName, item.payload);
+        }
+      }
     } catch {
       // Ignore pixel init errors in restricted browsers
     }
@@ -159,6 +179,14 @@ export default function MarketingPixels() {
       w.ttq.load(tiktokPixelId);
       w.ttq.page();
       initializedTiktokIdRef.current = tiktokPixelId;
+
+      const pending = Array.isArray(w.__hafsaPendingPixelEvents) ? w.__hafsaPendingPixelEvents : [];
+      const cutoff = Date.now() - 60_000;
+      for (const item of pending) {
+        if (!item || item.sentTiktok || item.ts < cutoff) continue;
+        item.sentTiktok = true;
+        w.ttq.track(item.eventName, item.payload);
+      }
     } catch {
       // Ignore TikTok pixel init errors
     }

@@ -81,6 +81,19 @@ export default function CheckoutPaymentStep({
         ))}
       </div>
 
+      {enableVipWallet && paymentMethod === 'vip_wallet' && !activeVipMember && (
+        <div className="bg-[#FAF6F0] border border-[#C88A4B]/50 rounded-xl p-3.5 text-xs text-[#231710] space-y-1">
+          <p className="font-cairo font-extrabold text-[#9A6836]">
+            الاستعلام عن رصيد محفظة VIP
+          </p>
+          <p className="text-[#5C493C] leading-relaxed">
+            اكتب رقم موبايلك في الخطوة ١ أعلاه ليظهر رصيدك المتاح تلقائياً. وإذا كان هذا أول طلب لك، اختر الدفع عند الاستلام أو التحويل الإلكتروني وستحصل تلقائياً على{' '}
+            <strong>كاش باك {settings?.vipCashbackPercent ?? 5}%</strong> للطلبات من{' '}
+            <strong>{settings?.vipMinOrderForCashback || 150} {currency}</strong> فأكثر.
+          </p>
+        </div>
+      )}
+
       {enableVipWallet && activeVipMember && (
         <div className="space-y-3 pt-1">
           <div className="bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2">
