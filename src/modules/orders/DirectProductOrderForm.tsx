@@ -62,6 +62,7 @@ import {
   readSavedAdAttribution,
   resolveMetaFbcValue,
 } from '@/lib/ad-attribution';
+import TransferReceiptUploadField from '@/features/storefront/checkout/TransferReceiptUploadField';
 
 interface DirectProductOrderFormProps {
   product: Product;
@@ -134,6 +135,8 @@ export default function DirectProductOrderForm({
     () => enabledDirectPaymentMethods[0] || 'cod'
   );
   const [paymentReference, setPaymentReference] = useState('');
+  const [paymentReceiptImage, setPaymentReceiptImage] = useState<string | null>(null);
+  const [compressingReceipt, setCompressingReceipt] = useState(false);
   const [useVipWallet, setUseVipWallet] = useState(false);
   const [vipPin, setVipPin] = useState('');
 
@@ -593,6 +596,15 @@ export default function DirectProductOrderForm({
     }
 
     if (
+      (paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash') &&
+      finalTotal > 0 &&
+      !paymentReceiptImage
+    ) {
+      setErrorMsg('يرجى إرفاق صورة إيصال التحويل (Screenshot) لتأكيد الدفع عبر إنستاباي أو فودافون كاش');
+      return;
+    }
+
+    if (
       isVipWalletEnabled &&
       useVipWallet &&
       activeVipMember &&
@@ -652,7 +664,13 @@ export default function DirectProductOrderForm({
           address: resolvedAddress,
           notes: 'طلب سريع مباشر من صفحة المنتج',
           paymentMethod,
-          paymentReference: paymentReference.trim() || undefined,
+          paymentReference:
+            paymentReference.trim() ||
+            (paymentReceiptImage ? 'مرفق صورة إيصال التحويل' : undefined),
+          paymentReceiptImage:
+            paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash'
+              ? paymentReceiptImage || undefined
+              : undefined,
           useVipWallet: Boolean(
             isVipWalletEnabled && useVipWallet && activeVipMember && activeVipMember.pointsBalance > 0
           ),
@@ -1436,8 +1454,15 @@ export default function DirectProductOrderForm({
                   type="text"
                   value={paymentReference}
                   onChange={(e) => setPaymentReference(e.target.value)}
-                  placeholder="رقم العملية المرجعي أو آخر 4 أرقام (اختياري)"
+                  placeholder="رقم الموبايل المحول منه أو الرقم المرجعي (اختياري)"
                   className="w-full min-h-[44px] bg-white border border-[#E6DDD0] rounded-control px-3 py-2 text-xs text-[#231710] focus:outline-none"
+                />
+                <TransferReceiptUploadField
+                  paymentReceiptImage={paymentReceiptImage}
+                  setPaymentReceiptImage={setPaymentReceiptImage}
+                  compressingReceipt={compressingReceipt}
+                  setCompressingReceipt={setCompressingReceipt}
+                  setErrorMsg={setErrorMsg}
                 />
               </div>
             )}

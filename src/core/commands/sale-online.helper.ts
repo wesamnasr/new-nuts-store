@@ -293,9 +293,13 @@ export function runOnlineCheckoutInTx(
 
   const serverTotal = Math.max(0, roundCurrency(totalBeforeWallet - vipWalletRedeemed));
   const resolvedPaymentMethod: PaymentMethod =
-    body.paymentMethod === 'vip_wallet' && serverTotal > 0
-      ? 'cod'
-      : ((body.paymentMethod || 'cod') as PaymentMethod);
+    body.paymentMethod === 'vip_wallet' && serverTotal > 0 ? 'cod' : ((body.paymentMethod || 'cod') as PaymentMethod);
+  const receiptValidation = typeof body.paymentReceiptImage === 'string' && body.paymentReceiptImage.trim()
+    ? validateSafeImageDataUrl(body.paymentReceiptImage, 650_000)
+    : null;
+  if ((resolvedPaymentMethod === 'instapay' || resolvedPaymentMethod === 'vodafone_cash') && serverTotal > 0 && !receiptValidation?.valid) {
+    throw new CommandError('يرجى إرفاق صورة إيصال التحويل (Screenshot) لتأكيد الدفع عبر إنستاباي أو فودافون كاش وإتمام الطلب', 400);
+  }
   const isCodDeferredCashback = resolvedPaymentMethod === 'cod';
   const eligibleOrderValue = Math.max(
     0,
@@ -383,10 +387,6 @@ export function runOnlineCheckoutInTx(
     if (member.totalSpent >= 1500) member.tier = 'platinum';
   }
 
-  const receiptValidation =
-    typeof body.paymentReceiptImage === 'string' && body.paymentReceiptImage.trim()
-      ? validateSafeImageDataUrl(body.paymentReceiptImage, 650_000)
-      : null;
   const metaEventId =
     typeof body.metaEventId === 'string' && body.metaEventId.trim()
       ? body.metaEventId.trim().slice(0, 80)

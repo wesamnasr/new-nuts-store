@@ -349,10 +349,10 @@ export function useCheckoutState() {
 
     if (
       (paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash') &&
-      !paymentReference.trim() &&
+      finalTotal > 0 &&
       !paymentReceiptImage
     ) {
-      setErrorMsg('يرجى كتابة رقم الموبايل المحول منه أو إرفاق صورة إيصال التحويل');
+      setErrorMsg('يرجى إرفاق صورة إيصال التحويل (Screenshot) لتأكيد الدفع عبر إنستاباي أو فودافون كاش');
       return;
     }
 

@@ -1,9 +1,9 @@
 'use client';
 
 import React from 'react';
-import { Check, Copy, Image as ImageIcon, Lock, Upload, X } from 'lucide-react';
+import { Check, Copy, Lock } from 'lucide-react';
 import type { PaymentMethod, StoreSettings, VipMember } from '@/types/store';
-import { compressReceiptImageToDataUrl } from './checkout.helpers';
+import TransferReceiptUploadField from './TransferReceiptUploadField';
 
 interface CheckoutPaymentStepProps {
   paymentOptions: Array<{ id: PaymentMethod; label: string }>;
@@ -193,74 +193,17 @@ export default function CheckoutPaymentStep({
             type="text"
             value={paymentReference}
             onChange={(e) => setPaymentReference(e.target.value)}
-            placeholder="اكتب رقم الموبايل المحول منه أو الرقم المرجعي *"
+            placeholder="رقم الموبايل المحول منه أو الرقم المرجعي (اختياري)"
             className="w-full min-h-[44px] bg-white border border-[#E8E0D5] focus:border-[#231710] rounded-xl px-3 py-2.5 text-xs font-medium focus:outline-none"
           />
 
-          <div className="pt-1 space-y-2">
-            <label className="min-h-[44px] flex items-center justify-between gap-2 bg-white hover:bg-[#FCF9F5] border border-dashed border-[#C5B8A8] rounded-xl px-3.5 py-2.5 cursor-pointer transition">
-              <div className="flex items-center gap-2 text-[#231710] font-bold">
-                <Upload className="w-4 h-4 text-[#9A6836]" />
-                <span>
-                  {compressingReceipt
-                    ? 'جاري ضغط وإرفاق صورة الإيصال...'
-                    : paymentReceiptImage
-                      ? 'تغيير صورة إيصال التحويل المرفقة'
-                      : 'إرفاق صورة إيصال التحويل (Screenshot)'}
-                </span>
-              </div>
-              <span className="text-[11px] text-[#6E5D4F]">اختياري للتأكيد الفوري</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  setCompressingReceipt(true);
-                  setErrorMsg(null);
-                  try {
-                    const compressed = await compressReceiptImageToDataUrl(file);
-                    setPaymentReceiptImage(compressed);
-                  } catch (err: any) {
-                    setErrorMsg(err?.message || 'تعذر معالجة صورة الإيصال');
-                  } finally {
-                    setCompressingReceipt(false);
-                    e.target.value = '';
-                  }
-                }}
-              />
-            </label>
-
-            {paymentReceiptImage && (
-              <div className="bg-white p-2.5 rounded-xl border border-[#E8E0D5] flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <img
-                    src={paymentReceiptImage}
-                    alt="إيصال التحويل"
-                    className="w-12 h-12 object-cover rounded-lg border border-[#E8E0D5]"
-                  />
-                  <div>
-                    <span className="text-xs font-bold text-[#3B6E4C] flex items-center gap-1">
-                      <ImageIcon className="w-3.5 h-3.5" />
-                      تم إرفاق صورة إيصال التحويل بنجاح
-                    </span>
-                    <span className="text-[11px] text-[#6E5D4F] block">
-                      ستظهر الصورة مباشرة لدى الكاشير والإدارة لمراجعة التحويل
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPaymentReceiptImage(null)}
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center p-1.5 rounded-lg bg-red-50 text-[#B83B2B] hover:bg-red-100 cursor-pointer"
-                  title="حذف الصورة"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-          </div>
+          <TransferReceiptUploadField
+            paymentReceiptImage={paymentReceiptImage}
+            setPaymentReceiptImage={setPaymentReceiptImage}
+            compressingReceipt={compressingReceipt}
+            setCompressingReceipt={setCompressingReceipt}
+            setErrorMsg={setErrorMsg}
+          />
         </div>
       )}
     </div>
