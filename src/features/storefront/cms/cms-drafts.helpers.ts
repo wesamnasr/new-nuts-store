@@ -166,7 +166,7 @@ export function computeCheckoutDirty(params: {
     (pageDraft.enableVipWallet !== false) !== (resolvedContent.enableVipWallet !== false) ||
     params.minOnlineOrder !== String(settings.storefrontMinOnlineOrder ?? 0) ||
     params.freeShipLocal !== String(settings.freeShippingThreshold ?? 500) ||
-    params.freeShipGov !== String(settings.governoratesFreeShippingThreshold ?? 650) ||
+    params.freeShipGov !== String(settings.governoratesFreeShippingThreshold ?? 1000) ||
     params.instapayAddress !== (settings.instapayAddress || '') ||
     params.vodafoneCashNumber !== (settings.vodafoneCashNumber || '') ||
     params.checkoutSuccessNote !== (settings.storefrontCheckoutSuccessNote || '') ||
@@ -254,7 +254,7 @@ export function buildCmsPreviewPayload(params: {
       ),
       governoratesFreeShippingThreshold: parseNonNegNum(
         params.freeShipGov,
-        settings.governoratesFreeShippingThreshold ?? 650,
+        settings.governoratesFreeShippingThreshold ?? 1000,
         { emptyAsZero: true }
       ),
       instapayAddress: params.instapayAddress.trim(),

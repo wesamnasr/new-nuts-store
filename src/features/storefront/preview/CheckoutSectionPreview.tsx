@@ -162,7 +162,7 @@ export default function CheckoutSectionPreview({ mode }: CheckoutSectionPreviewP
   }, [sampleProduct, simulatedTotal]);
 
   const cartSubtotal = simulatedTotal;
-  const freeShippingThreshold = settings?.freeShippingThreshold ?? 300;
+  const freeShippingThreshold = settings?.freeShippingThreshold ?? 500;
   const governoratesFreeThreshold = getFreeShippingThresholdForMethod('governorate_shipping', settings);
   const minOrderVillages = settings?.minOrderVillages ?? 200;
   const minOnlineOrder = Number(settings?.storefrontMinOnlineOrder ?? 0);

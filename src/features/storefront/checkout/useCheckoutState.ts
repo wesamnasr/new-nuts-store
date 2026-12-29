@@ -86,7 +86,7 @@ export function useCheckoutState() {
     [storeData?.shippingRates]
   );
 
-  const freeShippingThreshold = settings?.freeShippingThreshold || 300;
+  const freeShippingThreshold = settings?.freeShippingThreshold || 500;
   const governoratesFreeThreshold = getFreeShippingThresholdForMethod(
     'governorate_shipping',
     settings

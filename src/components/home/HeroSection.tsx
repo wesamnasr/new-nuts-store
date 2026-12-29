@@ -105,7 +105,7 @@ export default function HeroSection({
         : { label: 'تواصل معنا', href: '/about' };
 
   const currency = getCurrencySymbol(settings);
-  const freeShippingThreshold = settings?.freeShippingThreshold || 300;
+  const freeShippingThreshold = settings?.freeShippingThreshold || 500;
   const govFreeThreshold = getFreeShippingThresholdForMethod('governorate_shipping', settings);
   const cityName = settings?.cityName || 'بني مزار';
   const vipCashbackPct = settings?.vipCashbackPercent ?? 5;

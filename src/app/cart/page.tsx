@@ -60,7 +60,7 @@ export default function CartPage() {
   const currency = getCurrencySymbol(settings);
   const cityName = getCityName(settings);
   const storeName = settings?.storeName || 'محمصة حفصة للبن والمكسرات';
-  const freeShippingThreshold = settings?.freeShippingThreshold || 300;
+  const freeShippingThreshold = settings?.freeShippingThreshold || 500;
   const vipMinThreshold = settings?.vipMinOrderForCashback || 150;
   const govFreeThreshold = getFreeShippingThresholdForMethod('governorate_shipping', settings);
   const bandarShippingFee = settings?.bandarShippingCost ?? 20;

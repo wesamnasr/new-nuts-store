@@ -97,7 +97,7 @@ export function normalizeDatabase(parsed: DatabaseSchema): DatabaseSchema {
       parsed.settings.villageMinOrderAmount = 200;
     }
     if (typeof parsed.settings.governoratesFreeShippingThreshold !== 'number') {
-      parsed.settings.governoratesFreeShippingThreshold = 650;
+      parsed.settings.governoratesFreeShippingThreshold = 1000;
     }
     if (typeof parsed.settings.enableTax !== 'boolean') {
       parsed.settings.enableTax = false;

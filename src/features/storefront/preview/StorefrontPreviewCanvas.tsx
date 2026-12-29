@@ -65,10 +65,10 @@ const PREVIEW_FALLBACK_COUPONS: Coupon[] = [
     id: 'preview-coupon-1',
     code: 'HAFSA10',
     discountType: 'percentage',
-    value: 10,
-    minOrderAmount: 200,
+    value: 5,
+    minOrderAmount: 500,
     active: true,
-    description: 'خصم ١٠٪ على طلبات المكسرات والبن',
+    description: 'خصم 5% على جميع الطلبات فوق 500 ج.م',
   },
 ];
 

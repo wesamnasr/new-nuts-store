@@ -4302,7 +4302,7 @@ try {
     const scanCoffee5 = pricingMod.parseScaleBarcode(`20${pad5(cof1Prod.pluCode)}002504`, seedDb.products);
     assert.equal(scanCoffee5?.product.id, 'prod-cof-01', 'U-POS 5-digit coffee sticker must map to prod-cof-01 (Classic Plain)');
     assert.equal(scanCoffee5?.weightGrams, 250);
-    assert.equal(scanCoffee5?.calc.unitPrice, 135);
+    assert.equal(scanCoffee5?.calc.unitPrice, Math.round(cof1Prod.pricePerKg * 0.25));
 
     const generatedCoffeeSticker = pricingMod.calculatePosItemByGrams(cof1Prod, 250);
     const roundTripCoffee = pricingMod.parseScaleBarcode(generatedCoffeeSticker.barcodeLabel, seedDb.products);
@@ -4312,7 +4312,7 @@ try {
     const scanHoney2Jars = pricingMod.parseScaleBarcode(`29${pad5(sidrProd.pluCode)}000022`, seedDb.products);
     assert.equal(scanHoney2Jars?.product.id, 'prod-hf-h1', 'Prefix 29 5-digit Sidr Honey sticker must map to prod-hf-h1');
     assert.equal(scanHoney2Jars?.quantity, 2, 'Prefix 29 unit sticker with 00002 must yield quantity=2');
-    assert.equal(scanHoney2Jars?.calc.unitPrice, 480);
+    assert.equal(scanHoney2Jars?.calc.unitPrice, sidrProd.unitPrice);
 
     // 3. Ready Boxes must resolve identically even if catalog array is reversed (zero index dependency)
     const reversedProducts = [...seedDb.products].reverse();
@@ -4329,7 +4329,7 @@ try {
     // 4. DB-backed Coffee Cards & E2E POS Checkout + Inventory Deduction + Reversal
     const readyCards = coffeeMod.resolvePosReadyCoffeeCards(seedDb.products);
     assert.equal(readyCards.length, 7, 'POS Coffee Blend tab must load all 7 DB coffee blends');
-    assert.deepEqual(readyCards.map((c) => c.pricePerKg), [540, 600, 560, 640, 620, 700, 680]);
+    assert.deepEqual(readyCards.map((c) => c.pricePerKg), [590, 655, 600, 670, 645, 725, 705]);
 
     const isolatedDb = structuredClone(seedDb);
     isolatedDb.staffAccounts = [
@@ -4382,13 +4382,19 @@ try {
     const prevCof3 = dbStore.getDb().products.find((p) => p.id === 'prod-cof-03').stockKg;
     const prevCof5 = dbStore.getDb().products.find((p) => p.id === 'prod-cof-05').stockKg;
 
+    const cof3Prod = seedDb.products.find((p) => p.id === 'prod-cof-03');
+    const cof5Prod = seedDb.products.find((p) => p.id === 'prod-cof-05');
+    const expectedCof1Quarter = Math.round(cof1Prod.pricePerKg * 0.25);
+    const expectedMixedBag = Math.round(cof3Prod.pricePerKg * 0.125 + cof5Prod.pricePerKg * 0.125 + 40 * 0.25);
+    const expectedCoffeeOrderTotal = expectedCof1Quarter + expectedMixedBag;
+
     const saleRes = await commandsMod.executeSale({
       channel: 'pos_checkout',
       actor,
       body: {
         registerId: 'reg-main',
         paymentMethod: 'cod',
-        cashTendered: 300,
+        cashTendered: expectedCoffeeOrderTotal + 50,
         items: [
           {
             cartItemId: 'cof-ready-test',
@@ -4397,7 +4403,7 @@ try {
             weightId: 'coffee-250',
             weightLabel: 'ربع كيلو (250 جم)',
             roastOption: 'تحميص فاتح • سادة • ناعم تركي',
-            unitPrice: 135,
+            unitPrice: expectedCof1Quarter,
             quantity: 1,
             customWeightGrams: 250,
             isCoffeeBlend: true,
@@ -4417,7 +4423,7 @@ try {
             weightId: 'blend-250',
             weightLabel: '250 جم صافي',
             roastOption: 'بن مخصوص سادة (125 جم) + بن اسبشيال سادة (125 جم)',
-            unitPrice: 158,
+            unitPrice: expectedMixedBag,
             quantity: 1,
             customWeightGrams: 250,
             isCoffeeBlend: true,
@@ -4438,7 +4444,11 @@ try {
       },
     });
     assert.equal(saleRes.status, 201);
-    assert.equal(saleRes.payload.order.total, 293, '135 + 158 = 293 EGP exact DB coffee valuation');
+    assert.equal(
+      saleRes.payload.order.total,
+      expectedCoffeeOrderTotal,
+      `${expectedCof1Quarter} + ${expectedMixedBag} = ${expectedCoffeeOrderTotal} EGP exact DB coffee valuation`
+    );
 
     const afterDb = dbStore.getDb();
     assert.equal(Math.round((prevCof1 - afterDb.products.find((p) => p.id === 'prod-cof-01').stockKg) * 1000) / 1000, 0.25);

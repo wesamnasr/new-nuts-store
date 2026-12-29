@@ -76,7 +76,7 @@ export function useCmsLocalAndCheckoutDrafts({
     String(settings.freeShippingThreshold ?? 500)
   );
   const [freeShipGov, setFreeShipGov] = useState<string>(() =>
-    String(settings.governoratesFreeShippingThreshold ?? 650)
+    String(settings.governoratesFreeShippingThreshold ?? 1000)
   );
   const [instapayAddress, setInstapayAddress] = useState<string>(() => settings.instapayAddress || '');
   const [vodafoneCashNumber, setVodafoneCashNumber] = useState<string>(
@@ -128,7 +128,7 @@ export function useCmsLocalAndCheckoutDrafts({
     checkoutSigRef.current = sig;
     setMinOnlineOrder(String(settings.storefrontMinOnlineOrder ?? 0));
     setFreeShipLocal(String(settings.freeShippingThreshold ?? 500));
-    setFreeShipGov(String(settings.governoratesFreeShippingThreshold ?? 650));
+    setFreeShipGov(String(settings.governoratesFreeShippingThreshold ?? 1000));
     setInstapayAddress(settings.instapayAddress || '');
     setVodafoneCashNumber(settings.vodafoneCashNumber || '');
     setCheckoutSuccessNote(settings.storefrontCheckoutSuccessNote || '');
@@ -225,7 +225,7 @@ export function useCmsLocalAndCheckoutDrafts({
     }));
     setMinOnlineOrder(String(settings.storefrontMinOnlineOrder ?? 0));
     setFreeShipLocal(String(settings.freeShippingThreshold ?? 500));
-    setFreeShipGov(String(settings.governoratesFreeShippingThreshold ?? 650));
+    setFreeShipGov(String(settings.governoratesFreeShippingThreshold ?? 1000));
     setInstapayAddress(settings.instapayAddress || '');
     setVodafoneCashNumber(settings.vodafoneCashNumber || '');
     setCheckoutSuccessNote(settings.storefrontCheckoutSuccessNote || '');
@@ -305,7 +305,7 @@ export function useCmsLocalAndCheckoutDrafts({
           ),
           governoratesFreeShippingThreshold: parseNonNegNum(
             freeShipGov,
-            settings.governoratesFreeShippingThreshold ?? 650,
+            settings.governoratesFreeShippingThreshold ?? 1000,
             { emptyAsZero: true }
           ),
           instapayAddress: instapayAddress.trim(),

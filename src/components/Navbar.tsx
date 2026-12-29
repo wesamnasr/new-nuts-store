@@ -65,7 +65,7 @@ export default function Navbar() {
   const pageContent = getResolvedPageContent(settings);
   const featureFlags = getResolvedFeatureFlags(settings);
   const currency = getCurrencySymbol(settings);
-  const freeShippingThreshold = settings?.freeShippingThreshold || 300;
+  const freeShippingThreshold = settings?.freeShippingThreshold || 500;
   const customAnnouncement = stripUiEmojis(settings?.announcementText || '').trim();
   const cleanAnnouncement =
     customAnnouncement ||

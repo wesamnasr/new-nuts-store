@@ -34,7 +34,7 @@ export default function StickyCartBar() {
   }
 
   const currency = getCurrencySymbol(storeData?.settings);
-  const freeThreshold = storeData?.settings.freeShippingThreshold || 300;
+  const freeThreshold = storeData?.settings.freeShippingThreshold || 500;
   const remainingForFree = Math.max(0, freeThreshold - cartSubtotal);
   const netSubtotal = Math.max(0, cartSubtotal - discountAmount);
 

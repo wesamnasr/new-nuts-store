@@ -5,7 +5,7 @@ import {
   StoreSettings,
 } from '@/types/store';
 
-export const DEFAULT_GOVERNORATES_FREE_SHIPPING_THRESHOLD = 650;
+export const DEFAULT_GOVERNORATES_FREE_SHIPPING_THRESHOLD = 1000;
 
 export const FULFILLMENT_HUB_LABELS: Record<FulfillmentHub, string> = {
   cairo_october: 'مخزن القاهرة (٦ أكتوبر)',
@@ -409,5 +409,5 @@ export function getFreeShippingThresholdForMethod(
   if (Number.isFinite(localThreshold) && localThreshold > 0) {
     return localThreshold;
   }
-  return 300;
+  return 500;
 }
