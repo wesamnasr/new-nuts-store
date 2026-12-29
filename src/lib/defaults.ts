@@ -321,7 +321,7 @@ export const DEFAULT_PAGE_CONTENT: StorePageContent = {
   heroFeaturedProductId: 'prod-hf-h1',
   heroFeaturedBadge: 'الأكثر طلباً في بني مزار',
   heroFeaturedTitle: 'عسل سدر جبلي ملكي مختوم — محمصة حفصة',
-  heroFeaturedSubtitle: 'برطمان 500 جم صافي بشريط الضمان — 500 ج.م',
+  heroFeaturedSubtitle: 'برطمان 500 جم صافي بشريط الضمان — 530 ج.م',
   heroStats: [
     { value: '30 دقيقة', label: 'توصيل فوري لبندر بني مزار' },
     { value: '27 محافظة', label: 'شحن سريع لكل مصر' },

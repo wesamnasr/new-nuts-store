@@ -4329,7 +4329,7 @@ try {
     // 4. DB-backed Coffee Cards & E2E POS Checkout + Inventory Deduction + Reversal
     const readyCards = coffeeMod.resolvePosReadyCoffeeCards(seedDb.products);
     assert.equal(readyCards.length, 7, 'POS Coffee Blend tab must load all 7 DB coffee blends');
-    assert.deepEqual(readyCards.map((c) => c.pricePerKg), [560, 625, 585, 665, 645, 730, 710]);
+    assert.deepEqual(readyCards.map((c) => c.pricePerKg), [595, 660, 615, 705, 680, 770, 750]);
 
     const isolatedDb = structuredClone(seedDb);
     isolatedDb.staffAccounts = [
@@ -5391,17 +5391,17 @@ try {
       ];
       dbStore.saveDb(testDb);
 
-      // 1. Canonical 6-column NO-HEADER rows include all 47 weight items (20 / 90) + all 8 scale-linked piece items (29 / 365) = contiguous 1..55
+      // 1. Canonical 6-column NO-HEADER rows include all 48 weight items (20 / 90) + all 8 scale-linked piece items (29 / 365) = contiguous 1..56
       const renumberMod = h.loadSrc('lib/scale-renumber.ts');
       const rows = scalePlu.buildScaleUploadRows(testDb.products);
-      assert.equal(rows.length, 55, `Expected exact 55 sequential scale rows (47 weight + 8 honey), got ${rows.length}`);
+      assert.equal(rows.length, 56, `Expected exact 56 sequential scale rows (48 weight + 8 honey), got ${rows.length}`);
       assert.equal(rows[0].length, 6, 'Scale row must have strictly 6 columns');
       assert.equal(typeof rows[0][0], 'number', 'Row 1 Col A must be numeric PLU (ZERO header row!)');
       assert.equal(rows[0][0], 1, 'First row must start at PLU 1');
       assert.equal(rows[0][1], 1, 'Col B (LFCode) must match PLU 1');
       assert.equal(rows[0][4], 20, 'Weight PLU 1 must use prefix 20');
       assert.equal(rows[0][5], 90, 'Weight PLU 1 must use 90-day shelf life');
-      assert.equal(rows[rows.length - 1][0], 55, 'Last row must end cleanly at PLU 55 with zero gaps');
+      assert.equal(rows[rows.length - 1][0], 56, 'Last row must end cleanly at PLU 56 with zero gaps');
 
       const honey18 = rows.find((r) => r[0] === 18);
       assert.ok(honey18, 'Honey Sidr 500g PLU 18 (unit with pluCode=18) must be included in unified scale upload file');
@@ -5422,7 +5422,7 @@ try {
             : p
       );
       const renumberedResult = renumberMod.renumberScaleProductsByCategory(gappedLegacy);
-      assert.equal(renumberedResult.assignedCount, 55, 'Renumbering must assign exactly 55 contiguous PLUs');
+      assert.equal(renumberedResult.assignedCount, 56, 'Renumbering must assign exactly 56 contiguous PLUs');
       const renumberedMixNuts = renumberedResult.products.find((p) => p.id === 'prod-mix-01-luxury-nuts');
       assert.equal(renumberedMixNuts.pluCode, 17, 'Mixed Luxury Nuts must group at end of Luxury Nuts (PLU 17)');
       assert.equal(renumberedMixNuts.barcode, '200017');
@@ -5462,15 +5462,15 @@ try {
       const parsedLarge = await excelReader.parseSpreadsheetFileBuffer(largeXlsxBytes);
       assert.equal(parsedLarge.rows.length, rows.length + 240, '300+ item multi-chunk DEFLATE .xlsx must compress and parse without backpressure deadlock');
 
-      // 3. Adding a new weight product WITHOUT typing pluCode or barcode auto-assigns first free PLU (56) & barcode "200056"
+      // 3. Adding a new weight product WITHOUT typing pluCode or barcode auto-assigns first free PLU (57) & barcode "200057"
       const draft = editorHelpers.createBlankProductDraft(testDb.categories, testDb.products);
-      assert.equal(draft.pluCode, 56, 'First free PLU slot after contiguous 1..55 must be 56');
-      assert.equal(draft.barcode, '200056', 'Blank draft barcode must default to matching scale barcode 200056');
+      assert.equal(draft.pluCode, 57, 'First free PLU slot after contiguous 1..56 must be 57');
+      assert.equal(draft.barcode, '200057', 'Blank draft barcode must default to matching scale barcode 200057');
 
       const uncodedNewWeightProd = {
         ...draft,
-        id: 'prod-auto-scale-56',
-        slug: 'pistachio-halabi-new-56',
+        id: 'prod-auto-scale-57',
+        slug: 'pistachio-halabi-new-57',
         name: 'فستق حلبي طازج',
         pricePerKg: 1350,
         weights: pricingLib.generateWeightsFromKiloPrice(1350),
@@ -5497,18 +5497,18 @@ try {
       );
       assert.equal(putRes.status, 200);
 
-      const savedProd = dbStore.getDb().products.find((p) => p.id === 'prod-auto-scale-56');
-      assert.equal(savedProd.pluCode, 56, 'Backend catalog sync must auto-assign PLU 56 to uncoded weight product');
-      assert.equal(savedProd.barcode, '200056', 'Backend catalog sync must auto-assign scale barcode 200056');
+      const savedProd = dbStore.getDb().products.find((p) => p.id === 'prod-auto-scale-57');
+      assert.equal(savedProd.pluCode, 57, 'Backend catalog sync must auto-assign PLU 57 to uncoded weight product');
+      assert.equal(savedProd.barcode, '200057', 'Backend catalog sync must auto-assign scale barcode 200057');
 
       // New product immediately appears in Scale Upload rows & API download, and POS scanner matches its printed scale ticket!
       const updatedRows = scalePlu.buildScaleUploadRows(dbStore.getDb().products);
-      const newRow = updatedRows.find((r) => r[0] === 56);
-      assert.deepEqual(newRow, [56, 56, 'فستق حلبي طازج', 1350, 20, 90]);
+      const newRow = updatedRows.find((r) => r[0] === 57);
+      assert.deepEqual(newRow, [57, 57, 'فستق حلبي طازج', 1350, 20, 90]);
 
       const ticket500g = pricingLib.calculatePosItemByGrams(savedProd, 500, 0).barcodeLabel;
       const scanned = pricingLib.parseScaleBarcode(ticket500g, dbStore.getDb().products);
-      assert.equal(scanned?.product.id, 'prod-auto-scale-56', 'Printed scale EAN-13 ticket must scan directly to the new product');
+      assert.equal(scanned?.product.id, 'prod-auto-scale-57', 'Printed scale EAN-13 ticket must scan directly to the new product');
       assert.equal(scanned?.weightGrams, 500);
       assert.equal(scanned?.calc.unitPrice, 675);
 
