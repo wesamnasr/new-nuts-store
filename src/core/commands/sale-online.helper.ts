@@ -236,7 +236,14 @@ export function runOnlineCheckoutInTx(
     )
   );
 
+  const isVipWalletActive =
+    db.settings.featureFlags?.enableVipWallet !== false &&
+    db.settings.pageContent?.enableVipWallet !== false;
+  if (!isVipWalletActive && body.paymentMethod === 'vip_wallet') {
+    throw new CommandError('محفظة VIP غير مفعّلة حالياً، يرجى اختيار طريقة دفع أخرى', 400);
+  }
   if (
+    isVipWalletActive &&
     (body.useVipWallet || body.paymentMethod === 'vip_wallet') &&
     vipMemberIndex !== -1 &&
     (db.vipMembers[vipMemberIndex].pointsBalance ??
@@ -305,7 +312,9 @@ export function runOnlineCheckoutInTx(
     0,
     serverSubtotal - serverDiscountAmount - vipWalletRedeemed
   );
-  const cashbackPct = db.settings.vipCashbackPercent ?? db.settings.vipCashbackPercentage ?? 5;
+  const cashbackPct = isVipWalletActive
+    ? (db.settings.vipCashbackPercent ?? db.settings.vipCashbackPercentage ?? 5)
+    : 0;
   const vipCashbackEarned = calculateVipCashback(
     eligibleOrderValue,
     db.settings.vipMinOrderForCashback || 150,

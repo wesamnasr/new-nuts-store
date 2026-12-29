@@ -262,8 +262,14 @@ export function getDefaultFaqItems(settings?: StoreSettings | null): StoreFaqIte
     },
     {
       id: 'faq-4',
-      question: 'إمتى باخد شحن مجاني أو كاش باك VIP؟',
-      answer: `بتحصل على شحن مجاني تلقائياً داخل بني مزار للطلبات فوق ${localFree} ${currency} ولكل المحافظات للطلبات فوق ${govFree} ${currency}، وكمان ٥٪ كاش باك في محفظة VIP برقم موبايلك.`,
+      question:
+        settings?.featureFlags?.enableVipWallet && settings?.pageContent?.enableVipWallet !== false
+          ? 'إمتى باخد شحن مجاني أو كاش باك VIP؟'
+          : 'إمتى باخد شحن مجاني؟',
+      answer:
+        settings?.featureFlags?.enableVipWallet && settings?.pageContent?.enableVipWallet !== false
+          ? `بتحصل على شحن مجاني تلقائياً داخل بني مزار للطلبات فوق ${localFree} ${currency} ولكل المحافظات للطلبات فوق ${govFree} ${currency}، وكمان ٥٪ كاش باك في محفظة VIP برقم موبايلك.`
+          : `بتحصل على شحن مجاني تلقائياً داخل بني مزار للطلبات فوق ${localFree} ${currency} ولكل المحافظات للطلبات فوق ${govFree} ${currency}.`,
     },
   ];
 }

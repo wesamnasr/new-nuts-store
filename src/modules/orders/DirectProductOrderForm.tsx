@@ -1309,7 +1309,7 @@ export default function DirectProductOrderForm({
                   type="text"
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
-                  placeholder="اكتب كود الخصم هنا (مثال: HAFSA10)"
+                  placeholder="اكتب كود الخصم هنا"
                   className="flex-1 min-h-[44px] bg-white border border-[#E6DDD0] focus:border-[#C88A4B] rounded-control px-3 py-2 text-xs font-bold uppercase text-[#231710] focus:outline-none"
                 />
                 <button

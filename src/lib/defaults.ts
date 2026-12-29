@@ -78,7 +78,7 @@ export const DEFAULT_FEATURE_FLAGS: Required<StoreFeatureFlags> = {
   boxesModuleLabel: 'صمّم بوكسك',
   enableWeightScale: true,
   enableVillageBatches: true,
-  enableVipWallet: true,
+  enableVipWallet: false,
   enableHallsAndTables: false,
   enableBlindShiftClose: true,
   showCustomerDisplayBtn: true,
@@ -321,10 +321,10 @@ export const DEFAULT_PAGE_CONTENT: StorePageContent = {
   heroFeaturedProductId: 'prod-hf-h1',
   heroFeaturedBadge: 'الأكثر طلباً في بني مزار',
   heroFeaturedTitle: 'عسل سدر جبلي ملكي مختوم — محمصة حفصة',
-  heroFeaturedSubtitle: 'برطمان 500 جم صافي بشريط الضمان — 480 ج.م',
+  heroFeaturedSubtitle: 'برطمان 500 جم صافي بشريط الضمان — 500 ج.م',
   heroStats: [
     { value: '30 دقيقة', label: 'توصيل فوري لبندر بني مزار' },
-    { value: '5% كاش باك', label: 'محفظة حفصة VIP الموحدة' },
+    { value: '27 محافظة', label: 'شحن سريع لكل مصر' },
     { value: '100%', label: 'تحميص وتعبئة يومية طازجة' },
   ],
 
@@ -346,10 +346,10 @@ export const DEFAULT_PAGE_CONTENT: StorePageContent = {
   mixedBoxesBadge: 'الأكثر مبيعاً',
   mixedBoxesTitle: 'بوكسات السهرة واللمة المقسمة',
   mixedBoxesDesc: '',
-  mixedBoxesGiftNote: '5% كاش باك فوري في محفظة حفصة VIP للفواتير فوق 150 ج.م',
+  mixedBoxesGiftNote: 'تغليف محكم يحفظ القرمشة — شحن مجاني فوق 500 ج.م لبني مزار وفوق 1000 ج.م للمحافظات',
 
   // Landing Page: Coupons Banner
-  showCouponsSection: true,
+  showCouponsSection: false,
   couponsBannerBadge: 'عروض حفصة الخاطفة',
   couponsBannerTitle: 'عروض وباقات التوفير الأسبوعية',
 
@@ -372,9 +372,9 @@ export const DEFAULT_PAGE_CONTENT: StorePageContent = {
     },
     {
       id: 'tf-3',
-      icon: 'Crown',
-      title: 'كاش باك 5% في محفظة VIP',
-      description: 'رصيد نقدي فوري برقم موبايلك موحّد بين كاشير المحل والموقع الإلكتروني.',
+      icon: 'ShieldCheck',
+      title: 'معاينة قبل الدفع',
+      description: 'تقدر تعاين طلبك وتتأكد من الجودة قبل الدفع للمندوب.',
     },
     {
       id: 'tf-4',
@@ -400,7 +400,7 @@ export const DEFAULT_PAGE_CONTENT: StorePageContent = {
   enableCod: true,
   enableInstapay: true,
   enableVodafoneCash: true,
-  enableVipWallet: true,
+  enableVipWallet: false,
 
   // Footer & Floating WhatsApp
   footerDescription:
@@ -415,8 +415,8 @@ export const DEFAULT_PAGE_CONTENT: StorePageContent = {
     {
       id: 'ff-2',
       icon: 'ShieldCheck',
-      title: 'نادي حفصة VIP الموحد',
-      description: '5% كاش باك فوري برقم موبايلك بين المحل والموقع.',
+      title: 'معاينة قبل الدفع',
+      description: 'دفع عند الاستلام أو تحويل إلكتروني بضمان الجودة والطزاجة.',
     },
     {
       id: 'ff-3',
@@ -779,7 +779,7 @@ export const DEFAULT_RECEIPT_CONFIG: Required<ReceiptConfig> = {
   qrCodeUrl: 'https://hafsahnuts.com',
   qrCodeCaption: 'امسح الكود للطلب الأونلاين — hafsahnuts.com',
   showPromoLine: true,
-  promoLine: 'اطلب أونلاين من hafsahnuts.com وخد 5% كاش باك في محفظتك!',
+  promoLine: 'اطلب أونلاين من hafsahnuts.com — تحميص يومي طازج لباب بيتك!',
   showFooterMessage: true,
   footerMessage: 'شكراً لتسوقكم معنا • نتشرف بخدمتكم دائماً',
 };

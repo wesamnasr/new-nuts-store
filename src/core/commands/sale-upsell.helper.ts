@@ -190,7 +190,12 @@ export function runOnlineUpsellInTx(
     0,
     order.subtotal - (order.discountAmount || 0) - (order.vipWalletRedeemed || 0)
   );
-  const cashbackPct = db.settings.vipCashbackPercent ?? db.settings.vipCashbackPercentage ?? 5;
+  const isVipWalletActive =
+    db.settings.featureFlags?.enableVipWallet !== false &&
+    db.settings.pageContent?.enableVipWallet !== false;
+  const cashbackPct = isVipWalletActive
+    ? (db.settings.vipCashbackPercent ?? db.settings.vipCashbackPercentage ?? 5)
+    : 0;
   const nextCashback = calculateVipCashback(
     eligibleValue,
     db.settings.vipMinOrderForCashback || 150,

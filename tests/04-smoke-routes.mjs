@@ -4329,7 +4329,7 @@ try {
     // 4. DB-backed Coffee Cards & E2E POS Checkout + Inventory Deduction + Reversal
     const readyCards = coffeeMod.resolvePosReadyCoffeeCards(seedDb.products);
     assert.equal(readyCards.length, 7, 'POS Coffee Blend tab must load all 7 DB coffee blends');
-    assert.deepEqual(readyCards.map((c) => c.pricePerKg), [590, 655, 600, 670, 645, 725, 705]);
+    assert.deepEqual(readyCards.map((c) => c.pricePerKg), [560, 625, 585, 665, 645, 730, 710]);
 
     const isolatedDb = structuredClone(seedDb);
     isolatedDb.staffAccounts = [

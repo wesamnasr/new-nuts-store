@@ -40,7 +40,7 @@ const STATUS_STEPS: { key: OrderStatus; label: string; desc: string; icon: React
   {
     key: 'delivered',
     label: 'تم التسليم بنجاح',
-    desc: 'تم تسليم الطلب وإضافة نقاط الكاش باك لمحفظتك',
+    desc: 'تم تسليم الطلب بنجاح — بالهنا والشفا!',
     icon: <CheckCircle2 className="w-4 h-4" />,
   },
 ];

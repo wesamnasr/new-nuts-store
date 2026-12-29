@@ -14,7 +14,12 @@ import {
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import { calculateVipCashback } from '@/lib/pricing';
-import { getCurrencySymbol, getSafeImageUrl } from '@/lib/defaults';
+import {
+  getCurrencySymbol,
+  getResolvedFeatureFlags,
+  getResolvedPageContent,
+  getSafeImageUrl,
+} from '@/lib/defaults';
 import { VipMember } from '@/types/store';
 import { updateUrlQueryParams, useBrowserUrlSync } from '@/lib/url-sync';
 import ScannableQrCode from '@/components/ui/ScannableQrCode';
@@ -62,6 +67,9 @@ export default function VipWalletPage() {
 
   const currentMember = lookedUpMember || activeVipMember || null;
   const currency = getCurrencySymbol(storeData?.settings);
+  const featureFlags = getResolvedFeatureFlags(storeData?.settings);
+  const pageContent = getResolvedPageContent(storeData?.settings);
+  const isVipWalletEnabled = featureFlags.enableVipWallet && pageContent.enableVipWallet !== false;
 
   const vipPromos = useMemo(
     () => (storeData?.promotions || []).filter((p) => p.active),
@@ -153,6 +161,31 @@ export default function VipWalletPage() {
   };
 
   const simulatedCashback = calculateVipCashback(simOrderAmount, 150, 5);
+
+  if (storeData && !isVipWalletEnabled) {
+    return (
+      <div className="min-h-screen bg-[#FAF6F0] text-[#231710] flex items-center justify-center px-4 py-16">
+        <div className="max-w-md w-full bg-white border border-[#E8E0D5] rounded-2xl p-6 sm:p-8 text-center space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-full bg-[#F3ECE1] flex items-center justify-center text-[#9A6836]">
+            <Wallet className="w-6 h-6" />
+          </div>
+          <h1 className="font-cairo text-xl font-bold text-[#231710]">
+            برنامج الكاش باك متوقف حالياً
+          </h1>
+          <p className="text-sm text-[#5C493C] leading-relaxed">
+            ركزنا على تقديم أفضل أسعار يومية مباشرة وباقات توفير وشحن مجاني للطلبات المؤهلة.
+          </p>
+          <Link
+            href="/shop"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-6 py-2.5 rounded-control bg-[#D4AF37] hover:bg-[#C39A24] text-[#231710] font-cairo font-extrabold text-sm transition"
+          >
+            <ShoppingBag className="w-4 h-4" />
+            <span>تصفح المتجر الآن</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FAF6F0] text-[#231710] pb-24 lg:pb-16">
