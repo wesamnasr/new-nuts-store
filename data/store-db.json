@@ -959,7 +959,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 1195,
+      "pricePerKg": 1150,
       "costPerKg": 985,
       "packagingCost": 10,
       "stockKg": 15.3,
@@ -975,28 +975,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 149
+          "price": 144
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 299
+          "price": 288
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 598
+          "price": 575
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 1195
+          "price": 1150
         }
       ],
       "showOnline": true,
@@ -1018,7 +1018,7 @@
         "wh-pos": 15.3,
         "wh-main": 0
       },
-      "updatedAt": "2026-12-29T16:51:50.694Z"
+      "updatedAt": "2026-12-29T17:53:07.628Z"
     },
     {
       "id": "prod-b2-13",
@@ -1036,7 +1036,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 1210,
+      "pricePerKg": 1200,
       "costPerKg": 995,
       "packagingCost": 10,
       "stockKg": 5.3,
@@ -1052,28 +1052,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 151
+          "price": 150
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 303
+          "price": 300
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 605
+          "price": 600
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 1210
+          "price": 1200
         }
       ],
       "showOnline": true,
@@ -1095,7 +1095,7 @@
         "wh-pos": 5.3,
         "wh-main": 0
       },
-      "updatedAt": "2026-12-29T16:51:50.694Z"
+      "updatedAt": "2026-12-29T17:53:07.628Z"
     },
     {
       "id": "prod-b2-14",
@@ -1267,7 +1267,7 @@
       "caloriesPer100g": 480,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 550,
+      "pricePerKg": 540,
       "costPerKg": 440,
       "packagingCost": 10,
       "stockKg": 10,
@@ -1283,28 +1283,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 69
+          "price": 68
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 138
+          "price": 135
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 275
+          "price": 270
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 550
+          "price": 540
         }
       ],
       "showOnline": true,
@@ -1326,7 +1326,7 @@
         "wh-pos": 10,
         "wh-main": 0
       },
-      "updatedAt": "2026-12-29T16:51:50.694Z"
+      "updatedAt": "2026-12-29T17:53:07.628Z"
     },
     {
       "id": "prod-b2-17",
@@ -2732,7 +2732,7 @@
       "caloriesPer100g": 490,
       "proteinPer100g": "12 جم",
       "sellingMode": "weight",
-      "pricePerKg": 1190,
+      "pricePerKg": 1150,
       "costPerKg": 980,
       "packagingCost": 10,
       "stockKg": 5,
@@ -2749,28 +2749,28 @@
           "label": "ثمن 125 جم",
           "weightGrams": 125,
           "grams": 125,
-          "price": 149
+          "price": 144
         },
         {
           "id": "w-250",
           "label": "ربع 250 جم",
           "weightGrams": 250,
           "grams": 250,
-          "price": 298
+          "price": 288
         },
         {
           "id": "w-500",
           "label": "نصف 500 جم",
           "weightGrams": 500,
           "grams": 500,
-          "price": 595
+          "price": 575
         },
         {
           "id": "w-1000",
           "label": "كيلو 1000 جم",
           "weightGrams": 1000,
           "grams": 1000,
-          "price": 1190,
+          "price": 1150,
           "originalPrice": 1380
         }
       ],
@@ -2791,7 +2791,7 @@
         "wh-pos": 5,
         "wh-main": 0
       },
-      "updatedAt": "2026-12-29T16:51:50.694Z"
+      "updatedAt": "2026-12-29T17:53:07.628Z"
     },
     {
       "id": "prod-hf-36",
@@ -8635,7 +8635,7 @@
     "honey1kgSeededV1": true,
     "mixedWeightAssortmentSeededV1": true,
     "scaleSequentialRenumberV232": true,
-    "settingsUpdatedAt": "2026-12-29T16:51:50.694Z"
+    "settingsUpdatedAt": "2026-12-29T17:53:07.628Z"
   },
   "posShifts": [],
   "categories": [
@@ -8751,7 +8751,7 @@
           "weightLabel": "ربع 250 جم",
           "quantity": 1,
           "unitCost": 246.25,
-          "unitRetailPrice": 299
+          "unitRetailPrice": 288
         },
         {
           "productId": "prod-b2-17",
@@ -8767,12 +8767,12 @@
       "packagingCost": 0,
       "totalRawCost": 618.75,
       "costPrice": 618.75,
-      "originalRetailPrice": 772,
-      "originalPrice": 772,
-      "promoPrice": 740,
-      "discountedPrice": 740,
-      "netProfitEgp": 121.25,
-      "profitMarginPercent": 16.4,
+      "originalRetailPrice": 761,
+      "originalPrice": 761,
+      "promoPrice": 730,
+      "discountedPrice": 730,
+      "netProfitEgp": 111.25,
+      "profitMarginPercent": 15.2,
       "minSafeMarginPercent": 18,
       "isProfitSafe": false,
       "active": true,
@@ -10787,7 +10787,7 @@
           "weightLabel": "ربع 250 جم",
           "quantity": 1,
           "unitCost": 246.25,
-          "unitRetailPrice": 299
+          "unitRetailPrice": 288
         },
         {
           "productId": "prod-b2-17",
@@ -10803,12 +10803,12 @@
       "packagingCost": 0,
       "totalRawCost": 618.75,
       "costPrice": 618.75,
-      "originalRetailPrice": 772,
-      "originalPrice": 772,
-      "promoPrice": 740,
-      "discountedPrice": 740,
-      "netProfitEgp": 121.25,
-      "profitMarginPercent": 16.4,
+      "originalRetailPrice": 761,
+      "originalPrice": 761,
+      "promoPrice": 730,
+      "discountedPrice": 730,
+      "netProfitEgp": 111.25,
+      "profitMarginPercent": 15.2,
       "minSafeMarginPercent": 18,
       "isProfitSafe": false,
       "active": true,
